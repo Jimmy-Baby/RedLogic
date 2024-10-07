@@ -9,6 +9,7 @@ project "RedLogic"
 
 	includedirs
 	{
+		"./src",
 		"../vendor/imgui",
 		"../vendor/SDL2/include",
    }
@@ -17,7 +18,13 @@ project "RedLogic"
     {
 		"imgui",
 		"../vendor/SDL2/lib/x64/SDL2.lib",
+		"Opengl32.lib",
     }
+	
+	linkoptions
+	{
+		"/NODEFAULTLIB:MSVCRT"
+	}
 
    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
    objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")

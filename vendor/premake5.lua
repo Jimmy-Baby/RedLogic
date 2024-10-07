@@ -18,15 +18,16 @@ project "imgui"
 		"./imgui/imstb_rectpack.h",
 		"./imgui/imstb_textedit.h",
 		"./imgui/imstb_truetype.h",
-		"./imgui/backends/imgui_impl_win32.cpp",
-		"./imgui/backends/imgui_impl_win32.h",
-		"./imgui/backends/imgui_impl_dx12.cpp",
-		"./imgui/backends/imgui_impl_dx12.h",
+		"./imgui/backends/imgui_impl_sdl2.cpp",
+		"./imgui/backends/imgui_impl_sdl2.h",
+		"./imgui/backends/imgui_impl_opengl3.cpp",
+		"./imgui/backends/imgui_impl_opengl3.h",
 		"./imgui/misc/cpp/imgui_stdlib.cpp",
 		"./imgui/misc/cpp/imgui_stdlib.h"
 	}
 	
 	includedirs
 	{
+		"./SDL2/include",
 		"./imgui/",
     }

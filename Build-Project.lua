@@ -1,8 +1,8 @@
 -- premake5.lua
-workspace "ProjectName"
+workspace "RedLogic"
    architecture "x64"
    configurations { "Debug", "Release", "Dist" }
-   startproject "App"
+   startproject "RedLogic"
 
    -- Workspace-wide build options for MSVC
    filter "system:windows"
@@ -11,4 +11,4 @@ workspace "ProjectName"
 outputdir = "%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 
 include "Build-External.lua"
-include "ProjectName/Build-ProjectName.lua"
+include "RedLogic/Build-RedLogic.lua"

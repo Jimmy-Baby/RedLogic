@@ -1,4 +1,4 @@
-project "ProjectName"
+project "RedLogic"
 	kind "ConsoleApp"
 	language "C++"
 	cppdialect "C++17"
@@ -9,15 +9,14 @@ project "ProjectName"
 
 	includedirs
 	{
-		"../vendor/ExampleLib",
-
-		-- Example include dir from Build-External.lua
-		-- "%{IncludeDir.VulkanSDK}",
+		"../vendor/imgui",
+		"../vendor/SDL2/include",
    }
 
     links
     {
-		-- Library links
+		"imgui",
+		"../vendor/SDL2/lib/x64/SDL2.lib",
     }
 
    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")

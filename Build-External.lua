@@ -13,9 +13,9 @@ Library = {}
 -- Library["Vulkan"] = "%{LibraryDir.VulkanSDK}/vulkan-1.lib"
 
 group "Dependencies"
-   include "vendor/ExampleLib"
+   include "./vendor"
 group ""
 
 group "Core"
-    -- Any core library luas
+
 group ""

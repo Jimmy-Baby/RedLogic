@@ -1,6 +1,11 @@
 #pragma once
 
-#include <vector>
+#include "Editor/ComponentPalette.h"
+#include "Editor/InspectorPanel.h"
+#include "Editor/NodeCanvas.h"
+#include "Editor/SignalMonitorPanel.h"
+#include "Editor/SimulationToolbar.h"
+#include "Editor/StatusBar.h"
 
 struct ImNodesEditorContext;
 
@@ -20,23 +25,18 @@ namespace RedLogic
         void Render();
 
     private:
-        struct NodeBlock
-        {
-            int Identifier = 0;
-            float Value = 0.0f;
-        };
-
-        struct NodeLink
-        {
-            int Id = 0;
-            int StartAttribute = 0;
-            int EndAttribute = 0;
-        };
+        void RenderMenuBar();
 
         ImNodesEditorContext* EditorContext_ = nullptr;
-        std::vector<NodeBlock> NodeBlocks_;
-        std::vector<NodeLink> NodeLinks_;
-        int CurrentId_ = 0;
+        ComponentPalette ComponentPalette_;
+        NodeCanvas NodeCanvas_;
+        InspectorPanel InspectorPanel_;
+        SimulationToolbar SimulationToolbar_;
+        SignalMonitorPanel SignalMonitorPanel_;
+        StatusBar StatusBar_;
+        float LeftPanelWidth_ = 220.0f;
+        float RightPanelWidth_ = 280.0f;
+        float BottomPanelHeight_ = 180.0f;
         bool AttributeFlagPushed_ = false;
     };
 }

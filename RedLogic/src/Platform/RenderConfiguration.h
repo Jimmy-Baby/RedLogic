@@ -32,7 +32,6 @@ namespace RedLogic
         float MinimumUiScale = 1.0f;
         float MaximumUiScale = 2.5f;
         float DefaultFontSize = 13.0f;
-        std::array<float, 4> ClearColor { 0.45f, 0.55f, 0.60f, 1.00f };
     };
 
     inline constexpr RenderConfiguration KRenderConfiguration;

@@ -1,5 +1,7 @@
 #include "Editor/EditorWorkspace.h"
 
+#include "Editor/EditorTheme.h"
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -8,18 +10,10 @@
 
 namespace
 {
-    constexpr float KToolbarHeight = 38.0f;
-    constexpr float KStatusBarHeight = 24.0f;
-    constexpr float KSplitterThickness = 6.0f;
-    constexpr float KMinimumPaletteWidth = 170.0f;
-    constexpr float KMinimumCanvasWidth = 280.0f;
-    constexpr float KMinimumInspectorWidth = 210.0f;
-    constexpr float KMinimumUpperPanelHeight = 220.0f;
-    constexpr float KMinimumSignalPanelHeight = 110.0f;
-
     void RenderVerticalSplitter(const char* const identifier, const float height, const float actualSize, float& preferredSize, const float direction)
     {
-        ImGui::InvisibleButton(identifier, ImVec2(KSplitterThickness, height));
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        ImGui::InvisibleButton(identifier, ImVec2(metrics.SplitterThickness, height));
 
         const bool hovered = ImGui::IsItemHovered();
         const bool active = ImGui::IsItemActive();
@@ -41,7 +35,8 @@ namespace
 
     void RenderHorizontalSplitter(const char* const identifier, const float width, const float actualBottomHeight, float& preferredBottomHeight)
     {
-        ImGui::InvisibleButton(identifier, ImVec2(width, KSplitterThickness));
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        ImGui::InvisibleButton(identifier, ImVec2(width, metrics.SplitterThickness));
 
         const bool hovered = ImGui::IsItemHovered();
         const bool active = ImGui::IsItemActive();
@@ -66,6 +61,11 @@ namespace RedLogic
 {
     EditorWorkspace::EditorWorkspace()
     {
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+        LeftPanelWidth_ = metrics.PreferredPaletteWidth;
+        RightPanelWidth_ = metrics.PreferredInspectorWidth;
+        BottomPanelHeight_ = metrics.PreferredSignalPanelHeight;
+
         EditorContext_ = ImNodes::EditorContextCreate();
 
         if (EditorContext_ == nullptr)
@@ -104,6 +104,7 @@ namespace RedLogic
 
     void EditorWorkspace::Render()
     {
+        const EditorMetrics& metrics = EditorTheme::Metrics();
         ImNodes::EditorContextSet(EditorContext_);
 
         ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -111,33 +112,31 @@ namespace RedLogic
 
         constexpr ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::Begin("RedLogicWorkspace", nullptr, windowFlags);
 
         RenderMenuBar();
-        SimulationToolbar_.Render(KToolbarHeight);
+        SimulationToolbar_.Render(metrics.ToolbarHeight);
 
         const ImVec2 workspaceOrigin = ImGui::GetCursorPos();
         const ImVec2 availableSize = ImGui::GetContentRegionAvail();
-        const float workspaceHeight = std::max(availableSize.y - KStatusBarHeight, 0.0f);
+        const float workspaceHeight = std::max(availableSize.y - metrics.StatusBarHeight, 0.0f);
         const float collapsedBottomHeight = SignalMonitorPanel_.CollapsedHeight();
-        const float maximumBottomHeight = std::max(workspaceHeight - KMinimumUpperPanelHeight - KSplitterThickness, KMinimumSignalPanelHeight);
-        const float bottomHeight = SignalMonitorPanel_.IsExpanded() ? std::clamp(BottomPanelHeight_, KMinimumSignalPanelHeight, maximumBottomHeight) : collapsedBottomHeight;
-        const float upperHeight = std::max(workspaceHeight - bottomHeight - KSplitterThickness, 0.0f);
-        const float panelWidthBudget = std::max(availableSize.x - (KSplitterThickness * 2.0f) - KMinimumCanvasWidth, KMinimumPaletteWidth + KMinimumInspectorWidth);
-        const float leftWidth = std::clamp(LeftPanelWidth_, KMinimumPaletteWidth, panelWidthBudget - KMinimumInspectorWidth);
-        const float maximumRightWidth = std::max(availableSize.x - leftWidth - (KSplitterThickness * 2.0f) - KMinimumCanvasWidth, KMinimumInspectorWidth);
-        const float rightWidth = std::clamp(RightPanelWidth_, KMinimumInspectorWidth, maximumRightWidth);
-        const float canvasWidth = std::max(availableSize.x - leftWidth - rightWidth - (KSplitterThickness * 2.0f), 0.0f);
+        const float maximumBottomHeight = std::max(workspaceHeight - metrics.MinimumUpperPanelHeight - metrics.SplitterThickness, metrics.MinimumSignalPanelHeight);
+        const float bottomHeight = SignalMonitorPanel_.IsExpanded() ? std::clamp(BottomPanelHeight_, metrics.MinimumSignalPanelHeight, maximumBottomHeight) : collapsedBottomHeight;
+        const float upperHeight = std::max(workspaceHeight - bottomHeight - metrics.SplitterThickness, 0.0f);
+        const float panelWidthBudget = std::max(availableSize.x - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumPaletteWidth + metrics.MinimumInspectorWidth);
+        const float leftWidth = std::clamp(LeftPanelWidth_, metrics.MinimumPaletteWidth, panelWidthBudget - metrics.MinimumInspectorWidth);
+        const float maximumRightWidth = std::max(availableSize.x - leftWidth - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumInspectorWidth);
+        const float rightWidth = std::clamp(RightPanelWidth_, metrics.MinimumInspectorWidth, maximumRightWidth);
+        const float canvasWidth = std::max(availableSize.x - leftWidth - rightWidth - (metrics.SplitterThickness * 2.0f), 0.0f);
 
         ImGui::SetCursorPos(workspaceOrigin);
         ComponentPalette_.Render(ImVec2(leftWidth, upperHeight));
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
-        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + KSplitterThickness, workspaceOrigin.y));
+        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
         NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight));
-        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + KSplitterThickness + canvasWidth, workspaceOrigin.y));
+        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
         InspectorPanel_.Render(ImVec2(rightWidth, upperHeight));
@@ -150,16 +149,15 @@ namespace RedLogic
         }
         else
         {
-            ImGui::Dummy(ImVec2(availableSize.x, KSplitterThickness));
+            ImGui::Dummy(ImVec2(availableSize.x, metrics.SplitterThickness));
         }
 
-        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + KSplitterThickness));
+        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
         SignalMonitorPanel_.Render(ImVec2(availableSize.x, bottomHeight));
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
-        StatusBar_.Render(KStatusBarHeight, SimulationToolbar_.StatusText());
+        StatusBar_.Render(metrics.StatusBarHeight, SimulationToolbar_.StatusText());
 
         ImGui::End();
-        ImGui::PopStyleVar(2);
     }
 
     void EditorWorkspace::RenderMenuBar()

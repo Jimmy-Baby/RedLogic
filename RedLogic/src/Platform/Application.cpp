@@ -2,6 +2,7 @@
 
 #include "Platform/RenderConfiguration.h"
 
+#include "Editor/EditorTheme.h"
 #include "Editor/EditorWorkspace.h"
 #include "RedLogicCore/Application.h"
 
@@ -124,27 +125,6 @@ namespace
         return std::clamp(uiScale, renderConfiguration.MinimumUiScale, renderConfiguration.MaximumUiScale);
     }
 
-    void ScaleImNodesStyle(const float uiScale)
-    {
-        ImNodesStyle& style = ImNodes::GetStyle();
-        style.GridSpacing *= uiScale;
-        style.NodeCornerRounding *= uiScale;
-        style.NodePadding.x *= uiScale;
-        style.NodePadding.y *= uiScale;
-        style.NodeBorderThickness *= uiScale;
-        style.LinkThickness *= uiScale;
-        style.LinkHoverDistance *= uiScale;
-        style.PinCircleRadius *= uiScale;
-        style.PinQuadSideLength *= uiScale;
-        style.PinTriangleSideLength *= uiScale;
-        style.PinLineThickness *= uiScale;
-        style.PinHoverRadius *= uiScale;
-        style.PinOffset *= uiScale;
-        style.MiniMapPadding.x *= uiScale;
-        style.MiniMapPadding.y *= uiScale;
-        style.MiniMapOffset.x *= uiScale;
-        style.MiniMapOffset.y *= uiScale;
-    }
 }
 
 namespace RedLogic
@@ -210,10 +190,10 @@ namespace RedLogic
 
             SDL_GL_GetDrawableSize(Window_, &drawableWidth, &drawableHeight);
 
-            const auto& clearColor = KRenderConfiguration.ClearColor;
+            const ImVec4& clearColor = EditorTheme::Colors().ApplicationBackground;
 
             glViewport(0, 0, drawableWidth, drawableHeight);
-            glClearColor(clearColor[0] * clearColor[3], clearColor[1] * clearColor[3], clearColor[2] * clearColor[3], clearColor[3]);
+            glClearColor(clearColor.x * clearColor.w, clearColor.y * clearColor.w, clearColor.z * clearColor.w, clearColor.w);
             glClear(GL_COLOR_BUFFER_BIT);
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             SDL_GL_SwapWindow(Window_);
@@ -314,20 +294,14 @@ namespace RedLogic
             throw ApplicationInitializationError("ImNodes context creation failed");
         }
 
-        ImGui::StyleColorsDark();
-        ImNodes::StyleColorsDark();
-
         const float uiScale = GetUiScale(Window_);
-        ImGuiStyle& imguiStyle = ImGui::GetStyle();
-        imguiStyle.ScaleAllSizes(uiScale);
+        EditorTheme::Apply(uiScale);
 
         ImFontConfig fontConfiguration;
         fontConfiguration.SizePixels = KRenderConfiguration.DefaultFontSize * uiScale;
 
         ImGuiIO& io = ImGui::GetIO();
         io.Fonts->AddFontDefault(&fontConfiguration);
-
-        ScaleImNodesStyle(uiScale);
 
         EditorWorkspace_ = std::make_unique<EditorWorkspace>();
 

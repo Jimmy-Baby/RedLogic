@@ -34,9 +34,9 @@ namespace RedLogic
         SimulationToolbar SimulationToolbar_;
         SignalMonitorPanel SignalMonitorPanel_;
         StatusBar StatusBar_;
-        float LeftPanelWidth_ = 220.0f;
-        float RightPanelWidth_ = 280.0f;
-        float BottomPanelHeight_ = 180.0f;
+        float LeftPanelWidth_ = 0.0f;
+        float RightPanelWidth_ = 0.0f;
+        float BottomPanelHeight_ = 0.0f;
         bool AttributeFlagPushed_ = false;
     };
 }

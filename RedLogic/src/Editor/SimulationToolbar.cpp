@@ -1,5 +1,8 @@
 #include "Editor/SimulationToolbar.h"
 
+#include "Editor/EditorDraw.h"
+#include "Editor/EditorTheme.h"
+
 #include <iterator>
 
 #include <imgui.h>
@@ -8,37 +11,46 @@ namespace RedLogic
 {
     void SimulationToolbar::Render(const float height)
     {
+        const EditorColors& colors = EditorTheme::Colors();
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, colors.Toolbar);
         ImGui::BeginChild("SimulationToolbar", ImVec2(0.0f, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-        if (ImGui::Button("Reset"))
+        EditorDraw::IconButton("##AddComponent", EEditorIcon::Add, "Add component (A)");
+        ImGui::SameLine();
+        EditorDraw::IconButton("##DeleteSelection", EEditorIcon::Delete, "Delete selection (Del)");
+        ImGui::SameLine();
+        ImGui::TextDisabled("|");
+        ImGui::SameLine();
+
+        if (EditorDraw::IconButton("##ResetSimulation", EEditorIcon::Reset, "Reset simulation (F12)"))
         {
             RunState_ = ERunState::Stopped;
         }
 
         ImGui::SameLine();
 
-        if (ImGui::Button("Run"))
+        if (EditorDraw::IconButton("##RunSimulation", EEditorIcon::Play, "Run simulation (F5)", RunState_ == ERunState::Running))
         {
             RunState_ = ERunState::Running;
         }
 
         ImGui::SameLine();
 
-        if (ImGui::Button("Pause"))
+        if (EditorDraw::IconButton("##PauseSimulation", EEditorIcon::Pause, "Pause simulation (F6)", RunState_ == ERunState::Paused))
         {
             RunState_ = ERunState::Paused;
         }
 
         ImGui::SameLine();
-        ImGui::BeginDisabled(RunState_ == ERunState::Running);
-        ImGui::Button("Step");
-        ImGui::EndDisabled();
+        EditorDraw::IconButton("##StepSimulation", EEditorIcon::Step, "Single tick (F10)", false, RunState_ != ERunState::Running);
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Speed");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(72.0f);
+        ImGui::SetNextItemWidth(metrics.ToolbarComboWidth);
 
         constexpr const char* playbackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x" };
         ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, playbackSpeeds, static_cast<int>(std::size(playbackSpeeds)));
@@ -47,7 +59,7 @@ namespace RedLogic
         ImGui::TextDisabled("Tick 0  |  0 ms");
 
         const char* const runStateText = RunState_ == ERunState::Running ? "RUNNING" : RunState_ == ERunState::Paused ? "PAUSED" : "STOPPED";
-        const ImVec4 runStateColor = RunState_ == ERunState::Running ? ImVec4(0.82f, 0.22f, 0.18f, 1.0f) : ImVec4(0.62f, 0.65f, 0.69f, 1.0f);
+        const ImVec4& runStateColor = RunState_ == ERunState::Running ? colors.SignalHigh : colors.TextSecondary;
         const float textWidth = ImGui::CalcTextSize(runStateText).x;
         const float rightAlignedPosition = ImGui::GetWindowContentRegionMax().x - textWidth;
 
@@ -58,6 +70,7 @@ namespace RedLogic
         }
 
         ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     std::string_view SimulationToolbar::StatusText() const

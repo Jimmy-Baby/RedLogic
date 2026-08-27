@@ -1,5 +1,7 @@
 #include "Editor/InspectorPanel.h"
 
+#include "Editor/EditorTheme.h"
+
 #include <imgui.h>
 
 namespace RedLogic
@@ -34,7 +36,7 @@ namespace RedLogic
 
         if (ImGui::CollapsingHeader("Validation"))
         {
-            ImGui::TextColored(ImVec4(0.45f, 0.78f, 0.55f, 1.0f), "No issues");
+            ImGui::TextColored(EditorTheme::Colors().Success, "No issues");
         }
 
         ImGui::EndChild();

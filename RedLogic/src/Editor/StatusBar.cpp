@@ -1,11 +1,14 @@
 #include "Editor/StatusBar.h"
 
+#include "Editor/EditorTheme.h"
+
 #include <imgui.h>
 
 namespace RedLogic
 {
     void StatusBar::Render(const float height, const std::string_view simulationStatus)
     {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::Colors().MenuBar);
         ImGui::BeginChild("StatusBar", ImVec2(0.0f, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::TextUnformatted("Untitled *");
         ImGui::SameLine();
@@ -23,5 +26,6 @@ namespace RedLogic
         }
 
         ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 }

@@ -1,0 +1,246 @@
+#include "Editor/EditorDraw.h"
+
+#include "Editor/EditorTheme.h"
+
+#include <algorithm>
+
+namespace
+{
+    struct IconGeometry final
+    {
+        ImVec2 Center;
+        float Size = 0.0f;
+
+        ImVec2 Point(const float x, const float y) const
+        {
+            return ImVec2(Center.x + (x * Size), Center.y + (y * Size));
+        }
+    };
+
+    IconGeometry Geometry(const ImVec2& minimum, const ImVec2& maximum)
+    {
+        return
+        {
+            ImVec2((minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f),
+            std::min(maximum.x - minimum.x, maximum.y - minimum.y)
+        };
+    }
+
+    void DrawPlus(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
+    {
+        drawList.AddLine(geometry.Point(-0.30f, 0.0f), geometry.Point(0.30f, 0.0f), color, stroke);
+        drawList.AddLine(geometry.Point(0.0f, -0.30f), geometry.Point(0.0f, 0.30f), color, stroke);
+    }
+
+    void DrawDelete(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.24f, -0.20f), geometry.Point(0.24f, 0.34f), color, 0.0f, ImDrawFlags_None, stroke);
+        drawList.AddLine(geometry.Point(-0.34f, -0.30f), geometry.Point(0.34f, -0.30f), color, stroke);
+        drawList.AddLine(geometry.Point(-0.12f, -0.39f), geometry.Point(0.12f, -0.39f), color, stroke);
+        drawList.AddLine(geometry.Point(-0.09f, -0.08f), geometry.Point(-0.09f, 0.21f), color, stroke);
+        drawList.AddLine(geometry.Point(0.09f, -0.08f), geometry.Point(0.09f, 0.21f), color, stroke);
+    }
+
+    void DrawPlay(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color)
+    {
+        drawList.AddTriangleFilled(geometry.Point(-0.24f, -0.34f), geometry.Point(0.34f, 0.0f), geometry.Point(-0.24f, 0.34f), color);
+    }
+
+    void DrawPause(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color)
+    {
+        drawList.AddRectFilled(geometry.Point(-0.27f, -0.34f), geometry.Point(-0.07f, 0.34f), color);
+        drawList.AddRectFilled(geometry.Point(0.07f, -0.34f), geometry.Point(0.27f, 0.34f), color);
+    }
+
+    void DrawStep(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
+    {
+        drawList.AddTriangleFilled(geometry.Point(-0.34f, -0.32f), geometry.Point(0.18f, 0.0f), geometry.Point(-0.34f, 0.32f), color);
+        drawList.AddLine(geometry.Point(0.29f, -0.34f), geometry.Point(0.29f, 0.34f), color, stroke);
+    }
+
+    void DrawReset(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
+    {
+        drawList.PathArcTo(geometry.Center, geometry.Size * 0.30f, -2.55f, 2.00f, 20);
+        drawList.PathStroke(color, ImDrawFlags_None, stroke);
+        drawList.AddTriangleFilled(geometry.Point(-0.38f, -0.12f), geometry.Point(-0.12f, -0.22f), geometry.Point(-0.24f, 0.04f), color);
+    }
+
+    void DrawLever(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.36f, 0.14f), geometry.Point(0.36f, 0.34f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
+        drawList.AddCircleFilled(geometry.Point(-0.13f, 0.13f), geometry.Size * 0.10f, accent, 12);
+        drawList.AddLine(geometry.Point(-0.11f, 0.08f), geometry.Point(0.20f, -0.32f), color, stroke * 1.35f);
+        drawList.AddCircleFilled(geometry.Point(0.21f, -0.33f), geometry.Size * 0.07f, color, 10);
+    }
+
+    void DrawButton(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.36f, 0.02f), geometry.Point(0.36f, 0.31f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
+        drawList.AddRectFilled(geometry.Point(-0.22f, -0.25f), geometry.Point(0.22f, 0.04f), accent, geometry.Size * 0.04f);
+        drawList.AddLine(geometry.Point(-0.22f, -0.25f), geometry.Point(0.22f, -0.25f), color, stroke);
+    }
+
+    void DrawClock(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddCircle(geometry.Center, geometry.Size * 0.36f, color, 24, stroke);
+        drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.055f, accent, 10);
+        drawList.AddLine(geometry.Center, geometry.Point(0.0f, -0.23f), color, stroke);
+        drawList.AddLine(geometry.Center, geometry.Point(0.20f, 0.10f), accent, stroke);
+    }
+
+    void DrawTorch(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+        drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.23f, glow, 18);
+        drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.13f, accent, 14);
+        drawList.AddLine(geometry.Point(0.0f, -0.10f), geometry.Point(0.0f, 0.31f), color, stroke * 1.35f);
+        drawList.AddLine(geometry.Point(-0.17f, 0.34f), geometry.Point(0.17f, 0.34f), color, stroke);
+    }
+
+    void DrawRepeater(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.39f, -0.23f), geometry.Point(0.39f, 0.27f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
+        drawList.AddLine(geometry.Point(-0.25f, 0.08f), geometry.Point(0.25f, 0.08f), color, stroke);
+        drawList.AddTriangleFilled(geometry.Point(-0.25f, -0.07f), geometry.Point(-0.05f, 0.08f), geometry.Point(-0.25f, 0.23f), accent);
+        drawList.AddCircleFilled(geometry.Point(0.20f, 0.08f), geometry.Size * 0.07f, accent, 10);
+    }
+
+    void DrawLamp(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+        drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.30f, glow, 20);
+        drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.19f, accent, 16);
+        drawList.AddCircle(geometry.Center, geometry.Size * 0.27f, color, 20, stroke);
+
+        constexpr float KRayStart = 0.34f;
+        constexpr float KRayEnd = 0.45f;
+        drawList.AddLine(geometry.Point(0.0f, -KRayStart), geometry.Point(0.0f, -KRayEnd), color, stroke);
+        drawList.AddLine(geometry.Point(0.0f, KRayStart), geometry.Point(0.0f, KRayEnd), color, stroke);
+        drawList.AddLine(geometry.Point(-KRayStart, 0.0f), geometry.Point(-KRayEnd, 0.0f), color, stroke);
+        drawList.AddLine(geometry.Point(KRayStart, 0.0f), geometry.Point(KRayEnd, 0.0f), color, stroke);
+    }
+
+    void DrawModule(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.29f, -0.34f), geometry.Point(0.29f, 0.34f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
+        drawList.AddRectFilled(geometry.Point(-0.12f, -0.13f), geometry.Point(0.12f, 0.13f), accent, geometry.Size * 0.02f);
+
+        for (const float y : { -0.20f, 0.0f, 0.20f })
+        {
+            drawList.AddLine(geometry.Point(-0.43f, y), geometry.Point(-0.29f, y), color, stroke);
+            drawList.AddLine(geometry.Point(0.29f, y), geometry.Point(0.43f, y), color, stroke);
+        }
+    }
+
+    void DrawProbe(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+    {
+        drawList.AddCircle(geometry.Point(-0.10f, -0.10f), geometry.Size * 0.23f, color, 18, stroke);
+        drawList.AddLine(geometry.Point(0.07f, 0.07f), geometry.Point(0.34f, 0.34f), color, stroke * 1.35f);
+        drawList.AddLine(geometry.Point(-0.26f, -0.10f), geometry.Point(-0.17f, -0.10f), accent, stroke);
+        drawList.AddLine(geometry.Point(-0.17f, -0.10f), geometry.Point(-0.10f, -0.22f), accent, stroke);
+        drawList.AddLine(geometry.Point(-0.10f, -0.22f), geometry.Point(-0.02f, 0.02f), accent, stroke);
+        drawList.AddLine(geometry.Point(-0.02f, 0.02f), geometry.Point(0.06f, -0.10f), accent, stroke);
+    }
+}
+
+namespace RedLogic
+{
+    void EditorDraw::Icon(ImDrawList& drawList, const EEditorIcon icon, const ImVec2& minimum, const ImVec2& maximum, const ImU32 color, const ImU32 accent)
+    {
+        const IconGeometry geometry = Geometry(minimum, maximum);
+        const float stroke = std::max(EditorTheme::Metrics().IconStroke, geometry.Size * 0.075f);
+
+        switch (icon)
+        {
+        case EEditorIcon::Add:
+            DrawPlus(drawList, geometry, color, stroke);
+            break;
+        case EEditorIcon::Delete:
+            DrawDelete(drawList, geometry, color, stroke);
+            break;
+        case EEditorIcon::Play:
+            DrawPlay(drawList, geometry, accent);
+            break;
+        case EEditorIcon::Pause:
+            DrawPause(drawList, geometry, color);
+            break;
+        case EEditorIcon::Step:
+            DrawStep(drawList, geometry, color, stroke);
+            break;
+        case EEditorIcon::Reset:
+            DrawReset(drawList, geometry, color, stroke);
+            break;
+        case EEditorIcon::Lever:
+            DrawLever(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Button:
+            DrawButton(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Clock:
+            DrawClock(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Torch:
+            DrawTorch(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Repeater:
+            DrawRepeater(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Lamp:
+            DrawLamp(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Module:
+            DrawModule(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::Probe:
+            DrawProbe(drawList, geometry, color, accent, stroke);
+            break;
+        }
+    }
+
+    bool EditorDraw::IconButton(const char* const identifier, const EEditorIcon icon, const char* const tooltip, const bool selected, const bool enabled)
+    {
+        const EditorColors& colors = EditorTheme::Colors();
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+
+        if (selected)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Button, colors.Selection);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, colors.SelectionHovered);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, colors.SelectionActive);
+        }
+
+        if (!enabled)
+        {
+            ImGui::BeginDisabled();
+        }
+
+        const bool clicked = ImGui::Button(identifier, ImVec2(metrics.IconButtonSize, metrics.IconButtonSize));
+        const ImVec2 itemMinimum = ImGui::GetItemRectMin();
+        const ImVec2 itemMaximum = ImGui::GetItemRectMax();
+        const ImVec2 iconPadding(
+            (metrics.IconButtonSize - metrics.IconSize) * 0.5f,
+            (metrics.IconButtonSize - metrics.IconSize) * 0.5f);
+        const ImVec2 iconMinimum(itemMinimum.x + iconPadding.x, itemMinimum.y + iconPadding.y);
+        const ImVec2 iconMaximum(itemMaximum.x - iconPadding.x, itemMaximum.y - iconPadding.y);
+        const ImU32 iconColor = EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled);
+        const ImU32 accentColor = EditorTheme::Color(enabled ? colors.SignalHigh : colors.TextDisabled);
+        Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, iconMaximum, iconColor, accentColor);
+
+        if (tooltip != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        {
+            ImGui::SetTooltip("%s", tooltip);
+        }
+
+        if (!enabled)
+        {
+            ImGui::EndDisabled();
+        }
+
+        if (selected)
+        {
+            ImGui::PopStyleColor(3);
+        }
+
+        return clicked;
+    }
+}

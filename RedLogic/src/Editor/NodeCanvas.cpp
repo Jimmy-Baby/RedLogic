@@ -1,7 +1,10 @@
 #include "Editor/NodeCanvas.h"
 
+#include "Editor/EditorTheme.h"
+
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 
 #include <imgui.h>
 #include <ImNodes.h>
@@ -54,7 +57,25 @@ namespace RedLogic
 
         for (const NodeLink& link : NodeLinks_)
         {
+            const auto source = std::find_if(NodeBlocks_.begin(), NodeBlocks_.end(), [&link](const NodeBlock& block)
+            {
+                return block.OutputAttribute == link.StartAttribute || block.OutputAttribute == link.EndAttribute;
+            });
+            const int strength = source == NodeBlocks_.end() ? 0 : std::clamp(static_cast<int>(std::lround(source->Value)), 0, 15);
+
+            if (strength > 0)
+            {
+                ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(EditorTheme::SignalColor(strength)));
+                ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, EditorTheme::Metrics().ActiveLinkWidth);
+            }
+
             ImNodes::Link(link.Identifier, link.StartAttribute, link.EndAttribute);
+
+            if (strength > 0)
+            {
+                ImNodes::PopStyleVar();
+                ImNodes::PopColorStyle();
+            }
         }
 
         ImNodes::EndNodeEditor();
@@ -100,6 +121,8 @@ namespace RedLogic
 
     void NodeCanvas::RenderNode(NodeBlock& block)
     {
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+        const int outputStrength = std::clamp(static_cast<int>(std::lround(block.Value)), 0, 15);
         ImNodes::BeginNode(block.Identifier);
 
         ImNodes::BeginNodeTitleBar();
@@ -111,18 +134,20 @@ namespace RedLogic
         ImNodes::EndInputAttribute();
 
         ImNodes::BeginStaticAttribute(block.ValueAttribute);
-        ImGui::PushItemWidth(120.0f);
+        ImGui::PushItemWidth(metrics.NodeControlWidth);
         ImGui::DragFloat("Value", &block.Value, 0.01f, 0.0f, 15.0f);
         ImGui::PopItemWidth();
         ImNodes::EndStaticAttribute();
 
-        ImNodes::BeginOutputAttribute(block.OutputAttribute);
+        ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(outputStrength)));
+        ImNodes::BeginOutputAttribute(block.OutputAttribute, ImNodesPinShape_CircleFilled);
 
         const float textWidth = ImGui::CalcTextSize("Output").x;
 
-        ImGui::Indent(120.0f + ImGui::CalcTextSize("Value").x - textWidth);
+        ImGui::Indent(metrics.NodeControlWidth + ImGui::CalcTextSize("Value").x - textWidth);
         ImGui::TextUnformatted("Output");
         ImNodes::EndOutputAttribute();
+        ImNodes::PopColorStyle();
 
         ImNodes::EndNode();
     }

@@ -10,6 +10,16 @@ bool FoundationIdentifierTest();
 bool DeterministicIdAllocatorTest();
 bool IdAllocatorExhaustionTest();
 bool PropertyValueTest();
+bool CircuitDocumentContentsTest();
+bool CircuitGraphNodeApiTest();
+bool CircuitGraphConnectionApiTest();
+bool CircuitGraphDuplicateConnectionTest();
+bool CircuitGraphMissingEndpointTest();
+bool ConnectionAttenuationRangeTest();
+bool CircuitGraphNodeRemovalCascadesTest();
+bool CircuitGraphCycleTest();
+bool CircuitEditorMetadataTest();
+bool CircuitDocumentModuleTableTest();
 
 int main()
 {
@@ -22,7 +32,17 @@ int main()
         TestHarness::TestCase { "Foundation identifiers", FoundationIdentifierTest },
         TestHarness::TestCase { "Deterministic ID allocator", DeterministicIdAllocatorTest },
         TestHarness::TestCase { "ID allocator exhaustion", IdAllocatorExhaustionTest },
-        TestHarness::TestCase { "Property values", PropertyValueTest }
+        TestHarness::TestCase { "Property values", PropertyValueTest },
+        TestHarness::TestCase { "Circuit document contents", CircuitDocumentContentsTest },
+        TestHarness::TestCase { "Circuit graph node APIs", CircuitGraphNodeApiTest },
+        TestHarness::TestCase { "Circuit graph connection APIs", CircuitGraphConnectionApiTest },
+        TestHarness::TestCase { "Circuit graph duplicate connections", CircuitGraphDuplicateConnectionTest },
+        TestHarness::TestCase { "Circuit graph missing endpoints", CircuitGraphMissingEndpointTest },
+        TestHarness::TestCase { "Connection attenuation range", ConnectionAttenuationRangeTest },
+        TestHarness::TestCase { "Circuit graph cascading node removal", CircuitGraphNodeRemovalCascadesTest },
+        TestHarness::TestCase { "Circuit graph cycles", CircuitGraphCycleTest },
+        TestHarness::TestCase { "Circuit editor metadata", CircuitEditorMetadataTest },
+        TestHarness::TestCase { "Circuit document module table", CircuitDocumentModuleTableTest }
     };
 
     return TestHarness::Run(tests);

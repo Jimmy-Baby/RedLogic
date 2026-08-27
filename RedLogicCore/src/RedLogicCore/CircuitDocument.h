@@ -1,0 +1,149 @@
+#pragma once
+
+#include "RedLogicCore/FoundationTypes.h"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace RedLogic
+{
+    struct DocumentFormatMetadata
+    {
+        std::string Identifier;
+        std::uint32_t Version = 0;
+
+        bool operator==(const DocumentFormatMetadata&) const = default;
+    };
+
+    using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
+
+    class ComponentInstance final
+    {
+    public:
+        ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel,
+            ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt);
+
+        [[nodiscard]] NodeId Id() const noexcept;
+        [[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
+        [[nodiscard]] const std::string& DisplayLabel() const noexcept;
+        [[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
+        [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
+
+    private:
+        NodeId Id_;
+        ComponentTypeId TypeId_;
+        std::string DisplayLabel_;
+        ComponentPropertyValues PropertyValues_;
+        std::optional<ModuleId> ReferencedModuleId_;
+    };
+
+    class Connection final
+    {
+    public:
+        static constexpr std::uint8_t KMinimumAttenuation = 0;
+        static constexpr std::uint8_t KMaximumAttenuation = 15;
+
+        Connection(ConnectionId id, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId,
+            PortKey destinationPortKey, int attenuation);
+
+        [[nodiscard]] ConnectionId Id() const noexcept;
+        [[nodiscard]] NodeId SourceNodeId() const noexcept;
+        [[nodiscard]] const PortKey& SourcePortKey() const noexcept;
+        [[nodiscard]] NodeId DestinationNodeId() const noexcept;
+        [[nodiscard]] const PortKey& DestinationPortKey() const noexcept;
+        [[nodiscard]] std::uint8_t Attenuation() const noexcept;
+        [[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
+
+    private:
+        ConnectionId Id_;
+        NodeId SourceNodeId_;
+        PortKey SourcePortKey_;
+        NodeId DestinationNodeId_;
+        PortKey DestinationPortKey_;
+        std::uint8_t Attenuation_ = 0;
+    };
+
+    class CircuitGraph final
+    {
+    public:
+        using NodeTable = std::map<NodeId, ComponentInstance>;
+        using ConnectionTable = std::map<ConnectionId, Connection>;
+
+        [[nodiscard]] bool AddNode(ComponentInstance node);
+        [[nodiscard]] const ComponentInstance* FindNode(NodeId id) const noexcept;
+        [[nodiscard]] bool RemoveNode(NodeId id);
+
+        [[nodiscard]] bool AddConnection(Connection connection);
+        [[nodiscard]] const Connection* FindConnection(ConnectionId id) const noexcept;
+        [[nodiscard]] bool RemoveConnection(ConnectionId id);
+
+        [[nodiscard]] const NodeTable& Nodes() const noexcept;
+        [[nodiscard]] const ConnectionTable& Connections() const noexcept;
+
+    private:
+        NodeTable Nodes_;
+        ConnectionTable Connections_;
+    };
+
+    struct ModuleDefinition
+    {
+        std::string Name;
+        CircuitGraph Graph;
+        std::vector<PortKey> Inputs;
+        std::vector<PortKey> Outputs;
+    };
+
+    struct NodePosition
+    {
+        float X = 0.0F;
+        float Y = 0.0F;
+
+        bool operator==(const NodePosition&) const = default;
+    };
+
+    class CircuitEditorMetadata final
+    {
+    public:
+        using ModuleNodePositions = std::map<NodeId, NodePosition>;
+        using PositionTable = std::map<ModuleId, ModuleNodePositions>;
+
+        void SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+        [[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
+        [[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
+        [[nodiscard]] const PositionTable& NodePositions() const noexcept;
+
+    private:
+        PositionTable NodePositions_;
+    };
+
+    class CircuitDocument final
+    {
+    public:
+        using ModuleTable = std::map<ModuleId, ModuleDefinition>;
+
+        CircuitDocument(std::string name, DocumentFormatMetadata format, ModuleId rootModuleId);
+
+        [[nodiscard]] const std::string& Name() const noexcept;
+        [[nodiscard]] const DocumentFormatMetadata& Format() const noexcept;
+        [[nodiscard]] ModuleId RootModuleId() const noexcept;
+
+        [[nodiscard]] bool AddModule(ModuleId id, ModuleDefinition definition);
+        [[nodiscard]] const ModuleDefinition* FindModule(ModuleId id) const noexcept;
+        [[nodiscard]] bool RemoveModule(ModuleId id);
+        [[nodiscard]] const ModuleTable& Modules() const noexcept;
+
+        [[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
+        [[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
+
+    private:
+        std::string Name_;
+        DocumentFormatMetadata Format_;
+        ModuleId RootModuleId_;
+        ModuleTable Modules_;
+        CircuitEditorMetadata EditorMetadata_;
+    };
+}

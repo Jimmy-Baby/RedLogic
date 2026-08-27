@@ -1,0 +1,299 @@
+#include "RedLogicCore/CircuitDocument.h"
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+namespace RedLogic
+{
+    ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel,
+        ComponentPropertyValues propertyValues, const std::optional<ModuleId> referencedModuleId)
+        : Id_(id), TypeId_(std::move(typeId)), DisplayLabel_(std::move(displayLabel)),
+        PropertyValues_(std::move(propertyValues)), ReferencedModuleId_(referencedModuleId)
+    {
+    }
+
+    NodeId ComponentInstance::Id() const noexcept
+    {
+        return Id_;
+    }
+
+    const ComponentTypeId& ComponentInstance::TypeId() const noexcept
+    {
+        return TypeId_;
+    }
+
+    const std::string& ComponentInstance::DisplayLabel() const noexcept
+    {
+        return DisplayLabel_;
+    }
+
+    const ComponentPropertyValues& ComponentInstance::PropertyValues() const noexcept
+    {
+        return PropertyValues_;
+    }
+
+    const std::optional<ModuleId>& ComponentInstance::ReferencedModuleId() const noexcept
+    {
+        return ReferencedModuleId_;
+    }
+
+    Connection::Connection(const ConnectionId id, const NodeId sourceNodeId, PortKey sourcePortKey,
+        const NodeId destinationNodeId, PortKey destinationPortKey, const int attenuation)
+        : Id_(id), SourceNodeId_(sourceNodeId), SourcePortKey_(std::move(sourcePortKey)),
+        DestinationNodeId_(destinationNodeId), DestinationPortKey_(std::move(destinationPortKey))
+    {
+        if (attenuation < KMinimumAttenuation || attenuation > KMaximumAttenuation)
+        {
+            throw std::out_of_range("Connection attenuation must be between 0 and 15");
+        }
+
+        Attenuation_ = static_cast<std::uint8_t>(attenuation);
+    }
+
+    ConnectionId Connection::Id() const noexcept
+    {
+        return Id_;
+    }
+
+    NodeId Connection::SourceNodeId() const noexcept
+    {
+        return SourceNodeId_;
+    }
+
+    const PortKey& Connection::SourcePortKey() const noexcept
+    {
+        return SourcePortKey_;
+    }
+
+    NodeId Connection::DestinationNodeId() const noexcept
+    {
+        return DestinationNodeId_;
+    }
+
+    const PortKey& Connection::DestinationPortKey() const noexcept
+    {
+        return DestinationPortKey_;
+    }
+
+    std::uint8_t Connection::Attenuation() const noexcept
+    {
+        return Attenuation_;
+    }
+
+    bool Connection::HasSameEndpointsAndAttenuation(const Connection& other) const noexcept
+    {
+        return SourceNodeId_ == other.SourceNodeId_ && SourcePortKey_ == other.SourcePortKey_
+            && DestinationNodeId_ == other.DestinationNodeId_ && DestinationPortKey_ == other.DestinationPortKey_
+            && Attenuation_ == other.Attenuation_;
+    }
+
+    bool CircuitGraph::AddNode(ComponentInstance node)
+    {
+        const NodeId id = node.Id();
+        const auto [iterator, inserted] = Nodes_.try_emplace(id, std::move(node));
+        static_cast<void>(iterator);
+
+        return inserted;
+    }
+
+    const ComponentInstance* CircuitGraph::FindNode(const NodeId id) const noexcept
+    {
+        const auto iterator = Nodes_.find(id);
+
+        if (iterator == Nodes_.end())
+        {
+            return nullptr;
+        }
+
+        return &iterator->second;
+    }
+
+    bool CircuitGraph::RemoveNode(const NodeId id)
+    {
+        const std::size_t removedNodes = Nodes_.erase(id);
+
+        if (removedNodes == 0)
+        {
+            return false;
+        }
+
+        std::erase_if(Connections_, [id](const auto& entry)
+        {
+            const Connection& connection = entry.second;
+
+            return connection.SourceNodeId() == id || connection.DestinationNodeId() == id;
+        });
+
+        return true;
+    }
+
+    bool CircuitGraph::AddConnection(Connection connection)
+    {
+        if (FindNode(connection.SourceNodeId()) == nullptr || FindNode(connection.DestinationNodeId()) == nullptr)
+        {
+            return false;
+        }
+
+        if (Connections_.contains(connection.Id()))
+        {
+            return false;
+        }
+
+        const bool duplicate = std::ranges::any_of(Connections_, [&connection](const auto& entry)
+        {
+            return entry.second.HasSameEndpointsAndAttenuation(connection);
+        });
+
+        if (duplicate)
+        {
+            return false;
+        }
+
+        const ConnectionId id = connection.Id();
+        Connections_.try_emplace(id, std::move(connection));
+
+        return true;
+    }
+
+    const Connection* CircuitGraph::FindConnection(const ConnectionId id) const noexcept
+    {
+        const auto iterator = Connections_.find(id);
+
+        if (iterator == Connections_.end())
+        {
+            return nullptr;
+        }
+
+        return &iterator->second;
+    }
+
+    bool CircuitGraph::RemoveConnection(const ConnectionId id)
+    {
+        return Connections_.erase(id) != 0;
+    }
+
+    const CircuitGraph::NodeTable& CircuitGraph::Nodes() const noexcept
+    {
+        return Nodes_;
+    }
+
+    const CircuitGraph::ConnectionTable& CircuitGraph::Connections() const noexcept
+    {
+        return Connections_;
+    }
+
+    void CircuitEditorMetadata::SetNodePosition(const ModuleId moduleId, const NodeId nodeId,
+        const NodePosition position)
+    {
+        NodePositions_[moduleId].insert_or_assign(nodeId, position);
+    }
+
+    const NodePosition* CircuitEditorMetadata::FindNodePosition(const ModuleId moduleId, const NodeId nodeId) const noexcept
+    {
+        const auto moduleIterator = NodePositions_.find(moduleId);
+
+        if (moduleIterator == NodePositions_.end())
+        {
+            return nullptr;
+        }
+
+        const auto nodeIterator = moduleIterator->second.find(nodeId);
+
+        if (nodeIterator == moduleIterator->second.end())
+        {
+            return nullptr;
+        }
+
+        return &nodeIterator->second;
+    }
+
+    bool CircuitEditorMetadata::RemoveNodePosition(const ModuleId moduleId, const NodeId nodeId)
+    {
+        const auto moduleIterator = NodePositions_.find(moduleId);
+
+        if (moduleIterator == NodePositions_.end())
+        {
+            return false;
+        }
+
+        const std::size_t removedNodes = moduleIterator->second.erase(nodeId);
+
+        if (moduleIterator->second.empty())
+        {
+            NodePositions_.erase(moduleIterator);
+        }
+
+        return removedNodes != 0;
+    }
+
+    const CircuitEditorMetadata::PositionTable& CircuitEditorMetadata::NodePositions() const noexcept
+    {
+        return NodePositions_;
+    }
+
+    CircuitDocument::CircuitDocument(std::string name, DocumentFormatMetadata format, const ModuleId rootModuleId)
+        : Name_(std::move(name)), Format_(std::move(format)), RootModuleId_(rootModuleId)
+    {
+    }
+
+    const std::string& CircuitDocument::Name() const noexcept
+    {
+        return Name_;
+    }
+
+    const DocumentFormatMetadata& CircuitDocument::Format() const noexcept
+    {
+        return Format_;
+    }
+
+    ModuleId CircuitDocument::RootModuleId() const noexcept
+    {
+        return RootModuleId_;
+    }
+
+    bool CircuitDocument::AddModule(const ModuleId id, ModuleDefinition definition)
+    {
+        const auto [iterator, inserted] = Modules_.try_emplace(id, std::move(definition));
+        static_cast<void>(iterator);
+
+        return inserted;
+    }
+
+    const ModuleDefinition* CircuitDocument::FindModule(const ModuleId id) const noexcept
+    {
+        const auto iterator = Modules_.find(id);
+
+        if (iterator == Modules_.end())
+        {
+            return nullptr;
+        }
+
+        return &iterator->second;
+    }
+
+    bool CircuitDocument::RemoveModule(const ModuleId id)
+    {
+        if (id == RootModuleId_)
+        {
+            return false;
+        }
+
+        return Modules_.erase(id) != 0;
+    }
+
+    const CircuitDocument::ModuleTable& CircuitDocument::Modules() const noexcept
+    {
+        return Modules_;
+    }
+
+    CircuitEditorMetadata& CircuitDocument::EditorMetadata() noexcept
+    {
+        return EditorMetadata_;
+    }
+
+    const CircuitEditorMetadata& CircuitDocument::EditorMetadata() const noexcept
+    {
+        return EditorMetadata_;
+    }
+}

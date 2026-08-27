@@ -1,5 +1,6 @@
 #include "Editor/EditorWorkspace.h"
 
+#include "Editor/EditorDocumentFactory.h"
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
@@ -60,6 +61,7 @@ namespace
 namespace RedLogic
 {
     EditorWorkspace::EditorWorkspace()
+        : Document_(CreateStartupCircuitDocument()), ComponentRegistry_(ComponentRegistry::CreateBuiltIn())
     {
         const EditorMetrics& metrics = EditorTheme::Metrics();
         LeftPanelWidth_ = metrics.PreferredPaletteWidth;
@@ -135,7 +137,7 @@ namespace RedLogic
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
-        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight));
+        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_, EditorIds_);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));

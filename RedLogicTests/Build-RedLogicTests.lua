@@ -6,12 +6,17 @@ project "RedLogicTests"
    files
    {
       "src/**.h",
-      "src/**.cpp"
+      "src/**.cpp",
+      "../RedLogic/src/Editor/EditorDocumentFactory.cpp",
+      "../RedLogic/src/Editor/EditorDocumentFactory.h",
+      "../RedLogic/src/Editor/EditorIdRegistry.cpp",
+      "../RedLogic/src/Editor/EditorIdRegistry.h"
    }
 
    includedirs
    {
       "./src",
+      "../RedLogic/src",
       "../RedLogicCore/src"
    }
 

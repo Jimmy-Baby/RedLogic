@@ -1,11 +1,14 @@
 #pragma once
 
 #include "Editor/ComponentPalette.h"
+#include "Editor/EditorIdRegistry.h"
 #include "Editor/InspectorPanel.h"
 #include "Editor/NodeCanvas.h"
 #include "Editor/SignalMonitorPanel.h"
 #include "Editor/SimulationToolbar.h"
 #include "Editor/StatusBar.h"
+#include "RedLogicCore/CircuitDocument.h"
+#include "RedLogicCore/ComponentRegistry.h"
 
 struct ImNodesEditorContext;
 
@@ -27,7 +30,10 @@ namespace RedLogic
     private:
         void RenderMenuBar();
 
+        CircuitDocument Document_;
+        ComponentRegistry ComponentRegistry_;
         ImNodesEditorContext* EditorContext_ = nullptr;
+        EditorIdRegistry EditorIds_;
         ComponentPalette ComponentPalette_;
         NodeCanvas NodeCanvas_;
         InspectorPanel InspectorPanel_;

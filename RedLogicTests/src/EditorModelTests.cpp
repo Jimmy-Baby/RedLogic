@@ -1,0 +1,72 @@
+#include "Editor/EditorDocumentFactory.h"
+#include "Editor/EditorIdRegistry.h"
+
+bool EditorIdRegistryMappingTest()
+{
+    RedLogic::EditorIdRegistry registry;
+    const int connectionId = registry.ConnectionIdFor(RedLogic::ConnectionId(1));
+    const int nodeId = registry.NodeIdFor(RedLogic::NodeId(1));
+    const int nodeContentId = registry.NodeContentIdFor(RedLogic::NodeId(1));
+    const RedLogic::EditorPortEndpoint input
+    {
+        RedLogic::NodeId(1),
+        RedLogic::PortKey("signal"),
+        RedLogic::EEditorPortDirection::Input
+    };
+    const RedLogic::EditorPortEndpoint output
+    {
+        RedLogic::NodeId(1),
+        RedLogic::PortKey("signal"),
+        RedLogic::EEditorPortDirection::Output
+    };
+    const int inputId = registry.PortIdFor(input);
+    const int outputId = registry.PortIdFor(output);
+
+    return connectionId != nodeId && nodeId != nodeContentId && inputId != outputId
+        && registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId
+        && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId
+        && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId;
+}
+
+bool StartupCircuitDocumentTest()
+{
+    const RedLogic::CircuitDocument document = RedLogic::CreateStartupCircuitDocument();
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+
+    if (root == nullptr || root->Graph.Nodes().size() != 2 || !root->Graph.Connections().empty())
+    {
+        return false;
+    }
+
+    const RedLogic::ComponentInstance* lever = nullptr;
+    const RedLogic::ComponentInstance* lamp = nullptr;
+
+    for (const auto& [nodeId, component] : root->Graph.Nodes())
+    {
+        static_cast<void>(nodeId);
+
+        if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lever"))
+        {
+            lever = &component;
+        }
+        else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lamp"))
+        {
+            lamp = &component;
+        }
+    }
+
+    if (lever == nullptr || lamp == nullptr)
+    {
+        return false;
+    }
+
+    const RedLogic::NodePosition* const leverPosition = document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), lever->Id());
+    const RedLogic::NodePosition* const lampPosition = document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), lamp->Id());
+
+    return lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp"
+        && lever->PropertyValues().at("initialState") == RedLogic::PropertyValue(false)
+        && leverPosition != nullptr && *leverPosition == RedLogic::NodePosition { 80.0f, 80.0f }
+        && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 200.0f };
+}

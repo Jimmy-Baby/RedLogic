@@ -1,154 +1,274 @@
 #include "Editor/NodeCanvas.h"
 
+#include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
-#include <cassert>
-#include <cmath>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <string_view>
 
 #include <imgui.h>
 #include <ImNodes.h>
 
-namespace RedLogic
+namespace
 {
-    NodeCanvas::NodeCanvas()
+    RedLogic::EEditorIcon IconForDefinition(const RedLogic::ComponentDefinition& definition)
     {
-        NodeBlock sourceNode = CreateNode();
-        sourceNode.Value = 15.0f;
-        NodeBlocks_.push_back(sourceNode);
+        const std::string_view iconKey = definition.Visual.IconKey;
 
-        NodeBlock outputNode = CreateNode();
-        NodeBlocks_.push_back(outputNode);
+        if (iconKey == "lever")
+        {
+            return RedLogic::EEditorIcon::Lever;
+        }
 
-        NodeLinks_.push_back({ NextIdentifier_++, sourceNode.OutputAttribute, outputNode.InputAttribute });
+        if (iconKey == "button")
+        {
+            return RedLogic::EEditorIcon::Button;
+        }
+
+        if (iconKey == "clock")
+        {
+            return RedLogic::EEditorIcon::Clock;
+        }
+
+        if (iconKey == "torch")
+        {
+            return RedLogic::EEditorIcon::Torch;
+        }
+
+        if (iconKey == "repeater")
+        {
+            return RedLogic::EEditorIcon::Repeater;
+        }
+
+        if (iconKey == "lamp")
+        {
+            return RedLogic::EEditorIcon::Lamp;
+        }
+
+        if (iconKey == "probe")
+        {
+            return RedLogic::EEditorIcon::Probe;
+        }
+
+        switch (definition.Visual.Category)
+        {
+        case RedLogic::EComponentVisualCategory::Source:
+            return RedLogic::EEditorIcon::Lever;
+        case RedLogic::EComponentVisualCategory::Control:
+            return RedLogic::EEditorIcon::Button;
+        case RedLogic::EComponentVisualCategory::Timing:
+            return RedLogic::EEditorIcon::Clock;
+        case RedLogic::EComponentVisualCategory::Logic:
+            return RedLogic::EEditorIcon::Torch;
+        case RedLogic::EComponentVisualCategory::Routing:
+            return RedLogic::EEditorIcon::Module;
+        case RedLogic::EComponentVisualCategory::Indicator:
+            return RedLogic::EEditorIcon::Lamp;
+        case RedLogic::EComponentVisualCategory::Display:
+            return RedLogic::EEditorIcon::Module;
+        case RedLogic::EComponentVisualCategory::ModuleInterface:
+            return RedLogic::EEditorIcon::Module;
+        }
+
+        return RedLogic::EEditorIcon::Module;
     }
 
-    void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size)
+    std::string FormatPropertyValue(const RedLogic::PropertyValue& value)
+    {
+        if (value.Is<bool>())
+        {
+            return value.Get<bool>() ? "On" : "Off";
+        }
+
+        if (value.Is<std::int64_t>())
+        {
+            return std::to_string(value.Get<std::int64_t>());
+        }
+
+        if (value.Is<double>())
+        {
+            std::ostringstream stream;
+            stream << std::setprecision(4) << value.Get<double>();
+
+            return stream.str();
+        }
+
+        if (value.Is<std::string>())
+        {
+            return value.Get<std::string>();
+        }
+
+        return value.Get<RedLogic::PropertyEnumValue>().Value();
+    }
+
+    void RenderTitleIcon(const RedLogic::EEditorIcon icon)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        ImGui::Dummy(ImVec2(metrics.IconSize, metrics.IconSize));
+
+        RedLogic::EditorDraw::Icon(*ImGui::GetWindowDrawList(), icon, ImGui::GetItemRectMin(),
+            ImGui::GetItemRectMax(), RedLogic::EditorTheme::Color(colors.TextPrimary),
+            RedLogic::EditorTheme::Color(colors.SignalOff));
+    }
+
+    void RenderOutputLabel(const std::string& label)
+    {
+        const float availableWidth = RedLogic::EditorTheme::Metrics().NodeControlWidth;
+        const float labelWidth = ImGui::CalcTextSize(label.c_str()).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(availableWidth - labelWidth, 0.0f));
+        ImGui::TextUnformatted(label.c_str());
+    }
+}
+
+namespace RedLogic
+{
+    void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
+        CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        ImGui::TextUnformatted("CIRCUIT  /  root");
+
+        const ModuleId moduleId = document.RootModuleId();
+        const ModuleDefinition* const module = document.FindModule(moduleId);
+        const std::string_view moduleName = module == nullptr ? "missing root" : module->Name;
+
+        ImGui::TextUnformatted("CIRCUIT  /");
         ImGui::SameLine();
-        ImGui::TextDisabled("A: add test node");
+        ImGui::TextUnformatted(moduleName.data(), moduleName.data() + moduleName.size());
         ImGui::Separator();
 
         ImNodes::BeginNodeEditor();
 
-        if (InitialPositionsPending_)
+        if (module != nullptr)
         {
-            ImNodes::SetNodeGridSpacePos(NodeBlocks_[0].Identifier, ImVec2(80.0f, 80.0f));
-            ImNodes::SetNodeGridSpacePos(NodeBlocks_[1].Identifier, ImVec2(360.0f, 200.0f));
-            InitialPositionsPending_ = false;
-        }
-
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImNodes::IsEditorHovered() && ImGui::IsKeyReleased(ImGuiKey_A))
-        {
-            NodeBlock node = CreateNode();
-
-            ImNodes::SetNodeScreenSpacePos(node.Identifier, ImGui::GetMousePos());
-            ImNodes::SnapNodeToGrid(node.Identifier);
-            NodeBlocks_.push_back(node);
-        }
-
-        for (NodeBlock& block : NodeBlocks_)
-        {
-            RenderNode(block);
-        }
-
-        for (const NodeLink& link : NodeLinks_)
-        {
-            const auto source = std::find_if(NodeBlocks_.begin(), NodeBlocks_.end(), [&link](const NodeBlock& block)
+            for (const auto& [nodeId, component] : module->Graph.Nodes())
             {
-                return block.OutputAttribute == link.StartAttribute || block.OutputAttribute == link.EndAttribute;
-            });
-            const int strength = source == NodeBlocks_.end() ? 0 : std::clamp(static_cast<int>(std::lround(source->Value)), 0, 15);
+                const bool needsInitialPosition = !editorIds.ContainsNode(nodeId);
+                const int editorNodeId = editorIds.NodeIdFor(nodeId);
 
-            if (strength > 0)
-            {
-                ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(EditorTheme::SignalColor(strength)));
-                ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, EditorTheme::Metrics().ActiveLinkWidth);
+                if (needsInitialPosition)
+                {
+                    const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+                    const ImVec2 gridPosition = position == nullptr ? ImVec2(0.0f, 0.0f) : ImVec2(position->X, position->Y);
+                    ImNodes::SetNodeGridSpacePos(editorNodeId, gridPosition);
+                }
+
+                const ComponentDefinition* const definition = componentRegistry.Find(component.TypeId());
+
+                if (definition == nullptr)
+                {
+                    RenderUnknownNode(component, editorIds);
+                }
+                else
+                {
+                    RenderNode(component, *definition, editorIds);
+                }
             }
 
-            ImNodes::Link(link.Identifier, link.StartAttribute, link.EndAttribute);
-
-            if (strength > 0)
+            for (const auto& [connectionId, connection] : module->Graph.Connections())
             {
-                ImNodes::PopStyleVar();
-                ImNodes::PopColorStyle();
+                const EditorPortEndpoint source
+                {
+                    connection.SourceNodeId(),
+                    connection.SourcePortKey(),
+                    EEditorPortDirection::Output
+                };
+                const EditorPortEndpoint destination
+                {
+                    connection.DestinationNodeId(),
+                    connection.DestinationPortKey(),
+                    EEditorPortDirection::Input
+                };
+
+                ImNodes::Link(editorIds.ConnectionIdFor(connectionId), editorIds.PortIdFor(source),
+                    editorIds.PortIdFor(destination));
             }
         }
 
         ImNodes::EndNodeEditor();
 
-        NodeLink newLink;
-
-        if (ImNodes::IsLinkCreated(&newLink.StartAttribute, &newLink.EndAttribute))
+        if (module != nullptr)
         {
-            newLink.Identifier = NextIdentifier_++;
-            NodeLinks_.push_back(newLink);
-        }
-
-        int destroyedLinkIdentifier = 0;
-
-        if (ImNodes::IsLinkDestroyed(&destroyedLinkIdentifier))
-        {
-            const auto iterator = std::find_if(NodeLinks_.begin(), NodeLinks_.end(), [destroyedLinkIdentifier](const NodeLink& link)
+            for (const auto& [nodeId, component] : module->Graph.Nodes())
             {
-                return link.Identifier == destroyedLinkIdentifier;
-            });
-
-            assert(iterator != NodeLinks_.end());
-
-            if (iterator != NodeLinks_.end())
-            {
-                NodeLinks_.erase(iterator);
+                static_cast<void>(component);
+                const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.NodeIdFor(nodeId));
+                document.EditorMetadata().SetNodePosition(moduleId, nodeId, { position.x, position.y });
             }
         }
 
         ImGui::EndChild();
     }
 
-    NodeCanvas::NodeBlock NodeCanvas::CreateNode()
+    void NodeCanvas::RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
+        EditorIdRegistry& editorIds)
     {
-        NodeBlock node;
-        node.Identifier = NextIdentifier_++;
-        node.InputAttribute = NextIdentifier_++;
-        node.ValueAttribute = NextIdentifier_++;
-        node.OutputAttribute = NextIdentifier_++;
-
-        return node;
-    }
-
-    void NodeCanvas::RenderNode(NodeBlock& block)
-    {
-        const EditorMetrics& metrics = EditorTheme::Metrics();
-        const int outputStrength = std::clamp(static_cast<int>(std::lround(block.Value)), 0, 15);
-        ImNodes::BeginNode(block.Identifier);
+        const int editorNodeId = editorIds.NodeIdFor(component.Id());
+        const std::string& label = component.DisplayLabel().empty() ? definition.DisplayName : component.DisplayLabel();
+        ImNodes::BeginNode(editorNodeId);
 
         ImNodes::BeginNodeTitleBar();
-        ImGui::TextUnformatted("TestNode");
+        RenderTitleIcon(IconForDefinition(definition));
+        ImGui::SameLine();
+        ImGui::TextUnformatted(label.c_str());
         ImNodes::EndNodeTitleBar();
 
-        ImNodes::BeginInputAttribute(block.InputAttribute);
-        ImGui::TextUnformatted("Input");
-        ImNodes::EndInputAttribute();
+        for (const PortDefinition& input : definition.Inputs)
+        {
+            const EditorPortEndpoint endpoint { component.Id(), input.Key, EEditorPortDirection::Input };
+            ImNodes::BeginInputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
+            ImGui::TextUnformatted(input.DisplayName.c_str());
+            ImNodes::EndInputAttribute();
+        }
 
-        ImNodes::BeginStaticAttribute(block.ValueAttribute);
-        ImGui::PushItemWidth(metrics.NodeControlWidth);
-        ImGui::DragFloat("Value", &block.Value, 0.01f, 0.0f, 15.0f);
-        ImGui::PopItemWidth();
-        ImNodes::EndStaticAttribute();
+        const bool hasSummary = std::ranges::any_of(definition.Properties, [](const PropertyDefinition& property)
+        {
+            return property.Key != "label";
+        });
 
-        ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(outputStrength)));
-        ImNodes::BeginOutputAttribute(block.OutputAttribute, ImNodesPinShape_CircleFilled);
+        if (hasSummary)
+        {
+            ImNodes::BeginStaticAttribute(editorIds.NodeContentIdFor(component.Id()));
 
-        const float textWidth = ImGui::CalcTextSize("Output").x;
+            for (const PropertyDefinition& property : definition.Properties)
+            {
+                if (property.Key == "label")
+                {
+                    continue;
+                }
 
-        ImGui::Indent(metrics.NodeControlWidth + ImGui::CalcTextSize("Value").x - textWidth);
-        ImGui::TextUnformatted("Output");
-        ImNodes::EndOutputAttribute();
-        ImNodes::PopColorStyle();
+                const auto valueIterator = component.PropertyValues().find(property.Key);
+                const PropertyValue& value = valueIterator == component.PropertyValues().end()
+                    ? property.DefaultValue : valueIterator->second;
+                const std::string summary = property.DisplayName + ": " + FormatPropertyValue(value);
+                ImGui::TextDisabled("%s", summary.c_str());
+            }
 
+            ImNodes::EndStaticAttribute();
+        }
+
+        for (const PortDefinition& output : definition.Outputs)
+        {
+            const EditorPortEndpoint endpoint { component.Id(), output.Key, EEditorPortDirection::Output };
+            ImNodes::BeginOutputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
+            RenderOutputLabel(output.DisplayName);
+            ImNodes::EndOutputAttribute();
+        }
+
+        ImNodes::EndNode();
+    }
+
+    void NodeCanvas::RenderUnknownNode(const ComponentInstance& component, EditorIdRegistry& editorIds)
+    {
+        ImNodes::BeginNode(editorIds.NodeIdFor(component.Id()));
+        ImNodes::BeginNodeTitleBar();
+        ImGui::TextUnformatted(component.DisplayLabel().c_str());
+        ImNodes::EndNodeTitleBar();
+        ImGui::TextColored(EditorTheme::Colors().Error, "Unknown component: %s", component.TypeId().Value().c_str());
         ImNodes::EndNode();
     }
 }

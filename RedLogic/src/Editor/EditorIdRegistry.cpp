@@ -1,0 +1,82 @@
+#include "Editor/EditorIdRegistry.h"
+
+#include <limits>
+#include <stdexcept>
+
+namespace RedLogic
+{
+    bool EditorIdRegistry::ContainsNode(const NodeId nodeId) const noexcept
+    {
+        return NodeIds_.contains(nodeId);
+    }
+
+    int EditorIdRegistry::NodeIdFor(const NodeId nodeId)
+    {
+        const auto iterator = NodeIds_.find(nodeId);
+
+        if (iterator != NodeIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        NodeIds_.try_emplace(nodeId, editorId);
+
+        return editorId;
+    }
+
+    int EditorIdRegistry::NodeContentIdFor(const NodeId nodeId)
+    {
+        const auto iterator = NodeContentIds_.find(nodeId);
+
+        if (iterator != NodeContentIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        NodeContentIds_.try_emplace(nodeId, editorId);
+
+        return editorId;
+    }
+
+    int EditorIdRegistry::ConnectionIdFor(const ConnectionId connectionId)
+    {
+        const auto iterator = ConnectionIds_.find(connectionId);
+
+        if (iterator != ConnectionIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        ConnectionIds_.try_emplace(connectionId, editorId);
+
+        return editorId;
+    }
+
+    int EditorIdRegistry::PortIdFor(const EditorPortEndpoint& endpoint)
+    {
+        const auto iterator = PortIds_.find(endpoint);
+
+        if (iterator != PortIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        PortIds_.try_emplace(endpoint, editorId);
+
+        return editorId;
+    }
+
+    int EditorIdRegistry::AllocateId()
+    {
+        if (NextId_ == std::numeric_limits<int>::max())
+        {
+            throw std::overflow_error("ImNodes editor ID space exhausted");
+        }
+
+        return NextId_++;
+    }
+}

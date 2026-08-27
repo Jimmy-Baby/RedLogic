@@ -24,6 +24,8 @@ bool ComponentRegistryUniqueTypeIdTest();
 bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
+bool EditorIdRegistryMappingTest();
+bool StartupCircuitDocumentTest();
 
 int main()
 {
@@ -50,7 +52,9 @@ int main()
         TestHarness::TestCase { "Component registry unique type IDs", ComponentRegistryUniqueTypeIdTest },
         TestHarness::TestCase { "Component definition unique port keys", ComponentRegistryUniquePortKeyTest },
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },
-        TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest }
+        TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
+        TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
+        TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest }
     };
 
     return TestHarness::Run(tests);

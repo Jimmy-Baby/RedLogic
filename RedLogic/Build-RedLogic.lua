@@ -6,8 +6,10 @@ project "RedLogic"
    files
    {
       "src/RedLogic.cpp",
-      "src/NodeEditor/**.h",
-      "src/NodeEditor/**.cpp"
+      "src/Editor/**.h",
+      "src/Editor/**.cpp",
+      "src/Platform/**.h",
+      "src/Platform/**.cpp"
    }
 
    includedirs

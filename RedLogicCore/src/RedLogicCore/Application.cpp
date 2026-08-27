@@ -2,8 +2,8 @@
 
 namespace RedLogic
 {
-	std::string_view ApplicationName() noexcept
-	{
-		return "RedLogic";
-	}
+    std::string_view ApplicationName() noexcept
+    {
+        return "RedLogic";
+    }
 }

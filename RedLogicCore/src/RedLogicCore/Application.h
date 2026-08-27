@@ -4,5 +4,5 @@
 
 namespace RedLogic
 {
-	[[nodiscard]] std::string_view ApplicationName() noexcept;
+    [[nodiscard]] std::string_view ApplicationName() noexcept;
 }

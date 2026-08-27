@@ -6,10 +6,10 @@ bool CoreApplicationNameSmokeTest();
 
 int main()
 {
-	constexpr std::array Tests
-	{
-		TestHarness::TestCase { "RedLogicCore application name", CoreApplicationNameSmokeTest }
-	};
+    constexpr std::array tests
+    {
+        TestHarness::TestCase { "RedLogicCore application name", CoreApplicationNameSmokeTest }
+    };
 
-	return TestHarness::Run(Tests);
+    return TestHarness::Run(tests);
 }

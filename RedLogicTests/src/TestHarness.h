@@ -5,13 +5,13 @@
 
 namespace TestHarness
 {
-	using TestFunction = bool (*)();
+    using TestFunction = bool (*)();
 
-	struct TestCase
-	{
-		std::string_view Name;
-		TestFunction Function;
-	};
+    struct TestCase
+    {
+        std::string_view Name;
+        TestFunction Function;
+    };
 
-	int Run(std::span<const TestCase> Tests);
+    int Run(std::span<const TestCase> tests);
 }

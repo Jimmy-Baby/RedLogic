@@ -2,5 +2,5 @@
 
 bool CoreApplicationNameSmokeTest()
 {
-	return RedLogic::ApplicationName() == "RedLogic";
+    return RedLogic::ApplicationName() == "RedLogic";
 }

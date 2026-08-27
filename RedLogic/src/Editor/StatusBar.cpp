@@ -6,13 +6,14 @@
 
 namespace RedLogic
 {
-    void StatusBar::Render(const float height, const std::string_view simulationStatus)
+    void StatusBar::Render(const float height, const std::string_view documentName, const std::string_view moduleName,
+        const bool documentDirty, const std::string_view simulationStatus)
     {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::Colors().MenuBar);
         ImGui::BeginChild("StatusBar", ImVec2(0.0f, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        ImGui::TextUnformatted("Untitled *");
+        ImGui::Text("%.*s%s", static_cast<int>(documentName.size()), documentName.data(), documentDirty ? " *" : "");
         ImGui::SameLine();
-        ImGui::TextDisabled("|  root");
+        ImGui::TextDisabled("|  %.*s", static_cast<int>(moduleName.size()), moduleName.data());
         ImGui::SameLine();
         ImGui::TextDisabled("|  %.*s", static_cast<int>(simulationStatus.size()), simulationStatus.data());
 

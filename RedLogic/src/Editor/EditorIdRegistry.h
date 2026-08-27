@@ -3,6 +3,7 @@
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <map>
+#include <optional>
 
 namespace RedLogic
 {
@@ -29,6 +30,8 @@ namespace RedLogic
         [[nodiscard]] int NodeContentIdFor(NodeId nodeId);
         [[nodiscard]] int ConnectionIdFor(ConnectionId connectionId);
         [[nodiscard]] int PortIdFor(const EditorPortEndpoint& endpoint);
+        [[nodiscard]] std::optional<NodeId> FindNodeId(int editorNodeId) const noexcept;
+        [[nodiscard]] std::optional<ConnectionId> FindConnectionId(int editorConnectionId) const noexcept;
 
     private:
         [[nodiscard]] int AllocateId();

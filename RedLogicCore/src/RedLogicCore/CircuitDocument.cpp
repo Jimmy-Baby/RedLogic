@@ -1,6 +1,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -255,9 +256,30 @@ namespace RedLogic
     bool CircuitDocument::AddModule(const ModuleId id, ModuleDefinition definition)
     {
         const auto [iterator, inserted] = Modules_.try_emplace(id, std::move(definition));
-        static_cast<void>(iterator);
 
-        return inserted;
+        if (!inserted)
+        {
+            return false;
+        }
+
+        for (const auto& [nodeId, component] : iterator->second.Graph.Nodes())
+        {
+            static_cast<void>(component);
+            const std::uint64_t nodeIdValue = nodeId.Value();
+
+            if (nodeIdValue == std::numeric_limits<std::uint64_t>::max())
+            {
+                NodeIdsExhausted_ = true;
+            }
+            else if (!NodeIdsExhausted_ && nodeIdValue >= NextNodeIdValue_)
+            {
+                NextNodeIdValue_ = nodeIdValue + 1;
+            }
+        }
+
+        Dirty_ = true;
+
+        return true;
     }
 
     const ModuleDefinition* CircuitDocument::FindModule(const ModuleId id) const noexcept
@@ -279,12 +301,112 @@ namespace RedLogic
             return false;
         }
 
-        return Modules_.erase(id) != 0;
+        const bool removed = Modules_.erase(id) != 0;
+        Dirty_ |= removed;
+
+        return removed;
     }
 
     const CircuitDocument::ModuleTable& CircuitDocument::Modules() const noexcept
     {
         return Modules_;
+    }
+
+    std::optional<NodeId> CircuitDocument::CreateNode(const ModuleId moduleId, ComponentTypeId typeId,
+        std::string displayLabel, ComponentPropertyValues propertyValues, const NodePosition position,
+        const std::optional<ModuleId> referencedModuleId)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end() || NodeIdsExhausted_)
+        {
+            return std::nullopt;
+        }
+
+        const NodeId nodeId(NextNodeIdValue_);
+
+        if (NextNodeIdValue_ == std::numeric_limits<std::uint64_t>::max())
+        {
+            NodeIdsExhausted_ = true;
+        }
+        else
+        {
+            ++NextNodeIdValue_;
+        }
+
+        const bool added = moduleIterator->second.Graph.AddNode(ComponentInstance(nodeId, std::move(typeId),
+            std::move(displayLabel), std::move(propertyValues), referencedModuleId));
+
+        if (!added)
+        {
+            throw std::logic_error("Circuit document node allocator produced a duplicate ID");
+        }
+
+        EditorMetadata_.SetNodePosition(moduleId, nodeId, position);
+        Dirty_ = true;
+
+        return nodeId;
+    }
+
+    bool CircuitDocument::RemoveNode(const ModuleId moduleId, const NodeId nodeId)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end() || !moduleIterator->second.Graph.RemoveNode(nodeId))
+        {
+            return false;
+        }
+
+        static_cast<void>(EditorMetadata_.RemoveNodePosition(moduleId, nodeId));
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::RemoveConnection(const ModuleId moduleId, const ConnectionId connectionId)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end() || !moduleIterator->second.Graph.RemoveConnection(connectionId))
+        {
+            return false;
+        }
+
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::SetNodePosition(const ModuleId moduleId, const NodeId nodeId, const NodePosition position)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end() || moduleIterator->second.Graph.FindNode(nodeId) == nullptr)
+        {
+            return false;
+        }
+
+        const NodePosition* const existingPosition = EditorMetadata_.FindNodePosition(moduleId, nodeId);
+
+        if (existingPosition != nullptr && *existingPosition == position)
+        {
+            return false;
+        }
+
+        EditorMetadata_.SetNodePosition(moduleId, nodeId, position);
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::IsDirty() const noexcept
+    {
+        return Dirty_;
+    }
+
+    void CircuitDocument::MarkClean() noexcept
+    {
+        Dirty_ = false;
     }
 
     CircuitEditorMetadata& CircuitDocument::EditorMetadata() noexcept

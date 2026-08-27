@@ -30,6 +30,7 @@ namespace RedLogic
 
         document.EditorMetadata().SetNodePosition(rootModuleId, leverNodeId, { 80.0f, 80.0f });
         document.EditorMetadata().SetNodePosition(rootModuleId, lampNodeId, { 360.0f, 200.0f });
+        document.MarkClean();
 
         return document;
     }

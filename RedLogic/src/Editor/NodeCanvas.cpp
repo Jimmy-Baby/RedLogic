@@ -4,77 +4,23 @@
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
+#include <cstring>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <imgui.h>
 #include <ImNodes.h>
 
 namespace
 {
-    RedLogic::EEditorIcon IconForDefinition(const RedLogic::ComponentDefinition& definition)
-    {
-        const std::string_view iconKey = definition.Visual.IconKey;
-
-        if (iconKey == "lever")
-        {
-            return RedLogic::EEditorIcon::Lever;
-        }
-
-        if (iconKey == "button")
-        {
-            return RedLogic::EEditorIcon::Button;
-        }
-
-        if (iconKey == "clock")
-        {
-            return RedLogic::EEditorIcon::Clock;
-        }
-
-        if (iconKey == "torch")
-        {
-            return RedLogic::EEditorIcon::Torch;
-        }
-
-        if (iconKey == "repeater")
-        {
-            return RedLogic::EEditorIcon::Repeater;
-        }
-
-        if (iconKey == "lamp")
-        {
-            return RedLogic::EEditorIcon::Lamp;
-        }
-
-        if (iconKey == "probe")
-        {
-            return RedLogic::EEditorIcon::Probe;
-        }
-
-        switch (definition.Visual.Category)
-        {
-        case RedLogic::EComponentVisualCategory::Source:
-            return RedLogic::EEditorIcon::Lever;
-        case RedLogic::EComponentVisualCategory::Control:
-            return RedLogic::EEditorIcon::Button;
-        case RedLogic::EComponentVisualCategory::Timing:
-            return RedLogic::EEditorIcon::Clock;
-        case RedLogic::EComponentVisualCategory::Logic:
-            return RedLogic::EEditorIcon::Torch;
-        case RedLogic::EComponentVisualCategory::Routing:
-            return RedLogic::EEditorIcon::Module;
-        case RedLogic::EComponentVisualCategory::Indicator:
-            return RedLogic::EEditorIcon::Lamp;
-        case RedLogic::EComponentVisualCategory::Display:
-            return RedLogic::EEditorIcon::Module;
-        case RedLogic::EComponentVisualCategory::ModuleInterface:
-            return RedLogic::EEditorIcon::Module;
-        }
-
-        return RedLogic::EEditorIcon::Module;
-    }
+    constexpr const char* KComponentPayloadType = "REDLOGIC_COMPONENT";
+    constexpr float KGhostWidth = 180.0f;
+    constexpr float KGhostHeight = 64.0f;
 
     std::string FormatPropertyValue(const RedLogic::PropertyValue& value)
     {
@@ -122,18 +68,43 @@ namespace
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(availableWidth - labelWidth, 0.0f));
         ImGui::TextUnformatted(label.c_str());
     }
+
+    RedLogic::NodePosition ScreenToNodePosition(const ImVec2& screenPosition, const ImVec2& canvasMinimum)
+    {
+        const ImVec2 panning = ImNodes::EditorContextGetPanning();
+
+        return
+        {
+            screenPosition.x - canvasMinimum.x - panning.x - (KGhostWidth * 0.5f),
+            screenPosition.y - canvasMinimum.y - panning.y - (KGhostHeight * 0.5f)
+        };
+    }
+
+    bool IsEmptyCanvasHovered()
+    {
+        int hoveredId = 0;
+
+        return ImNodes::IsEditorHovered() && !ImNodes::IsNodeHovered(&hoveredId)
+            && !ImNodes::IsLinkHovered(&hoveredId) && !ImNodes::IsPinHovered(&hoveredId);
+    }
 }
 
 namespace RedLogic
 {
+    void NodeCanvas::BeginPlacement(ComponentTypeId typeId)
+    {
+        PlacementTypeId_ = std::move(typeId);
+    }
+
     void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
-        CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds)
+        CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds,
+        const bool deleteRequested)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-        const ModuleId moduleId = document.RootModuleId();
-        const ModuleDefinition* const module = document.FindModule(moduleId);
+        ActiveModuleId_ = document.RootModuleId();
+        const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
         const std::string_view moduleName = module == nullptr ? "missing root" : module->Name;
 
         ImGui::TextUnformatted("CIRCUIT  /");
@@ -152,7 +123,7 @@ namespace RedLogic
 
                 if (needsInitialPosition)
                 {
-                    const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+                    const NodePosition* const position = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
                     const ImVec2 gridPosition = position == nullptr ? ImVec2(0.0f, 0.0f) : ImVec2(position->X, position->Y);
                     ImNodes::SetNodeGridSpacePos(editorNodeId, gridPosition);
                 }
@@ -191,17 +162,271 @@ namespace RedLogic
 
         ImNodes::EndNodeEditor();
 
+        const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
+        const ImVec2 canvasMaximum = ImGui::GetItemRectMax();
+        const ComponentDefinition* droppedDefinition = nullptr;
+        NodePosition droppedPosition;
+        bool dragPreviewActive = false;
+
+        if (ImGui::BeginDragDropTarget())
+        {
+            const ImGuiPayload* const payload = ImGui::AcceptDragDropPayload(KComponentPayloadType,
+                ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
+
+            if (payload != nullptr && payload->Data != nullptr && payload->DataSize > 1)
+            {
+                const char* const typeIdText = static_cast<const char*>(payload->Data);
+                const std::size_t typeIdLength = static_cast<std::size_t>(payload->DataSize - 1);
+
+                if (std::strlen(typeIdText) == typeIdLength)
+                {
+                    const ComponentDefinition* const definition = componentRegistry.Find(
+                        ComponentTypeId(std::string_view(typeIdText, typeIdLength)));
+
+                    if (definition != nullptr)
+                    {
+                        dragPreviewActive = true;
+                        RenderPlacementGhost(*definition, canvasMinimum, canvasMaximum);
+
+                        if (payload->IsDelivery())
+                        {
+                            droppedDefinition = definition;
+                            droppedPosition = ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum);
+                        }
+                    }
+                }
+            }
+
+            ImGui::EndDragDropTarget();
+        }
+
         if (module != nullptr)
         {
             for (const auto& [nodeId, component] : module->Graph.Nodes())
             {
                 static_cast<void>(component);
                 const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.NodeIdFor(nodeId));
-                document.EditorMetadata().SetNodePosition(moduleId, nodeId, { position.x, position.y });
+                static_cast<void>(document.SetNodePosition(ActiveModuleId_, nodeId, { position.x, position.y }));
             }
         }
 
+        if (droppedDefinition != nullptr)
+        {
+            PendingSelectionNode_ = CreateNode(document, *droppedDefinition, droppedPosition);
+            PlacementTypeId_.reset();
+        }
+
+        if (PendingSelectionNode_.has_value() && editorIds.ContainsNode(*PendingSelectionNode_))
+        {
+            const int editorNodeId = editorIds.NodeIdFor(*PendingSelectionNode_);
+            ImNodes::ClearNodeSelection();
+            ImNodes::ClearLinkSelection();
+            ImNodes::SelectNode(editorNodeId);
+            PendingSelectionNode_.reset();
+        }
+
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape))
+        {
+            PlacementTypeId_.reset();
+        }
+
+        const bool keyboardDelete = !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete);
+
+        if (deleteRequested || keyboardDelete)
+        {
+            DeleteSelection(document, editorIds);
+        }
+
+        const bool emptyCanvasHovered = IsEmptyCanvasHovered();
+
+        const ImGuiIO& io = ImGui::GetIO();
+        const float contextDragThresholdSquared = io.MouseDragThreshold * io.MouseDragThreshold;
+        const bool contextClick = ImGui::IsMouseReleased(ImGuiMouseButton_Right)
+            && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= contextDragThresholdSquared;
+
+        if (emptyCanvasHovered && contextClick)
+        {
+            PlacementTypeId_.reset();
+            ContextMenuPosition_ = ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum);
+            ImGui::OpenPopup("CanvasCreationMenu");
+        }
+
+        RenderCreationMenu(document, componentRegistry);
+
+        if (PlacementTypeId_.has_value())
+        {
+            const ComponentDefinition* const definition = componentRegistry.Find(*PlacementTypeId_);
+
+            if (definition == nullptr)
+            {
+                PlacementTypeId_.reset();
+            }
+            else if (ImNodes::IsEditorHovered())
+            {
+                RenderPlacementGhost(*definition, canvasMinimum, canvasMaximum);
+
+                if (emptyCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                {
+                    PendingSelectionNode_ = CreateNode(document, *definition,
+                        ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum));
+                    PlacementTypeId_.reset();
+                }
+            }
+        }
+
+        const ModuleDefinition* const currentModule = document.FindModule(ActiveModuleId_);
+
+        if (currentModule != nullptr && currentModule->Graph.Nodes().empty()
+            && !PlacementTypeId_.has_value() && !dragPreviewActive)
+        {
+            constexpr const char* guidance = "Drag a component here, click one in the palette, or right-click to create";
+            const ImVec2 textSize = ImGui::CalcTextSize(guidance);
+            const ImVec2 textPosition((canvasMinimum.x + canvasMaximum.x - textSize.x) * 0.5f,
+                (canvasMinimum.y + canvasMaximum.y - textSize.y) * 0.5f);
+            ImDrawList* const drawList = ImGui::GetForegroundDrawList();
+            drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+            drawList->AddText(textPosition, EditorTheme::Color(EditorTheme::Colors().TextDisabled), guidance);
+            drawList->PopClipRect();
+        }
+
         ImGui::EndChild();
+    }
+
+    std::optional<NodeId> NodeCanvas::CreateNode(CircuitDocument& document,
+        const ComponentDefinition& definition, const NodePosition position)
+    {
+        ComponentPropertyValues propertyValues;
+
+        for (const PropertyDefinition& property : definition.Properties)
+        {
+            propertyValues.try_emplace(property.Key, property.DefaultValue);
+        }
+
+        return document.CreateNode(ActiveModuleId_, definition.TypeId, definition.DisplayName,
+            std::move(propertyValues), position);
+    }
+
+    void NodeCanvas::DeleteSelection(CircuitDocument& document, EditorIdRegistry& editorIds)
+    {
+        const int selectedLinkCount = ImNodes::NumSelectedLinks();
+        std::vector<int> selectedLinkIds(static_cast<std::size_t>(selectedLinkCount));
+
+        if (!selectedLinkIds.empty())
+        {
+            ImNodes::GetSelectedLinks(selectedLinkIds.data());
+        }
+
+        const int selectedNodeCount = ImNodes::NumSelectedNodes();
+        std::vector<int> selectedNodeIds(static_cast<std::size_t>(selectedNodeCount));
+
+        if (!selectedNodeIds.empty())
+        {
+            ImNodes::GetSelectedNodes(selectedNodeIds.data());
+        }
+
+        ImNodes::ClearLinkSelection();
+        ImNodes::ClearNodeSelection();
+
+        for (const int editorConnectionId : selectedLinkIds)
+        {
+            const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(editorConnectionId);
+
+            if (connectionId.has_value())
+            {
+                static_cast<void>(document.RemoveConnection(ActiveModuleId_, *connectionId));
+            }
+        }
+
+        for (const int editorNodeId : selectedNodeIds)
+        {
+            const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+
+            if (nodeId.has_value())
+            {
+                static_cast<void>(document.RemoveNode(ActiveModuleId_, *nodeId));
+            }
+        }
+    }
+
+    void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry)
+    {
+        if (!ImGui::BeginPopup("CanvasCreationMenu"))
+        {
+            return;
+        }
+
+        ImGui::TextDisabled("Create component");
+        ImGui::Separator();
+
+        std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
+
+        for (const auto& [typeId, definition] : componentRegistry.Definitions())
+        {
+            static_cast<void>(typeId);
+            categories[definition.Category].push_back(&definition);
+        }
+
+        for (const auto& [category, definitions] : categories)
+        {
+            if (!ImGui::BeginMenu(category.c_str()))
+            {
+                continue;
+            }
+
+            for (const ComponentDefinition* const definition : definitions)
+            {
+                const EditorMetrics& metrics = EditorTheme::Metrics();
+                const std::string menuLabel = "    " + definition->DisplayName;
+                const bool selected = ImGui::MenuItem(menuLabel.c_str());
+                const ImVec2 itemMinimum = ImGui::GetItemRectMin();
+                const float iconTop = itemMinimum.y + ((ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5f);
+                const ImVec2 iconMinimum(itemMinimum.x + metrics.ItemInnerSpacing.x, iconTop);
+                const ImVec2 iconMaximum(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize);
+                EditorDraw::Icon(*ImGui::GetWindowDrawList(), EditorDraw::ComponentIcon(*definition),
+                    iconMinimum, iconMaximum, EditorTheme::Color(EditorTheme::Colors().TextPrimary),
+                    EditorTheme::Color(EditorTheme::Colors().SignalHigh));
+
+                if (selected && ContextMenuPosition_.has_value())
+                {
+                    PendingSelectionNode_ = CreateNode(document, *definition, *ContextMenuPosition_);
+                }
+
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::SetTooltip("%s", definition->Description.c_str());
+                }
+            }
+
+            ImGui::EndMenu();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    void NodeCanvas::RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum,
+        const ImVec2& canvasMaximum) const
+    {
+        const EditorColors& colors = EditorTheme::Colors();
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+        const ImVec2 mousePosition = ImGui::GetMousePos();
+        const ImVec2 minimum(mousePosition.x - (KGhostWidth * 0.5f), mousePosition.y - (KGhostHeight * 0.5f));
+        const ImVec2 maximum(minimum.x + KGhostWidth, minimum.y + KGhostHeight);
+        ImDrawList* const drawList = ImGui::GetForegroundDrawList();
+        drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+        drawList->AddRectFilled(minimum, maximum, EditorTheme::Color(ImVec4(
+            colors.NodeBody.x, colors.NodeBody.y, colors.NodeBody.z, 0.80f)), metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, EditorTheme::Color(colors.SelectionActive), metrics.FrameRadius,
+            ImDrawFlags_None, 2.0f);
+
+        const ImVec2 iconMinimum(minimum.x + metrics.ItemSpacing.x, minimum.y + metrics.ItemSpacing.y);
+        const ImVec2 iconMaximum(iconMinimum.x + metrics.PaletteIconSize, iconMinimum.y + metrics.PaletteIconSize);
+        EditorDraw::Icon(*drawList, EditorDraw::ComponentIcon(definition), iconMinimum, iconMaximum,
+            EditorTheme::Color(colors.TextPrimary), EditorTheme::Color(colors.SignalHigh));
+        drawList->AddText(ImVec2(iconMaximum.x + metrics.ItemInnerSpacing.x, iconMinimum.y),
+            EditorTheme::Color(colors.TextPrimary), definition.DisplayName.c_str());
+        drawList->AddText(ImVec2(iconMinimum.x, maximum.y - metrics.ItemSpacing.y - ImGui::GetTextLineHeight()),
+            EditorTheme::Color(colors.TextSecondary), "Release or click to place  |  Esc to cancel");
+        drawList->PopClipRect();
     }
 
     void NodeCanvas::RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
@@ -212,7 +437,7 @@ namespace RedLogic
         ImNodes::BeginNode(editorNodeId);
 
         ImNodes::BeginNodeTitleBar();
-        RenderTitleIcon(IconForDefinition(definition));
+        RenderTitleIcon(EditorDraw::ComponentIcon(definition));
         ImGui::SameLine();
         ImGui::TextUnformatted(label.c_str());
         ImNodes::EndNodeTitleBar();

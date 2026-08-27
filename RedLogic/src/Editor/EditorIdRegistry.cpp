@@ -70,6 +70,32 @@ namespace RedLogic
         return editorId;
     }
 
+    std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept
+    {
+        for (const auto& [nodeId, mappedEditorId] : NodeIds_)
+        {
+            if (mappedEditorId == editorNodeId)
+            {
+                return nodeId;
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<ConnectionId> EditorIdRegistry::FindConnectionId(const int editorConnectionId) const noexcept
+    {
+        for (const auto& [connectionId, mappedEditorId] : ConnectionIds_)
+        {
+            if (mappedEditorId == editorConnectionId)
+            {
+                return connectionId;
+            }
+        }
+
+        return std::nullopt;
+    }
+
     int EditorIdRegistry::AllocateId()
     {
         if (NextId_ == std::numeric_limits<int>::max())

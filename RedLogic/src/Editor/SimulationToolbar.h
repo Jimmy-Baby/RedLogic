@@ -7,7 +7,7 @@ namespace RedLogic
     class SimulationToolbar final
     {
     public:
-        void Render(float height);
+        [[nodiscard]] bool Render(float height);
         std::string_view StatusText() const;
 
     private:

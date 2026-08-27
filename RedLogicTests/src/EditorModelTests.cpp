@@ -25,7 +25,10 @@ bool EditorIdRegistryMappingTest()
     return connectionId != nodeId && nodeId != nodeContentId && inputId != outputId
         && registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId
         && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId
-        && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId;
+        && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId
+        && registry.FindNodeId(nodeId) == RedLogic::NodeId(1)
+        && registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1)
+        && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value();
 }
 
 bool StartupCircuitDocumentTest()
@@ -65,7 +68,7 @@ bool StartupCircuitDocumentTest()
     const RedLogic::NodePosition* const lampPosition = document.EditorMetadata().FindNodePosition(
         document.RootModuleId(), lamp->Id());
 
-    return lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp"
+    return !document.IsDirty() && lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp"
         && lever->PropertyValues().at("initialState") == RedLogic::PropertyValue(false)
         && leverPosition != nullptr && *leverPosition == RedLogic::NodePosition { 80.0f, 80.0f }
         && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 200.0f };

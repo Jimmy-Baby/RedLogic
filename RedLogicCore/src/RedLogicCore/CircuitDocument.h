@@ -136,6 +136,16 @@ namespace RedLogic
         [[nodiscard]] bool RemoveModule(ModuleId id);
         [[nodiscard]] const ModuleTable& Modules() const noexcept;
 
+        [[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId,
+            std::string displayLabel, ComponentPropertyValues propertyValues, NodePosition position,
+            std::optional<ModuleId> referencedModuleId = std::nullopt);
+        [[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
+        [[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
+        [[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+
+        [[nodiscard]] bool IsDirty() const noexcept;
+        void MarkClean() noexcept;
+
         [[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
         [[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
 
@@ -145,5 +155,8 @@ namespace RedLogic
         ModuleId RootModuleId_;
         ModuleTable Modules_;
         CircuitEditorMetadata EditorMetadata_;
+        std::uint64_t NextNodeIdValue_ = 1;
+        bool NodeIdsExhausted_ = false;
+        bool Dirty_ = false;
     };
 }

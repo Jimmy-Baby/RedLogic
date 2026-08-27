@@ -2,17 +2,37 @@
 
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <imgui.h>
 
+namespace
+{
+    constexpr const char* KComponentPayloadType = "REDLOGIC_COMPONENT";
+
+    std::string Normalize(const std::string_view value)
+    {
+        std::string normalized(value);
+        std::ranges::transform(normalized, normalized.begin(), [](const unsigned char character)
+        {
+            return static_cast<char>(std::tolower(character));
+        });
+
+        return normalized;
+    }
+}
+
 namespace RedLogic
 {
-    void ComponentPalette::Render(const ImVec2& size)
+    void ComponentPalette::Render(const ImVec2& size, const ComponentRegistry& componentRegistry)
     {
         ImGui::BeginChild("ComponentPalette", size, true);
         ImGui::TextUnformatted("COMPONENTS");
@@ -20,40 +40,48 @@ namespace RedLogic
         ImGui::SetNextItemWidth(-1.0f);
         ImGui::InputTextWithHint("##ComponentSearch", "Search components", SearchText_.data(), SearchText_.size());
 
-        if (ImGui::CollapsingHeader("Sources", ImGuiTreeNodeFlags_DefaultOpen))
+        std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
+
+        for (const auto& [typeId, definition] : componentRegistry.Definitions())
         {
-            RenderEntry(EEditorIcon::Lever, "Lever", "Steady 0 or 15 signal");
-            RenderEntry(EEditorIcon::Button, "Button", "Timed pulse source");
-            RenderEntry(EEditorIcon::Clock, "Clock", "Periodic signal source");
+            static_cast<void>(typeId);
+
+            if (MatchesSearch(definition))
+            {
+                categories[definition.Category].push_back(&definition);
+            }
         }
 
-        if (ImGui::CollapsingHeader("Logic", ImGuiTreeNodeFlags_DefaultOpen))
+        for (const auto& [category, definitions] : categories)
         {
-            RenderEntry(EEditorIcon::Torch, "Torch", "Signal inverter");
-            RenderEntry(EEditorIcon::Probe, "Comparator", "Compare signal strengths");
+            if (!ImGui::CollapsingHeader(category.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                continue;
+            }
+
+            for (const ComponentDefinition* const definition : definitions)
+            {
+                RenderEntry(*definition);
+            }
         }
 
-        if (ImGui::CollapsingHeader("Timing", ImGuiTreeNodeFlags_DefaultOpen))
+        if (categories.empty())
         {
-            RenderEntry(EEditorIcon::Repeater, "Repeater", "Delayed signal propagation");
-        }
-
-        if (ImGui::CollapsingHeader("Output", ImGuiTreeNodeFlags_DefaultOpen))
-        {
-            RenderEntry(EEditorIcon::Lamp, "Lamp", "Powered-state display");
-            RenderEntry(EEditorIcon::Probe, "Probe", "Signal strength monitor");
-            RenderEntry(EEditorIcon::Module, "Hex Display", "Four-bit value display");
-        }
-
-        if (ImGui::CollapsingHeader("User Modules"))
-        {
-            RenderEntry(EEditorIcon::Module, "Counter", "Reusable circuit module");
+            ImGui::TextDisabled("No matching components");
         }
 
         ImGui::EndChild();
     }
 
-    bool ComponentPalette::MatchesSearch(const char* const label) const
+    std::optional<ComponentTypeId> ComponentPalette::ConsumePlacementRequest()
+    {
+        std::optional<ComponentTypeId> request = std::move(PlacementRequest_);
+        PlacementRequest_.reset();
+
+        return request;
+    }
+
+    bool ComponentPalette::MatchesSearch(const ComponentDefinition& definition) const
     {
         const std::string_view searchText(SearchText_.data());
 
@@ -62,35 +90,22 @@ namespace RedLogic
             return true;
         }
 
-        std::string normalizedLabel(label);
-        std::string normalizedSearch(searchText);
+        const std::string normalizedSearch = Normalize(searchText);
 
-        const auto normalize = [](std::string& value)
-        {
-            std::transform(value.begin(), value.end(), value.begin(), [](const unsigned char character)
-            {
-                return static_cast<char>(std::tolower(character));
-            });
-        };
-
-        normalize(normalizedLabel);
-        normalize(normalizedSearch);
-
-        return normalizedLabel.find(normalizedSearch) != std::string::npos;
+        return Normalize(definition.DisplayName).contains(normalizedSearch)
+            || Normalize(definition.Category).contains(normalizedSearch)
+            || Normalize(definition.Description).contains(normalizedSearch);
     }
 
-    void ComponentPalette::RenderEntry(const EEditorIcon icon, const char* const label, const char* const description)
+    void ComponentPalette::RenderEntry(const ComponentDefinition& definition)
     {
-        if (!MatchesSearch(label))
-        {
-            return;
-        }
+        const std::string& typeId = definition.TypeId.Value();
+        ImGui::PushID(typeId.c_str());
 
-        ImGui::PushID(label);
         const EditorColors& colors = EditorTheme::Colors();
         const EditorMetrics& metrics = EditorTheme::Metrics();
-        ImGui::Selectable("##PaletteEntry", false, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0.0f, metrics.PaletteRowHeight));
-
+        const bool clicked = ImGui::Selectable("##PaletteEntry", false, ImGuiSelectableFlags_None,
+            ImVec2(0.0f, metrics.PaletteRowHeight));
         const ImVec2 itemMinimum = ImGui::GetItemRectMin();
         const ImVec2 itemMaximum = ImGui::GetItemRectMax();
         const float iconTop = itemMinimum.y + ((metrics.PaletteRowHeight - metrics.PaletteIconSize) * 0.5f);
@@ -98,17 +113,30 @@ namespace RedLogic
         const ImVec2 iconMaximum(iconMinimum.x + metrics.PaletteIconSize, iconMinimum.y + metrics.PaletteIconSize);
         const ImU32 textColor = EditorTheme::Color(colors.TextPrimary);
         const ImU32 accentColor = EditorTheme::Color(colors.SignalHigh);
-        EditorDraw::Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, iconMaximum, textColor, accentColor);
+        EditorDraw::Icon(*ImGui::GetWindowDrawList(), EditorDraw::ComponentIcon(definition), iconMinimum,
+            iconMaximum, textColor, accentColor);
 
-        const ImVec2 labelSize = ImGui::CalcTextSize(label);
-        const ImVec2 labelPosition(
-            iconMaximum.x + metrics.ItemInnerSpacing.x,
+        const ImVec2 labelSize = ImGui::CalcTextSize(definition.DisplayName.c_str());
+        const ImVec2 labelPosition(iconMaximum.x + metrics.ItemInnerSpacing.x,
             itemMinimum.y + ((itemMaximum.y - itemMinimum.y - labelSize.y) * 0.5f));
-        ImGui::GetWindowDrawList()->AddText(labelPosition, textColor, label);
+        ImGui::GetWindowDrawList()->AddText(labelPosition, textColor, definition.DisplayName.c_str());
+
+        if (clicked)
+        {
+            PlacementRequest_ = definition.TypeId;
+        }
+
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoDisableHover))
+        {
+            ImGui::SetDragDropPayload(KComponentPayloadType, typeId.c_str(), typeId.size() + 1);
+            ImGui::TextUnformatted(definition.DisplayName.c_str());
+            ImGui::TextDisabled("Drop on canvas to place");
+            ImGui::EndDragDropSource();
+        }
 
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("%s", description);
+            ImGui::SetTooltip("%s", definition.Description.c_str());
         }
 
         ImGui::PopID();

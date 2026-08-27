@@ -1,6 +1,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -223,4 +224,49 @@ bool CircuitDocumentModuleTableTest()
     return rootAdded && childAdded && duplicateRejected && rootRemovalRejected && childRemoved
         && document.FindModule(RedLogic::ModuleId(1)) != nullptr
         && document.FindModule(RedLogic::ModuleId(2)) == nullptr && document.Modules().size() == 1;
+}
+
+bool CircuitDocumentNodeMutationTest()
+{
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    static_cast<void>(root.Graph.AddNode(MakeNode(10, "existing")));
+
+    RedLogic::CircuitDocument document("Mutations", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
+    const bool moduleAdded = document.AddModule(RedLogic::ModuleId(1), std::move(root));
+    document.MarkClean();
+
+    RedLogic::ComponentPropertyValues properties;
+    properties.try_emplace("strength", RedLogic::PropertyValue(15));
+    const std::optional<RedLogic::NodeId> createdNodeId = document.CreateNode(RedLogic::ModuleId(1),
+        RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(properties), { 24.0F, 36.0F });
+
+    if (!moduleAdded || createdNodeId != RedLogic::NodeId(11) || !document.IsDirty())
+    {
+        return false;
+    }
+
+    const RedLogic::ModuleDefinition* module = document.FindModule(RedLogic::ModuleId(1));
+    const RedLogic::NodePosition* position = document.EditorMetadata().FindNodePosition(
+        RedLogic::ModuleId(1), *createdNodeId);
+
+    if (module == nullptr || module->Graph.FindNode(*createdNodeId) == nullptr || position == nullptr
+        || *position != RedLogic::NodePosition { 24.0F, 36.0F })
+    {
+        return false;
+    }
+
+    document.MarkClean();
+    const bool unchangedPositionRejected = !document.SetNodePosition(
+        RedLogic::ModuleId(1), *createdNodeId, { 24.0F, 36.0F });
+    const bool unchangedPositionStayedClean = !document.IsDirty();
+    const bool positionChanged = document.SetNodePosition(
+        RedLogic::ModuleId(1), *createdNodeId, { 50.0F, 75.0F });
+
+    document.MarkClean();
+    const bool removed = document.RemoveNode(RedLogic::ModuleId(1), *createdNodeId);
+
+    return unchangedPositionRejected && unchangedPositionStayedClean && positionChanged && removed
+        && document.IsDirty() && module->Graph.FindNode(*createdNodeId) == nullptr
+        && document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), *createdNodeId) == nullptr;
 }

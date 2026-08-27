@@ -9,7 +9,7 @@
 
 namespace RedLogic
 {
-    void SimulationToolbar::Render(const float height)
+    bool SimulationToolbar::Render(const float height)
     {
         const EditorColors& colors = EditorTheme::Colors();
         const EditorMetrics& metrics = EditorTheme::Metrics();
@@ -18,7 +18,8 @@ namespace RedLogic
 
         EditorDraw::IconButton("##AddComponent", EEditorIcon::Add, "Add component (A)");
         ImGui::SameLine();
-        EditorDraw::IconButton("##DeleteSelection", EEditorIcon::Delete, "Delete selection (Del)");
+        const bool deleteRequested = EditorDraw::IconButton(
+            "##DeleteSelection", EEditorIcon::Delete, "Delete selection (Del)");
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
@@ -71,6 +72,8 @@ namespace RedLogic
 
         ImGui::EndChild();
         ImGui::PopStyleColor();
+
+        return deleteRequested;
     }
 
     std::string_view SimulationToolbar::StatusText() const

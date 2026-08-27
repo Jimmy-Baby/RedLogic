@@ -4,7 +4,9 @@
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
+#include <string_view>
 
 #include <imgui.h>
 #include <ImNodes.h>
@@ -116,8 +118,8 @@ namespace RedLogic
 
         ImGui::Begin("RedLogicWorkspace", nullptr, windowFlags);
 
-        RenderMenuBar();
-        SimulationToolbar_.Render(metrics.ToolbarHeight);
+        bool deleteRequested = RenderMenuBar();
+        deleteRequested |= SimulationToolbar_.Render(metrics.ToolbarHeight);
 
         const ImVec2 workspaceOrigin = ImGui::GetCursorPos();
         const ImVec2 availableSize = ImGui::GetContentRegionAvail();
@@ -133,11 +135,20 @@ namespace RedLogic
         const float canvasWidth = std::max(availableSize.x - leftWidth - rightWidth - (metrics.SplitterThickness * 2.0f), 0.0f);
 
         ImGui::SetCursorPos(workspaceOrigin);
-        ComponentPalette_.Render(ImVec2(leftWidth, upperHeight));
+        ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_);
+
+        const std::optional<ComponentTypeId> placementRequest = ComponentPalette_.ConsumePlacementRequest();
+
+        if (placementRequest.has_value())
+        {
+            NodeCanvas_.BeginPlacement(*placementRequest);
+        }
+
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
-        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_, EditorIds_);
+        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_,
+            EditorIds_, deleteRequested);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
@@ -157,17 +168,22 @@ namespace RedLogic
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
         SignalMonitorPanel_.Render(ImVec2(availableSize.x, bottomHeight));
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
-        StatusBar_.Render(metrics.StatusBarHeight, SimulationToolbar_.StatusText());
+        const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
+        const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
+        StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, Document_.IsDirty(),
+            SimulationToolbar_.StatusText());
 
         ImGui::End();
     }
 
-    void EditorWorkspace::RenderMenuBar()
+    bool EditorWorkspace::RenderMenuBar()
     {
         if (!ImGui::BeginMenuBar())
         {
-            return;
+            return false;
         }
+
+        bool deleteRequested = false;
 
         if (ImGui::BeginMenu("File"))
         {
@@ -184,7 +200,7 @@ namespace RedLogic
             ImGui::MenuItem("Undo", "Ctrl+Z", false, false);
             ImGui::MenuItem("Redo", "Ctrl+Y", false, false);
             ImGui::Separator();
-            ImGui::MenuItem("Delete", "Del", false, false);
+            deleteRequested = ImGui::MenuItem("Delete", "Del");
             ImGui::EndMenu();
         }
 
@@ -205,5 +221,7 @@ namespace RedLogic
         }
 
         ImGui::EndMenuBar();
+
+        return deleteRequested;
     }
 }

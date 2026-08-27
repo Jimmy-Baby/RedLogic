@@ -28,7 +28,7 @@ namespace RedLogic
         void Render();
 
     private:
-        void RenderMenuBar();
+        [[nodiscard]] bool RenderMenuBar();
 
         CircuitDocument Document_;
         ComponentRegistry ComponentRegistry_;

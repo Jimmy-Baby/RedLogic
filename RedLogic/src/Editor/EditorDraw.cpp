@@ -1,8 +1,10 @@
 #include "Editor/EditorDraw.h"
 
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
+#include <string_view>
 
 namespace
 {
@@ -145,6 +147,66 @@ namespace
 
 namespace RedLogic
 {
+    EEditorIcon EditorDraw::ComponentIcon(const ComponentDefinition& definition)
+    {
+        const std::string_view iconKey = definition.Visual.IconKey;
+
+        if (iconKey == "lever" || iconKey == "constant")
+        {
+            return EEditorIcon::Lever;
+        }
+
+        if (iconKey == "button")
+        {
+            return EEditorIcon::Button;
+        }
+
+        if (iconKey == "clock")
+        {
+            return EEditorIcon::Clock;
+        }
+
+        if (iconKey == "torch")
+        {
+            return EEditorIcon::Torch;
+        }
+
+        if (iconKey == "repeater")
+        {
+            return EEditorIcon::Repeater;
+        }
+
+        if (iconKey == "lamp")
+        {
+            return EEditorIcon::Lamp;
+        }
+
+        if (iconKey == "probe")
+        {
+            return EEditorIcon::Probe;
+        }
+
+        switch (definition.Visual.Category)
+        {
+        case EComponentVisualCategory::Source:
+            return EEditorIcon::Lever;
+        case EComponentVisualCategory::Control:
+            return EEditorIcon::Button;
+        case EComponentVisualCategory::Timing:
+            return EEditorIcon::Clock;
+        case EComponentVisualCategory::Logic:
+            return EEditorIcon::Torch;
+        case EComponentVisualCategory::Indicator:
+            return EEditorIcon::Lamp;
+        case EComponentVisualCategory::Routing:
+        case EComponentVisualCategory::Display:
+        case EComponentVisualCategory::ModuleInterface:
+            return EEditorIcon::Module;
+        }
+
+        return EEditorIcon::Module;
+    }
+
     void EditorDraw::Icon(ImDrawList& drawList, const EEditorIcon icon, const ImVec2& minimum, const ImVec2& maximum, const ImU32 color, const ImU32 accent)
     {
         const IconGeometry geometry = Geometry(minimum, maximum);

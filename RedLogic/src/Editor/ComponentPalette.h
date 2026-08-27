@@ -1,22 +1,28 @@
 #pragma once
 
+#include "RedLogicCore/FoundationTypes.h"
+
 #include <array>
+#include <optional>
 
 struct ImVec2;
 
 namespace RedLogic
 {
-    enum class EEditorIcon;
+    struct ComponentDefinition;
+    class ComponentRegistry;
 
     class ComponentPalette final
     {
     public:
-        void Render(const ImVec2& size);
+        void Render(const ImVec2& size, const ComponentRegistry& componentRegistry);
+        [[nodiscard]] std::optional<ComponentTypeId> ConsumePlacementRequest();
 
     private:
-        bool MatchesSearch(const char* label) const;
-        void RenderEntry(EEditorIcon icon, const char* label, const char* description);
+        [[nodiscard]] bool MatchesSearch(const ComponentDefinition& definition) const;
+        void RenderEntry(const ComponentDefinition& definition);
 
         std::array<char, 64> SearchText_ = {};
+        std::optional<ComponentTypeId> PlacementRequest_;
     };
 }

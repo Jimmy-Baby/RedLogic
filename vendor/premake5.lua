@@ -2,6 +2,8 @@ project "imgui"
 	location "projects/imgui"
 	kind "StaticLib"
 	language "C++"
+	cppdialect "C++11"
+	warnings "Off"
     staticruntime "off"
 	targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
 	objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
@@ -31,3 +33,13 @@ project "imgui"
 		"./SDL2/include",
 		"./imgui/",
     }
+
+	filter "configurations:Debug"
+		runtime "Debug"
+		symbols "On"
+
+	filter "configurations:Release or Dist"
+		runtime "Release"
+		optimize "On"
+
+	filter {}

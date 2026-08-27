@@ -1,5 +1,7 @@
 #include "NodeEditor/NodeEditor.h"
 
+#include "RedLogicCore/Application.h"
+
 #include <cstdio>
 
 #include <imgui.h>
@@ -8,7 +10,7 @@
 #include <SDL.h>
 #include <SDL_opengl.h>
 
-#include "ImNodes/ImNodes.h"
+#include <ImNodes.h>
 
 #undef main
 int main(int, char**)
@@ -31,7 +33,7 @@ int main(int, char**)
 
 	constexpr auto SDL_WINDOW_FLAGS = static_cast<SDL_WindowFlags>(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 
-	SDL_Window* SdlWindow = SDL_CreateWindow("RedLogic", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_FLAGS);
+	SDL_Window* SdlWindow = SDL_CreateWindow(RedLogic::ApplicationName().data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_FLAGS);
 	const SDL_GLContext GlContext = SDL_GL_CreateContext(SdlWindow);
 	SDL_GL_MakeCurrent(SdlWindow, GlContext);
 	SDL_GL_SetSwapInterval(1); // Enable vsync

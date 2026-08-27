@@ -1,11 +1,13 @@
 #include <algorithm>
+#include <cassert>
+#include <cstdint>
 #include <vector>
 
 #include <imgui.h>
 #include <SDL_scancode.h>
 
 #include "NodeEditor.h"
-#include "ImNodes/ImNodes.h"
+#include <ImNodes.h>
 
 namespace Editor
 {

@@ -1,52 +1,42 @@
+group "Applications"
 project "RedLogic"
-	kind "ConsoleApp"
-	language "C++"
-	cppdialect "C++17"
-	targetdir "bin/%{cfg.buildcfg}"
-	staticruntime "off"
+   kind "ConsoleApp"
+   ConfigureFirstPartyProject()
 
-	files { "src/**.h", "src/**.cpp" }
-
-	includedirs
-	{
-		"./src",
-		"../vendor/imgui",
-		"../vendor/SDL2/include",
+   files
+   {
+      "src/RedLogic.cpp",
+      "src/NodeEditor/**.h",
+      "src/NodeEditor/**.cpp"
    }
 
-    links
-    {
-		"imgui",
-		"../vendor/SDL2/lib/x64/SDL2.lib",
-		"Opengl32.lib",
-    }
-	
-	linkoptions
-	{
-		"/NODEFAULTLIB:MSVCRT"
-	}
+   includedirs
+   {
+      "./src",
+      "../RedLogicCore/src"
+   }
+
+   externalincludedirs
+   {
+      "./src/ImNodes",
+      "../vendor/imgui",
+      "../vendor/SDL2/include"
+   }
+
+   links
+   {
+      "RedLogicCore",
+      "imgui",
+      "ImNodes",
+      "../vendor/SDL2/lib/x64/SDL2.lib",
+      "Opengl32.lib"
+   }
 
    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
    objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
 
-   filter "system:windows"
-      systemversion "latest"
-      defines { "WL_PLATFORM_WINDOWS" }
-
-   filter "configurations:Debug"
-      defines { "WL_DEBUG" }
-      runtime "Debug"
-      symbols "On"
-
-   filter "configurations:Release"
-      defines { "WL_RELEASE" }
-      runtime "Release"
-      optimize "On"
-      symbols "On"
-
    filter "configurations:Dist"
       kind "WindowedApp"
-      defines { "WL_DIST" }
-      runtime "Release"
-      optimize "On"
-      symbols "Off"
+
+   filter {}
+group ""

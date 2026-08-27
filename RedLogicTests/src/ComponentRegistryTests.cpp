@@ -1,0 +1,184 @@
+#include "RedLogicCore/ComponentRegistry.h"
+
+#include <array>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace
+{
+    constexpr std::array<std::string_view, 12> KBuiltInTypeIds
+    {
+        "redlogic.constant",
+        "redlogic.lever",
+        "redlogic.button",
+        "redlogic.clock",
+        "redlogic.torch",
+        "redlogic.repeater",
+        "redlogic.junction",
+        "redlogic.lamp",
+        "redlogic.probe",
+        "redlogic.hex-display-4",
+        "redlogic.module-input",
+        "redlogic.module-output"
+    };
+
+    const RedLogic::PropertyDefinition* FindProperty(const RedLogic::ComponentDefinition& definition,
+        const std::string_view key)
+    {
+        for (const RedLogic::PropertyDefinition& property : definition.Properties)
+        {
+            if (property.Key == key)
+            {
+                return &property;
+            }
+        }
+
+        return nullptr;
+    }
+
+    RedLogic::ComponentDefinition MakeTestDefinition()
+    {
+        RedLogic::ComponentDefinition definition;
+        definition.TypeId = RedLogic::ComponentTypeId("redlogic.test.valid");
+        definition.DisplayName = "Test";
+        definition.Category = "Tests";
+        definition.Description = "Valid test component definition.";
+        definition.Outputs.push_back({ RedLogic::PortKey("output"), "Output", "Test output.",
+            RedLogic::EConnectionMultiplicity::Multiple });
+        definition.Visual = { RedLogic::EComponentVisualCategory::Logic,
+            RedLogic::EComponentNodeStyle::Standard, "test" };
+        definition.Runtime = { "redlogic.test.valid", 1 };
+
+        return definition;
+    }
+}
+
+bool ComponentRegistryUniqueTypeIdTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    std::set<std::string> typeIds;
+
+    for (const auto& [typeId, definition] : registry.Definitions())
+    {
+        if (typeId != definition.TypeId || !typeIds.insert(typeId.Value()).second)
+        {
+            return false;
+        }
+    }
+
+    if (typeIds.size() != KBuiltInTypeIds.size())
+    {
+        return false;
+    }
+
+    for (const std::string_view expectedTypeId : KBuiltInTypeIds)
+    {
+        if (!typeIds.contains(std::string(expectedTypeId)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool ComponentRegistryUniquePortKeyTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+
+    for (const auto& [typeId, definition] : registry.Definitions())
+    {
+        static_cast<void>(typeId);
+        std::set<std::string> portKeys;
+
+        for (const RedLogic::PortDefinition& input : definition.Inputs)
+        {
+            if (!portKeys.insert(input.Key.Value()).second)
+            {
+                return false;
+            }
+        }
+
+        for (const RedLogic::PortDefinition& output : definition.Outputs)
+        {
+            if (!portKeys.insert(output.Key.Value()).second)
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+bool ComponentRegistryPropertyDefaultTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+
+    for (const auto& [typeId, definition] : registry.Definitions())
+    {
+        static_cast<void>(typeId);
+
+        if (!definition.IsValid())
+        {
+            return false;
+        }
+
+        for (const RedLogic::PropertyDefinition& property : definition.Properties)
+        {
+            if (!property.IsValidValue(property.DefaultValue))
+            {
+                return false;
+            }
+        }
+    }
+
+    const RedLogic::ComponentDefinition* constant = registry.Find(RedLogic::ComponentTypeId("redlogic.constant"));
+    const RedLogic::ComponentDefinition* clock = registry.Find(RedLogic::ComponentTypeId("redlogic.clock"));
+    const RedLogic::ComponentDefinition* repeater = registry.Find(RedLogic::ComponentTypeId("redlogic.repeater"));
+
+    if (constant == nullptr || clock == nullptr || repeater == nullptr)
+    {
+        return false;
+    }
+
+    const RedLogic::PropertyDefinition* strength = FindProperty(*constant, "strength");
+    const RedLogic::PropertyDefinition* highLength = FindProperty(*clock, "highLength");
+    const RedLogic::PropertyDefinition* lowLength = FindProperty(*clock, "lowLength");
+    const RedLogic::PropertyDefinition* delay = FindProperty(*repeater, "delay");
+
+    return strength != nullptr && strength->DefaultValue.Get<std::int64_t>() == 15
+        && !strength->IsValidValue(RedLogic::PropertyValue(16))
+        && highLength != nullptr && highLength->DefaultValue.Get<std::int64_t>() == 10
+        && lowLength != nullptr && lowLength->DefaultValue.Get<std::int64_t>() == 10
+        && delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2
+        && !delay->IsValidValue(RedLogic::PropertyValue(5));
+}
+
+bool ComponentRegistryLookupTest()
+{
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::ComponentDefinition* lever = registry.Find(RedLogic::ComponentTypeId("redlogic.lever"));
+
+    if (lever == nullptr || lever->DisplayName != "Lever" || lever->Category != "Controls"
+        || lever->Runtime.BehaviorKey != "redlogic.lever" || lever->Visual.IconKey != "lever"
+        || registry.Find(RedLogic::ComponentTypeId("redlogic.missing")) != nullptr)
+    {
+        return false;
+    }
+
+    RedLogic::ComponentDefinition definition = MakeTestDefinition();
+    const bool registered = registry.Register(definition);
+    const bool duplicateRejected = !registry.Register(std::move(definition));
+    RedLogic::ComponentDefinition invalidDefinition = MakeTestDefinition();
+    invalidDefinition.TypeId = RedLogic::ComponentTypeId("redlogic.test.invalid");
+    invalidDefinition.Outputs.push_back({ RedLogic::PortKey("output"), "Duplicate", "Duplicate port.",
+        RedLogic::EConnectionMultiplicity::Single });
+    const bool invalidRejected = !registry.Register(std::move(invalidDefinition));
+
+    return registered && duplicateRejected && invalidRejected
+        && registry.Find(RedLogic::ComponentTypeId("redlogic.test.valid")) != nullptr;
+}

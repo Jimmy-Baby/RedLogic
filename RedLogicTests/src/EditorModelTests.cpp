@@ -28,7 +28,9 @@ bool EditorIdRegistryMappingTest()
         && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId
         && registry.FindNodeId(nodeId) == RedLogic::NodeId(1)
         && registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1)
-        && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value();
+        && registry.FindPortEndpoint(inputId) == input && registry.FindPortEndpoint(outputId) == output
+        && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value()
+        && !registry.FindPortEndpoint(9999).has_value();
 }
 
 bool StartupCircuitDocumentTest()

@@ -27,6 +27,15 @@ bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
+bool ConnectionDirectionValidationTest();
+bool ConnectionPortDefinitionValidationTest();
+bool ConnectionSignalKindValidationTest();
+bool ConnectionDuplicateValidationTest();
+bool ConnectionOutputFanOutValidationTest();
+bool ConnectionInputMultiplicityValidationTest();
+bool ConnectionCycleValidationTest();
+bool ConnectionMissingNodeValidationTest();
+bool ConnectionRemovalMutationTest();
 
 int main()
 {
@@ -56,7 +65,16 @@ int main()
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },
         TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
-        TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest }
+        TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
+        TestHarness::TestCase { "Connection direction validation", ConnectionDirectionValidationTest },
+        TestHarness::TestCase { "Connection component port validation", ConnectionPortDefinitionValidationTest },
+        TestHarness::TestCase { "Connection signal kind validation", ConnectionSignalKindValidationTest },
+        TestHarness::TestCase { "Connection duplicate validation", ConnectionDuplicateValidationTest },
+        TestHarness::TestCase { "Connection output fan-out", ConnectionOutputFanOutValidationTest },
+        TestHarness::TestCase { "Connection input multiplicity", ConnectionInputMultiplicityValidationTest },
+        TestHarness::TestCase { "Connection cycle validation", ConnectionCycleValidationTest },
+        TestHarness::TestCase { "Connection missing node validation", ConnectionMissingNodeValidationTest },
+        TestHarness::TestCase { "Connection removal mutation", ConnectionRemovalMutationTest }
     };
 
     return TestHarness::Run(tests);

@@ -5,6 +5,8 @@
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <optional>
+#include <string>
+#include <string_view>
 
 struct ImNodesEditorContext;
 struct ImVec2;
@@ -17,11 +19,17 @@ namespace RedLogic
         void BeginPlacement(ComponentTypeId typeId);
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
             const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds, bool deleteRequested);
+        [[nodiscard]] std::string_view StatusText() const noexcept;
+        [[nodiscard]] bool StatusIsError() const noexcept;
 
     private:
         [[nodiscard]] std::optional<NodeId> CreateNode(CircuitDocument& document,
             const ComponentDefinition& definition, NodePosition position);
         void DeleteSelection(CircuitDocument& document, EditorIdRegistry& editorIds);
+        void HandleConnectionInteraction(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+            const EditorIdRegistry& editorIds);
+        void ShowConnectionError(std::string_view reason);
+        void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
         void RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry);
         void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum,
             const ImVec2& canvasMaximum) const;
@@ -32,6 +40,8 @@ namespace RedLogic
         std::optional<ComponentTypeId> PlacementTypeId_;
         std::optional<NodePosition> ContextMenuPosition_;
         std::optional<NodeId> PendingSelectionNode_;
+        std::string ConnectionFeedback_;
+        double ConnectionFeedbackExpiresAt_ = 0.0;
         ModuleId ActiveModuleId_;
     };
 }

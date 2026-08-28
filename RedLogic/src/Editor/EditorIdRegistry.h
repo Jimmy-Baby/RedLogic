@@ -32,6 +32,7 @@ namespace RedLogic
         [[nodiscard]] int PortIdFor(const EditorPortEndpoint& endpoint);
         [[nodiscard]] std::optional<NodeId> FindNodeId(int editorNodeId) const noexcept;
         [[nodiscard]] std::optional<ConnectionId> FindConnectionId(int editorConnectionId) const noexcept;
+        [[nodiscard]] std::optional<EditorPortEndpoint> FindPortEndpoint(int editorPortId) const noexcept;
 
     private:
         [[nodiscard]] int AllocateId();

@@ -96,6 +96,19 @@ namespace RedLogic
         return std::nullopt;
     }
 
+    std::optional<EditorPortEndpoint> EditorIdRegistry::FindPortEndpoint(const int editorPortId) const noexcept
+    {
+        for (const auto& [endpoint, mappedEditorId] : PortIds_)
+        {
+            if (mappedEditorId == editorPortId)
+            {
+                return endpoint;
+            }
+        }
+
+        return std::nullopt;
+    }
+
     int EditorIdRegistry::AllocateId()
     {
         if (NextId_ == std::numeric_limits<int>::max())

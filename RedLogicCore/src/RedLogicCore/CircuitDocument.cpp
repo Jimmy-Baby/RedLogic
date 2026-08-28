@@ -1,5 +1,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 
+#include "RedLogicCore/ComponentRegistry.h"
+
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -7,6 +9,19 @@
 
 namespace RedLogic
 {
+    namespace
+    {
+        const PortDefinition* FindPort(const std::vector<PortDefinition>& ports, const PortKey& key) noexcept
+        {
+            const auto iterator = std::ranges::find_if(ports, [&key](const PortDefinition& port)
+            {
+                return port.Key == key;
+            });
+
+            return iterator == ports.end() ? nullptr : &*iterator;
+        }
+    }
+
     ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel,
         ComponentPropertyValues propertyValues, const std::optional<ModuleId> referencedModuleId)
         : Id_(id), TypeId_(std::move(typeId)), DisplayLabel_(std::move(displayLabel)),
@@ -233,6 +248,50 @@ namespace RedLogic
         return NodePositions_;
     }
 
+    std::string_view ConnectionValidationMessage(const EConnectionValidationError error) noexcept
+    {
+        switch (error)
+        {
+        case EConnectionValidationError::None:
+            return "Connection created";
+        case EConnectionValidationError::MissingModule:
+            return "Circuit module does not exist";
+        case EConnectionValidationError::MissingSourceNode:
+            return "Source node does not exist";
+        case EConnectionValidationError::MissingDestinationNode:
+            return "Destination node does not exist";
+        case EConnectionValidationError::MissingSourceComponentDefinition:
+            return "Source component definition is unavailable";
+        case EConnectionValidationError::MissingDestinationComponentDefinition:
+            return "Destination component definition is unavailable";
+        case EConnectionValidationError::MissingSourcePort:
+            return "Source port does not exist on its component";
+        case EConnectionValidationError::MissingDestinationPort:
+            return "Destination port does not exist on its component";
+        case EConnectionValidationError::SourcePortIsNotOutput:
+            return "Connections must start at an output";
+        case EConnectionValidationError::DestinationPortIsNotInput:
+            return "Connections must end at an input";
+        case EConnectionValidationError::IncompatibleSignalKinds:
+            return "Port signal kinds are incompatible";
+        case EConnectionValidationError::DuplicateConnection:
+            return "This exact connection already exists";
+        case EConnectionValidationError::InputAlreadyConnected:
+            return "This input accepts only one connection";
+        case EConnectionValidationError::InvalidAttenuation:
+            return "Connection attenuation must be between 0 and 15";
+        case EConnectionValidationError::ConnectionIdsExhausted:
+            return "Circuit connection ID space is exhausted";
+        }
+
+        return "Connection is invalid";
+    }
+
+    bool ConnectionCreationResult::Succeeded() const noexcept
+    {
+        return Id.has_value() && Error == EConnectionValidationError::None;
+    }
+
     CircuitDocument::CircuitDocument(std::string name, DocumentFormatMetadata format, const ModuleId rootModuleId)
         : Name_(std::move(name)), Format_(std::move(format)), RootModuleId_(rootModuleId)
     {
@@ -274,6 +333,21 @@ namespace RedLogic
             else if (!NodeIdsExhausted_ && nodeIdValue >= NextNodeIdValue_)
             {
                 NextNodeIdValue_ = nodeIdValue + 1;
+            }
+        }
+
+        for (const auto& [connectionId, connection] : iterator->second.Graph.Connections())
+        {
+            static_cast<void>(connection);
+            const std::uint64_t connectionIdValue = connectionId.Value();
+
+            if (connectionIdValue == std::numeric_limits<std::uint64_t>::max())
+            {
+                ConnectionIdsExhausted_ = true;
+            }
+            else if (!ConnectionIdsExhausted_ && connectionIdValue >= NextConnectionIdValue_)
+            {
+                NextConnectionIdValue_ = connectionIdValue + 1;
             }
         }
 
@@ -346,6 +420,151 @@ namespace RedLogic
         Dirty_ = true;
 
         return nodeId;
+    }
+
+    EConnectionValidationError CircuitDocument::ValidateConnection(const ModuleId moduleId,
+        const NodeId sourceNodeId, const PortKey& sourcePortKey, const NodeId destinationNodeId,
+        const PortKey& destinationPortKey, const int attenuation,
+        const ComponentRegistry& componentRegistry) const noexcept
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end())
+        {
+            return EConnectionValidationError::MissingModule;
+        }
+
+        const CircuitGraph& graph = moduleIterator->second.Graph;
+        const ComponentInstance* const sourceNode = graph.FindNode(sourceNodeId);
+
+        if (sourceNode == nullptr)
+        {
+            return EConnectionValidationError::MissingSourceNode;
+        }
+
+        const ComponentInstance* const destinationNode = graph.FindNode(destinationNodeId);
+
+        if (destinationNode == nullptr)
+        {
+            return EConnectionValidationError::MissingDestinationNode;
+        }
+
+        const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
+
+        if (sourceDefinition == nullptr)
+        {
+            return EConnectionValidationError::MissingSourceComponentDefinition;
+        }
+
+        const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destinationNode->TypeId());
+
+        if (destinationDefinition == nullptr)
+        {
+            return EConnectionValidationError::MissingDestinationComponentDefinition;
+        }
+
+        const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
+
+        if (sourcePort == nullptr)
+        {
+            return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr
+                ? EConnectionValidationError::MissingSourcePort
+                : EConnectionValidationError::SourcePortIsNotOutput;
+        }
+
+        const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
+
+        if (destinationPort == nullptr)
+        {
+            return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr
+                ? EConnectionValidationError::MissingDestinationPort
+                : EConnectionValidationError::DestinationPortIsNotInput;
+        }
+
+        if (sourcePort->SignalKind != destinationPort->SignalKind)
+        {
+            return EConnectionValidationError::IncompatibleSignalKinds;
+        }
+
+        if (attenuation < Connection::KMinimumAttenuation || attenuation > Connection::KMaximumAttenuation)
+        {
+            return EConnectionValidationError::InvalidAttenuation;
+        }
+
+        const bool duplicate = std::ranges::any_of(graph.Connections(), [&](const auto& entry)
+        {
+            const Connection& connection = entry.second;
+
+            return connection.SourceNodeId() == sourceNodeId && connection.SourcePortKey() == sourcePortKey
+                && connection.DestinationNodeId() == destinationNodeId
+                && connection.DestinationPortKey() == destinationPortKey
+                && connection.Attenuation() == attenuation;
+        });
+
+        if (duplicate)
+        {
+            return EConnectionValidationError::DuplicateConnection;
+        }
+
+        if (destinationPort->Multiplicity == EConnectionMultiplicity::Single)
+        {
+            const bool alreadyConnected = std::ranges::any_of(graph.Connections(), [&](const auto& entry)
+            {
+                const Connection& connection = entry.second;
+
+                return connection.DestinationNodeId() == destinationNodeId
+                    && connection.DestinationPortKey() == destinationPortKey;
+            });
+
+            if (alreadyConnected)
+            {
+                return EConnectionValidationError::InputAlreadyConnected;
+            }
+        }
+
+        return EConnectionValidationError::None;
+    }
+
+    ConnectionCreationResult CircuitDocument::CreateConnection(const ModuleId moduleId, const NodeId sourceNodeId,
+        PortKey sourcePortKey, const NodeId destinationNodeId, PortKey destinationPortKey, const int attenuation,
+        const ComponentRegistry& componentRegistry)
+    {
+        const EConnectionValidationError error = ValidateConnection(moduleId, sourceNodeId, sourcePortKey,
+            destinationNodeId, destinationPortKey, attenuation, componentRegistry);
+
+        if (error != EConnectionValidationError::None)
+        {
+            return { std::nullopt, error };
+        }
+
+        if (ConnectionIdsExhausted_)
+        {
+            return { std::nullopt, EConnectionValidationError::ConnectionIdsExhausted };
+        }
+
+        const ConnectionId connectionId(NextConnectionIdValue_);
+
+        if (NextConnectionIdValue_ == std::numeric_limits<std::uint64_t>::max())
+        {
+            ConnectionIdsExhausted_ = true;
+        }
+        else
+        {
+            ++NextConnectionIdValue_;
+        }
+
+        CircuitGraph& graph = Modules_.at(moduleId).Graph;
+        const bool added = graph.AddConnection(Connection(connectionId, sourceNodeId, std::move(sourcePortKey),
+            destinationNodeId, std::move(destinationPortKey), attenuation));
+
+        if (!added)
+        {
+            throw std::logic_error("Validated circuit connection could not be added");
+        }
+
+        Dirty_ = true;
+
+        return { connectionId, EConnectionValidationError::None };
     }
 
     bool CircuitDocument::RemoveNode(const ModuleId moduleId, const NodeId nodeId)

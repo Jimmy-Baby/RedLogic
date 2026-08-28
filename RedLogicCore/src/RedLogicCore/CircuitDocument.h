@@ -7,10 +7,13 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace RedLogic
 {
+    class ComponentRegistry;
+
     struct DocumentFormatMetadata
     {
         std::string Identifier;
@@ -105,6 +108,35 @@ namespace RedLogic
         bool operator==(const NodePosition&) const = default;
     };
 
+    enum class EConnectionValidationError
+    {
+        None,
+        MissingModule,
+        MissingSourceNode,
+        MissingDestinationNode,
+        MissingSourceComponentDefinition,
+        MissingDestinationComponentDefinition,
+        MissingSourcePort,
+        MissingDestinationPort,
+        SourcePortIsNotOutput,
+        DestinationPortIsNotInput,
+        IncompatibleSignalKinds,
+        DuplicateConnection,
+        InputAlreadyConnected,
+        InvalidAttenuation,
+        ConnectionIdsExhausted
+    };
+
+    [[nodiscard]] std::string_view ConnectionValidationMessage(EConnectionValidationError error) noexcept;
+
+    struct ConnectionCreationResult
+    {
+        std::optional<ConnectionId> Id;
+        EConnectionValidationError Error = EConnectionValidationError::None;
+
+        [[nodiscard]] bool Succeeded() const noexcept;
+    };
+
     class CircuitEditorMetadata final
     {
     public:
@@ -139,6 +171,12 @@ namespace RedLogic
         [[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId,
             std::string displayLabel, ComponentPropertyValues propertyValues, NodePosition position,
             std::optional<ModuleId> referencedModuleId = std::nullopt);
+        [[nodiscard]] EConnectionValidationError ValidateConnection(ModuleId moduleId, NodeId sourceNodeId,
+            const PortKey& sourcePortKey, NodeId destinationNodeId, const PortKey& destinationPortKey,
+            int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
+        [[nodiscard]] ConnectionCreationResult CreateConnection(ModuleId moduleId, NodeId sourceNodeId,
+            PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey, int attenuation,
+            const ComponentRegistry& componentRegistry);
         [[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
         [[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
         [[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
@@ -156,7 +194,9 @@ namespace RedLogic
         ModuleTable Modules_;
         CircuitEditorMetadata EditorMetadata_;
         std::uint64_t NextNodeIdValue_ = 1;
+        std::uint64_t NextConnectionIdValue_ = 1;
         bool NodeIdsExhausted_ = false;
+        bool ConnectionIdsExhausted_ = false;
         bool Dirty_ = false;
     };
 }

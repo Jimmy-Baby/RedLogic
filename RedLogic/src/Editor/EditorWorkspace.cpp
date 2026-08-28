@@ -171,7 +171,7 @@ namespace RedLogic
         const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
         const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
         StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, Document_.IsDirty(),
-            SimulationToolbar_.StatusText());
+            SimulationToolbar_.StatusText(), NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
         ImGui::End();
     }

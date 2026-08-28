@@ -21,6 +21,7 @@ namespace
     constexpr const char* KComponentPayloadType = "REDLOGIC_COMPONENT";
     constexpr float KGhostWidth = 180.0f;
     constexpr float KGhostHeight = 64.0f;
+    constexpr double KConnectionFeedbackDurationSeconds = 4.0;
 
     std::string FormatPropertyValue(const RedLogic::PropertyValue& value)
     {
@@ -96,12 +97,27 @@ namespace RedLogic
         PlacementTypeId_ = std::move(typeId);
     }
 
+    std::string_view NodeCanvas::StatusText() const noexcept
+    {
+        return ConnectionFeedback_;
+    }
+
+    bool NodeCanvas::StatusIsError() const noexcept
+    {
+        return !ConnectionFeedback_.empty();
+    }
+
     void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
         CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds,
         const bool deleteRequested)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        if (!ConnectionFeedback_.empty() && ImGui::GetTime() >= ConnectionFeedbackExpiresAt_)
+        {
+            ConnectionFeedback_.clear();
+        }
 
         ActiveModuleId_ = document.RootModuleId();
         const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
@@ -161,6 +177,8 @@ namespace RedLogic
         }
 
         ImNodes::EndNodeEditor();
+
+        HandleConnectionInteraction(document, componentRegistry, editorIds);
 
         const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
         const ImVec2 canvasMaximum = ImGui::GetItemRectMax();
@@ -289,6 +307,8 @@ namespace RedLogic
             drawList->PopClipRect();
         }
 
+        RenderConnectionFeedback(canvasMinimum, canvasMaximum);
+
         ImGui::EndChild();
     }
 
@@ -346,6 +366,89 @@ namespace RedLogic
                 static_cast<void>(document.RemoveNode(ActiveModuleId_, *nodeId));
             }
         }
+    }
+
+    void NodeCanvas::HandleConnectionInteraction(CircuitDocument& document,
+        const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds)
+    {
+        int destroyedEditorConnectionId = 0;
+
+        if (ImNodes::IsLinkDestroyed(&destroyedEditorConnectionId))
+        {
+            const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(
+                destroyedEditorConnectionId);
+
+            if (connectionId.has_value())
+            {
+                static_cast<void>(document.RemoveConnection(ActiveModuleId_, *connectionId));
+            }
+        }
+
+        int startedEditorPortId = 0;
+        int endedEditorPortId = 0;
+
+        if (!ImNodes::IsLinkCreated(&startedEditorPortId, &endedEditorPortId))
+        {
+            return;
+        }
+
+        const std::optional<EditorPortEndpoint> startedEndpoint = editorIds.FindPortEndpoint(startedEditorPortId);
+        const std::optional<EditorPortEndpoint> endedEndpoint = editorIds.FindPortEndpoint(endedEditorPortId);
+
+        if (!startedEndpoint.has_value() || !endedEndpoint.has_value())
+        {
+            ShowConnectionError("Port no longer exists");
+
+            return;
+        }
+
+        const EditorPortEndpoint* source = &*startedEndpoint;
+        const EditorPortEndpoint* destination = &*endedEndpoint;
+
+        if (source->Direction == EEditorPortDirection::Input
+            && destination->Direction == EEditorPortDirection::Output)
+        {
+            std::swap(source, destination);
+        }
+
+        const ConnectionCreationResult result = document.CreateConnection(ActiveModuleId_, source->Node,
+            source->Port, destination->Node, destination->Port, 0, componentRegistry);
+
+        if (!result.Succeeded())
+        {
+            ShowConnectionError(ConnectionValidationMessage(result.Error));
+        }
+    }
+
+    void NodeCanvas::ShowConnectionError(const std::string_view reason)
+    {
+        ConnectionFeedback_ = "Connection rejected: ";
+        ConnectionFeedback_.append(reason);
+        ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+    }
+
+    void NodeCanvas::RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const
+    {
+        if (ConnectionFeedback_.empty())
+        {
+            return;
+        }
+
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+        const ImVec2 textSize = ImGui::CalcTextSize(ConnectionFeedback_.c_str());
+        const ImVec2 minimum(canvasMinimum.x + metrics.ItemSpacing.x, canvasMinimum.y + metrics.ItemSpacing.y);
+        const ImVec2 maximum(std::min(minimum.x + textSize.x + (metrics.ItemSpacing.x * 2.0f),
+            canvasMaximum.x - metrics.ItemSpacing.x), minimum.y + textSize.y + (metrics.ItemSpacing.y * 2.0f));
+        const ImVec4 error = EditorTheme::Colors().Error;
+        ImDrawList* const drawList = ImGui::GetForegroundDrawList();
+        drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+        drawList->AddRectFilled(minimum, maximum, EditorTheme::Color(ImVec4(error.x, error.y, error.z, 0.18f)),
+            metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, EditorTheme::Color(error), metrics.FrameRadius,
+            ImDrawFlags_None, 2.0f);
+        drawList->AddText(ImVec2(minimum.x + metrics.ItemSpacing.x, minimum.y + metrics.ItemSpacing.y),
+            EditorTheme::Color(error), ConnectionFeedback_.c_str());
+        drawList->PopClipRect();
     }
 
     void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry)

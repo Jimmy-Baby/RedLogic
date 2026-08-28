@@ -17,12 +17,19 @@ namespace RedLogic
         Multiple
     };
 
+    enum class ESignalKind
+    {
+        Redstone,
+        Boolean
+    };
+
     struct PortDefinition
     {
         PortKey Key;
         std::string DisplayName;
         std::string Description;
         EConnectionMultiplicity Multiplicity = EConnectionMultiplicity::Single;
+        ESignalKind SignalKind = ESignalKind::Redstone;
     };
 
     enum class EPropertyValueType

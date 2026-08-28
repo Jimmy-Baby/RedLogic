@@ -5,6 +5,7 @@
 
 #include <iterator>
 #include <limits>
+#include <utility>
 
 #include <imgui.h>
 
@@ -31,45 +32,44 @@ namespace RedLogic
 
         if (resetRequested)
         {
-            static_cast<void>(simulator->Reset());
-            RunState_ = ERunState::Stopped;
-            AccumulatedSimulationSeconds_ = 0.0;
+            Reset(simulator);
         }
 
         ImGui::SameLine();
 
         const bool runRequested = EditorDraw::IconButton("##RunSimulation", EEditorIcon::Play,
-            "Run simulation (F5)", RunState_ == ERunState::Running, simulator != nullptr)
+            "Run simulation (F5)", Playback_.RunState() == ESimulationRunState::Running,
+            simulator != nullptr)
             || (simulator != nullptr && ImGui::IsKeyPressed(ImGuiKey_F5));
 
         if (runRequested)
         {
-            RunState_ = ERunState::Running;
+            Run(simulator);
         }
 
         ImGui::SameLine();
 
         const bool pauseRequested = EditorDraw::IconButton("##PauseSimulation", EEditorIcon::Pause,
-            "Pause simulation (F6)", RunState_ == ERunState::Paused, simulator != nullptr)
+            "Pause simulation (F6)", Playback_.RunState() == ESimulationRunState::Paused,
+            simulator != nullptr)
             || (simulator != nullptr && ImGui::IsKeyPressed(ImGuiKey_F6));
 
         if (pauseRequested)
         {
-            RunState_ = ERunState::Paused;
+            Pause(simulator);
         }
 
         ImGui::SameLine();
-        const bool canStep = simulator != nullptr && RunState_ != ERunState::Running;
+        const bool canStep = simulator != nullptr && Playback_.RunState() != ESimulationRunState::Running;
         const bool stepRequested = EditorDraw::IconButton("##StepSimulation", EEditorIcon::Step,
             "Single tick (F10)", false, canStep)
             || (canStep && ImGui::IsKeyPressed(ImGuiKey_F10));
 
         if (stepRequested)
         {
-            static_cast<void>(simulator->AdvanceOneTick());
-            RunState_ = ERunState::Paused;
-            AccumulatedSimulationSeconds_ = 0.0;
+            Step(simulator);
         }
+
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
@@ -78,39 +78,30 @@ namespace RedLogic
         ImGui::SameLine();
         ImGui::SetNextItemWidth(metrics.ToolbarComboWidth);
 
-        constexpr const char* playbackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x" };
-        ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, playbackSpeeds, static_cast<int>(std::size(playbackSpeeds)));
+        constexpr const char* playbackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x", "Maximum" };
+        const bool speedChanged = ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, playbackSpeeds,
+            static_cast<int>(std::size(playbackSpeeds)));
 
-        if (simulator != nullptr && RunState_ == ERunState::Running)
+        if (speedChanged)
         {
-            constexpr double playbackSpeedValues[] = { 0.25, 0.5, 1.0, 2.0, 4.0 };
-            constexpr double KTickDurationSeconds = 0.05;
-            AccumulatedSimulationSeconds_ += static_cast<double>(ImGui::GetIO().DeltaTime)
-                * playbackSpeedValues[PlaybackSpeedIndex_];
-
-            while (AccumulatedSimulationSeconds_ >= KTickDurationSeconds)
-            {
-                const SimulationResult result = simulator->AdvanceOneTick();
-                AccumulatedSimulationSeconds_ -= KTickDurationSeconds;
-
-                if (!result.Succeeded())
-                {
-                    RunState_ = ERunState::Paused;
-
-                    break;
-                }
-            }
+            Playback_.SetSpeed(static_cast<ESimulationPlaybackSpeed>(PlaybackSpeedIndex_));
         }
+
+        AdvanceSimulation(simulator, static_cast<double>(ImGui::GetIO().DeltaTime));
 
         ImGui::SameLine();
         const std::uint64_t tick = simulator == nullptr ? 0 : simulator->CurrentTick().Value();
+        const std::size_t pendingEvents = simulator == nullptr ? 0 : simulator->PendingEventCount();
         const std::uint64_t milliseconds = tick > std::numeric_limits<std::uint64_t>::max() / 50
             ? std::numeric_limits<std::uint64_t>::max() : tick * 50;
-        ImGui::TextDisabled("Tick %llu  |  %llu ms", static_cast<unsigned long long>(tick),
-            static_cast<unsigned long long>(milliseconds));
+        ImGui::TextDisabled("Tick %llu  |  %llu ms  |  Events %zu", static_cast<unsigned long long>(tick),
+            static_cast<unsigned long long>(milliseconds), pendingEvents);
 
-        const char* const runStateText = RunState_ == ERunState::Running ? "RUNNING" : RunState_ == ERunState::Paused ? "PAUSED" : "STOPPED";
-        const ImVec4& runStateColor = RunState_ == ERunState::Running ? colors.SignalHigh : colors.TextSecondary;
+        const ESimulationRunState runState = Playback_.RunState();
+        const char* const runStateText = runState == ESimulationRunState::Running ? "RUNNING"
+            : runState == ESimulationRunState::Paused ? "PAUSED" : "STOPPED";
+        const ImVec4& runStateColor = runState == ESimulationRunState::Running
+            ? colors.SignalHigh : colors.TextSecondary;
         const float textWidth = ImGui::CalcTextSize(runStateText).x;
         const float rightAlignedPosition = ImGui::GetWindowContentRegionMax().x - textWidth;
 
@@ -126,6 +117,75 @@ namespace RedLogic
         return deleteRequested;
     }
 
+    void SimulationToolbar::AdvanceSimulation(Simulator* const simulator, const double elapsedSeconds)
+    {
+        if (simulator == nullptr)
+        {
+            return;
+        }
+
+        const SimulationFrameAdvance advance = Playback_.AdvanceFrame(*simulator, elapsedSeconds);
+
+        if (!advance.Result.Succeeded())
+        {
+            StatusMessage_ = "Simulation paused: tick advancement failed";
+        }
+    }
+
+    void SimulationToolbar::Run(Simulator* const simulator)
+    {
+        if (simulator == nullptr)
+        {
+            return;
+        }
+
+        StatusMessage_.clear();
+        Playback_.Run();
+    }
+
+    void SimulationToolbar::Pause(Simulator* const simulator)
+    {
+        if (simulator == nullptr)
+        {
+            return;
+        }
+
+        StatusMessage_.clear();
+        Playback_.Pause();
+    }
+
+    void SimulationToolbar::Step(Simulator* const simulator)
+    {
+        if (simulator == nullptr)
+        {
+            return;
+        }
+
+        StatusMessage_.clear();
+        const SimulationResult result = Playback_.Step(*simulator);
+
+        if (!result.Succeeded())
+        {
+            StatusMessage_ = "Simulation paused: single tick failed";
+        }
+    }
+
+    void SimulationToolbar::Reset(Simulator* const simulator)
+    {
+        if (simulator == nullptr)
+        {
+            return;
+        }
+
+        StatusMessage_.clear();
+        const SimulationResult result = Playback_.Reset(*simulator);
+
+        if (!result.Succeeded())
+        {
+            StatusMessage_ = "Simulation reset failed";
+        }
+    }
+
     std::string_view SimulationToolbar::StatusText(const Simulator* const simulator) const
     {
         if (simulator == nullptr)
@@ -138,21 +198,31 @@ namespace RedLogic
             return "Simulation unstable";
         }
 
-        switch (RunState_)
+        if (!StatusMessage_.empty())
         {
-        case ERunState::Running:
+            return StatusMessage_;
+        }
+
+        switch (Playback_.RunState())
+        {
+        case ESimulationRunState::Running:
             return "Simulation running";
-        case ERunState::Paused:
+        case ESimulationRunState::Paused:
             return "Simulation paused";
-        case ERunState::Stopped:
+        case ESimulationRunState::Stopped:
         default:
             return "Simulation stopped";
         }
     }
 
-    void SimulationToolbar::OnSimulatorReplaced() noexcept
+    bool SimulationToolbar::IsRunning() const noexcept
     {
-        RunState_ = ERunState::Stopped;
-        AccumulatedSimulationSeconds_ = 0.0;
+        return Playback_.RunState() == ESimulationRunState::Running;
+    }
+
+    void SimulationToolbar::OnSimulatorReplaced(std::string statusMessage)
+    {
+        Playback_.OnSimulatorReplaced();
+        StatusMessage_ = std::move(statusMessage);
     }
 }

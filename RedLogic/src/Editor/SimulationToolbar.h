@@ -1,7 +1,8 @@
 #pragma once
 
-#include "RedLogicCore/Simulator.h"
+#include "Editor/SimulationPlayback.h"
 
+#include <string>
 #include <string_view>
 
 namespace RedLogic
@@ -10,19 +11,18 @@ namespace RedLogic
     {
     public:
         [[nodiscard]] bool Render(float height, Simulator* simulator);
+        void AdvanceSimulation(Simulator* simulator, double elapsedSeconds);
+        void Run(Simulator* simulator);
+        void Pause(Simulator* simulator);
+        void Step(Simulator* simulator);
+        void Reset(Simulator* simulator);
         [[nodiscard]] std::string_view StatusText(const Simulator* simulator) const;
-        void OnSimulatorReplaced() noexcept;
+        [[nodiscard]] bool IsRunning() const noexcept;
+        void OnSimulatorReplaced(std::string statusMessage = {});
 
     private:
-        enum class ERunState
-        {
-            Stopped,
-            Running,
-            Paused
-        };
-
-        ERunState RunState_ = ERunState::Stopped;
+        SimulationPlayback Playback_;
         int PlaybackSpeedIndex_ = 2;
-        double AccumulatedSimulationSeconds_ = 0.0;
+        std::string StatusMessage_;
     };
 }

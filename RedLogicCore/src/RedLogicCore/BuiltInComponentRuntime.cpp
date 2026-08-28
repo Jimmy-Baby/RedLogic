@@ -93,6 +93,60 @@ namespace RedLogic
             bool IsOn_ = false;
         };
 
+        class ButtonRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            explicit ButtonRuntimeBehavior(const std::uint64_t pulseLength) noexcept
+                : PulseLength_(pulseLength)
+            {
+            }
+
+            std::uint32_t EventChannelCount() const noexcept override
+            {
+                return 1;
+            }
+
+            void Reset(ComponentRuntimeContext&) override
+            {
+                IsPressed_ = false;
+            }
+
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                context.SetOutput(0, SignalStrength(IsPressed_ ? 15 : 0));
+            }
+
+            void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent&) override
+            {
+                IsPressed_ = false;
+                context.SetOutput(0, SignalStrength(0));
+            }
+
+            bool ApplyUserAction(ComponentRuntimeContext& context,
+                const EComponentUserAction action) override
+            {
+                if (action != EComponentUserAction::Press)
+                {
+                    return false;
+                }
+
+                IsPressed_ = true;
+                context.SetOutput(0, SignalStrength(15));
+                static_cast<void>(context.ScheduleLatestEventAfter(PulseLength_, 0, SignalStrength(0)));
+
+                return true;
+            }
+
+            std::optional<bool> PoweredState() const noexcept override
+            {
+                return IsPressed_;
+            }
+
+        private:
+            std::uint64_t PulseLength_ = 1;
+            bool IsPressed_ = false;
+        };
+
         class LampRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -147,6 +201,20 @@ namespace RedLogic
 
             return std::make_unique<LeverRuntimeBehavior>(value->Get<bool>());
         }
+
+        std::unique_ptr<IComponentRuntimeBehavior> CreateButtonBehavior(
+            const ComponentInstance& instance, const ComponentDefinition& definition)
+        {
+            const PropertyValue* const value = FindPropertyValue(instance, definition, "pulseLength");
+
+            if (value == nullptr || !value->Is<std::int64_t>() || value->Get<std::int64_t>() <= 0)
+            {
+                return nullptr;
+            }
+
+            return std::make_unique<ButtonRuntimeBehavior>(
+                static_cast<std::uint64_t>(value->Get<std::int64_t>()));
+        }
     }
 
     bool RegisterBuiltInComponentRuntimeBehaviors(CircuitCompiler& compiler)
@@ -155,12 +223,14 @@ namespace RedLogic
             CreateConstantBehavior);
         const bool leverRegistered = compiler.RegisterBehavior("redlogic.lever", 1,
             CreateLeverBehavior);
+        const bool buttonRegistered = compiler.RegisterBehavior("redlogic.button", 1,
+            CreateButtonBehavior);
         const bool lampRegistered = compiler.RegisterBehavior("redlogic.lamp", 1,
             [](const ComponentInstance&, const ComponentDefinition&)
             {
                 return std::make_unique<LampRuntimeBehavior>();
             });
 
-        return constantRegistered && leverRegistered && lampRegistered;
+        return constantRegistered && leverRegistered && buttonRegistered && lampRegistered;
     }
 }

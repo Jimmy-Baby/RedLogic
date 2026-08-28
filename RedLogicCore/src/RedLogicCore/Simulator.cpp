@@ -114,6 +114,11 @@ namespace RedLogic
         return MaximumWorkPerTick_;
     }
 
+    std::size_t Simulator::PendingEventCount() const noexcept
+    {
+        return EventQueue_.Size();
+    }
+
     std::optional<SignalStrength> Simulator::OutputSignal(const NodeId nodeId, const PortKey& port) const noexcept
     {
         const auto output = Circuit_.OutputLookup_.find({ nodeId, port });

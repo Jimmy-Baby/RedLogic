@@ -50,6 +50,8 @@ bool SimulationResetTest();
 bool SimulationZeroDelayOscillationTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInLeverToLampTest();
+bool SimulationBuiltInButtonTest();
+bool SimulationPlaybackTimingTest();
 
 int main()
 {
@@ -96,6 +98,8 @@ int main()
         TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest },
         TestHarness::TestCase { "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
         TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
+        TestHarness::TestCase { "Built-in button runtime", SimulationBuiltInButtonTest },
+        TestHarness::TestCase { "Fixed-rate simulation playback", SimulationPlaybackTimingTest },
         TestHarness::TestCase { "Simulation immediate propagation", SimulationImmediatePropagationTest },
         TestHarness::TestCase { "Simulation delayed propagation", SimulationDelayedPropagationTest },
         TestHarness::TestCase { "Simulation deterministic event order", SimulationDeterministicEventOrderTest },

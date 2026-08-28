@@ -121,6 +121,14 @@ namespace
 
         return clicked;
     }
+
+    bool RenderButtonControl(const bool isPressed)
+    {
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize);
+
+        return ImGui::Button(isPressed ? "PRESSED##ButtonPress" : "PRESS##ButtonPress", size);
+    }
 }
 
 namespace RedLogic
@@ -658,13 +666,14 @@ namespace RedLogic
         }
 
         const bool isLever = definition.TypeId == ComponentTypeId("redlogic.lever");
+        const bool isButton = definition.TypeId == ComponentTypeId("redlogic.button");
         const bool isLamp = definition.TypeId == ComponentTypeId("redlogic.lamp");
         const bool hasPropertySummary = std::ranges::any_of(definition.Properties,
             [](const PropertyDefinition& property)
         {
             return property.Key != "label";
         });
-        const bool hasRuntimeControl = simulator != nullptr && (isLever || isLamp);
+        const bool hasRuntimeControl = simulator != nullptr && (isLever || isButton || isLamp);
 
         if (hasPropertySummary || hasRuntimeControl)
         {
@@ -678,6 +687,18 @@ namespace RedLogic
                 if (RenderLeverControl(isOn))
                 {
                     static_cast<void>(simulator->ApplyUserAction(component.Id(), EComponentUserAction::Toggle));
+                }
+
+                ImGui::PopID();
+            }
+            else if (isButton && simulator != nullptr)
+            {
+                const bool isPressed = simulator->ComponentPoweredState(component.Id()).value_or(false);
+                ImGui::PushID(editorNodeId);
+
+                if (RenderButtonControl(isPressed))
+                {
+                    static_cast<void>(simulator->ApplyUserAction(component.Id(), EComponentUserAction::Press));
                 }
 
                 ImGui::PopID();

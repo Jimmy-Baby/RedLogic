@@ -17,6 +17,42 @@
 
 namespace
 {
+    bool HasSameSimulationStructure(const RedLogic::CircuitDocument& left,
+        const RedLogic::CircuitDocument& right)
+    {
+        if (left.RootModuleId() != right.RootModuleId() || left.Modules().size() != right.Modules().size())
+        {
+            return false;
+        }
+
+        for (const auto& [moduleId, leftModule] : left.Modules())
+        {
+            const RedLogic::ModuleDefinition* const rightModule = right.FindModule(moduleId);
+
+            if (rightModule == nullptr || leftModule.Inputs != rightModule->Inputs
+                || leftModule.Outputs != rightModule->Outputs
+                || leftModule.Graph.Connections() != rightModule->Graph.Connections()
+                || leftModule.Graph.Nodes().size() != rightModule->Graph.Nodes().size())
+            {
+                return false;
+            }
+
+            for (const auto& [nodeId, leftNode] : leftModule.Graph.Nodes())
+            {
+                const RedLogic::ComponentInstance* const rightNode = rightModule->Graph.FindNode(nodeId);
+
+                if (rightNode == nullptr || leftNode.TypeId() != rightNode->TypeId()
+                    || leftNode.PropertyValues() != rightNode->PropertyValues()
+                    || leftNode.ReferencedModuleId() != rightNode->ReferencedModuleId())
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     void RenderVerticalSplitter(const char* const identifier, const float height, const float actualSize, float& preferredSize, const float direction)
     {
         const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -198,7 +234,7 @@ namespace RedLogic
         CommandHistory_.Reset(Document_, documentIsSaved);
         EditorIds_.Reset();
         Simulator_.reset();
-        SimulatedGraph_.reset();
+        SimulatedDocument_.reset();
         SimulationError_.clear();
         SimulationToolbar_.OnSimulatorReplaced();
         NodeCanvas_.OnDocumentStateRestored();
@@ -265,10 +301,29 @@ namespace RedLogic
 
         if (ImGui::BeginMenu("Simulation"))
         {
-            ImGui::MenuItem("Run", "F5");
-            ImGui::MenuItem("Pause", "F6");
-            ImGui::MenuItem("Step", "F10");
-            ImGui::MenuItem("Reset", "F12");
+            const bool simulationAvailable = Simulator_ != nullptr;
+
+            if (ImGui::MenuItem("Run", "F5", false, simulationAvailable))
+            {
+                SimulationToolbar_.Run(Simulator_.get());
+            }
+
+            if (ImGui::MenuItem("Pause", "F6", false, simulationAvailable))
+            {
+                SimulationToolbar_.Pause(Simulator_.get());
+            }
+
+            if (ImGui::MenuItem("Step", "F10", false,
+                simulationAvailable && !SimulationToolbar_.IsRunning()))
+            {
+                SimulationToolbar_.Step(Simulator_.get());
+            }
+
+            if (ImGui::MenuItem("Reset", "F12", false, simulationAvailable))
+            {
+                SimulationToolbar_.Reset(Simulator_.get());
+            }
+
             ImGui::EndMenu();
         }
 
@@ -329,16 +384,20 @@ namespace RedLogic
         if (rootModule == nullptr)
         {
             Simulator_.reset();
-            SimulatedGraph_.reset();
+            SimulatedDocument_.reset();
+            SimulationToolbar_.OnSimulatorReplaced();
             SimulationError_ = "Simulation unavailable: missing root module";
 
             return;
         }
 
-        if (SimulatedGraph_.has_value() && *SimulatedGraph_ == rootModule->Graph)
+        if (SimulatedDocument_.has_value() && HasSameSimulationStructure(*SimulatedDocument_, Document_))
         {
             return;
         }
+
+        const bool circuitChanged = SimulatedDocument_.has_value();
+        const bool wasRunning = SimulationToolbar_.IsRunning();
 
         CircuitCompiler compiler(ComponentRegistry_);
 
@@ -348,9 +407,17 @@ namespace RedLogic
         }
 
         CircuitCompileResult compilation = compiler.Compile(Document_);
-        SimulatedGraph_ = rootModule->Graph;
+        SimulatedDocument_ = Document_;
         Simulator_.reset();
-        SimulationToolbar_.OnSimulatorReplaced();
+        std::string rebuildMessage;
+
+        if (circuitChanged)
+        {
+            rebuildMessage = wasRunning ? "Simulation paused: circuit changed; rebuilt and reset"
+                : "Circuit changed: simulation rebuilt and reset";
+        }
+
+        SimulationToolbar_.OnSimulatorReplaced(std::move(rebuildMessage));
 
         if (!compilation.Succeeded())
         {

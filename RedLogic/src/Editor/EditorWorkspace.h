@@ -46,7 +46,7 @@ namespace RedLogic
         ComponentRegistry ComponentRegistry_;
         EditorCommandHistory CommandHistory_;
         std::unique_ptr<Simulator> Simulator_;
-        std::optional<CircuitGraph> SimulatedGraph_;
+        std::optional<CircuitDocument> SimulatedDocument_;
         std::string SimulationError_;
         ImNodesEditorContext* EditorContext_ = nullptr;
         EditorIdRegistry EditorIds_;

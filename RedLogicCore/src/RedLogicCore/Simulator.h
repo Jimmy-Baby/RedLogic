@@ -45,6 +45,7 @@ namespace RedLogic
         [[nodiscard]] SimulationTick CurrentTick() const noexcept;
         [[nodiscard]] ESimulationStatus Status() const noexcept;
         [[nodiscard]] std::size_t MaximumWorkPerTick() const noexcept;
+        [[nodiscard]] std::size_t PendingEventCount() const noexcept;
 
         [[nodiscard]] std::optional<SignalStrength> OutputSignal(NodeId nodeId, const PortKey& port) const noexcept;
         [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId,

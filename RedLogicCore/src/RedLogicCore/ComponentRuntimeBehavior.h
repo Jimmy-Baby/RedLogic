@@ -17,7 +17,8 @@ namespace RedLogic
 
     enum class EComponentUserAction
     {
-        Toggle
+        Toggle,
+        Press
     };
 
     class ComponentRuntimeContext final

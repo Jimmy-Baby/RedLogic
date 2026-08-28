@@ -12,7 +12,9 @@ project "RedLogicTests"
       "../RedLogic/src/Editor/EditorCommandHistory.cpp",
       "../RedLogic/src/Editor/EditorCommandHistory.h",
       "../RedLogic/src/Editor/EditorIdRegistry.cpp",
-      "../RedLogic/src/Editor/EditorIdRegistry.h"
+      "../RedLogic/src/Editor/EditorIdRegistry.h",
+      "../RedLogic/src/Editor/SimulationPlayback.cpp",
+      "../RedLogic/src/Editor/SimulationPlayback.h"
    }
 
    includedirs

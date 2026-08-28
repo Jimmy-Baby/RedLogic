@@ -1,4 +1,5 @@
 #include "RedLogicCore/BuiltInComponentRuntime.h"
+#include "Editor/SimulationPlayback.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -326,6 +327,119 @@ bool SimulationBuiltInLeverToLampTest()
         && simulator->ComponentPoweredState(KLampId) == true && savedInitialStateUnchanged
         && secondReset.Succeeded() && simulator->ComponentPoweredState(KLeverId) == true
         && simulator->ComponentPoweredState(KLampId) == true;
+}
+
+bool SimulationBuiltInButtonTest()
+{
+    constexpr RedLogic::NodeId KButtonId { 1 };
+    constexpr RedLogic::NodeId KLampId { 2 };
+    RedLogic::CircuitDocument document("Button to lamp", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Button to lamp";
+    RedLogic::ComponentPropertyValues buttonProperties;
+    buttonProperties.try_emplace("pulseLength", RedLogic::PropertyValue(2));
+    const bool buttonAdded = module.Graph.AddNode(RedLogic::ComponentInstance(KButtonId,
+        RedLogic::ComponentTypeId("redlogic.button"), "Button", std::move(buttonProperties)));
+    const bool lampAdded = module.Graph.AddNode(RedLogic::ComponentInstance(KLampId,
+        RedLogic::ComponentTypeId("redlogic.lamp"), "Lamp"));
+    const bool connected = module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1),
+        KButtonId, RedLogic::PortKey("output"), KLampId, RedLogic::PortKey("input"), 0));
+
+    if (!buttonAdded || !lampAdded || !connected || !document.AddModule(KModuleId, std::move(module)))
+    {
+        return false;
+    }
+
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || simulator->PendingEventCount() != 0)
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult pressed = simulator->ApplyUserAction(KButtonId,
+        RedLogic::EComponentUserAction::Press);
+    const bool pulseStarted = pressed.Succeeded() && pressed.Tick.Value() == 0
+        && simulator->PendingEventCount() == 1
+        && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 15)
+        && simulator->ComponentPoweredState(KLampId) == true;
+    const RedLogic::SimulationResult firstTick = simulator->AdvanceOneTick();
+    const RedLogic::SimulationResult pressedAgain = simulator->ApplyUserAction(KButtonId,
+        RedLogic::EComponentUserAction::Press);
+    const bool pressExtended = firstTick.Succeeded() && pressedAgain.Succeeded()
+        && simulator->PendingEventCount() == 2;
+    const RedLogic::SimulationResult staleReleaseTick = simulator->AdvanceOneTick();
+    const bool staleReleaseIgnored = staleReleaseTick.Succeeded() && simulator->PendingEventCount() == 1
+        && simulator->ComponentPoweredState(KButtonId) == true;
+    const RedLogic::SimulationResult releaseTick = simulator->AdvanceOneTick();
+
+    return pulseStarted && pressExtended && staleReleaseIgnored && releaseTick.Succeeded()
+        && simulator->PendingEventCount() == 0
+        && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
+        && simulator->ComponentPoweredState(KButtonId) == false
+        && simulator->ComponentPoweredState(KLampId) == false;
+}
+
+bool SimulationPlaybackTimingTest()
+{
+    RedLogic::CircuitDocument document("Playback", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Playback";
+
+    if (!document.AddModule(KModuleId, std::move(module)))
+    {
+        return false;
+    }
+
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    RedLogic::SimulationPlayback playback;
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance partialFrame = playback.AdvanceFrame(*simulator, 0.02);
+    const RedLogic::SimulationFrameAdvance completingFrame = playback.AdvanceFrame(*simulator, 0.03);
+
+    if (partialFrame.TicksAdvanced != 0 || completingFrame.TicksAdvanced != 1
+        || simulator->CurrentTick().Value() != 1)
+    {
+        return false;
+    }
+
+    static_cast<void>(playback.AdvanceFrame(*simulator, 0.04));
+    playback.Pause();
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance discardedPartialTime = playback.AdvanceFrame(*simulator, 0.01);
+    playback.Pause();
+    const RedLogic::SimulationResult stepped = playback.Step(*simulator);
+
+    if (discardedPartialTime.TicksAdvanced != 0 || !stepped.Succeeded()
+        || simulator->CurrentTick().Value() != 2
+        || playback.RunState() != RedLogic::ESimulationRunState::Paused)
+    {
+        return false;
+    }
+
+    playback.SetSpeed(RedLogic::ESimulationPlaybackSpeed::Normal);
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance capped = playback.AdvanceFrame(*simulator, 1.0);
+
+    if (!capped.CatchUpCapped
+        || capped.TicksAdvanced != RedLogic::SimulationPlayback::KMaximumCatchUpTicksPerFrame
+        || simulator->CurrentTick().Value() != 10)
+    {
+        return false;
+    }
+
+    playback.SetSpeed(RedLogic::ESimulationPlaybackSpeed::Maximum);
+    const RedLogic::SimulationFrameAdvance maximum = playback.AdvanceFrame(*simulator, 0.0);
+
+    return maximum.TicksAdvanced == RedLogic::SimulationPlayback::KMaximumCatchUpTicksPerFrame
+        && simulator->CurrentTick().Value() == 18;
 }
 
 bool SimulationImmediatePropagationTest()

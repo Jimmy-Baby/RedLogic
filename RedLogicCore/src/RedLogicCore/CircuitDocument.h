@@ -37,6 +37,8 @@ namespace RedLogic
         [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
 
     private:
+        friend class CircuitDocument;
+
         NodeId Id_;
         ComponentTypeId TypeId_;
         std::string DisplayLabel_;
@@ -62,6 +64,8 @@ namespace RedLogic
         [[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
 
     private:
+        friend class CircuitDocument;
+
         ConnectionId Id_;
         NodeId SourceNodeId_;
         PortKey SourcePortKey_;
@@ -88,6 +92,8 @@ namespace RedLogic
         [[nodiscard]] const ConnectionTable& Connections() const noexcept;
 
     private:
+        friend class CircuitDocument;
+
         NodeTable Nodes_;
         ConnectionTable Connections_;
     };
@@ -137,6 +143,21 @@ namespace RedLogic
         [[nodiscard]] bool Succeeded() const noexcept;
     };
 
+    enum class EDocumentUpdateError
+    {
+        None,
+        MissingModule,
+        MissingNode,
+        MissingConnection,
+        MissingComponentDefinition,
+        MissingProperty,
+        InvalidPropertyValue,
+        InvalidAttenuation,
+        DuplicateConnection
+    };
+
+    [[nodiscard]] std::string_view DocumentUpdateMessage(EDocumentUpdateError error) noexcept;
+
     class CircuitEditorMetadata final
     {
     public:
@@ -179,6 +200,12 @@ namespace RedLogic
             const ComponentRegistry& componentRegistry);
         [[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
         [[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
+        [[nodiscard]] EDocumentUpdateError SetNodeDisplayLabel(ModuleId moduleId, NodeId nodeId,
+            std::string displayLabel, const ComponentRegistry& componentRegistry);
+        [[nodiscard]] EDocumentUpdateError SetNodeProperty(ModuleId moduleId, NodeId nodeId,
+            std::string_view propertyKey, PropertyValue value, const ComponentRegistry& componentRegistry);
+        [[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId,
+            ConnectionId connectionId, int attenuation);
         [[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
 
         [[nodiscard]] bool IsDirty() const noexcept;

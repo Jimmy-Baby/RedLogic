@@ -20,6 +20,17 @@ namespace RedLogic
 
             return iterator == ports.end() ? nullptr : &*iterator;
         }
+
+        const PropertyDefinition* FindProperty(const ComponentDefinition& definition,
+            const std::string_view key) noexcept
+        {
+            const auto iterator = std::ranges::find_if(definition.Properties, [key](const PropertyDefinition& property)
+            {
+                return property.Key == key;
+            });
+
+            return iterator == definition.Properties.end() ? nullptr : &*iterator;
+        }
     }
 
     ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel,
@@ -290,6 +301,33 @@ namespace RedLogic
     bool ConnectionCreationResult::Succeeded() const noexcept
     {
         return Id.has_value() && Error == EConnectionValidationError::None;
+    }
+
+    std::string_view DocumentUpdateMessage(const EDocumentUpdateError error) noexcept
+    {
+        switch (error)
+        {
+        case EDocumentUpdateError::None:
+            return "Value updated";
+        case EDocumentUpdateError::MissingModule:
+            return "Circuit module does not exist";
+        case EDocumentUpdateError::MissingNode:
+            return "Component does not exist";
+        case EDocumentUpdateError::MissingConnection:
+            return "Connection does not exist";
+        case EDocumentUpdateError::MissingComponentDefinition:
+            return "Component definition is unavailable";
+        case EDocumentUpdateError::MissingProperty:
+            return "Property is not declared by the component";
+        case EDocumentUpdateError::InvalidPropertyValue:
+            return "Value does not satisfy the property schema";
+        case EDocumentUpdateError::InvalidAttenuation:
+            return "Connection attenuation must be between 0 and 15";
+        case EDocumentUpdateError::DuplicateConnection:
+            return "Another connection already has these endpoints and attenuation";
+        }
+
+        return "Value is invalid";
     }
 
     CircuitDocument::CircuitDocument(std::string name, DocumentFormatMetadata format, const ModuleId rootModuleId)
@@ -594,6 +632,173 @@ namespace RedLogic
         Dirty_ = true;
 
         return true;
+    }
+
+    EDocumentUpdateError CircuitDocument::SetNodeDisplayLabel(const ModuleId moduleId, const NodeId nodeId,
+        std::string displayLabel, const ComponentRegistry& componentRegistry)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end())
+        {
+            return EDocumentUpdateError::MissingModule;
+        }
+
+        CircuitGraph& graph = moduleIterator->second.Graph;
+        const auto nodeIterator = graph.Nodes_.find(nodeId);
+
+        if (nodeIterator == graph.Nodes_.end())
+        {
+            return EDocumentUpdateError::MissingNode;
+        }
+
+        ComponentInstance& component = nodeIterator->second;
+        const ComponentDefinition* const definition = componentRegistry.Find(component.TypeId_);
+
+        if (definition == nullptr)
+        {
+            return EDocumentUpdateError::MissingComponentDefinition;
+        }
+
+        const PropertyDefinition* const labelProperty = FindProperty(*definition, "label");
+        const PropertyValue labelValue(displayLabel);
+
+        if (labelProperty != nullptr && !labelProperty->IsValidValue(labelValue))
+        {
+            return EDocumentUpdateError::InvalidPropertyValue;
+        }
+
+        const bool propertyChanged = labelProperty != nullptr
+            && (!component.PropertyValues_.contains("label") || component.PropertyValues_.at("label") != labelValue);
+
+        if (component.DisplayLabel_ == displayLabel && !propertyChanged)
+        {
+            return EDocumentUpdateError::None;
+        }
+
+        component.DisplayLabel_ = std::move(displayLabel);
+
+        if (labelProperty != nullptr)
+        {
+            component.PropertyValues_.insert_or_assign("label", labelValue);
+        }
+
+        Dirty_ = true;
+
+        return EDocumentUpdateError::None;
+    }
+
+    EDocumentUpdateError CircuitDocument::SetNodeProperty(const ModuleId moduleId, const NodeId nodeId,
+        const std::string_view propertyKey, PropertyValue value, const ComponentRegistry& componentRegistry)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end())
+        {
+            return EDocumentUpdateError::MissingModule;
+        }
+
+        CircuitGraph& graph = moduleIterator->second.Graph;
+        const auto nodeIterator = graph.Nodes_.find(nodeId);
+
+        if (nodeIterator == graph.Nodes_.end())
+        {
+            return EDocumentUpdateError::MissingNode;
+        }
+
+        ComponentInstance& component = nodeIterator->second;
+        const ComponentDefinition* const definition = componentRegistry.Find(component.TypeId_);
+
+        if (definition == nullptr)
+        {
+            return EDocumentUpdateError::MissingComponentDefinition;
+        }
+
+        const PropertyDefinition* const property = FindProperty(*definition, propertyKey);
+
+        if (property == nullptr)
+        {
+            return EDocumentUpdateError::MissingProperty;
+        }
+
+        if (!property->IsValidValue(value))
+        {
+            return EDocumentUpdateError::InvalidPropertyValue;
+        }
+
+        const auto valueIterator = component.PropertyValues_.find(property->Key);
+
+        const bool isDisplayLabelProperty = property->Key == "label" && value.Is<std::string>();
+        const bool displayLabelChanged = isDisplayLabelProperty
+            && component.DisplayLabel_ != value.Get<std::string>();
+
+        if (valueIterator != component.PropertyValues_.end() && valueIterator->second == value
+            && !displayLabelChanged)
+        {
+            return EDocumentUpdateError::None;
+        }
+
+        if (isDisplayLabelProperty)
+        {
+            component.DisplayLabel_ = value.Get<std::string>();
+        }
+
+        component.PropertyValues_.insert_or_assign(property->Key, std::move(value));
+        Dirty_ = true;
+
+        return EDocumentUpdateError::None;
+    }
+
+    EDocumentUpdateError CircuitDocument::SetConnectionAttenuation(const ModuleId moduleId,
+        const ConnectionId connectionId, const int attenuation)
+    {
+        const auto moduleIterator = Modules_.find(moduleId);
+
+        if (moduleIterator == Modules_.end())
+        {
+            return EDocumentUpdateError::MissingModule;
+        }
+
+        if (attenuation < Connection::KMinimumAttenuation || attenuation > Connection::KMaximumAttenuation)
+        {
+            return EDocumentUpdateError::InvalidAttenuation;
+        }
+
+        CircuitGraph& graph = moduleIterator->second.Graph;
+        const auto connectionIterator = graph.Connections_.find(connectionId);
+
+        if (connectionIterator == graph.Connections_.end())
+        {
+            return EDocumentUpdateError::MissingConnection;
+        }
+
+        Connection& connection = connectionIterator->second;
+
+        if (connection.Attenuation_ == attenuation)
+        {
+            return EDocumentUpdateError::None;
+        }
+
+        const bool duplicate = std::ranges::any_of(graph.Connections_, [&](const auto& entry)
+        {
+            const Connection& other = entry.second;
+
+            return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_
+                && other.SourcePortKey_ == connection.SourcePortKey_
+                && other.DestinationNodeId_ == connection.DestinationNodeId_
+                && other.DestinationPortKey_ == connection.DestinationPortKey_
+                && other.Attenuation_ == attenuation;
+        });
+
+        if (duplicate)
+        {
+            return EDocumentUpdateError::DuplicateConnection;
+        }
+
+        connection.Attenuation_ = static_cast<std::uint8_t>(attenuation);
+        Dirty_ = true;
+
+        return EDocumentUpdateError::None;
     }
 
     bool CircuitDocument::SetNodePosition(const ModuleId moduleId, const NodeId nodeId, const NodePosition position)

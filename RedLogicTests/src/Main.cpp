@@ -21,6 +21,8 @@ bool CircuitGraphCycleTest();
 bool CircuitEditorMetadataTest();
 bool CircuitDocumentModuleTableTest();
 bool CircuitDocumentNodeMutationTest();
+bool CircuitDocumentPropertyMutationTest();
+bool CircuitDocumentAttenuationMutationTest();
 bool ComponentRegistryUniqueTypeIdTest();
 bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
@@ -60,6 +62,8 @@ int main()
         TestHarness::TestCase { "Circuit editor metadata", CircuitEditorMetadataTest },
         TestHarness::TestCase { "Circuit document module table", CircuitDocumentModuleTableTest },
         TestHarness::TestCase { "Circuit document node mutations", CircuitDocumentNodeMutationTest },
+        TestHarness::TestCase { "Circuit document property mutations", CircuitDocumentPropertyMutationTest },
+        TestHarness::TestCase { "Circuit document attenuation mutations", CircuitDocumentAttenuationMutationTest },
         TestHarness::TestCase { "Component registry unique type IDs", ComponentRegistryUniqueTypeIdTest },
         TestHarness::TestCase { "Component definition unique port keys", ComponentRegistryUniquePortKeyTest },
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },

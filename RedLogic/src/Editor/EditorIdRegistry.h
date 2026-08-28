@@ -25,6 +25,7 @@ namespace RedLogic
     class EditorIdRegistry final
     {
     public:
+        void Reset() noexcept;
         [[nodiscard]] bool ContainsNode(NodeId nodeId) const noexcept;
         [[nodiscard]] int NodeIdFor(NodeId nodeId);
         [[nodiscard]] int NodeContentIdFor(NodeId nodeId);

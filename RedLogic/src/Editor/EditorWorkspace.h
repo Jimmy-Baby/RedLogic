@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/ComponentPalette.h"
+#include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/InspectorPanel.h"
 #include "Editor/NodeCanvas.h"
@@ -26,12 +27,18 @@ namespace RedLogic
         EditorWorkspace& operator=(EditorWorkspace&&) = delete;
 
         void Render();
+        void ReplaceDocument(CircuitDocument document, bool documentIsSaved = true);
+        void MarkDocumentSaved() noexcept;
 
     private:
         [[nodiscard]] bool RenderMenuBar();
+        void HandleHistoryShortcuts();
+        void Undo();
+        void Redo();
 
         CircuitDocument Document_;
         ComponentRegistry ComponentRegistry_;
+        EditorCommandHistory CommandHistory_;
         ImNodesEditorContext* EditorContext_ = nullptr;
         EditorIdRegistry EditorIds_;
         ComponentPalette ComponentPalette_;

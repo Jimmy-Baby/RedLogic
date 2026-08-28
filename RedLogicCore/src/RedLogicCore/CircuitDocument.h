@@ -35,6 +35,7 @@ namespace RedLogic
         [[nodiscard]] const std::string& DisplayLabel() const noexcept;
         [[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
         [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
+        bool operator==(const ComponentInstance&) const = default;
 
     private:
         friend class CircuitDocument;
@@ -62,6 +63,7 @@ namespace RedLogic
         [[nodiscard]] const PortKey& DestinationPortKey() const noexcept;
         [[nodiscard]] std::uint8_t Attenuation() const noexcept;
         [[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
+        bool operator==(const Connection&) const = default;
 
     private:
         friend class CircuitDocument;
@@ -90,6 +92,7 @@ namespace RedLogic
 
         [[nodiscard]] const NodeTable& Nodes() const noexcept;
         [[nodiscard]] const ConnectionTable& Connections() const noexcept;
+        bool operator==(const CircuitGraph&) const = default;
 
     private:
         friend class CircuitDocument;
@@ -104,6 +107,8 @@ namespace RedLogic
         CircuitGraph Graph;
         std::vector<PortKey> Inputs;
         std::vector<PortKey> Outputs;
+
+        bool operator==(const ModuleDefinition&) const = default;
     };
 
     struct NodePosition
@@ -168,6 +173,7 @@ namespace RedLogic
         [[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
         [[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
         [[nodiscard]] const PositionTable& NodePositions() const noexcept;
+        bool operator==(const CircuitEditorMetadata&) const = default;
 
     private:
         PositionTable NodePositions_;
@@ -210,6 +216,7 @@ namespace RedLogic
 
         [[nodiscard]] bool IsDirty() const noexcept;
         void MarkClean() noexcept;
+        [[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
 
         [[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
         [[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;

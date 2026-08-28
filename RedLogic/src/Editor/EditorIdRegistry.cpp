@@ -5,6 +5,15 @@
 
 namespace RedLogic
 {
+    void EditorIdRegistry::Reset() noexcept
+    {
+        NodeIds_.clear();
+        NodeContentIds_.clear();
+        ConnectionIds_.clear();
+        PortIds_.clear();
+        NextId_ = 1;
+    }
+
     bool EditorIdRegistry::ContainsNode(const NodeId nodeId) const noexcept
     {
         return NodeIds_.contains(nodeId);

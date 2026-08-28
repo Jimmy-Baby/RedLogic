@@ -38,6 +38,9 @@ bool ConnectionInputMultiplicityValidationTest();
 bool ConnectionCycleValidationTest();
 bool ConnectionMissingNodeValidationTest();
 bool ConnectionRemovalMutationTest();
+bool EditorCommandTopologyHistoryTest();
+bool EditorCommandPropertyHistoryTest();
+bool EditorCommandMoveAndRevisionTest();
 
 int main()
 {
@@ -78,7 +81,10 @@ int main()
         TestHarness::TestCase { "Connection input multiplicity", ConnectionInputMultiplicityValidationTest },
         TestHarness::TestCase { "Connection cycle validation", ConnectionCycleValidationTest },
         TestHarness::TestCase { "Connection missing node validation", ConnectionMissingNodeValidationTest },
-        TestHarness::TestCase { "Connection removal mutation", ConnectionRemovalMutationTest }
+        TestHarness::TestCase { "Connection removal mutation", ConnectionRemovalMutationTest },
+        TestHarness::TestCase { "Editor command topology history", EditorCommandTopologyHistoryTest },
+        TestHarness::TestCase { "Editor command property history", EditorCommandPropertyHistoryTest },
+        TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest }
     };
 
     return TestHarness::Run(tests);

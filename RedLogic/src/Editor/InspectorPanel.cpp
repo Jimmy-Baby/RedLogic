@@ -260,7 +260,8 @@ namespace
 namespace RedLogic
 {
     void InspectorPanel::Render(const ImVec2& size, const ModuleId moduleId, CircuitDocument& document,
-        const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds)
+        const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+        const EditorIdRegistry& editorIds)
     {
         ImGui::BeginChild("InspectorPanel", size, true);
         ImGui::TextUnformatted("INSPECTOR");
@@ -331,11 +332,12 @@ namespace RedLogic
         }
         else if (selectedNodeIds.size() == 1 && selectedConnectionIds.empty())
         {
-            RenderComponent(moduleId, selectedNodeIds.front(), document, componentRegistry);
+            RenderComponent(moduleId, selectedNodeIds.front(), document, componentRegistry, commandHistory);
         }
         else if (selectedConnectionIds.size() == 1 && selectedNodeIds.empty())
         {
-            RenderConnection(moduleId, selectedConnectionIds.front(), document, componentRegistry);
+            RenderConnection(moduleId, selectedConnectionIds.front(), document, componentRegistry,
+                commandHistory);
         }
         else
         {
@@ -384,7 +386,7 @@ namespace RedLogic
     }
 
     void InspectorPanel::RenderComponent(const ModuleId moduleId, const NodeId nodeId, CircuitDocument& document,
-        const ComponentRegistry& componentRegistry)
+        const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory)
     {
         const ModuleDefinition* const module = document.FindModule(moduleId);
         const ComponentInstance* const component = module == nullptr ? nullptr : module->Graph.FindNode(nodeId);
@@ -427,8 +429,8 @@ namespace RedLogic
 
         if (ImGui::InputText("##DisplayLabel", &displayLabel))
         {
-            SetUpdateResult(document.SetNodeDisplayLabel(moduleId, nodeId, std::move(displayLabel),
-                componentRegistry));
+            SetUpdateResult(commandHistory.ChangeComponentLabel(document, moduleId, nodeId,
+                std::move(displayLabel), componentRegistry, true));
         }
 
         const PropertyDefinition* const labelProperty = FindProperty(*definition, "label");
@@ -466,8 +468,8 @@ namespace RedLogic
 
                 if (changedValue.has_value())
                 {
-                    SetUpdateResult(document.SetNodeProperty(moduleId, nodeId, property.Key, *changedValue,
-                        componentRegistry));
+                    SetUpdateResult(commandHistory.ChangeComponentProperty(document, moduleId, nodeId,
+                        property.Key, *changedValue, componentRegistry, true));
                 }
             }
         }
@@ -522,7 +524,8 @@ namespace RedLogic
     }
 
     void InspectorPanel::RenderConnection(const ModuleId moduleId, const ConnectionId connectionId,
-        CircuitDocument& document, const ComponentRegistry& componentRegistry)
+        CircuitDocument& document, const ComponentRegistry& componentRegistry,
+        EditorCommandHistory& commandHistory)
     {
         const ModuleDefinition* const module = document.FindModule(moduleId);
         const Connection* const connection = module == nullptr
@@ -556,7 +559,8 @@ namespace RedLogic
         if (ImGui::SliderInt("Attenuation", &attenuation, Connection::KMinimumAttenuation,
             Connection::KMaximumAttenuation))
         {
-            SetUpdateResult(document.SetConnectionAttenuation(moduleId, connectionId, attenuation));
+            SetUpdateResult(commandHistory.ChangeConnectionAttenuation(document, moduleId, connectionId,
+                attenuation, true));
         }
 
         ImGui::TextUnformatted("Source strength");

@@ -97,6 +97,14 @@ namespace RedLogic
         PlacementTypeId_ = std::move(typeId);
     }
 
+    void NodeCanvas::OnDocumentStateRestored() noexcept
+    {
+        PlacementTypeId_.reset();
+        ContextMenuPosition_.reset();
+        PendingSelectionNode_.reset();
+        ForcePositionReload_ = true;
+    }
+
     std::string_view NodeCanvas::StatusText() const noexcept
     {
         return ConnectionFeedback_;
@@ -108,8 +116,8 @@ namespace RedLogic
     }
 
     void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
-        CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorIdRegistry& editorIds,
-        const bool deleteRequested)
+        CircuitDocument& document, const ComponentRegistry& componentRegistry,
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, const bool deleteRequested)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -137,7 +145,7 @@ namespace RedLogic
                 const bool needsInitialPosition = !editorIds.ContainsNode(nodeId);
                 const int editorNodeId = editorIds.NodeIdFor(nodeId);
 
-                if (needsInitialPosition)
+                if (needsInitialPosition || ForcePositionReload_)
                 {
                     const NodePosition* const position = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
                     const ImVec2 gridPosition = position == nullptr ? ImVec2(0.0f, 0.0f) : ImVec2(position->X, position->Y);
@@ -177,8 +185,9 @@ namespace RedLogic
         }
 
         ImNodes::EndNodeEditor();
+        ForcePositionReload_ = false;
 
-        HandleConnectionInteraction(document, componentRegistry, editorIds);
+        HandleConnectionInteraction(document, componentRegistry, commandHistory, editorIds);
 
         const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
         const ImVec2 canvasMaximum = ImGui::GetItemRectMax();
@@ -220,17 +229,31 @@ namespace RedLogic
 
         if (module != nullptr)
         {
+            std::vector<NodeMove> moves;
+
             for (const auto& [nodeId, component] : module->Graph.Nodes())
             {
                 static_cast<void>(component);
                 const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.NodeIdFor(nodeId));
-                static_cast<void>(document.SetNodePosition(ActiveModuleId_, nodeId, { position.x, position.y }));
+                const NodePosition nextPosition { position.x, position.y };
+                const NodePosition* const currentPosition = document.EditorMetadata().FindNodePosition(
+                    ActiveModuleId_, nodeId);
+
+                if (currentPosition == nullptr || *currentPosition != nextPosition)
+                {
+                    moves.push_back({ nodeId, nextPosition });
+                }
+            }
+
+            if (!moves.empty())
+            {
+                static_cast<void>(commandHistory.MoveNodes(document, ActiveModuleId_, moves, true));
             }
         }
 
         if (droppedDefinition != nullptr)
         {
-            PendingSelectionNode_ = CreateNode(document, *droppedDefinition, droppedPosition);
+            PendingSelectionNode_ = CreateNode(document, *droppedDefinition, droppedPosition, commandHistory);
             PlacementTypeId_.reset();
         }
 
@@ -252,7 +275,7 @@ namespace RedLogic
 
         if (deleteRequested || keyboardDelete)
         {
-            DeleteSelection(document, editorIds);
+            DeleteSelection(document, commandHistory, editorIds);
         }
 
         const bool emptyCanvasHovered = IsEmptyCanvasHovered();
@@ -269,7 +292,7 @@ namespace RedLogic
             ImGui::OpenPopup("CanvasCreationMenu");
         }
 
-        RenderCreationMenu(document, componentRegistry);
+        RenderCreationMenu(document, componentRegistry, commandHistory);
 
         if (PlacementTypeId_.has_value())
         {
@@ -286,7 +309,7 @@ namespace RedLogic
                 if (emptyCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
                 {
                     PendingSelectionNode_ = CreateNode(document, *definition,
-                        ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum));
+                        ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum), commandHistory);
                     PlacementTypeId_.reset();
                 }
             }
@@ -313,7 +336,8 @@ namespace RedLogic
     }
 
     std::optional<NodeId> NodeCanvas::CreateNode(CircuitDocument& document,
-        const ComponentDefinition& definition, const NodePosition position)
+        const ComponentDefinition& definition, const NodePosition position,
+        EditorCommandHistory& commandHistory)
     {
         ComponentPropertyValues propertyValues;
 
@@ -322,11 +346,12 @@ namespace RedLogic
             propertyValues.try_emplace(property.Key, property.DefaultValue);
         }
 
-        return document.CreateNode(ActiveModuleId_, definition.TypeId, definition.DisplayName,
-            std::move(propertyValues), position);
+        return commandHistory.AddComponent(document, ActiveModuleId_, definition.TypeId,
+            definition.DisplayName, std::move(propertyValues), position);
     }
 
-    void NodeCanvas::DeleteSelection(CircuitDocument& document, EditorIdRegistry& editorIds)
+    void NodeCanvas::DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory,
+        EditorIdRegistry& editorIds)
     {
         const int selectedLinkCount = ImNodes::NumSelectedLinks();
         std::vector<int> selectedLinkIds(static_cast<std::size_t>(selectedLinkCount));
@@ -347,15 +372,21 @@ namespace RedLogic
         ImNodes::ClearLinkSelection();
         ImNodes::ClearNodeSelection();
 
+        std::vector<ConnectionId> connectionIds;
+        connectionIds.reserve(selectedLinkIds.size());
+
         for (const int editorConnectionId : selectedLinkIds)
         {
             const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(editorConnectionId);
 
             if (connectionId.has_value())
             {
-                static_cast<void>(document.RemoveConnection(ActiveModuleId_, *connectionId));
+                connectionIds.push_back(*connectionId);
             }
         }
+
+        std::vector<NodeId> nodeIds;
+        nodeIds.reserve(selectedNodeIds.size());
 
         for (const int editorNodeId : selectedNodeIds)
         {
@@ -363,13 +394,16 @@ namespace RedLogic
 
             if (nodeId.has_value())
             {
-                static_cast<void>(document.RemoveNode(ActiveModuleId_, *nodeId));
+                nodeIds.push_back(*nodeId);
             }
         }
+
+        static_cast<void>(commandHistory.DeleteItems(document, ActiveModuleId_, nodeIds, connectionIds));
     }
 
     void NodeCanvas::HandleConnectionInteraction(CircuitDocument& document,
-        const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds)
+        const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+        const EditorIdRegistry& editorIds)
     {
         int destroyedEditorConnectionId = 0;
 
@@ -380,7 +414,7 @@ namespace RedLogic
 
             if (connectionId.has_value())
             {
-                static_cast<void>(document.RemoveConnection(ActiveModuleId_, *connectionId));
+                static_cast<void>(commandHistory.DeleteConnection(document, ActiveModuleId_, *connectionId));
             }
         }
 
@@ -411,8 +445,8 @@ namespace RedLogic
             std::swap(source, destination);
         }
 
-        const ConnectionCreationResult result = document.CreateConnection(ActiveModuleId_, source->Node,
-            source->Port, destination->Node, destination->Port, 0, componentRegistry);
+        const ConnectionCreationResult result = commandHistory.CreateConnection(document, ActiveModuleId_,
+            source->Node, source->Port, destination->Node, destination->Port, 0, componentRegistry);
 
         if (!result.Succeeded())
         {
@@ -451,7 +485,8 @@ namespace RedLogic
         drawList->PopClipRect();
     }
 
-    void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry)
+    void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+        EditorCommandHistory& commandHistory)
     {
         if (!ImGui::BeginPopup("CanvasCreationMenu"))
         {
@@ -491,7 +526,8 @@ namespace RedLogic
 
                 if (selected && ContextMenuPosition_.has_value())
                 {
-                    PendingSelectionNode_ = CreateNode(document, *definition, *ContextMenuPosition_);
+                    PendingSelectionNode_ = CreateNode(document, *definition, *ContextMenuPosition_,
+                        commandHistory);
                 }
 
                 if (ImGui::IsItemHovered())

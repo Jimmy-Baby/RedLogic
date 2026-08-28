@@ -833,6 +833,16 @@ namespace RedLogic
         Dirty_ = false;
     }
 
+    bool CircuitDocument::HasSameContents(const CircuitDocument& other) const noexcept
+    {
+        return Name_ == other.Name_ && Format_ == other.Format_ && RootModuleId_ == other.RootModuleId_
+            && Modules_ == other.Modules_ && EditorMetadata_ == other.EditorMetadata_
+            && NextNodeIdValue_ == other.NextNodeIdValue_
+            && NextConnectionIdValue_ == other.NextConnectionIdValue_
+            && NodeIdsExhausted_ == other.NodeIdsExhausted_
+            && ConnectionIdsExhausted_ == other.ConnectionIdsExhausted_;
+    }
+
     CircuitEditorMetadata& CircuitDocument::EditorMetadata() noexcept
     {
         return EditorMetadata_;

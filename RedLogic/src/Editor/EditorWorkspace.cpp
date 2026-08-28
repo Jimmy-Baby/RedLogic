@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include <imgui.h>
 #include <ImNodes.h>
@@ -65,6 +67,8 @@ namespace RedLogic
     EditorWorkspace::EditorWorkspace()
         : Document_(CreateStartupCircuitDocument()), ComponentRegistry_(ComponentRegistry::CreateBuiltIn())
     {
+        CommandHistory_.Reset(Document_);
+
         const EditorMetrics& metrics = EditorTheme::Metrics();
         LeftPanelWidth_ = metrics.PreferredPaletteWidth;
         RightPanelWidth_ = metrics.PreferredInspectorWidth;
@@ -118,6 +122,7 @@ namespace RedLogic
 
         ImGui::Begin("RedLogicWorkspace", nullptr, windowFlags);
 
+        HandleHistoryShortcuts();
         bool deleteRequested = RenderMenuBar();
         deleteRequested |= SimulationToolbar_.Render(metrics.ToolbarHeight);
 
@@ -148,12 +153,12 @@ namespace RedLogic
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
         NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_,
-            EditorIds_, deleteRequested);
+            CommandHistory_, EditorIds_, deleteRequested);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
         InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), Document_.RootModuleId(), Document_,
-            ComponentRegistry_, EditorIds_);
+            ComponentRegistry_, CommandHistory_, EditorIds_);
 
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight));
 
@@ -171,10 +176,31 @@ namespace RedLogic
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
         const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
         const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
-        StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, Document_.IsDirty(),
+        StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(),
             SimulationToolbar_.StatusText(), NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
+        {
+            CommandHistory_.EndCoalescing();
+        }
+
         ImGui::End();
+    }
+
+    void EditorWorkspace::ReplaceDocument(CircuitDocument document, const bool documentIsSaved)
+    {
+        Document_ = std::move(document);
+        CommandHistory_.Reset(Document_, documentIsSaved);
+        EditorIds_.Reset();
+        NodeCanvas_.OnDocumentStateRestored();
+        ImNodes::EditorContextSet(EditorContext_);
+        ImNodes::ClearNodeSelection();
+        ImNodes::ClearLinkSelection();
+    }
+
+    void EditorWorkspace::MarkDocumentSaved() noexcept
+    {
+        CommandHistory_.MarkSaved(Document_);
     }
 
     bool EditorWorkspace::RenderMenuBar()
@@ -198,8 +224,24 @@ namespace RedLogic
 
         if (ImGui::BeginMenu("Edit"))
         {
-            ImGui::MenuItem("Undo", "Ctrl+Z", false, false);
-            ImGui::MenuItem("Redo", "Ctrl+Y", false, false);
+            const std::optional<std::string_view> undoName = CommandHistory_.UndoName();
+            const std::optional<std::string_view> redoName = CommandHistory_.RedoName();
+            const std::string undoLabel = undoName.has_value()
+                ? "Undo " + std::string(*undoName) : "Undo";
+            const std::string redoLabel = redoName.has_value()
+                ? "Redo " + std::string(*redoName) : "Redo";
+
+            if (ImGui::MenuItem(undoLabel.c_str(), "Ctrl+Z", false, CommandHistory_.CanUndo()))
+            {
+                Undo();
+            }
+
+            if (ImGui::MenuItem(redoLabel.c_str(), "Ctrl+Y / Ctrl+Shift+Z", false,
+                CommandHistory_.CanRedo()))
+            {
+                Redo();
+            }
+
             ImGui::Separator();
             deleteRequested = ImGui::MenuItem("Delete", "Del");
             ImGui::EndMenu();
@@ -224,5 +266,50 @@ namespace RedLogic
         ImGui::EndMenuBar();
 
         return deleteRequested;
+    }
+
+    void EditorWorkspace::HandleHistoryShortcuts()
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+
+        if (!io.KeyCtrl || io.WantTextInput)
+        {
+            return;
+        }
+
+        const bool redoRequested = (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z))
+            || ImGui::IsKeyPressed(ImGuiKey_Y);
+
+        if (redoRequested)
+        {
+            Redo();
+
+            return;
+        }
+
+        if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z))
+        {
+            Undo();
+        }
+    }
+
+    void EditorWorkspace::Undo()
+    {
+        if (CommandHistory_.Undo(Document_))
+        {
+            NodeCanvas_.OnDocumentStateRestored();
+            ImNodes::ClearNodeSelection();
+            ImNodes::ClearLinkSelection();
+        }
+    }
+
+    void EditorWorkspace::Redo()
+    {
+        if (CommandHistory_.Redo(Document_))
+        {
+            NodeCanvas_.OnDocumentStateRestored();
+            ImNodes::ClearNodeSelection();
+            ImNodes::ClearLinkSelection();
+        }
     }
 }

@@ -9,6 +9,8 @@ project "RedLogicTests"
       "src/**.cpp",
       "../RedLogic/src/Editor/EditorDocumentFactory.cpp",
       "../RedLogic/src/Editor/EditorDocumentFactory.h",
+      "../RedLogic/src/Editor/EditorCommandHistory.cpp",
+      "../RedLogic/src/Editor/EditorCommandHistory.h",
       "../RedLogic/src/Editor/EditorIdRegistry.cpp",
       "../RedLogic/src/Editor/EditorIdRegistry.h"
    }

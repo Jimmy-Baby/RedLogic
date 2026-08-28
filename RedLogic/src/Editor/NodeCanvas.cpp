@@ -2,6 +2,7 @@
 
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
 #include <cstring>
@@ -51,7 +52,7 @@ namespace
         return value.Get<RedLogic::PropertyEnumValue>().Value();
     }
 
-    void RenderTitleIcon(const RedLogic::EEditorIcon icon)
+    void RenderTitleIcon(const RedLogic::EEditorIcon icon, const int signalStrength)
     {
         const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
         const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -59,7 +60,7 @@ namespace
 
         RedLogic::EditorDraw::Icon(*ImGui::GetWindowDrawList(), icon, ImGui::GetItemRectMin(),
             ImGui::GetItemRectMax(), RedLogic::EditorTheme::Color(colors.TextPrimary),
-            RedLogic::EditorTheme::Color(colors.SignalOff));
+            RedLogic::EditorTheme::Color(RedLogic::EditorTheme::SignalColor(signalStrength)));
     }
 
     void RenderOutputLabel(const std::string& label)
@@ -87,6 +88,38 @@ namespace
 
         return ImNodes::IsEditorHovered() && !ImNodes::IsNodeHovered(&hoveredId)
             && !ImNodes::IsLinkHovered(&hoveredId) && !ImNodes::IsPinHovered(&hoveredId);
+    }
+
+    bool RenderLeverControl(const bool isOn)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize);
+        const bool clicked = ImGui::InvisibleButton("##LeverToggle", size);
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive
+            : ImGui::IsItemHovered() ? colors.ControlHovered : colors.Control;
+        const ImU32 signalColor = RedLogic::EditorTheme::Color(
+            RedLogic::EditorTheme::SignalColor(isOn ? 15 : 0));
+        const ImU32 bodyColor = RedLogic::EditorTheme::Color(colors.TextPrimary);
+        const float centerX = (minimum.x + maximum.x) * 0.5f;
+        const float baseY = maximum.y - (metrics.ItemInnerSpacing.y * 1.5f);
+        const float handleDirection = isOn ? 1.0f : -1.0f;
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(background), metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+        drawList->AddCircleFilled(ImVec2(centerX, baseY), metrics.IconStroke * 2.2f, bodyColor, 12);
+        drawList->AddLine(ImVec2(centerX, baseY),
+            ImVec2(centerX + (handleDirection * metrics.IconSize), minimum.y + metrics.ItemInnerSpacing.y),
+            bodyColor, metrics.IconStroke * 1.5f);
+        drawList->AddCircleFilled(
+            ImVec2(centerX + (handleDirection * metrics.IconSize), minimum.y + metrics.ItemInnerSpacing.y),
+            metrics.IconStroke * 2.4f, signalColor, 12);
+        drawList->AddText(ImVec2(minimum.x + metrics.ItemInnerSpacing.x,
+            minimum.y + ((size.y - ImGui::GetTextLineHeight()) * 0.5f)), signalColor, isOn ? "ON" : "OFF");
+
+        return clicked;
     }
 }
 
@@ -117,7 +150,8 @@ namespace RedLogic
 
     void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
         CircuitDocument& document, const ComponentRegistry& componentRegistry,
-        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, const bool deleteRequested)
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* const simulator,
+        const bool deleteRequested)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -160,7 +194,7 @@ namespace RedLogic
                 }
                 else
                 {
-                    RenderNode(component, *definition, editorIds);
+                    RenderNode(component, *definition, editorIds, simulator);
                 }
             }
 
@@ -179,8 +213,27 @@ namespace RedLogic
                     EEditorPortDirection::Input
                 };
 
+                const std::optional<SignalStrength> sourceSignal = simulator == nullptr ? std::nullopt
+                    : simulator->OutputSignal(connection.SourceNodeId(), connection.SourcePortKey());
+                const int signalStrength = sourceSignal.has_value()
+                    ? sourceSignal->AttenuatedBy(connection.Attenuation()).Value() : 0;
+
+                if (signalStrength > 0)
+                {
+                    ImNodes::PushColorStyle(ImNodesCol_Link,
+                        EditorTheme::Color(EditorTheme::SignalColor(signalStrength)));
+                    ImNodes::PushColorStyle(ImNodesCol_LinkHovered,
+                        EditorTheme::Color(EditorTheme::SignalColor(15)));
+                }
+
                 ImNodes::Link(editorIds.ConnectionIdFor(connectionId), editorIds.PortIdFor(source),
                     editorIds.PortIdFor(destination));
+
+                if (signalStrength > 0)
+                {
+                    ImNodes::PopColorStyle();
+                    ImNodes::PopColorStyle();
+                }
             }
         }
 
@@ -569,14 +622,29 @@ namespace RedLogic
     }
 
     void NodeCanvas::RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
-        EditorIdRegistry& editorIds)
+        EditorIdRegistry& editorIds, Simulator* const simulator)
     {
         const int editorNodeId = editorIds.NodeIdFor(component.Id());
         const std::string& label = component.DisplayLabel().empty() ? definition.DisplayName : component.DisplayLabel();
+        int signalStrength = 0;
+
+        if (simulator != nullptr && !definition.Outputs.empty())
+        {
+            const std::optional<SignalStrength> output = simulator->OutputSignal(component.Id(),
+                definition.Outputs.front().Key);
+            signalStrength = output.has_value() ? output->Value() : 0;
+        }
+        else if (simulator != nullptr && !definition.Inputs.empty())
+        {
+            const std::optional<SignalStrength> input = simulator->ResolvedInputSignal(component.Id(),
+                definition.Inputs.front().Key);
+            signalStrength = input.has_value() ? input->Value() : 0;
+        }
+
         ImNodes::BeginNode(editorNodeId);
 
         ImNodes::BeginNodeTitleBar();
-        RenderTitleIcon(EditorDraw::ComponentIcon(definition));
+        RenderTitleIcon(EditorDraw::ComponentIcon(definition), signalStrength);
         ImGui::SameLine();
         ImGui::TextUnformatted(label.c_str());
         ImNodes::EndNodeTitleBar();
@@ -589,27 +657,52 @@ namespace RedLogic
             ImNodes::EndInputAttribute();
         }
 
-        const bool hasSummary = std::ranges::any_of(definition.Properties, [](const PropertyDefinition& property)
+        const bool isLever = definition.TypeId == ComponentTypeId("redlogic.lever");
+        const bool isLamp = definition.TypeId == ComponentTypeId("redlogic.lamp");
+        const bool hasPropertySummary = std::ranges::any_of(definition.Properties,
+            [](const PropertyDefinition& property)
         {
             return property.Key != "label";
         });
+        const bool hasRuntimeControl = simulator != nullptr && (isLever || isLamp);
 
-        if (hasSummary)
+        if (hasPropertySummary || hasRuntimeControl)
         {
             ImNodes::BeginStaticAttribute(editorIds.NodeContentIdFor(component.Id()));
 
-            for (const PropertyDefinition& property : definition.Properties)
+            if (isLever && simulator != nullptr)
             {
-                if (property.Key == "label")
+                const bool isOn = simulator->ComponentPoweredState(component.Id()).value_or(false);
+                ImGui::PushID(editorNodeId);
+
+                if (RenderLeverControl(isOn))
                 {
-                    continue;
+                    static_cast<void>(simulator->ApplyUserAction(component.Id(), EComponentUserAction::Toggle));
                 }
 
-                const auto valueIterator = component.PropertyValues().find(property.Key);
-                const PropertyValue& value = valueIterator == component.PropertyValues().end()
-                    ? property.DefaultValue : valueIterator->second;
-                const std::string summary = property.DisplayName + ": " + FormatPropertyValue(value);
-                ImGui::TextDisabled("%s", summary.c_str());
+                ImGui::PopID();
+            }
+            else if (isLamp && simulator != nullptr)
+            {
+                const bool isLit = simulator->ComponentPoweredState(component.Id()).value_or(false);
+                const ImVec4 color = EditorTheme::SignalColor(signalStrength);
+                ImGui::TextColored(color, "%s  %d", isLit ? "LIT" : "OFF", signalStrength);
+            }
+            else
+            {
+                for (const PropertyDefinition& property : definition.Properties)
+                {
+                    if (property.Key == "label")
+                    {
+                        continue;
+                    }
+
+                    const auto valueIterator = component.PropertyValues().find(property.Key);
+                    const PropertyValue& value = valueIterator == component.PropertyValues().end()
+                        ? property.DefaultValue : valueIterator->second;
+                    const std::string summary = property.DisplayName + ": " + FormatPropertyValue(value);
+                    ImGui::TextDisabled("%s", summary.c_str());
+                }
             }
 
             ImNodes::EndStaticAttribute();

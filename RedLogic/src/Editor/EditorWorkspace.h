@@ -10,6 +10,11 @@
 #include "Editor/StatusBar.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/Simulator.h"
+
+#include <memory>
+#include <optional>
+#include <string>
 
 struct ImNodesEditorContext;
 
@@ -35,10 +40,14 @@ namespace RedLogic
         void HandleHistoryShortcuts();
         void Undo();
         void Redo();
+        void SynchronizeSimulation();
 
         CircuitDocument Document_;
         ComponentRegistry ComponentRegistry_;
         EditorCommandHistory CommandHistory_;
+        std::unique_ptr<Simulator> Simulator_;
+        std::optional<CircuitGraph> SimulatedGraph_;
+        std::string SimulationError_;
         ImNodesEditorContext* EditorContext_ = nullptr;
         EditorIdRegistry EditorIds_;
         ComponentPalette ComponentPalette_;

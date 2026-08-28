@@ -11,7 +11,8 @@ namespace RedLogic
         const ModuleId rootModuleId = idAllocator.NextModuleId();
         const NodeId leverNodeId = idAllocator.NextNodeId();
         const NodeId lampNodeId = idAllocator.NextNodeId();
-        CircuitDocument document("Untitled", { "redlogic.circuit", 1 }, rootModuleId);
+        const ConnectionId connectionId = idAllocator.NextConnectionId();
+        CircuitDocument document("First Circuit", { "redlogic.circuit", 1 }, rootModuleId);
         ModuleDefinition rootModule;
         rootModule.Name = "root";
 
@@ -22,14 +23,17 @@ namespace RedLogic
             ComponentTypeId("redlogic.lever"), "Lever", std::move(leverProperties)));
         const bool lampAdded = rootModule.Graph.AddNode(ComponentInstance(lampNodeId,
             ComponentTypeId("redlogic.lamp"), "Lamp"));
+        const bool connected = rootModule.Graph.AddConnection(Connection(connectionId, leverNodeId,
+            PortKey("output"), lampNodeId, PortKey("input"), 0));
 
-        if (!leverAdded || !lampAdded || !document.AddModule(rootModuleId, std::move(rootModule)))
+        if (!leverAdded || !lampAdded || !connected || !document.AddModule(rootModuleId,
+            std::move(rootModule)))
         {
             throw std::logic_error("Failed to create the startup circuit document");
         }
 
         document.EditorMetadata().SetNodePosition(rootModuleId, leverNodeId, { 80.0f, 80.0f });
-        document.EditorMetadata().SetNodePosition(rootModuleId, lampNodeId, { 360.0f, 200.0f });
+        document.EditorMetadata().SetNodePosition(rootModuleId, lampNodeId, { 360.0f, 80.0f });
         document.MarkClean();
 
         return document;

@@ -1,3 +1,4 @@
+#include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -217,6 +218,114 @@ namespace
     {
         return signal && signal->Value() == expected;
     }
+
+    std::unique_ptr<RedLogic::Simulator> CompileBuiltInCircuit(RedLogic::CircuitDocument& document)
+    {
+        static const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+        RedLogic::CircuitCompiler compiler(registry);
+
+        if (!RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler))
+        {
+            return nullptr;
+        }
+
+        RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+        if (!compilation.Succeeded())
+        {
+            return nullptr;
+        }
+
+        return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit());
+    }
+}
+
+bool SimulationBuiltInConstantSourceTest()
+{
+    for (int strength = 0; strength <= 15; ++strength)
+    {
+        RedLogic::CircuitDocument document("Constant", { "redlogic.circuit", 1 }, KModuleId);
+        RedLogic::ModuleDefinition module;
+        module.Name = "Constant";
+        RedLogic::ComponentPropertyValues properties;
+        properties.try_emplace("strength", RedLogic::PropertyValue(strength));
+        const bool added = module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(1),
+            RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(properties)));
+
+        if (!added || !document.AddModule(KModuleId, std::move(module)))
+        {
+            return false;
+        }
+
+        std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+        if (simulator == nullptr || !simulator->Reset().Succeeded()
+            || !HasSignal(simulator->OutputSignal(RedLogic::NodeId(1), RedLogic::PortKey("output")), strength))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool SimulationBuiltInLeverToLampTest()
+{
+    constexpr RedLogic::NodeId KLeverId { 1 };
+    constexpr RedLogic::NodeId KLampId { 2 };
+    RedLogic::CircuitDocument document("Lever to lamp", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Lever to lamp";
+    RedLogic::ComponentPropertyValues leverProperties;
+    leverProperties.try_emplace("initialState", RedLogic::PropertyValue(true));
+    const bool leverAdded = module.Graph.AddNode(RedLogic::ComponentInstance(KLeverId,
+        RedLogic::ComponentTypeId("redlogic.lever"), "Lever", std::move(leverProperties)));
+    const bool lampAdded = module.Graph.AddNode(RedLogic::ComponentInstance(KLampId,
+        RedLogic::ComponentTypeId("redlogic.lamp"), "Lamp"));
+    const bool connected = module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1),
+        KLeverId, RedLogic::PortKey("output"), KLampId, RedLogic::PortKey("input"), 0));
+
+    if (!leverAdded || !lampAdded || !connected || !document.AddModule(KModuleId, std::move(module)))
+    {
+        return false;
+    }
+
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+    if (simulator == nullptr)
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const bool initiallyOn = reset.Succeeded() && reset.Tick.Value() == 0
+        && HasSignal(simulator->OutputSignal(KLeverId, RedLogic::PortKey("output")), 15)
+        && HasSignal(simulator->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 15)
+        && simulator->ComponentPoweredState(KLeverId) == true
+        && simulator->ComponentPoweredState(KLampId) == true
+        && !simulator->OutputSignal(KLampId, RedLogic::PortKey("output")).has_value();
+    const RedLogic::SimulationResult toggledOff = simulator->ApplyUserAction(KLeverId,
+        RedLogic::EComponentUserAction::Toggle);
+    const bool settledOffAtCurrentTick = toggledOff.Succeeded() && toggledOff.Tick.Value() == 0
+        && simulator->CurrentTick().Value() == 0
+        && HasSignal(simulator->OutputSignal(KLeverId, RedLogic::PortKey("output")), 0)
+        && HasSignal(simulator->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 0)
+        && simulator->ComponentPoweredState(KLeverId) == false
+        && simulator->ComponentPoweredState(KLampId) == false;
+    const RedLogic::SimulationResult toggledOn = simulator->ApplyUserAction(KLeverId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::ModuleDefinition* const savedModule = document.FindModule(KModuleId);
+    const RedLogic::ComponentInstance* const savedLever = savedModule == nullptr ? nullptr
+        : savedModule->Graph.FindNode(KLeverId);
+    const bool savedInitialStateUnchanged = savedLever != nullptr
+        && savedLever->PropertyValues().at("initialState") == RedLogic::PropertyValue(true);
+    const RedLogic::SimulationResult secondReset = simulator->Reset();
+
+    return initiallyOn && settledOffAtCurrentTick && toggledOn.Succeeded() && toggledOn.Tick.Value() == 0
+        && HasSignal(simulator->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 15)
+        && simulator->ComponentPoweredState(KLampId) == true && savedInitialStateUnchanged
+        && secondReset.Succeeded() && simulator->ComponentPoweredState(KLeverId) == true
+        && simulator->ComponentPoweredState(KLampId) == true;
 }
 
 bool SimulationImmediatePropagationTest()

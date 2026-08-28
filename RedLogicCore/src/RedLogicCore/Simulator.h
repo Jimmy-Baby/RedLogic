@@ -17,7 +17,9 @@ namespace RedLogic
         InstabilityDetected,
         TickOverflow,
         InvalidEventTarget,
-        InvalidEventTime
+        InvalidEventTime,
+        InvalidUserActionTarget,
+        UnsupportedUserAction
     };
 
     struct SimulationResult
@@ -47,6 +49,8 @@ namespace RedLogic
         [[nodiscard]] std::optional<SignalStrength> OutputSignal(NodeId nodeId, const PortKey& port) const noexcept;
         [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId,
             const PortKey& port) const noexcept;
+        [[nodiscard]] std::optional<bool> ComponentPoweredState(NodeId nodeId) const noexcept;
+        [[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
 
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
         [[nodiscard]] bool CancelEventGeneration(NodeId nodeId, std::uint32_t channel);

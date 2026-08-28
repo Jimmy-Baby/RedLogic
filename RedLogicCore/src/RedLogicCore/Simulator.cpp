@@ -139,6 +139,46 @@ namespace RedLogic
         return InputSignals_[input->second];
     }
 
+    std::optional<bool> Simulator::ComponentPoweredState(const NodeId nodeId) const noexcept
+    {
+        const auto component = Circuit_.ComponentLookup_.find(nodeId);
+
+        if (component == Circuit_.ComponentLookup_.end())
+        {
+            return std::nullopt;
+        }
+
+        return Circuit_.Components_[component->second].Behavior->PoweredState();
+    }
+
+    SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserAction action)
+    {
+        if (Status_ == ESimulationStatus::InstabilityDetected)
+        {
+            return Result(Status_);
+        }
+
+        const auto component = Circuit_.ComponentLookup_.find(nodeId);
+
+        if (component == Circuit_.ComponentLookup_.end())
+        {
+            return Result(ESimulationStatus::InvalidUserActionTarget);
+        }
+
+        ComponentRuntimeContext context(*this, component->second);
+        const bool applied = Circuit_.Components_[component->second].Behavior->ApplyUserAction(context, action);
+
+        if (!applied)
+        {
+            return Result(ESimulationStatus::UnsupportedUserAction);
+        }
+
+        WorkPerformed_ = 0;
+        Status_ = ESimulationStatus::Stable;
+
+        return SettleCurrentTick();
+    }
+
     std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId,
         const std::uint32_t channel)
     {

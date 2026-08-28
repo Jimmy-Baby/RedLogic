@@ -48,6 +48,8 @@ bool SimulationStaleEventRejectionTest();
 bool SimulationFanOutTest();
 bool SimulationResetTest();
 bool SimulationZeroDelayOscillationTest();
+bool SimulationBuiltInConstantSourceTest();
+bool SimulationBuiltInLeverToLampTest();
 
 int main()
 {
@@ -92,6 +94,8 @@ int main()
         TestHarness::TestCase { "Editor command topology history", EditorCommandTopologyHistoryTest },
         TestHarness::TestCase { "Editor command property history", EditorCommandPropertyHistoryTest },
         TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest },
+        TestHarness::TestCase { "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
+        TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
         TestHarness::TestCase { "Simulation immediate propagation", SimulationImmediatePropagationTest },
         TestHarness::TestCase { "Simulation delayed propagation", SimulationDelayedPropagationTest },
         TestHarness::TestCase { "Simulation deterministic event order", SimulationDeterministicEventOrderTest },

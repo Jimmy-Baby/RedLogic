@@ -14,4 +14,14 @@ namespace RedLogic
     void IComponentRuntimeBehavior::HandleEvent(ComponentRuntimeContext&, const SimulationEvent&)
     {
     }
+
+    bool IComponentRuntimeBehavior::ApplyUserAction(ComponentRuntimeContext&, const EComponentUserAction)
+    {
+        return false;
+    }
+
+    std::optional<bool> IComponentRuntimeBehavior::PoweredState() const noexcept
+    {
+        return std::nullopt;
+    }
 }

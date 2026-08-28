@@ -2,6 +2,8 @@
 
 #include "Editor/EditorDocumentFactory.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/BuiltInComponentRuntime.h"
+#include "RedLogicCore/CircuitCompiler.h"
 
 #include <algorithm>
 #include <optional>
@@ -124,7 +126,8 @@ namespace RedLogic
 
         HandleHistoryShortcuts();
         bool deleteRequested = RenderMenuBar();
-        deleteRequested |= SimulationToolbar_.Render(metrics.ToolbarHeight);
+        SynchronizeSimulation();
+        deleteRequested |= SimulationToolbar_.Render(metrics.ToolbarHeight, Simulator_.get());
 
         const ImVec2 workspaceOrigin = ImGui::GetCursorPos();
         const ImVec2 availableSize = ImGui::GetContentRegionAvail();
@@ -153,7 +156,7 @@ namespace RedLogic
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
         NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_,
-            CommandHistory_, EditorIds_, deleteRequested);
+            CommandHistory_, EditorIds_, Simulator_.get(), deleteRequested);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
@@ -176,8 +179,10 @@ namespace RedLogic
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
         const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
         const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
+        const std::string_view simulationStatus = SimulationError_.empty()
+            ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
         StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(),
-            SimulationToolbar_.StatusText(), NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
+            simulationStatus, NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
         {
@@ -192,6 +197,10 @@ namespace RedLogic
         Document_ = std::move(document);
         CommandHistory_.Reset(Document_, documentIsSaved);
         EditorIds_.Reset();
+        Simulator_.reset();
+        SimulatedGraph_.reset();
+        SimulationError_.clear();
+        SimulationToolbar_.OnSimulatorReplaced();
         NodeCanvas_.OnDocumentStateRestored();
         ImNodes::EditorContextSet(EditorContext_);
         ImNodes::ClearNodeSelection();
@@ -311,5 +320,56 @@ namespace RedLogic
             ImNodes::ClearNodeSelection();
             ImNodes::ClearLinkSelection();
         }
+    }
+
+    void EditorWorkspace::SynchronizeSimulation()
+    {
+        const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
+
+        if (rootModule == nullptr)
+        {
+            Simulator_.reset();
+            SimulatedGraph_.reset();
+            SimulationError_ = "Simulation unavailable: missing root module";
+
+            return;
+        }
+
+        if (SimulatedGraph_.has_value() && *SimulatedGraph_ == rootModule->Graph)
+        {
+            return;
+        }
+
+        CircuitCompiler compiler(ComponentRegistry_);
+
+        if (!RegisterBuiltInComponentRuntimeBehaviors(compiler))
+        {
+            throw std::logic_error("Failed to register built-in component runtime behaviors");
+        }
+
+        CircuitCompileResult compilation = compiler.Compile(Document_);
+        SimulatedGraph_ = rootModule->Graph;
+        Simulator_.reset();
+        SimulationToolbar_.OnSimulatorReplaced();
+
+        if (!compilation.Succeeded())
+        {
+            SimulationError_ = "Simulation unavailable: " + compilation.Message();
+
+            return;
+        }
+
+        auto simulator = std::make_unique<Simulator>(compilation.TakeCircuit());
+        const SimulationResult reset = simulator->Reset();
+
+        if (!reset.Succeeded())
+        {
+            SimulationError_ = "Simulation reset failed";
+
+            return;
+        }
+
+        SimulationError_.clear();
+        Simulator_ = std::move(simulator);
     }
 }

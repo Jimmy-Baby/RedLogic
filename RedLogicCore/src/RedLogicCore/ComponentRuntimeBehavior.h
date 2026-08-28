@@ -7,12 +7,18 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace RedLogic
 {
     class ComponentInstance;
     struct ComponentDefinition;
     class Simulator;
+
+    enum class EComponentUserAction
+    {
+        Toggle
+    };
 
     class ComponentRuntimeContext final
     {
@@ -47,6 +53,9 @@ namespace RedLogic
         virtual void Reset(ComponentRuntimeContext& context);
         virtual void Evaluate(ComponentRuntimeContext& context) = 0;
         virtual void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event);
+        [[nodiscard]] virtual bool ApplyUserAction(ComponentRuntimeContext& context,
+            EComponentUserAction action);
+        [[nodiscard]] virtual std::optional<bool> PoweredState() const noexcept;
     };
 
     using ComponentRuntimeBehaviorFactory = std::function<std::unique_ptr<IComponentRuntimeBehavior>(

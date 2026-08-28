@@ -14,6 +14,8 @@ struct ImVec2;
 
 namespace RedLogic
 {
+    class Simulator;
+
     class NodeCanvas final
     {
     public:
@@ -21,7 +23,7 @@ namespace RedLogic
         void OnDocumentStateRestored() noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
             const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
-            EditorIdRegistry& editorIds, bool deleteRequested);
+            EditorIdRegistry& editorIds, Simulator* simulator, bool deleteRequested);
         [[nodiscard]] std::string_view StatusText() const noexcept;
         [[nodiscard]] bool StatusIsError() const noexcept;
 
@@ -39,7 +41,7 @@ namespace RedLogic
         void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum,
             const ImVec2& canvasMaximum) const;
         void RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
-            EditorIdRegistry& editorIds);
+            EditorIdRegistry& editorIds, Simulator* simulator);
         void RenderUnknownNode(const ComponentInstance& component, EditorIdRegistry& editorIds);
 
         std::optional<ComponentTypeId> PlacementTypeId_;

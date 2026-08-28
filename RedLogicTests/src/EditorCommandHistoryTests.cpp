@@ -56,6 +56,18 @@ namespace
 
         return module == nullptr ? nullptr : module->Graph.FindConnection(connectionId);
     }
+
+    std::optional<RedLogic::ConnectionId> FindStartupConnection(const RedLogic::CircuitDocument& document)
+    {
+        const RedLogic::ModuleDefinition* const module = document.FindModule(document.RootModuleId());
+
+        if (module == nullptr || module->Graph.Connections().size() != 1)
+        {
+            return std::nullopt;
+        }
+
+        return module->Graph.Connections().begin()->first;
+    }
 }
 
 bool EditorCommandTopologyHistoryTest()
@@ -87,7 +99,7 @@ bool EditorCommandTopologyHistoryTest()
     }
 
     const RedLogic::ConnectionCreationResult connectionResult = history.CreateConnection(document,
-        document.RootModuleId(), nodes->Lever, RedLogic::PortKey("output"), nodes->Lamp,
+        document.RootModuleId(), *addedNode, RedLogic::PortKey("output"), nodes->Lamp,
         RedLogic::PortKey("input"), 0, registry);
 
     if (!connectionResult.Succeeded() || FindConnection(document, *connectionResult.Id) == nullptr
@@ -159,24 +171,22 @@ bool EditorCommandPropertyHistoryTest()
         return false;
     }
 
-    const RedLogic::ConnectionCreationResult connectionResult = history.CreateConnection(document,
-        document.RootModuleId(), nodes->Lever, RedLogic::PortKey("output"), nodes->Lamp,
-        RedLogic::PortKey("input"), 0, registry);
+    const std::optional<RedLogic::ConnectionId> connectionId = FindStartupConnection(document);
 
-    if (!connectionResult.Succeeded()
-        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionResult.Id, 2, true)
+    if (!connectionId.has_value()
+        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 2, true)
             != RedLogic::EDocumentUpdateError::None
-        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionResult.Id, 7, true)
+        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 7, true)
             != RedLogic::EDocumentUpdateError::None
-        || FindConnection(document, *connectionResult.Id)->Attenuation() != 7)
+        || FindConnection(document, *connectionId)->Attenuation() != 7)
     {
         return false;
     }
 
     history.EndCoalescing();
 
-    if (!history.Undo(document) || FindConnection(document, *connectionResult.Id)->Attenuation() != 0
-        || !history.Redo(document) || FindConnection(document, *connectionResult.Id)->Attenuation() != 7)
+    if (!history.Undo(document) || FindConnection(document, *connectionId)->Attenuation() != 0
+        || !history.Redo(document) || FindConnection(document, *connectionId)->Attenuation() != 7)
     {
         return false;
     }
@@ -184,9 +194,9 @@ bool EditorCommandPropertyHistoryTest()
     history.MarkSaved(document);
     const std::size_t savedEntryCount = history.EntryCount();
 
-    if (history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionResult.Id, 8, true)
+    if (history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 8, true)
             != RedLogic::EDocumentUpdateError::None
-        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionResult.Id, 7, true)
+        || history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 7, true)
             != RedLogic::EDocumentUpdateError::None
         || history.EntryCount() != savedEntryCount || history.IsDirty())
     {
@@ -233,7 +243,7 @@ bool EditorCommandMoveAndRevisionTest()
         || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever)
             != RedLogic::NodePosition { 80.0F, 80.0F }
         || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lamp)
-            != RedLogic::NodePosition { 360.0F, 200.0F }
+            != RedLogic::NodePosition { 360.0F, 80.0F }
         || !history.Redo(document)
         || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever)
             != RedLogic::NodePosition { 150.0F, 170.0F })

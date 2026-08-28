@@ -38,7 +38,7 @@ bool StartupCircuitDocumentTest()
     const RedLogic::CircuitDocument document = RedLogic::CreateStartupCircuitDocument();
     const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-    if (root == nullptr || root->Graph.Nodes().size() != 2 || !root->Graph.Connections().empty())
+    if (root == nullptr || root->Graph.Nodes().size() != 2 || root->Graph.Connections().size() != 1)
     {
         return false;
     }
@@ -69,9 +69,14 @@ bool StartupCircuitDocumentTest()
         document.RootModuleId(), lever->Id());
     const RedLogic::NodePosition* const lampPosition = document.EditorMetadata().FindNodePosition(
         document.RootModuleId(), lamp->Id());
+    const RedLogic::Connection& connection = root->Graph.Connections().begin()->second;
 
-    return !document.IsDirty() && lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp"
+    return !document.IsDirty() && document.Name() == "First Circuit"
+        && lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp"
         && lever->PropertyValues().at("initialState") == RedLogic::PropertyValue(false)
+        && connection.SourceNodeId() == lever->Id() && connection.SourcePortKey() == RedLogic::PortKey("output")
+        && connection.DestinationNodeId() == lamp->Id()
+        && connection.DestinationPortKey() == RedLogic::PortKey("input") && connection.Attenuation() == 0
         && leverPosition != nullptr && *leverPosition == RedLogic::NodePosition { 80.0f, 80.0f }
-        && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 200.0f };
+        && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 80.0f };
 }

@@ -109,7 +109,9 @@ namespace
 
     void DrawLamp(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
     {
-        const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+        const ImU32 signalOff = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalOff);
+        const ImU32 glow = accent == signalOff ? signalOff
+            : RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
         drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.30f, glow, 20);
         drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.19f, accent, 16);
         drawList.AddCircle(geometry.Center, geometry.Size * 0.27f, color, 20, stroke);

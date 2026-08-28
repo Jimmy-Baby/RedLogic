@@ -1,0 +1,390 @@
+#include "RedLogicCore/CircuitCompiler.h"
+#include "RedLogicCore/CircuitDocument.h"
+#include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/Simulator.h"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    constexpr RedLogic::ModuleId KModuleId { 1 };
+
+    class ConstantBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        explicit ConstantBehavior(const int value)
+            : Value_(value)
+        {
+        }
+
+        void Evaluate(RedLogic::ComponentRuntimeContext& context) override
+        {
+            context.SetOutput(0, Value_);
+        }
+
+    private:
+        RedLogic::SignalStrength Value_;
+    };
+
+    class RelayBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        void Evaluate(RedLogic::ComponentRuntimeContext& context) override
+        {
+            context.SetOutput(0, context.Input(0));
+        }
+    };
+
+    class DelayedRelayBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        [[nodiscard]] std::uint32_t EventChannelCount() const noexcept override
+        {
+            return 1;
+        }
+
+        void Evaluate(RedLogic::ComponentRuntimeContext& context) override
+        {
+            static_cast<void>(context.ScheduleLatestEventAfter(2, 0, context.Input(0)));
+        }
+
+        void HandleEvent(RedLogic::ComponentRuntimeContext& context,
+            const RedLogic::SimulationEvent& event) override
+        {
+            context.SetOutput(0, event.Payload);
+        }
+    };
+
+    class EventOutputBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        explicit EventOutputBehavior(std::vector<int>* const eventLog = nullptr)
+            : EventLog_(eventLog)
+        {
+        }
+
+        [[nodiscard]] std::uint32_t EventChannelCount() const noexcept override
+        {
+            return 1;
+        }
+
+        void Evaluate(RedLogic::ComponentRuntimeContext&) override
+        {
+        }
+
+        void HandleEvent(RedLogic::ComponentRuntimeContext& context,
+            const RedLogic::SimulationEvent& event) override
+        {
+            if (EventLog_ != nullptr)
+            {
+                EventLog_->push_back(event.Payload.Value());
+            }
+
+            context.SetOutput(0, event.Payload);
+        }
+
+    private:
+        std::vector<int>* EventLog_ = nullptr;
+    };
+
+    class InverterBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        void Evaluate(RedLogic::ComponentRuntimeContext& context) override
+        {
+            context.SetOutput(0, RedLogic::SignalStrength(context.Input(0).IsPowered() ? 0 : 15));
+        }
+    };
+
+    RedLogic::PortDefinition MakePort(const std::string_view key,
+        const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single)
+    {
+        return { RedLogic::PortKey(key), std::string(key), "Simulation test port.", multiplicity,
+            RedLogic::ESignalKind::Redstone };
+    }
+
+    RedLogic::ComponentDefinition MakeDefinition(const std::string_view behaviorKey, const bool hasInput,
+        const bool hasOutput)
+    {
+        RedLogic::ComponentDefinition definition;
+        definition.TypeId = RedLogic::ComponentTypeId(behaviorKey);
+        definition.DisplayName = std::string(behaviorKey);
+        definition.Category = "Tests";
+        definition.Description = "Synthetic simulation behavior.";
+
+        if (hasInput)
+        {
+            definition.Inputs.push_back(MakePort("in", RedLogic::EConnectionMultiplicity::Multiple));
+        }
+
+        if (hasOutput)
+        {
+            definition.Outputs.push_back(MakePort("out"));
+        }
+
+        definition.Visual = { RedLogic::EComponentVisualCategory::Logic,
+            RedLogic::EComponentNodeStyle::Standard, "test" };
+        definition.Runtime = { std::string(behaviorKey), 1 };
+
+        return definition;
+    }
+
+    RedLogic::ComponentInstance MakeNode(const std::uint64_t id, const std::string_view behaviorKey)
+    {
+        return RedLogic::ComponentInstance(RedLogic::NodeId(id), RedLogic::ComponentTypeId(behaviorKey),
+            std::string(behaviorKey));
+    }
+
+    bool Connect(RedLogic::ModuleDefinition& module, const std::uint64_t id, const std::uint64_t source,
+        const std::uint64_t destination, const int attenuation = 0)
+    {
+        return module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(id),
+            RedLogic::NodeId(source), RedLogic::PortKey("out"), RedLogic::NodeId(destination),
+            RedLogic::PortKey("in"), attenuation));
+    }
+
+    struct SimulationFixture
+    {
+        SimulationFixture()
+            : Document("Simulation", { "redlogic.circuit", 1 }, KModuleId)
+        {
+            Ready &= Registry.Register(MakeDefinition("test.constant15", false, true));
+            Ready &= Registry.Register(MakeDefinition("test.relay", true, true));
+            Ready &= Registry.Register(MakeDefinition("test.delay", true, true));
+            Ready &= Registry.Register(MakeDefinition("test.event-output", false, true));
+            Ready &= Registry.Register(MakeDefinition("test.inverter", true, true));
+        }
+
+        [[nodiscard]] std::unique_ptr<RedLogic::Simulator> Compile(RedLogic::ModuleDefinition module,
+            std::vector<int>* const eventLog = nullptr, const std::size_t workLimit = 1'000)
+        {
+            Ready &= Document.AddModule(KModuleId, std::move(module));
+
+            RedLogic::CircuitCompiler compiler(Registry);
+            Ready &= compiler.RegisterBehavior("test.constant15", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<ConstantBehavior>(15);
+                });
+            Ready &= compiler.RegisterBehavior("test.relay", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<RelayBehavior>();
+                });
+            Ready &= compiler.RegisterBehavior("test.delay", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<DelayedRelayBehavior>();
+                });
+            Ready &= compiler.RegisterBehavior("test.event-output", 1,
+                [eventLog](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<EventOutputBehavior>(eventLog);
+                });
+            Ready &= compiler.RegisterBehavior("test.inverter", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<InverterBehavior>();
+                });
+
+            RedLogic::CircuitCompileResult compilation = compiler.Compile(Document);
+
+            if (!compilation.Succeeded())
+            {
+                Ready = false;
+
+                return nullptr;
+            }
+
+            const RedLogic::CompiledCircuit* const compiled = compilation.Circuit();
+            Ready &= compiled != nullptr && compiled->ComponentCount() == Document.FindModule(KModuleId)->Graph.Nodes().size()
+                && compiled->ConnectionCount() == Document.FindModule(KModuleId)->Graph.Connections().size();
+
+            return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit(), workLimit);
+        }
+
+        RedLogic::ComponentRegistry Registry;
+        RedLogic::CircuitDocument Document;
+        bool Ready = true;
+    };
+
+    bool HasSignal(const std::optional<RedLogic::SignalStrength>& signal, const int expected)
+    {
+        return signal && signal->Value() == expected;
+    }
+}
+
+bool SimulationImmediatePropagationTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Immediate";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.relay"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(3, "test.relay"));
+    fixture.Ready &= Connect(module, 1, 1, 2);
+    fixture.Ready &= Connect(module, 2, 2, 3);
+
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+    const RedLogic::SimulationResult reset = simulator->Reset();
+
+    return fixture.Ready && reset.Succeeded() && reset.Tick.Value() == 0
+        && HasSignal(simulator->ResolvedInputSignal(RedLogic::NodeId(3), RedLogic::PortKey("in")), 15)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 15);
+}
+
+bool SimulationDelayedPropagationTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Delayed";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.delay"));
+    fixture.Ready &= Connect(module, 1, 1, 2);
+
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const RedLogic::SimulationResult firstTick = simulator->AdvanceOneTick();
+    const bool remainedLow = HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 0);
+    const RedLogic::SimulationResult secondTick = simulator->AdvanceOneTick();
+
+    return fixture.Ready && reset.Succeeded() && firstTick.Succeeded() && secondTick.Succeeded()
+        && remainedLow && simulator->CurrentTick().Value() == 2
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 15);
+}
+
+bool SimulationDeterministicEventOrderTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Event order";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.event-output"));
+
+    std::vector<int> eventLog;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), &eventLog);
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const std::optional<RedLogic::EventGeneration> generation = simulator->BeginEventGeneration(
+        RedLogic::NodeId(1), 0);
+
+    if (!fixture.Ready || !reset.Succeeded() || !generation)
+    {
+        return false;
+    }
+
+    const auto first = simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(2), 0,
+        *generation, RedLogic::SignalStrength(3));
+    const auto second = simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(1), 0,
+        *generation, RedLogic::SignalStrength(1));
+    const auto third = simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(2), 0,
+        *generation, RedLogic::SignalStrength(2));
+    const RedLogic::SimulationResult advanced = simulator->AdvanceTicks(2);
+
+    return first.Succeeded() && second.Succeeded() && third.Succeeded() && advanced.Succeeded()
+        && eventLog == std::vector<int> { 1, 3, 2 };
+}
+
+bool SimulationStaleEventRejectionTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Stale event";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.event-output"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.delay"));
+    fixture.Ready &= Connect(module, 1, 1, 2);
+
+    std::vector<int> eventLog;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), &eventLog);
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const auto sourceGeneration = simulator->BeginEventGeneration(RedLogic::NodeId(1), 0);
+
+    if (!fixture.Ready || !reset.Succeeded() || !sourceGeneration)
+    {
+        return false;
+    }
+
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(1), 0,
+        *sourceGeneration, RedLogic::SignalStrength(12)));
+    const RedLogic::SimulationResult firstAdvance = simulator->AdvanceOneTick();
+    const RedLogic::SimulationResult secondAdvance = simulator->AdvanceOneTick();
+    const bool staleTransitionRejected = HasSignal(simulator->OutputSignal(
+        RedLogic::NodeId(2), RedLogic::PortKey("out")), 0);
+    const RedLogic::SimulationResult thirdAdvance = simulator->AdvanceOneTick();
+
+    return firstAdvance.Succeeded() && secondAdvance.Succeeded() && thirdAdvance.Succeeded()
+        && staleTransitionRejected && eventLog == std::vector<int> { 12 }
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 12);
+}
+
+bool SimulationFanOutTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Fan-out";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.relay"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(3, "test.relay"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(4, "test.constant15"));
+    fixture.Ready &= Connect(module, 1, 1, 2, 3);
+    fixture.Ready &= Connect(module, 2, 1, 3, 7);
+    fixture.Ready &= Connect(module, 3, 4, 2, 1);
+
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+    const RedLogic::SimulationResult reset = simulator->Reset();
+
+    return fixture.Ready && reset.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(RedLogic::NodeId(2), RedLogic::PortKey("in")), 14)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 14)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 8);
+}
+
+bool SimulationResetTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Reset";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.event-output"));
+
+    std::vector<int> eventLog;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), &eventLog);
+    const RedLogic::SimulationResult firstReset = simulator->Reset();
+    const auto generation = simulator->BeginEventGeneration(RedLogic::NodeId(1), 0);
+
+    if (!fixture.Ready || !firstReset.Succeeded() || !generation)
+    {
+        return false;
+    }
+
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(1), 0,
+        *generation, RedLogic::SignalStrength(15)));
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(5), 0,
+        *generation, RedLogic::SignalStrength(7)));
+    const RedLogic::SimulationResult firstAdvance = simulator->AdvanceOneTick();
+    const RedLogic::SimulationResult secondReset = simulator->Reset();
+    const RedLogic::SimulationResult laterAdvance = simulator->AdvanceTicks(5);
+
+    return firstAdvance.Succeeded() && secondReset.Succeeded() && laterAdvance.Succeeded()
+        && simulator->CurrentTick().Value() == 5 && eventLog == std::vector<int> { 15 }
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(1), RedLogic::PortKey("out")), 0);
+}
+
+bool SimulationZeroDelayOscillationTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Oscillator";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.inverter"));
+    fixture.Ready &= Connect(module, 1, 1, 1);
+
+    constexpr std::size_t KWorkLimit = 32;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), nullptr, KWorkLimit);
+    const RedLogic::SimulationResult reset = simulator->Reset();
+
+    return fixture.Ready && reset.Status == RedLogic::ESimulationStatus::InstabilityDetected
+        && reset.Tick.Value() == 0 && reset.WorkPerformed == KWorkLimit
+        && simulator->Status() == RedLogic::ESimulationStatus::InstabilityDetected;
+}

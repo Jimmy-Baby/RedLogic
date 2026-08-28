@@ -1,0 +1,85 @@
+#pragma once
+
+#include "RedLogicCore/ComponentRuntimeBehavior.h"
+#include "RedLogicCore/FoundationTypes.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace RedLogic
+{
+    class CircuitCompiler;
+    class Simulator;
+
+    class CompiledCircuit final
+    {
+    public:
+        CompiledCircuit() = default;
+        CompiledCircuit(CompiledCircuit&&) noexcept = default;
+        CompiledCircuit& operator=(CompiledCircuit&&) noexcept = default;
+        CompiledCircuit(const CompiledCircuit&) = delete;
+        CompiledCircuit& operator=(const CompiledCircuit&) = delete;
+
+        [[nodiscard]] std::size_t ComponentCount() const noexcept;
+        [[nodiscard]] std::size_t InputCount() const noexcept;
+        [[nodiscard]] std::size_t OutputCount() const noexcept;
+        [[nodiscard]] std::size_t ConnectionCount() const noexcept;
+
+    private:
+        friend class CircuitCompiler;
+        friend class Simulator;
+
+        using RuntimePortIndex = std::uint32_t;
+        using RuntimeConnectionIndex = std::uint32_t;
+
+        struct EndpointKey
+        {
+            NodeId Node;
+            PortKey Port;
+
+            auto operator<=>(const EndpointKey&) const = default;
+        };
+
+        struct Component
+        {
+            NodeId Node;
+            RuntimePortIndex FirstInput = 0;
+            RuntimePortIndex InputCount = 0;
+            RuntimePortIndex FirstOutput = 0;
+            RuntimePortIndex OutputCount = 0;
+            std::uint32_t EventChannelCount = 0;
+            std::unique_ptr<IComponentRuntimeBehavior> Behavior;
+        };
+
+        struct Input
+        {
+            RuntimeComponentIndex Component = 0;
+            std::vector<RuntimeConnectionIndex> Drivers;
+        };
+
+        struct Output
+        {
+            RuntimeComponentIndex Component = 0;
+            std::vector<RuntimeConnectionIndex> FanOut;
+        };
+
+        struct Connection
+        {
+            RuntimePortIndex SourceOutput = 0;
+            RuntimePortIndex DestinationInput = 0;
+            std::uint8_t Attenuation = 0;
+        };
+
+        std::vector<Component> Components_;
+        std::vector<Input> Inputs_;
+        std::vector<Output> Outputs_;
+        std::vector<Connection> Connections_;
+        std::map<NodeId, RuntimeComponentIndex> ComponentLookup_;
+        std::map<EndpointKey, RuntimePortIndex> InputLookup_;
+        std::map<EndpointKey, RuntimePortIndex> OutputLookup_;
+    };
+}

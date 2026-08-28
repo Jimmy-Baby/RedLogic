@@ -41,6 +41,13 @@ bool ConnectionRemovalMutationTest();
 bool EditorCommandTopologyHistoryTest();
 bool EditorCommandPropertyHistoryTest();
 bool EditorCommandMoveAndRevisionTest();
+bool SimulationImmediatePropagationTest();
+bool SimulationDelayedPropagationTest();
+bool SimulationDeterministicEventOrderTest();
+bool SimulationStaleEventRejectionTest();
+bool SimulationFanOutTest();
+bool SimulationResetTest();
+bool SimulationZeroDelayOscillationTest();
 
 int main()
 {
@@ -84,7 +91,14 @@ int main()
         TestHarness::TestCase { "Connection removal mutation", ConnectionRemovalMutationTest },
         TestHarness::TestCase { "Editor command topology history", EditorCommandTopologyHistoryTest },
         TestHarness::TestCase { "Editor command property history", EditorCommandPropertyHistoryTest },
-        TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest }
+        TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest },
+        TestHarness::TestCase { "Simulation immediate propagation", SimulationImmediatePropagationTest },
+        TestHarness::TestCase { "Simulation delayed propagation", SimulationDelayedPropagationTest },
+        TestHarness::TestCase { "Simulation deterministic event order", SimulationDeterministicEventOrderTest },
+        TestHarness::TestCase { "Simulation stale event rejection", SimulationStaleEventRejectionTest },
+        TestHarness::TestCase { "Simulation fan-out", SimulationFanOutTest },
+        TestHarness::TestCase { "Simulation reset", SimulationResetTest },
+        TestHarness::TestCase { "Simulation zero-delay oscillation", SimulationZeroDelayOscillationTest }
     };
 
     return TestHarness::Run(tests);

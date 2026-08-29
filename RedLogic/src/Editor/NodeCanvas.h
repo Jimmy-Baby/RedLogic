@@ -24,16 +24,21 @@ namespace RedLogic
     {
     public:
         void BeginPlacement(ComponentTypeId typeId);
+        void BeginModulePlacement(ModuleId moduleId);
+        void OnActiveModuleChanged() noexcept;
         void OnDocumentStateRestored(bool frameRoot = false) noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
-            const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+            ModuleId activeModuleId, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
             EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
             const SimulationDiagnostics& diagnostics, bool deleteRequested);
+        [[nodiscard]] std::optional<ModuleId> ConsumeOpenModuleRequest();
         [[nodiscard]] std::string_view StatusText() const noexcept;
         [[nodiscard]] bool StatusIsError() const noexcept;
 
     private:
         [[nodiscard]] std::optional<NodeId> CreateNode(CircuitDocument& document,
+            const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory);
+        [[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId,
             const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory);
         void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory,
             EditorIdRegistry& editorIds);
@@ -54,6 +59,7 @@ namespace RedLogic
             Simulator* simulator) const;
         void RenderSelectionBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum,
             const EditorIdRegistry& editorIds);
+        void RenderModuleBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
         void PrunePresentationState(const CircuitGraph& graph);
 
         struct NodePresentationState final
@@ -73,6 +79,8 @@ namespace RedLogic
         };
 
         std::optional<ComponentTypeId> PlacementTypeId_;
+        std::optional<ModuleId> PlacementModuleId_;
+        std::optional<ModuleId> OpenModuleRequest_;
         std::optional<NodePosition> ContextMenuPosition_;
         std::optional<NodeId> PendingSelectionNode_;
         std::string ConnectionFeedback_;
@@ -85,6 +93,7 @@ namespace RedLogic
         std::vector<int> SelectedLinkIdsScratch_;
         std::vector<NodeId> NodeIdsScratch_;
         std::vector<ConnectionId> ConnectionIdsScratch_;
+        std::vector<int> ModuleNodeIdsScratch_;
         std::uint64_t PresentationRevision_ = 0;
         bool ForcePositionReload_ = false;
         bool FrameRootOnNextRender_ = false;

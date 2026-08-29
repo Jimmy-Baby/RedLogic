@@ -277,6 +277,117 @@ bool CircuitDocumentModuleTableTest()
         && document.FindModule(RedLogic::ModuleId(2)) == nullptr && document.Modules().size() == 1;
 }
 
+bool CircuitDocumentModuleDeletionSafetyTest()
+{
+    const RedLogic::ModuleId rootId(1);
+    const RedLogic::ModuleId targetId(2);
+    const RedLogic::ModuleId replacementId(3);
+    const RedLogic::ModuleId incompatibleId(4);
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    static_cast<void>(root.Graph.AddNode(MakeNode(1, "Source")));
+    static_cast<void>(root.Graph.AddNode(MakeNode(2, "Sink")));
+    static_cast<void>(root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10),
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Target", {}, targetId)));
+    static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1),
+        RedLogic::NodeId(1), RedLogic::PortKey("output"), RedLogic::NodeId(10),
+        RedLogic::PortKey("in"), 0)));
+    static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2),
+        RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2),
+        RedLogic::PortKey("input"), 0)));
+    RedLogic::ModuleDefinition target;
+    target.Name = "Target";
+    target.Inputs = { RedLogic::PortKey("in") };
+    target.Outputs = { RedLogic::PortKey("out") };
+    RedLogic::ModuleDefinition replacement = target;
+    replacement.Name = "Replacement";
+    RedLogic::ModuleDefinition incompatible;
+    incompatible.Name = "Incompatible";
+    incompatible.Inputs = { RedLogic::PortKey("other") };
+    incompatible.Outputs = { RedLogic::PortKey("out") };
+    RedLogic::CircuitDocument document("Modules", { "redlogic.circuit", 1 }, rootId);
+    const bool ready = document.AddModule(rootId, std::move(root))
+        && document.AddModule(targetId, std::move(target))
+        && document.AddModule(replacementId, std::move(replacement))
+        && document.AddModule(incompatibleId, std::move(incompatible));
+    document.EditorMetadata().SetNodePosition(targetId, RedLogic::NodeId(20), { 12.0F, 30.0F });
+    document.MarkClean();
+    const bool guarded = !document.RemoveModule(targetId) && !document.IsDirty();
+    const bool compatibility = document.CanReplaceModuleInstances(targetId, replacementId)
+        && !document.CanReplaceModuleInstances(targetId, incompatibleId);
+    const bool replaced = document.ReplaceModuleInstancesAndRemove(targetId, replacementId);
+    const RedLogic::ModuleDefinition* const updatedRoot = document.FindModule(rootId);
+    const RedLogic::ComponentInstance* const instance = updatedRoot == nullptr
+        ? nullptr : updatedRoot->Graph.FindNode(RedLogic::NodeId(10));
+
+    if (!ready || !guarded || !compatibility || !replaced || instance == nullptr
+        || instance->ReferencedModuleId() != replacementId || document.FindModule(targetId) != nullptr
+        || document.EditorMetadata().NodePositions().contains(targetId))
+    {
+        return false;
+    }
+
+    RedLogic::ModuleDefinition confirmedTarget;
+    confirmedTarget.Name = "Confirmed";
+    const RedLogic::ModuleId confirmedId(5);
+
+    if (!document.AddModule(confirmedId, std::move(confirmedTarget)))
+    {
+        return false;
+    }
+
+    const std::optional<RedLogic::NodeId> confirmedInstance = document.CreateNode(rootId,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Confirmed", {}, { 50.0F, 50.0F }, confirmedId);
+
+    return confirmedInstance.has_value() && !document.RemoveModule(confirmedId)
+        && document.RemoveModuleAndInstances(confirmedId) && document.FindModule(confirmedId) == nullptr
+        && updatedRoot->Graph.FindNode(*confirmedInstance) == nullptr;
+}
+
+bool CircuitDocumentModuleInterfaceRefreshTest()
+{
+    const RedLogic::ModuleId rootId(1);
+    const RedLogic::ModuleId childId(2);
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    static_cast<void>(root.Graph.AddNode(MakeNode(1, "Source")));
+    static_cast<void>(root.Graph.AddNode(MakeNode(2, "Sink")));
+    static_cast<void>(root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10),
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, childId)));
+    static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1),
+        RedLogic::NodeId(1), RedLogic::PortKey("output"), RedLogic::NodeId(10),
+        RedLogic::PortKey("in"), 0)));
+    static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2),
+        RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2),
+        RedLogic::PortKey("input"), 0)));
+    RedLogic::ModuleDefinition child;
+    child.Name = "Child";
+    child.Inputs = { RedLogic::PortKey("in") };
+    child.Outputs = { RedLogic::PortKey("out") };
+    RedLogic::CircuitDocument document("Interface", { "redlogic.circuit", 1 }, rootId);
+    const bool ready = document.AddModule(rootId, std::move(root))
+        && document.AddModule(childId, std::move(child));
+    document.MarkClean();
+    const bool inputChanged = document.SetModuleInterface(childId,
+        { RedLogic::PortKey("renamed") }, { RedLogic::PortKey("out") });
+    const RedLogic::ModuleDefinition* const updatedRoot = document.FindModule(rootId);
+
+    if (!ready || !inputChanged || updatedRoot == nullptr || updatedRoot->Graph.Connections().size() != 1
+        || updatedRoot->Graph.FindConnection(RedLogic::ConnectionId(2)) == nullptr)
+    {
+        return false;
+    }
+
+    const bool outputChanged = document.SetModuleInterface(childId,
+        { RedLogic::PortKey("renamed") }, { RedLogic::PortKey("renamedOut") });
+    document.MarkClean();
+    const bool duplicateRejected = !document.SetModuleInterface(childId,
+        { RedLogic::PortKey("same") }, { RedLogic::PortKey("same") });
+
+    return outputChanged && updatedRoot->Graph.Connections().empty() && duplicateRejected
+        && !document.IsDirty();
+}
+
 bool CircuitDocumentNodeMutationTest()
 {
     RedLogic::ModuleDefinition root;

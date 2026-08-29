@@ -1,6 +1,7 @@
 #include "Editor/EditorWorkspace.h"
 
 #include "Editor/EditorDocumentFactory.h"
+#include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
 #include "Platform/ProjectPlatformServices.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
@@ -161,6 +162,7 @@ namespace RedLogic
           ComponentRegistry_(ComponentRegistry::CreateBuiltIn())
     {
         CommandHistory_.Reset(Document_);
+        ModuleNavigation_.Reset(Document_.RootModuleId());
 
         std::vector<std::filesystem::path> recentPaths;
         const PlatformOperationResult recentResult = PlatformServices_.LoadRecentProjects(recentPaths);
@@ -242,27 +244,60 @@ namespace RedLogic
         const float maximumRightWidth = std::max(availableSize.x - leftWidth - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumInspectorWidth);
         const float rightWidth = std::clamp(RightPanelWidth_, metrics.MinimumInspectorWidth, maximumRightWidth);
         const float canvasWidth = std::max(availableSize.x - leftWidth - rightWidth - (metrics.SplitterThickness * 2.0f), 0.0f);
+        const float navigationHeight = std::min((metrics.IconButtonSize * 1.75F)
+            + (metrics.ItemSpacing.y * 2.0F), upperHeight);
+        const float canvasHeight = std::max(upperHeight - navigationHeight, 0.0F);
 
         ImGui::SetCursorPos(workspaceOrigin);
-        ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_);
+        ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_,
+            ModuleNavigation_.ActiveModuleId());
 
-        const std::optional<ComponentTypeId> placementRequest = ComponentPalette_.ConsumePlacementRequest();
+        const std::optional<ComponentPlacementRequest> placementRequest =
+            ComponentPalette_.ConsumePlacementRequest();
 
         if (placementRequest.has_value())
         {
-            NodeCanvas_.BeginPlacement(*placementRequest);
+            if (placementRequest->ReferencedModule.has_value())
+            {
+                NodeCanvas_.BeginModulePlacement(*placementRequest->ReferencedModule);
+            }
+            else
+            {
+                NodeCanvas_.BeginPlacement(placementRequest->TypeId);
+            }
+        }
+
+        const std::optional<ModuleId> deletionRequest = ComponentPalette_.ConsumeModuleDeletionRequest();
+
+        if (deletionRequest.has_value())
+        {
+            PendingModuleDeletion_ = deletionRequest;
+            ReplacementModule_.reset();
+            OpenModuleDeletionModal_ = true;
         }
 
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
-        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_,
+        RenderModuleNavigation(canvasWidth, navigationHeight);
+        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness,
+            workspaceOrigin.y + navigationHeight));
+        NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, canvasHeight), Document_,
+            ModuleNavigation_.ActiveModuleId(), ComponentRegistry_,
             CommandHistory_, EditorIds_, Simulator_.get(), SimulationToolbar_.PresentationRevision(),
             CurrentDiagnostics(), deleteRequested);
+
+        const std::optional<ModuleId> openModuleRequest = NodeCanvas_.ConsumeOpenModuleRequest();
+
+        if (openModuleRequest.has_value() && Document_.FindModule(*openModuleRequest) != nullptr)
+        {
+            ApplyNavigationChange(ModuleNavigation_.Open(*openModuleRequest));
+        }
+
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
-        InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), Document_.RootModuleId(), Document_,
+        InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_,
             ComponentRegistry_, CommandHistory_, EditorIds_);
 
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight));
@@ -284,8 +319,8 @@ namespace RedLogic
             + metrics.SplitterThickness));
         SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight));
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
-        const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
-        const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
+        const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
+        const std::string_view moduleName = activeModule == nullptr ? "missing module" : activeModule->Name;
         const std::string_view simulationStatus = SimulationError_.empty()
             ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
         StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(),
@@ -294,6 +329,7 @@ namespace RedLogic
             NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
         RenderFileModals();
+        RenderModuleDeletionModal();
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
         {
@@ -332,6 +368,7 @@ namespace RedLogic
     {
         Document_ = std::move(document);
         CommandHistory_.Reset(Document_, documentIsSaved);
+        ModuleNavigation_.Reset(Document_.RootModuleId());
         EditorIds_.Reset();
         Simulator_.reset();
         SimulatedDocument_.reset();
@@ -347,6 +384,255 @@ namespace RedLogic
     void EditorWorkspace::MarkDocumentSaved() noexcept
     {
         CommandHistory_.MarkSaved(Document_);
+    }
+
+    void EditorWorkspace::RenderModuleNavigation(const float width, const float height)
+    {
+        ImGui::BeginChild("ModuleNavigation", ImVec2(width, height), true,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+        if (!ModuleNavigation_.CanGoBack())
+        {
+            ImGui::BeginDisabled();
+        }
+
+        const bool goBack = ImGui::Button("<##ModuleBack");
+
+        if (!ModuleNavigation_.CanGoBack())
+        {
+            ImGui::EndDisabled();
+        }
+
+        ImGui::SameLine();
+
+        if (!ModuleNavigation_.CanGoForward())
+        {
+            ImGui::BeginDisabled();
+        }
+
+        const bool goForward = ImGui::Button(">##ModuleForward");
+
+        if (!ModuleNavigation_.CanGoForward())
+        {
+            ImGui::EndDisabled();
+        }
+
+        ImGui::SameLine();
+        std::optional<std::size_t> requestedAncestor;
+        const std::span<const ModuleId> breadcrumbs = ModuleNavigation_.Breadcrumbs();
+
+        for (std::size_t index = 0; index < breadcrumbs.size(); ++index)
+        {
+            const ModuleDefinition* const module = Document_.FindModule(breadcrumbs[index]);
+            const std::string label = module == nullptr ? "Missing module" : module->Name;
+            ImGui::PushID(static_cast<int>(index));
+
+            if (index + 1 == breadcrumbs.size())
+            {
+                ImGui::TextUnformatted(label.c_str());
+            }
+            else if (ImGui::SmallButton(label.c_str()))
+            {
+                requestedAncestor = index;
+            }
+
+            ImGui::PopID();
+
+            if (index + 1 < breadcrumbs.size())
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("/");
+                ImGui::SameLine();
+            }
+        }
+
+        if (breadcrumbs.size() > 1)
+        {
+            ImGui::SameLine();
+
+            if (ImGui::SmallButton("Return to Root"))
+            {
+                ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
+            }
+        }
+
+        if (goBack)
+        {
+            ApplyNavigationChange(ModuleNavigation_.GoBack());
+        }
+        else if (goForward)
+        {
+            ApplyNavigationChange(ModuleNavigation_.GoForward());
+        }
+        else if (requestedAncestor.has_value())
+        {
+            ApplyNavigationChange(ModuleNavigation_.GoToAncestor(*requestedAncestor));
+        }
+
+        const ModuleId activeModuleId = ModuleNavigation_.ActiveModuleId();
+        const bool isRoot = activeModuleId == Document_.RootModuleId();
+        const std::size_t instanceCount = Document_.ModuleInstances(activeModuleId).size();
+        ImGui::Spacing();
+        EditorDraw::Icon(*ImGui::GetWindowDrawList(), EEditorIcon::Module, ImGui::GetCursorScreenPos(),
+            ImVec2(ImGui::GetCursorScreenPos().x + EditorTheme::Metrics().IconSize,
+                ImGui::GetCursorScreenPos().y + EditorTheme::Metrics().IconSize),
+            EditorTheme::Color(EditorTheme::Colors().TextPrimary),
+            EditorTheme::Color(isRoot ? EditorTheme::Colors().BorderStrong
+                : EditorTheme::Colors().SelectionActive));
+        ImGui::Dummy(ImVec2(EditorTheme::Metrics().IconSize, EditorTheme::Metrics().IconSize));
+        ImGui::SameLine();
+
+        if (isRoot)
+        {
+            ImGui::TextDisabled("ROOT CIRCUIT");
+        }
+        else
+        {
+            ImGui::TextColored(EditorTheme::Colors().SelectionActive,
+                "EDITING SHARED MODULE DEFINITION  |  %zu INSTANCE%s", instanceCount,
+                instanceCount == 1 ? "" : "S");
+        }
+
+        ImGui::EndChild();
+    }
+
+    void EditorWorkspace::RenderModuleDeletionModal()
+    {
+        if (OpenModuleDeletionModal_)
+        {
+            ImGui::OpenPopup("Delete shared module definition");
+            OpenModuleDeletionModal_ = false;
+        }
+
+        ImGui::SetNextWindowSize(ImVec2(560.0F, 0.0F), ImGuiCond_Appearing);
+
+        if (!ImGui::BeginPopupModal("Delete shared module definition", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            return;
+        }
+
+        const ModuleId moduleId = PendingModuleDeletion_.value_or(ModuleId());
+        const ModuleDefinition* const module = Document_.FindModule(moduleId);
+
+        if (module == nullptr || moduleId == Document_.RootModuleId())
+        {
+            ImGui::TextColored(EditorTheme::Colors().Error, "The module definition no longer exists.");
+
+            if (ImGui::Button("Close"))
+            {
+                PendingModuleDeletion_.reset();
+                ReplacementModule_.reset();
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+
+            return;
+        }
+
+        const std::vector<ModuleInstanceLocation> instances = Document_.ModuleInstances(moduleId);
+        ImGui::Text("Delete '%s'?", module->Name.c_str());
+        ImGui::TextWrapped("This is a shared definition used by %zu module instance%s.", instances.size(),
+            instances.size() == 1 ? "" : "s");
+
+        if (!instances.empty())
+        {
+            ImGui::SeparatorText("Safe replacement");
+            const ModuleDefinition* const replacement = ReplacementModule_.has_value()
+                ? Document_.FindModule(*ReplacementModule_) : nullptr;
+            const char* const preview = replacement == nullptr ? "Select compatible module" : replacement->Name.c_str();
+
+            if (ImGui::BeginCombo("##ModuleReplacement", preview))
+            {
+                for (const auto& [candidateId, candidate] : Document_.Modules())
+                {
+                    if (candidateId == moduleId || candidateId == Document_.RootModuleId())
+                    {
+                        continue;
+                    }
+
+                    const bool compatible = Document_.CanReplaceModuleInstances(moduleId, candidateId);
+
+                    if (!compatible)
+                    {
+                        ImGui::BeginDisabled();
+                    }
+
+                    if (ImGui::Selectable(candidate.Name.c_str(), ReplacementModule_ == candidateId))
+                    {
+                        ReplacementModule_ = candidateId;
+                    }
+
+                    if (!compatible)
+                    {
+                        ImGui::EndDisabled();
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+
+            ImGui::TextDisabled("A replacement is safe only when every connected input and output port exists.");
+            const bool canReplace = ReplacementModule_.has_value()
+                && Document_.CanReplaceModuleInstances(moduleId, *ReplacementModule_);
+
+            if (!canReplace)
+            {
+                ImGui::BeginDisabled();
+            }
+
+            if (ImGui::Button("Replace instances and delete", ImVec2(210.0F, 0.0F)))
+            {
+                const bool changed = CommandHistory_.ReplaceModuleAndDelete(Document_, moduleId,
+                    *ReplacementModule_);
+                PendingModuleDeletion_.reset();
+                ReplacementModule_.reset();
+                ImGui::CloseCurrentPopup();
+                EnsureNavigationIsValid();
+                NodeCanvas_.OnDocumentStateRestored();
+                static_cast<void>(changed);
+            }
+
+            if (!canReplace)
+            {
+                ImGui::EndDisabled();
+            }
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Delete definition and instances", ImVec2(230.0F, 0.0F)))
+            {
+                const bool changed = CommandHistory_.DeleteModule(Document_, moduleId, true);
+                PendingModuleDeletion_.reset();
+                ReplacementModule_.reset();
+                ImGui::CloseCurrentPopup();
+                EnsureNavigationIsValid();
+                NodeCanvas_.OnDocumentStateRestored();
+                static_cast<void>(changed);
+            }
+        }
+        else if (ImGui::Button("Delete definition", ImVec2(160.0F, 0.0F)))
+        {
+            const bool changed = CommandHistory_.DeleteModule(Document_, moduleId);
+            PendingModuleDeletion_.reset();
+            ReplacementModule_.reset();
+            ImGui::CloseCurrentPopup();
+            EnsureNavigationIsValid();
+            NodeCanvas_.OnDocumentStateRestored();
+            static_cast<void>(changed);
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+        {
+            PendingModuleDeletion_.reset();
+            ReplacementModule_.reset();
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     bool EditorWorkspace::RenderMenuBar()
@@ -466,6 +752,23 @@ namespace RedLogic
 
         if (ImGui::BeginMenu("View"))
         {
+            if (ImGui::MenuItem("Back", "Alt+Left", false, ModuleNavigation_.CanGoBack()))
+            {
+                ApplyNavigationChange(ModuleNavigation_.GoBack());
+            }
+
+            if (ImGui::MenuItem("Forward", "Alt+Right", false, ModuleNavigation_.CanGoForward()))
+            {
+                ApplyNavigationChange(ModuleNavigation_.GoForward());
+            }
+
+            if (ImGui::MenuItem("Return to Root", nullptr, false,
+                ModuleNavigation_.ActiveModuleId() != Document_.RootModuleId()))
+            {
+                ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
+            }
+
+            ImGui::Separator();
             ImGui::MenuItem("Frame all", "Home");
             ImGui::MenuItem("Reset zoom");
             ImGui::EndMenu();
@@ -767,6 +1070,20 @@ namespace RedLogic
     {
         const ImGuiIO& io = ImGui::GetIO();
 
+        if (io.KeyAlt && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
+        {
+            ApplyNavigationChange(ModuleNavigation_.GoBack());
+
+            return;
+        }
+
+        if (io.KeyAlt && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+        {
+            ApplyNavigationChange(ModuleNavigation_.GoForward());
+
+            return;
+        }
+
         if (!io.KeyCtrl)
         {
             return;
@@ -828,6 +1145,7 @@ namespace RedLogic
             NodeCanvas_.OnDocumentStateRestored();
             ImNodes::ClearNodeSelection();
             ImNodes::ClearLinkSelection();
+            EnsureNavigationIsValid();
         }
     }
 
@@ -838,6 +1156,39 @@ namespace RedLogic
             NodeCanvas_.OnDocumentStateRestored();
             ImNodes::ClearNodeSelection();
             ImNodes::ClearLinkSelection();
+            EnsureNavigationIsValid();
+        }
+    }
+
+    void EditorWorkspace::ApplyNavigationChange(const bool changed)
+    {
+        if (!changed)
+        {
+            return;
+        }
+
+        NodeCanvas_.OnActiveModuleChanged();
+        ImNodes::ClearNodeSelection();
+        ImNodes::ClearLinkSelection();
+    }
+
+    void EditorWorkspace::EnsureNavigationIsValid()
+    {
+        bool valid = true;
+
+        for (const ModuleId moduleId : ModuleNavigation_.Breadcrumbs())
+        {
+            if (Document_.FindModule(moduleId) == nullptr)
+            {
+                valid = false;
+                break;
+            }
+        }
+
+        if (!valid)
+        {
+            ModuleNavigation_.Reset(Document_.RootModuleId());
+            ApplyNavigationChange(true);
         }
     }
 

@@ -122,6 +122,14 @@ namespace RedLogic
         bool operator==(const ModuleDefinition&) const = default;
     };
 
+    struct ModuleInstanceLocation
+    {
+        ModuleId OwnerModule;
+        NodeId InstanceNode;
+
+        auto operator<=>(const ModuleInstanceLocation&) const = default;
+    };
+
     struct NodePosition
     {
         float X = 0.0F;
@@ -243,6 +251,13 @@ namespace RedLogic
         [[nodiscard]] bool AddModule(ModuleId id, ModuleDefinition definition);
         [[nodiscard]] const ModuleDefinition* FindModule(ModuleId id) const noexcept;
         [[nodiscard]] bool RemoveModule(ModuleId id);
+        [[nodiscard]] bool RemoveModuleAndInstances(ModuleId id);
+        [[nodiscard]] bool CanReplaceModuleInstances(ModuleId id, ModuleId replacementId) const;
+        [[nodiscard]] bool ReplaceModuleInstancesAndRemove(ModuleId id, ModuleId replacementId);
+        [[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
+        [[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
+        [[nodiscard]] bool SetModuleInterface(ModuleId id, std::vector<PortKey> inputs,
+            std::vector<PortKey> outputs);
         [[nodiscard]] const ModuleTable& Modules() const noexcept;
 
         [[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId,

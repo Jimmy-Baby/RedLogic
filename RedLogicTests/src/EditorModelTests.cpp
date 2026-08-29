@@ -1,5 +1,7 @@
 #include "Editor/EditorDocumentFactory.h"
 #include "Editor/EditorIdRegistry.h"
+#include "Editor/ModuleComponentDefinition.h"
+#include "Editor/ModuleNavigationHistory.h"
 #include "Editor/RecentProjects.h"
 
 #include <array>
@@ -181,4 +183,46 @@ bool VisualShowcaseDocumentTest()
     return !document.IsDirty() && document.Name() == "Visual Showcase"
         && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection
         && hasFullConnection && hasAttenuatedConnection;
+}
+
+bool ModuleNavigationHistoryTest()
+{
+    RedLogic::ModuleNavigationHistory navigation;
+    navigation.Reset(RedLogic::ModuleId(1));
+    const bool openedChild = navigation.Open(RedLogic::ModuleId(2));
+    const bool openedNested = navigation.Open(RedLogic::ModuleId(3));
+    const bool returnedToChild = navigation.GoToAncestor(1);
+    const bool wentBack = navigation.GoBack();
+    const bool wentForward = navigation.GoForward();
+    const bool returnedRoot = navigation.ReturnToRoot();
+    const bool backToChild = navigation.GoBack();
+    const bool openedBranch = navigation.Open(RedLogic::ModuleId(4));
+
+    const std::span<const RedLogic::ModuleId> breadcrumbs = navigation.Breadcrumbs();
+
+    return openedChild && openedNested && returnedToChild && wentBack && wentForward && returnedRoot
+        && backToChild && openedBranch && navigation.ActiveModuleId() == RedLogic::ModuleId(4)
+        && breadcrumbs.size() == 3 && breadcrumbs[0] == RedLogic::ModuleId(1)
+        && breadcrumbs[1] == RedLogic::ModuleId(2) && breadcrumbs[2] == RedLogic::ModuleId(4)
+        && navigation.CanGoBack() && !navigation.CanGoForward();
+}
+
+bool ModuleComponentDefinitionRefreshTest()
+{
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    RedLogic::ModuleDefinition module;
+    module.Name = "Adder";
+    module.Inputs = { RedLogic::PortKey("left"), RedLogic::PortKey("right") };
+    module.Outputs = { RedLogic::PortKey("sum") };
+    const RedLogic::ComponentDefinition first = RedLogic::MakeModuleComponentDefinition(module, registry);
+    module.Name = "Wide Adder";
+    module.Inputs.push_back(RedLogic::PortKey("carry"));
+    module.Outputs = { RedLogic::PortKey("sum"), RedLogic::PortKey("carryOut") };
+    const RedLogic::ComponentDefinition refreshed = RedLogic::MakeModuleComponentDefinition(module, registry);
+
+    return first.DisplayName == "Adder" && first.Inputs.size() == 2 && first.Outputs.size() == 1
+        && refreshed.DisplayName == "Wide Adder" && refreshed.Inputs.size() == 3
+        && refreshed.Outputs.size() == 2 && refreshed.Inputs.back().Key == RedLogic::PortKey("carry")
+        && refreshed.Outputs.back().Key == RedLogic::PortKey("carryOut")
+        && refreshed.Visual.IconKey == "module-instance";
 }

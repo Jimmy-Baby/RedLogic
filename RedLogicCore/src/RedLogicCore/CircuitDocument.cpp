@@ -31,6 +31,23 @@ namespace RedLogic
 
             return iterator == definition.Properties.end() ? nullptr : &*iterator;
         }
+
+        bool HasValidModuleInterface(const std::vector<PortKey>& inputs,
+            const std::vector<PortKey>& outputs)
+        {
+            std::vector<PortKey> keys;
+            keys.reserve(inputs.size() + outputs.size());
+            keys.insert(keys.end(), inputs.begin(), inputs.end());
+            keys.insert(keys.end(), outputs.begin(), outputs.end());
+            std::ranges::sort(keys);
+
+            return std::ranges::adjacent_find(keys) == keys.end();
+        }
+
+        bool ContainsPort(const std::vector<PortKey>& ports, const PortKey& key)
+        {
+            return std::ranges::find(ports, key) != ports.end();
+        }
     }
 
     ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel,
@@ -473,7 +490,7 @@ namespace RedLogic
 
     bool CircuitDocument::RemoveModule(const ModuleId id)
     {
-        if (id == RootModuleId_)
+        if (id == RootModuleId_ || !ModuleInstances(id).empty())
         {
             return false;
         }
@@ -488,6 +505,164 @@ namespace RedLogic
         Dirty_ |= removed;
 
         return removed;
+    }
+
+    bool CircuitDocument::RemoveModuleAndInstances(const ModuleId id)
+    {
+        if (id == RootModuleId_ || !Modules_.contains(id))
+        {
+            return false;
+        }
+
+        const std::vector<ModuleInstanceLocation> instances = ModuleInstances(id);
+
+        for (const ModuleInstanceLocation& instance : instances)
+        {
+            static_cast<void>(RemoveNode(instance.OwnerModule, instance.InstanceNode));
+        }
+
+        Modules_.erase(id);
+        EditorMetadata_.RemoveModule(id);
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::CanReplaceModuleInstances(const ModuleId id,
+        const ModuleId replacementId) const
+    {
+        if (id == RootModuleId_ || id == replacementId)
+        {
+            return false;
+        }
+
+        const ModuleDefinition* const removedModule = FindModule(id);
+        const ModuleDefinition* const replacement = FindModule(replacementId);
+
+        if (removedModule == nullptr || replacement == nullptr)
+        {
+            return false;
+        }
+
+        for (const ModuleInstanceLocation& instance : ModuleInstances(id))
+        {
+            const ModuleDefinition* const owner = FindModule(instance.OwnerModule);
+
+            if (owner == nullptr)
+            {
+                return false;
+            }
+
+            for (const auto& [connectionId, connection] : owner->Graph.Connections())
+            {
+                static_cast<void>(connectionId);
+
+                if (connection.SourceNodeId() == instance.InstanceNode
+                    && !ContainsPort(replacement->Outputs, connection.SourcePortKey()))
+                {
+                    return false;
+                }
+
+                if (connection.DestinationNodeId() == instance.InstanceNode
+                    && !ContainsPort(replacement->Inputs, connection.DestinationPortKey()))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    bool CircuitDocument::ReplaceModuleInstancesAndRemove(const ModuleId id,
+        const ModuleId replacementId)
+    {
+        if (!CanReplaceModuleInstances(id, replacementId))
+        {
+            return false;
+        }
+
+        for (const ModuleInstanceLocation& instance : ModuleInstances(id))
+        {
+            CircuitGraph& graph = Modules_.at(instance.OwnerModule).Graph;
+            graph.Nodes_.at(instance.InstanceNode).ReferencedModuleId_ = replacementId;
+        }
+
+        Modules_.erase(id);
+        EditorMetadata_.RemoveModule(id);
+        Dirty_ = true;
+
+        return true;
+    }
+
+    std::vector<ModuleInstanceLocation> CircuitDocument::ModuleInstances(const ModuleId id) const
+    {
+        std::vector<ModuleInstanceLocation> instances;
+
+        for (const auto& [ownerModuleId, module] : Modules_)
+        {
+            for (const auto& [nodeId, node] : module.Graph.Nodes())
+            {
+                if (node.ReferencedModuleId() == id)
+                {
+                    instances.push_back({ ownerModuleId, nodeId });
+                }
+            }
+        }
+
+        return instances;
+    }
+
+    bool CircuitDocument::SetModuleName(const ModuleId id, std::string name)
+    {
+        const auto module = Modules_.find(id);
+
+        if (module == Modules_.end() || name.empty() || module->second.Name == name)
+        {
+            return false;
+        }
+
+        module->second.Name = std::move(name);
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::SetModuleInterface(const ModuleId id, std::vector<PortKey> inputs,
+        std::vector<PortKey> outputs)
+    {
+        const auto module = Modules_.find(id);
+
+        if (module == Modules_.end() || !HasValidModuleInterface(inputs, outputs)
+            || (module->second.Inputs == inputs && module->second.Outputs == outputs))
+        {
+            return false;
+        }
+
+        module->second.Inputs = std::move(inputs);
+        module->second.Outputs = std::move(outputs);
+
+        for (auto& [ownerModuleId, owner] : Modules_)
+        {
+            static_cast<void>(ownerModuleId);
+            std::erase_if(owner.Graph.Connections_, [&](const auto& entry)
+            {
+                const Connection& connection = entry.second;
+                const ComponentInstance* const source = owner.Graph.FindNode(connection.SourceNodeId());
+                const ComponentInstance* const destination = owner.Graph.FindNode(
+                    connection.DestinationNodeId());
+                const bool missingOutput = source != nullptr && source->ReferencedModuleId() == id
+                    && !ContainsPort(module->second.Outputs, connection.SourcePortKey());
+                const bool missingInput = destination != nullptr && destination->ReferencedModuleId() == id
+                    && !ContainsPort(module->second.Inputs, connection.DestinationPortKey());
+
+                return missingOutput || missingInput;
+            });
+        }
+
+        Dirty_ = true;
+
+        return true;
     }
 
     const CircuitDocument::ModuleTable& CircuitDocument::Modules() const noexcept

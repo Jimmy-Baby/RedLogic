@@ -38,6 +38,10 @@ namespace RedLogic
             NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt);
         [[nodiscard]] bool DeleteItems(CircuitDocument& document, ModuleId moduleId,
             std::span<const NodeId> nodeIds, std::span<const ConnectionId> connectionIds);
+        [[nodiscard]] bool DeleteModule(CircuitDocument& document, ModuleId moduleId,
+            bool deleteInstances = false);
+        [[nodiscard]] bool ReplaceModuleAndDelete(CircuitDocument& document, ModuleId moduleId,
+            ModuleId replacementModuleId);
         [[nodiscard]] ConnectionCreationResult CreateConnection(CircuitDocument& document, ModuleId moduleId,
             NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey,
             int attenuation, const ComponentRegistry& componentRegistry);

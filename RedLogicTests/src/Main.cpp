@@ -20,6 +20,8 @@ bool CircuitGraphNodeRemovalCascadesTest();
 bool CircuitGraphCycleTest();
 bool CircuitEditorMetadataTest();
 bool CircuitDocumentModuleTableTest();
+bool CircuitDocumentModuleDeletionSafetyTest();
+bool CircuitDocumentModuleInterfaceRefreshTest();
 bool CircuitDocumentNodeMutationTest();
 bool CircuitDocumentPropertyMutationTest();
 bool CircuitDocumentAttenuationMutationTest();
@@ -41,6 +43,8 @@ bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
 bool RecentProjectsOrderingTest();
 bool VisualShowcaseDocumentTest();
+bool ModuleNavigationHistoryTest();
+bool ModuleComponentDefinitionRefreshTest();
 bool ConnectionDirectionValidationTest();
 bool ConnectionPortDefinitionValidationTest();
 bool ConnectionSignalKindValidationTest();
@@ -117,6 +121,10 @@ int main()
         TestHarness::TestCase { "Circuit graph cycles", CircuitGraphCycleTest },
         TestHarness::TestCase { "Circuit editor metadata", CircuitEditorMetadataTest },
         TestHarness::TestCase { "Circuit document module table", CircuitDocumentModuleTableTest },
+        TestHarness::TestCase { "Circuit document module deletion safety",
+            CircuitDocumentModuleDeletionSafetyTest },
+        TestHarness::TestCase { "Circuit document module interface refresh",
+            CircuitDocumentModuleInterfaceRefreshTest },
         TestHarness::TestCase { "Circuit document node mutations", CircuitDocumentNodeMutationTest },
         TestHarness::TestCase { "Circuit document property mutations", CircuitDocumentPropertyMutationTest },
         TestHarness::TestCase { "Circuit document attenuation mutations", CircuitDocumentAttenuationMutationTest },
@@ -139,6 +147,9 @@ int main()
         TestHarness::TestCase { "New circuit document", NewCircuitDocumentTest },
         TestHarness::TestCase { "Recent-project ordering", RecentProjectsOrderingTest },
         TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
+        TestHarness::TestCase { "Module navigation history", ModuleNavigationHistoryTest },
+        TestHarness::TestCase { "Module component definition refresh",
+            ModuleComponentDefinitionRefreshTest },
         TestHarness::TestCase { "Connection direction validation", ConnectionDirectionValidationTest },
         TestHarness::TestCase { "Connection component port validation", ConnectionPortDefinitionValidationTest },
         TestHarness::TestCase { "Connection signal kind validation", ConnectionSignalKindValidationTest },

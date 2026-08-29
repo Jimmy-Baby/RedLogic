@@ -137,6 +137,36 @@ namespace RedLogic
         return changed;
     }
 
+    bool EditorCommandHistory::DeleteModule(CircuitDocument& document, const ModuleId moduleId,
+        const bool deleteInstances)
+    {
+        CircuitDocument before = document;
+        const bool changed = deleteInstances
+            ? document.RemoveModuleAndInstances(moduleId) : document.RemoveModule(moduleId);
+
+        if (changed)
+        {
+            Record(deleteInstances ? "Delete module and instances" : "Delete module",
+                std::move(before), document);
+        }
+
+        return changed;
+    }
+
+    bool EditorCommandHistory::ReplaceModuleAndDelete(CircuitDocument& document,
+        const ModuleId moduleId, const ModuleId replacementModuleId)
+    {
+        CircuitDocument before = document;
+        const bool changed = document.ReplaceModuleInstancesAndRemove(moduleId, replacementModuleId);
+
+        if (changed)
+        {
+            Record("Replace and delete module", std::move(before), document);
+        }
+
+        return changed;
+    }
+
     ConnectionCreationResult EditorCommandHistory::CreateConnection(CircuitDocument& document,
         const ModuleId moduleId, const NodeId sourceNodeId, PortKey sourcePortKey,
         const NodeId destinationNodeId, PortKey destinationPortKey, const int attenuation,

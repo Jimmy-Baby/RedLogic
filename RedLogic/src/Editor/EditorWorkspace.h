@@ -5,6 +5,7 @@
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/InspectorPanel.h"
+#include "Editor/ModuleNavigationHistory.h"
 #include "Editor/NodeCanvas.h"
 #include "Editor/RecentProjects.h"
 #include "Editor/SignalMonitorPanel.h"
@@ -56,6 +57,8 @@ namespace RedLogic
         };
 
         [[nodiscard]] bool RenderMenuBar();
+        void RenderModuleNavigation(float width, float height);
+        void RenderModuleDeletionModal();
         void RenderFileModals();
         void RequestFileAction(EPendingFileAction action,
             std::filesystem::path path = {});
@@ -76,6 +79,8 @@ namespace RedLogic
         void HandleHistoryShortcuts();
         void Undo();
         void Redo();
+        void ApplyNavigationChange(bool changed);
+        void EnsureNavigationIsValid();
         void SynchronizeSimulation();
         [[nodiscard]] const SimulationDiagnostics& CurrentDiagnostics() const noexcept;
         [[nodiscard]] std::size_t EditorWarningCount() const noexcept;
@@ -91,6 +96,7 @@ namespace RedLogic
         SimulationDiagnostics Diagnostics_;
         ImNodesEditorContext* EditorContext_ = nullptr;
         EditorIdRegistry EditorIds_;
+        ModuleNavigationHistory ModuleNavigation_;
         ComponentPalette ComponentPalette_;
         NodeCanvas NodeCanvas_;
         InspectorPanel InspectorPanel_;
@@ -108,8 +114,11 @@ namespace RedLogic
         std::filesystem::path PendingFilePath_;
         std::string ErrorModalTitle_;
         std::string ErrorModalMessage_;
+        std::optional<ModuleId> PendingModuleDeletion_;
+        std::optional<ModuleId> ReplacementModule_;
         bool OpenUnsavedModal_ = false;
         bool OpenErrorModal_ = false;
+        bool OpenModuleDeletionModal_ = false;
         bool ShouldClose_ = false;
         bool AttributeFlagPushed_ = false;
     };

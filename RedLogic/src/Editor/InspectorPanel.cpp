@@ -2,6 +2,7 @@
 
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+#include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 
 #include <algorithm>
@@ -260,12 +261,27 @@ namespace
         return definition == nullptr ? component->TypeId().Value() : definition->DisplayName;
     }
 
-    std::string EndpointName(const RedLogic::CircuitGraph& graph, const RedLogic::ComponentRegistry& registry,
-        const RedLogic::NodeId nodeId, const RedLogic::PortKey& portKey, const bool input)
+    std::string EndpointName(const RedLogic::CircuitDocument& document, const RedLogic::CircuitGraph& graph,
+        const RedLogic::ComponentRegistry& registry, const RedLogic::NodeId nodeId,
+        const RedLogic::PortKey& portKey, const bool input)
     {
         const RedLogic::ComponentInstance* const component = graph.FindNode(nodeId);
-        const RedLogic::ComponentDefinition* const definition = component == nullptr
+        std::optional<RedLogic::ComponentDefinition> moduleDefinition;
+        const RedLogic::ComponentDefinition* definition = component == nullptr
             ? nullptr : registry.Find(component->TypeId());
+
+        if (component != nullptr && component->ReferencedModuleId().has_value())
+        {
+            const RedLogic::ModuleDefinition* const module = document.FindModule(
+                *component->ReferencedModuleId());
+
+            if (module != nullptr)
+            {
+                moduleDefinition = RedLogic::MakeModuleComponentDefinition(*module, registry);
+                definition = &*moduleDefinition;
+            }
+        }
+
         const RedLogic::PortDefinition* const port = definition == nullptr ? nullptr
             : FindPort(input ? definition->Inputs : definition->Outputs, portKey);
         const std::string portName = port == nullptr ? portKey.Value() : port->DisplayName;
@@ -389,8 +405,22 @@ namespace RedLogic
                 for (const NodeId selectedNodeId : selectedNodeIds)
                 {
                     const ComponentInstance* const component = module->Graph.FindNode(selectedNodeId);
-                    const ComponentDefinition* const definition = component == nullptr
+                    std::optional<ComponentDefinition> moduleDefinition;
+                    const ComponentDefinition* definition = component == nullptr
                         ? nullptr : componentRegistry.Find(component->TypeId());
+
+                    if (component != nullptr && component->ReferencedModuleId().has_value())
+                    {
+                        const ModuleDefinition* const referenced = document.FindModule(
+                            *component->ReferencedModuleId());
+
+                        if (referenced != nullptr)
+                        {
+                            moduleDefinition = MakeModuleComponentDefinition(*referenced, componentRegistry);
+                            definition = &*moduleDefinition;
+                        }
+                    }
+
                     const std::string typeName = component == nullptr ? "Missing component"
                         : definition == nullptr ? component->TypeId().Value() : definition->DisplayName;
                     ++typeCounts[typeName];
@@ -429,7 +459,19 @@ namespace RedLogic
             return;
         }
 
-        const ComponentDefinition* const definition = componentRegistry.Find(component->TypeId());
+        std::optional<ComponentDefinition> moduleDefinition;
+        const ComponentDefinition* definition = componentRegistry.Find(component->TypeId());
+
+        if (component->ReferencedModuleId().has_value())
+        {
+            const ModuleDefinition* const referenced = document.FindModule(*component->ReferencedModuleId());
+
+            if (referenced != nullptr)
+            {
+                moduleDefinition = MakeModuleComponentDefinition(*referenced, componentRegistry);
+                definition = &*moduleDefinition;
+            }
+        }
 
         if (definition == nullptr)
         {
@@ -452,6 +494,13 @@ namespace RedLogic
         ImGui::TextDisabled("%s", definition->Category.c_str());
         ImGui::EndGroup();
         RenderDescription(definition->Description);
+
+        if (component->ReferencedModuleId().has_value())
+        {
+            ImGui::TextColored(colors.SelectionActive, "SHARED MODULE INSTANCE");
+            ImGui::TextDisabled("Definition ID  %llu",
+                static_cast<unsigned long long>(component->ReferencedModuleId()->Value()));
+        }
 
         ImGui::SeparatorText("Identity");
         ImGui::TextUnformatted("Display label");
@@ -578,12 +627,14 @@ namespace RedLogic
         ImGui::SeparatorText("Endpoints");
         ImGui::TextUnformatted("Source");
         ImGui::PushTextWrapPos();
-        ImGui::TextDisabled("%s", EndpointName(module->Graph, componentRegistry, connection->SourceNodeId(),
+        ImGui::TextDisabled("%s", EndpointName(document, module->Graph, componentRegistry,
+            connection->SourceNodeId(),
             connection->SourcePortKey(), false).c_str());
         ImGui::PopTextWrapPos();
         ImGui::TextUnformatted("Destination");
         ImGui::PushTextWrapPos();
-        ImGui::TextDisabled("%s", EndpointName(module->Graph, componentRegistry, connection->DestinationNodeId(),
+        ImGui::TextDisabled("%s", EndpointName(document, module->Graph, componentRegistry,
+            connection->DestinationNodeId(),
             connection->DestinationPortKey(), true).c_str());
         ImGui::PopTextWrapPos();
 

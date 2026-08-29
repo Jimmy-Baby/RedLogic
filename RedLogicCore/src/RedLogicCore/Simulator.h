@@ -51,6 +51,8 @@ namespace RedLogic
         [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId,
             const PortKey& port) const noexcept;
         [[nodiscard]] std::optional<bool> ComponentPoweredState(NodeId nodeId) const noexcept;
+        [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(
+            NodeId nodeId) const noexcept;
         [[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
 
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);

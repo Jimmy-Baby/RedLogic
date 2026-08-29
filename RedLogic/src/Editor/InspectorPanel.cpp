@@ -2,8 +2,10 @@
 
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/BuiltInComponentRuntime.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -190,6 +192,35 @@ namespace
 
             break;
         }
+        }
+
+        RenderDescription(property.Description);
+        ImGui::PopID();
+
+        return changedValue;
+    }
+
+    std::optional<RedLogic::PropertyValue> RenderRepeaterDelayEditor(
+        const RedLogic::PropertyDefinition& property, const RedLogic::PropertyValue& currentValue)
+    {
+        const std::int64_t currentDelay = currentValue.Get<std::int64_t>();
+        std::optional<RedLogic::PropertyValue> changedValue;
+        ImGui::PushID(property.Key.c_str());
+        ImGui::TextUnformatted(property.DisplayName.c_str());
+
+        for (std::int64_t redstoneTicks = 1; redstoneTicks <= 4; ++redstoneTicks)
+        {
+            const std::uint64_t simulationTicks = static_cast<std::uint64_t>(redstoneTicks)
+                * RedLogic::KSimulationTicksPerRedstoneTick;
+            char label[64] = {};
+            std::snprintf(label, sizeof(label), "%lld Redstone tick%s  |  %llu simulation ticks",
+                static_cast<long long>(redstoneTicks), redstoneTicks == 1 ? "" : "s",
+                static_cast<unsigned long long>(simulationTicks));
+
+            if (ImGui::RadioButton(label, currentDelay == redstoneTicks))
+            {
+                changedValue.emplace(redstoneTicks);
+            }
         }
 
         RenderDescription(property.Description);
@@ -463,8 +494,12 @@ namespace RedLogic
                     continue;
                 }
 
-                const std::optional<PropertyValue> changedValue = RenderPropertyEditor(property,
-                    PropertyValueFor(*component, property));
+                const PropertyValue& currentValue = PropertyValueFor(*component, property);
+                const bool isRepeaterDelay = definition->TypeId.Value() == "redlogic.repeater"
+                    && property.Key == "delay";
+                const std::optional<PropertyValue> changedValue = isRepeaterDelay
+                    ? RenderRepeaterDelayEditor(property, currentValue)
+                    : RenderPropertyEditor(property, currentValue);
 
                 if (changedValue.has_value())
                 {

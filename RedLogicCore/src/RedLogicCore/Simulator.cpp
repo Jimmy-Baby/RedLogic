@@ -156,6 +156,19 @@ namespace RedLogic
         return Circuit_.Components_[component->second].Behavior->PoweredState();
     }
 
+    std::optional<PendingTransitionState> Simulator::ComponentPendingTransition(
+        const NodeId nodeId) const noexcept
+    {
+        const auto component = Circuit_.ComponentLookup_.find(nodeId);
+
+        if (component == Circuit_.ComponentLookup_.end())
+        {
+            return std::nullopt;
+        }
+
+        return Circuit_.Components_[component->second].Behavior->PendingTransition();
+    }
+
     SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserAction action)
     {
         if (Status_ == ESimulationStatus::InstabilityDetected)

@@ -221,6 +221,78 @@ namespace RedLogic
             bool IsLit_ = false;
         };
 
+        class RepeaterRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            explicit RepeaterRuntimeBehavior(const std::uint64_t redstoneDelayTicks) noexcept
+                : DelayTicks_(redstoneDelayTicks * KSimulationTicksPerRedstoneTick)
+            {
+            }
+
+            std::uint32_t EventChannelCount() const noexcept override
+            {
+                return 1;
+            }
+
+            void Reset(ComponentRuntimeContext& context) override
+            {
+                LastInput_ = SignalStrength(0);
+                PendingTransition_.reset();
+                OutputPowered_ = false;
+                context.SetOutput(0, SignalStrength(0));
+            }
+
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                const SignalStrength input = context.Input(0);
+
+                if (input == LastInput_)
+                {
+                    return;
+                }
+
+                LastInput_ = input;
+
+                const SignalStrength target(input.IsPowered() ? 15 : 0);
+
+                if (target == context.Output(0))
+                {
+                    context.CancelEventGeneration(0);
+                    PendingTransition_.reset();
+
+                    return;
+                }
+
+                const SimulationTick startedTick = context.CurrentTick();
+                const SimulationTick scheduledTick(startedTick.Value() + DelayTicks_);
+                PendingTransition_ = PendingTransitionState { startedTick, scheduledTick, target };
+                static_cast<void>(context.ScheduleLatestEventAfter(DelayTicks_, 0, target));
+            }
+
+            void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event) override
+            {
+                PendingTransition_.reset();
+                OutputPowered_ = event.Payload.IsPowered();
+                context.SetOutput(0, event.Payload);
+            }
+
+            std::optional<bool> PoweredState() const noexcept override
+            {
+                return OutputPowered_;
+            }
+
+            std::optional<PendingTransitionState> PendingTransition() const noexcept override
+            {
+                return PendingTransition_;
+            }
+
+        private:
+            std::uint64_t DelayTicks_ = KSimulationTicksPerRedstoneTick;
+            SignalStrength LastInput_ { 0 };
+            std::optional<PendingTransitionState> PendingTransition_;
+            bool OutputPowered_ = false;
+        };
+
         std::unique_ptr<IComponentRuntimeBehavior> CreateConstantBehavior(
             const ComponentInstance& instance, const ComponentDefinition& definition)
         {
@@ -267,6 +339,26 @@ namespace RedLogic
             return std::make_unique<ButtonRuntimeBehavior>(
                 static_cast<std::uint64_t>(value->Get<std::int64_t>()));
         }
+
+        std::unique_ptr<IComponentRuntimeBehavior> CreateRepeaterBehavior(
+            const ComponentInstance& instance, const ComponentDefinition& definition)
+        {
+            const PropertyValue* const value = FindPropertyValue(instance, definition, "delay");
+
+            if (value == nullptr || !value->Is<std::int64_t>())
+            {
+                return nullptr;
+            }
+
+            const std::int64_t delay = value->Get<std::int64_t>();
+
+            if (delay < 1 || delay > 4)
+            {
+                return nullptr;
+            }
+
+            return std::make_unique<RepeaterRuntimeBehavior>(static_cast<std::uint64_t>(delay));
+        }
     }
 
     bool RegisterBuiltInComponentRuntimeBehaviors(CircuitCompiler& compiler)
@@ -282,12 +374,15 @@ namespace RedLogic
             {
                 return std::make_unique<TorchRuntimeBehavior>();
             });
+        const bool repeaterRegistered = compiler.RegisterBehavior("redlogic.repeater", 1,
+            CreateRepeaterBehavior);
         const bool lampRegistered = compiler.RegisterBehavior("redlogic.lamp", 1,
             [](const ComponentInstance&, const ComponentDefinition&)
             {
                 return std::make_unique<LampRuntimeBehavior>();
             });
 
-        return constantRegistered && leverRegistered && buttonRegistered && torchRegistered && lampRegistered;
+        return constantRegistered && leverRegistered && buttonRegistered && torchRegistered
+            && repeaterRegistered && lampRegistered;
     }
 }

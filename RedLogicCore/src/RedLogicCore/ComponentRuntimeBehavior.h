@@ -21,6 +21,13 @@ namespace RedLogic
         Press
     };
 
+    struct PendingTransitionState final
+    {
+        SimulationTick StartedTick;
+        SimulationTick ScheduledTick;
+        SignalStrength TargetOutput { 0 };
+    };
+
     class ComponentRuntimeContext final
     {
     public:
@@ -57,6 +64,7 @@ namespace RedLogic
         [[nodiscard]] virtual bool ApplyUserAction(ComponentRuntimeContext& context,
             EComponentUserAction action);
         [[nodiscard]] virtual std::optional<bool> PoweredState() const noexcept;
+        [[nodiscard]] virtual std::optional<PendingTransitionState> PendingTransition() const noexcept;
     };
 
     using ComponentRuntimeBehaviorFactory = std::function<std::unique_ptr<IComponentRuntimeBehavior>(

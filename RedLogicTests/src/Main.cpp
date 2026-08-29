@@ -58,6 +58,10 @@ bool SimulationBuiltInTorchRapidInputReversalTest();
 bool SimulationBuiltInTorchStaleEventRejectionTest();
 bool SimulationBuiltInTorchMultipleSourceResolutionTest();
 bool SimulationBuiltInTorchDeterministicResetTest();
+bool SimulationBuiltInRepeaterDelaySettingsTest();
+bool SimulationBuiltInRepeaterStrengthNormalizationTest();
+bool SimulationBuiltInRepeaterCancellationTest();
+bool SimulationBuiltInRepeaterPoweredInputReplacementTest();
 bool SimulationPlaybackTimingTest();
 
 int main()
@@ -117,6 +121,14 @@ int main()
             SimulationBuiltInTorchMultipleSourceResolutionTest },
         TestHarness::TestCase { "Built-in torch deterministic reset",
             SimulationBuiltInTorchDeterministicResetTest },
+        TestHarness::TestCase { "Built-in repeater delay settings",
+            SimulationBuiltInRepeaterDelaySettingsTest },
+        TestHarness::TestCase { "Built-in repeater strength normalization",
+            SimulationBuiltInRepeaterStrengthNormalizationTest },
+        TestHarness::TestCase { "Built-in repeater cancellation",
+            SimulationBuiltInRepeaterCancellationTest },
+        TestHarness::TestCase { "Built-in repeater powered input replacement",
+            SimulationBuiltInRepeaterPoweredInputReplacementTest },
         TestHarness::TestCase { "Fixed-rate simulation playback", SimulationPlaybackTimingTest },
         TestHarness::TestCase { "Simulation immediate propagation", SimulationImmediatePropagationTest },
         TestHarness::TestCase { "Simulation delayed propagation", SimulationDelayedPropagationTest },

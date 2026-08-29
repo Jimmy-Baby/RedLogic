@@ -92,8 +92,14 @@ namespace
 
     void DrawTorch(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
     {
-        const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
-        drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.23f, glow, 18);
+        const ImU32 signalOff = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalOff);
+
+        if (accent != signalOff)
+        {
+            const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+            drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.23f, glow, 18);
+        }
+
         drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.13f, accent, 14);
         drawList.AddLine(geometry.Point(0.0f, -0.10f), geometry.Point(0.0f, 0.31f), color, stroke * 1.35f);
         drawList.AddLine(geometry.Point(-0.17f, 0.34f), geometry.Point(0.17f, 0.34f), color, stroke);

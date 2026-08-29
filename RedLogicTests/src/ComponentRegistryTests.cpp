@@ -155,6 +155,9 @@ bool ComponentRegistryPropertyDefaultTest()
         && highLength != nullptr && highLength->DefaultValue.Get<std::int64_t>() == 10
         && lowLength != nullptr && lowLength->DefaultValue.Get<std::int64_t>() == 10
         && delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2
+        && repeater->Inputs.size() == 1 && repeater->Inputs.front().Key == RedLogic::PortKey("input")
+        && repeater->Outputs.size() == 1 && repeater->Outputs.front().Key == RedLogic::PortKey("output")
+        && !delay->IsValidValue(RedLogic::PropertyValue(0))
         && !delay->IsValidValue(RedLogic::PropertyValue(5));
 }
 

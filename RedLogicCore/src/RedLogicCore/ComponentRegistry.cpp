@@ -240,15 +240,15 @@ namespace RedLogic
                 "Low phase duration in simulation ticks.", 10, 1, KMaximumConfigurableTickLength),
                 MakeLabelProperty() }, EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "clock")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.torch", "Torch", "Logic",
-            "Inverts whether its input is powered.",
+            "Inverts whether its input is powered after a two-tick delay.",
             { MakePort("input", "Input", "Signal controlling the torch.", multiple) },
             { MakePort("output", "Output", "Inverted signal output.", multiple) }, { MakeLabelProperty() },
             EComponentVisualCategory::Logic, EComponentNodeStyle::Standard, "torch")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.repeater", "Repeater", "Timing",
-            "Repeats input transitions after a configurable delay.",
+            "Repeats powered state transitions at full strength after a configurable delay.",
             { MakePort("input", "Input", "Signal to repeat.", multiple) },
-            { MakePort("output", "Output", "Delayed signal output.", multiple) },
-            { MakeIntegerProperty("delay", "Delay", "Transition delay in simulation ticks.", 2, 1, 4),
+            { MakePort("output", "Output", "Delayed full-strength signal output.", multiple) },
+            { MakeIntegerProperty("delay", "Delay", "Transition delay in Redstone ticks.", 2, 1, 4),
                 MakeLabelProperty() }, EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "repeater")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.junction", "Junction", "Routing",
             "Provides an explicit connection and fan-out point.",

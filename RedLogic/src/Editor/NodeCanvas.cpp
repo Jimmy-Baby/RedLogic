@@ -289,6 +289,82 @@ namespace
         }
     }
 
+    void RenderRepeaterSurface(const int delayRedstoneTicks, const int outputStrength,
+        const RedLogic::SimulationTick currentTick,
+        const std::optional<RedLogic::PendingTransitionState>& pendingTransition)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.9f);
+        ImGui::Dummy(size);
+
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const float trackLeft = minimum.x + metrics.ItemInnerSpacing.x;
+        const float trackRight = maximum.x - metrics.ItemInnerSpacing.x;
+        const float trackY = minimum.y + (size.y * 0.46f);
+        const ImVec4 outputColor = RedLogic::EditorTheme::SignalColor(outputStrength);
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground),
+            metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+        drawList->AddLine(ImVec2(trackLeft, trackY), ImVec2(trackRight, trackY),
+            RedLogic::EditorTheme::Color(outputColor), metrics.IconStroke * (outputStrength > 0 ? 2.0f : 1.2f));
+
+        float delayPositions[4] = {};
+
+        for (int delay = 1; delay <= 4; ++delay)
+        {
+            const float amount = static_cast<float>(delay) / 4.0f;
+            const float x = trackLeft + ((trackRight - trackLeft) * amount);
+            delayPositions[delay - 1] = x;
+            const bool selected = delay == delayRedstoneTicks;
+            const float radius = metrics.IconStroke * (selected ? 2.4f : 1.8f);
+
+            if (selected)
+            {
+                drawList->AddCircleFilled(ImVec2(x, trackY), radius,
+                    RedLogic::EditorTheme::Color(colors.TextPrimary), 14);
+            }
+            else
+            {
+                drawList->AddCircle(ImVec2(x, trackY), radius,
+                    RedLogic::EditorTheme::Color(colors.TextSecondary), 14, metrics.IconStroke);
+            }
+
+            char markText[2] = {};
+            std::snprintf(markText, sizeof(markText), "%d", delay);
+            const ImVec2 markSize = ImGui::CalcTextSize(markText);
+            drawList->AddText(ImVec2(x - (markSize.x * 0.5f),
+                trackY - radius - markSize.y - metrics.ItemInnerSpacing.y * 0.35f),
+                RedLogic::EditorTheme::Color(selected ? colors.TextPrimary : colors.TextDisabled), markText);
+        }
+
+        char outputText[16] = {};
+        std::snprintf(outputText, sizeof(outputText), "OUT %d/15", outputStrength);
+        const ImVec2 outputTextSize = ImGui::CalcTextSize(outputText);
+        drawList->AddText(ImVec2(trackRight - outputTextSize.x,
+            maximum.y - outputTextSize.y - metrics.ItemInnerSpacing.y * 0.45f),
+            RedLogic::EditorTheme::Color(colors.TextPrimary), outputText);
+
+        if (pendingTransition.has_value())
+        {
+            const std::uint64_t started = pendingTransition->StartedTick.Value();
+            const std::uint64_t scheduled = pendingTransition->ScheduledTick.Value();
+            const std::uint64_t elapsed = currentTick.Value() > started ? currentTick.Value() - started : 0;
+            const std::uint64_t duration = scheduled > started ? scheduled - started : 1;
+            const float amount = std::clamp(static_cast<float>(elapsed) / static_cast<float>(duration),
+                0.0f, 1.0f);
+            const float destinationX = delayPositions[std::clamp(delayRedstoneTicks, 1, 4) - 1];
+            const float pendingX = trackLeft + ((destinationX - trackLeft) * amount);
+            const ImU32 pendingColor = RedLogic::EditorTheme::Color(colors.Warning);
+            drawList->AddCircleFilled(ImVec2(pendingX, trackY), metrics.IconStroke * 1.55f,
+                pendingColor, 14);
+            drawList->AddCircle(ImVec2(pendingX, trackY), metrics.IconStroke * 2.8f,
+                pendingColor, 14, metrics.IconStroke);
+        }
+    }
+
     bool RenderButtonControl(const bool isPressed)
     {
         const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -1011,6 +1087,7 @@ namespace RedLogic
         const bool isLever = definition.TypeId.Value() == "redlogic.lever";
         const bool isButton = definition.TypeId.Value() == "redlogic.button";
         const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
+        const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
         const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
         const bool poweredState = simulator != nullptr
             && simulator->ComponentPoweredState(component.Id()).value_or(signalStrength > 0);
@@ -1063,7 +1140,8 @@ namespace RedLogic
         {
             return property.Key != "label";
         });
-        const bool hasRuntimeControl = simulator != nullptr && (isLever || isButton || isTorch || isLamp);
+        const bool hasRuntimeControl = simulator != nullptr
+            && (isLever || isButton || isTorch || isRepeater || isLamp);
 
         if (hasPropertySummary || hasRuntimeControl)
         {
@@ -1095,6 +1173,22 @@ namespace RedLogic
             else if (isLamp && simulator != nullptr)
             {
                 RenderLampSurface(presentation.DisplayedStrength, signalStrength);
+            }
+            else if (isRepeater && simulator != nullptr)
+            {
+                const auto delayProperty = std::ranges::find_if(definition.Properties,
+                    [](const PropertyDefinition& property)
+                    {
+                        return property.Key == "delay";
+                    });
+                const auto configuredDelay = component.PropertyValues().find("delay");
+                const PropertyValue* const delayValue = configuredDelay == component.PropertyValues().end()
+                    ? delayProperty == definition.Properties.end() ? nullptr : &delayProperty->DefaultValue
+                    : &configuredDelay->second;
+                const int delayRedstoneTicks = delayValue != nullptr && delayValue->Is<std::int64_t>()
+                    ? static_cast<int>(delayValue->Get<std::int64_t>()) : 1;
+                RenderRepeaterSurface(delayRedstoneTicks, signalStrength, simulator->CurrentTick(),
+                    simulator->ComponentPendingTransition(component.Id()));
             }
             else if (isTorch && simulator != nullptr)
             {

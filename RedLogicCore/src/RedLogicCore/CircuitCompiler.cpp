@@ -180,7 +180,9 @@ namespace RedLogic
 
             const auto connectionIndex = static_cast<CompiledCircuit::RuntimeConnectionIndex>(
                 compiled.Connections_.size());
-            compiled.Connections_.push_back({ source->second, destination->second, connection.Attenuation() });
+            compiled.Connections_.push_back(
+                { connectionId, source->second, destination->second, connection.Attenuation() });
+            compiled.ConnectionLookup_.emplace(connectionId, connectionIndex);
             compiled.Outputs_[source->second].FanOut.push_back(connectionIndex);
             compiled.Inputs_[destination->second].Drivers.push_back(connectionIndex);
         }

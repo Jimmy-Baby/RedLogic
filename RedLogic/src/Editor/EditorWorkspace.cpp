@@ -17,8 +17,34 @@
 
 namespace
 {
+    bool HasSameConnectionTopology(const RedLogic::CircuitGraph& left, const RedLogic::CircuitGraph& right,
+        const bool compareAttenuation)
+    {
+        if (left.Connections().size() != right.Connections().size())
+        {
+            return false;
+        }
+
+        for (const auto& [connectionId, leftConnection] : left.Connections())
+        {
+            const RedLogic::Connection* const rightConnection = right.FindConnection(connectionId);
+
+            if (rightConnection == nullptr
+                || leftConnection.SourceNodeId() != rightConnection->SourceNodeId()
+                || leftConnection.SourcePortKey() != rightConnection->SourcePortKey()
+                || leftConnection.DestinationNodeId() != rightConnection->DestinationNodeId()
+                || leftConnection.DestinationPortKey() != rightConnection->DestinationPortKey()
+                || (compareAttenuation && leftConnection.Attenuation() != rightConnection->Attenuation()))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     bool HasSameSimulationStructure(const RedLogic::CircuitDocument& left,
-        const RedLogic::CircuitDocument& right)
+        const RedLogic::CircuitDocument& right, const bool compareAttenuation)
     {
         if (left.RootModuleId() != right.RootModuleId() || left.Modules().size() != right.Modules().size())
         {
@@ -31,7 +57,7 @@ namespace
 
             if (rightModule == nullptr || leftModule.Inputs != rightModule->Inputs
                 || leftModule.Outputs != rightModule->Outputs
-                || leftModule.Graph.Connections() != rightModule->Graph.Connections()
+                || !HasSameConnectionTopology(leftModule.Graph, rightModule->Graph, compareAttenuation)
                 || leftModule.Graph.Nodes().size() != rightModule->Graph.Nodes().size())
             {
                 return false;
@@ -399,8 +425,42 @@ namespace RedLogic
             return;
         }
 
-        if (SimulatedDocument_.has_value() && HasSameSimulationStructure(*SimulatedDocument_, Document_))
+        if (SimulatedDocument_.has_value()
+            && HasSameSimulationStructure(*SimulatedDocument_, Document_, true))
         {
+            return;
+        }
+
+        if (Simulator_ != nullptr && SimulatedDocument_.has_value()
+            && HasSameSimulationStructure(*SimulatedDocument_, Document_, false))
+        {
+            const ModuleDefinition* const simulatedRoot = SimulatedDocument_->FindModule(Document_.RootModuleId());
+
+            for (const auto& [connectionId, connection] : rootModule->Graph.Connections())
+            {
+                const Connection* const simulatedConnection = simulatedRoot == nullptr
+                    ? nullptr : simulatedRoot->Graph.FindConnection(connectionId);
+
+                if (simulatedConnection == nullptr
+                    || simulatedConnection->Attenuation() == connection.Attenuation())
+                {
+                    continue;
+                }
+
+                const SimulationResult result = Simulator_->SetConnectionAttenuation(
+                    connectionId, connection.Attenuation());
+
+                if (!result.Succeeded())
+                {
+                    SimulationError_ = "Simulation failed while applying connection attenuation";
+
+                    return;
+                }
+            }
+
+            SimulatedDocument_ = Document_;
+            SimulationError_.clear();
+
             return;
         }
 

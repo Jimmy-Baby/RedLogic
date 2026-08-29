@@ -193,3 +193,18 @@ bool ComponentRegistryLookupTest()
     return registered && duplicateRejected && invalidRejected
         && registry.Find(RedLogic::ComponentTypeId("redlogic.test.valid")) != nullptr;
 }
+
+bool ComponentRegistryJunctionContractTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::ComponentDefinition* const junction = registry.Find(
+        RedLogic::ComponentTypeId("redlogic.junction"));
+
+    return junction != nullptr && junction->DisplayName == "Wire Junction"
+        && junction->Inputs.size() == 1 && junction->Inputs.front().Key == RedLogic::PortKey("input")
+        && junction->Inputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple
+        && junction->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone
+        && junction->Outputs.size() == 1 && junction->Outputs.front().Key == RedLogic::PortKey("output")
+        && junction->Outputs.front().SignalKind == RedLogic::ESignalKind::Redstone
+        && junction->Visual.NodeStyle == RedLogic::EComponentNodeStyle::Junction;
+}

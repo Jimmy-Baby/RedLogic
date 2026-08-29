@@ -69,6 +69,7 @@ namespace RedLogic
 
         struct Connection
         {
+            ConnectionId Id;
             RuntimePortIndex SourceOutput = 0;
             RuntimePortIndex DestinationInput = 0;
             std::uint8_t Attenuation = 0;
@@ -79,6 +80,7 @@ namespace RedLogic
         std::vector<Output> Outputs_;
         std::vector<Connection> Connections_;
         std::map<NodeId, RuntimeComponentIndex> ComponentLookup_;
+        std::map<ConnectionId, RuntimeConnectionIndex> ConnectionLookup_;
         std::map<EndpointKey, RuntimePortIndex> InputLookup_;
         std::map<EndpointKey, RuntimePortIndex> OutputLookup_;
     };

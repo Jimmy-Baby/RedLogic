@@ -197,6 +197,41 @@ namespace RedLogic
         return SettleCurrentTick();
     }
 
+    SimulationResult Simulator::SetConnectionAttenuation(const ConnectionId connectionId, const int attenuation)
+    {
+        if (Status_ == ESimulationStatus::InstabilityDetected)
+        {
+            return Result(Status_);
+        }
+
+        if (attenuation < 0 || attenuation > SignalStrength::KMaximum)
+        {
+            return Result(ESimulationStatus::InvalidAttenuation);
+        }
+
+        const auto connection = Circuit_.ConnectionLookup_.find(connectionId);
+
+        if (connection == Circuit_.ConnectionLookup_.end())
+        {
+            return Result(ESimulationStatus::InvalidConnectionTarget);
+        }
+
+        CompiledCircuit::Connection& runtimeConnection = Circuit_.Connections_[connection->second];
+        const auto nextAttenuation = static_cast<std::uint8_t>(attenuation);
+
+        if (runtimeConnection.Attenuation == nextAttenuation)
+        {
+            return Result(Status_);
+        }
+
+        runtimeConnection.Attenuation = nextAttenuation;
+        WorkPerformed_ = 0;
+        Status_ = ESimulationStatus::Stable;
+        ResolveInput(runtimeConnection.DestinationInput);
+
+        return SettleCurrentTick();
+    }
+
     std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId,
         const std::uint32_t channel)
     {

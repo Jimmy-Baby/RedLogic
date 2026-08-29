@@ -264,7 +264,7 @@ namespace RedLogic
             { MakePort("output", "Output", "Delayed full-strength signal output.", multiple) },
             { MakeIntegerProperty("delay", "Delay", "Transition delay in Redstone ticks.", 2, 1, 4),
                 MakeLabelProperty() }, EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "repeater")));
-        static_cast<void>(registry.Register(MakeDefinition("redlogic.junction", "Junction", "Routing",
+        static_cast<void>(registry.Register(MakeDefinition("redlogic.junction", "Wire Junction", "Routing",
             "Provides an explicit connection and fan-out point.",
             { MakePort("input", "Input", "Signal entering the junction.", multiple) },
             { MakePort("output", "Output", "Signal leaving the junction.", multiple) }, { MakeLabelProperty() },

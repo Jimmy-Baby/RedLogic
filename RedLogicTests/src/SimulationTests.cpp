@@ -1300,6 +1300,185 @@ bool SimulationFanOutTest()
         && HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 8);
 }
 
+bool SimulationConnectionAttenuationTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Live attenuation";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.relay"));
+    fixture.Ready &= Connect(module, 1, 1, 2);
+
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+    if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult attenuated = simulator->SetConnectionAttenuation(
+        RedLogic::ConnectionId(1), 4);
+    const bool deliveredEleven = attenuated.Succeeded() && attenuated.Tick.Value() == 0
+        && HasSignal(simulator->ResolvedInputSignal(RedLogic::NodeId(2), RedLogic::PortKey("in")), 11)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 11);
+    const RedLogic::SimulationResult saturated = simulator->SetConnectionAttenuation(
+        RedLogic::ConnectionId(1), 15);
+    const RedLogic::SimulationResult belowRange = simulator->SetConnectionAttenuation(
+        RedLogic::ConnectionId(1), -1);
+    const RedLogic::SimulationResult aboveRange = simulator->SetConnectionAttenuation(
+        RedLogic::ConnectionId(1), 16);
+
+    return deliveredEleven && saturated.Succeeded() && saturated.Tick.Value() == 0
+        && HasSignal(simulator->ResolvedInputSignal(RedLogic::NodeId(2), RedLogic::PortKey("in")), 0)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 0)
+        && belowRange.Status == RedLogic::ESimulationStatus::InvalidAttenuation
+        && aboveRange.Status == RedLogic::ESimulationStatus::InvalidAttenuation
+        && simulator->CurrentTick().Value() == 0;
+}
+
+bool SimulationStrongestSourceResolutionTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Strongest source";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.event-output"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.event-output"));
+    fixture.Ready &= module.Graph.AddNode(MakeNode(3, "test.relay"));
+    fixture.Ready &= Connect(module, 1, 1, 3);
+    fixture.Ready &= Connect(module, 2, 2, 3);
+
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+    if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const auto firstGeneration = simulator->BeginEventGeneration(RedLogic::NodeId(1), 0);
+    const auto secondGeneration = simulator->BeginEventGeneration(RedLogic::NodeId(2), 0);
+
+    if (!firstGeneration.has_value() || !secondGeneration.has_value())
+    {
+        return false;
+    }
+
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(0), 0,
+        *firstGeneration, RedLogic::SignalStrength(9)));
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(2), RedLogic::SimulationTick(0), 0,
+        *secondGeneration, RedLogic::SignalStrength(13)));
+    const bool secondWins = HasSignal(simulator->ResolvedInputSignal(
+        RedLogic::NodeId(3), RedLogic::PortKey("in")), 13);
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(0), 0,
+        *firstGeneration, RedLogic::SignalStrength(15)));
+    const bool firstTakesLead = HasSignal(simulator->ResolvedInputSignal(
+        RedLogic::NodeId(3), RedLogic::PortKey("in")), 15);
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(2), RedLogic::SimulationTick(0), 0,
+        *secondGeneration, RedLogic::SignalStrength(2)));
+    const bool weakerChangePreservesMaximum = HasSignal(simulator->ResolvedInputSignal(
+        RedLogic::NodeId(3), RedLogic::PortKey("in")), 15);
+    static_cast<void>(simulator->ScheduleEvent(RedLogic::NodeId(1), RedLogic::SimulationTick(0), 0,
+        *firstGeneration, RedLogic::SignalStrength(1)));
+
+    return secondWins && firstTakesLead && weakerChangePreservesMaximum
+        && HasSignal(simulator->ResolvedInputSignal(RedLogic::NodeId(3), RedLogic::PortKey("in")), 2)
+        && HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 2)
+        && simulator->CurrentTick().Value() == 0;
+}
+
+bool SimulationSourceRemovalTest()
+{
+    constexpr RedLogic::NodeId KStrongSourceId { 1 };
+    constexpr RedLogic::NodeId KWeakSourceId { 2 };
+    constexpr RedLogic::NodeId KLampId { 3 };
+    RedLogic::CircuitDocument document("Source removal", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Source removal";
+    RedLogic::ComponentPropertyValues strongProperties;
+    strongProperties.try_emplace("strength", RedLogic::PropertyValue(15));
+    RedLogic::ComponentPropertyValues weakProperties;
+    weakProperties.try_emplace("strength", RedLogic::PropertyValue(7));
+    bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KStrongSourceId,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Strong", std::move(strongProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KWeakSourceId,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Weak", std::move(weakProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KLampId,
+        RedLogic::ComponentTypeId("redlogic.lamp"), "Lamp"));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KStrongSourceId,
+        RedLogic::PortKey("output"), KLampId, RedLogic::PortKey("input"), 2));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KWeakSourceId,
+        RedLogic::PortKey("output"), KLampId, RedLogic::PortKey("input"), 1));
+    ready &= document.AddModule(KModuleId, std::move(module));
+
+    std::unique_ptr<RedLogic::Simulator> beforeRemoval = CompileBuiltInCircuit(document);
+
+    if (!ready || beforeRemoval == nullptr || !beforeRemoval->Reset().Succeeded()
+        || !HasSignal(beforeRemoval->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 13)
+        || !document.RemoveConnection(KModuleId, RedLogic::ConnectionId(1)))
+    {
+        return false;
+    }
+
+    std::unique_ptr<RedLogic::Simulator> afterRemoval = CompileBuiltInCircuit(document);
+
+    return afterRemoval != nullptr && afterRemoval->Reset().Succeeded()
+        && HasSignal(afterRemoval->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 6);
+}
+
+bool SimulationBuiltInJunctionTest()
+{
+    constexpr RedLogic::NodeId KLeverId { 1 };
+    constexpr RedLogic::NodeId KConstantId { 2 };
+    constexpr RedLogic::NodeId KJunctionId { 3 };
+    constexpr RedLogic::NodeId KFirstLampId { 4 };
+    constexpr RedLogic::NodeId KSecondLampId { 5 };
+    RedLogic::CircuitDocument document("Junction", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Junction";
+    RedLogic::ComponentPropertyValues leverProperties;
+    leverProperties.try_emplace("initialState", RedLogic::PropertyValue(true));
+    RedLogic::ComponentPropertyValues constantProperties;
+    constantProperties.try_emplace("strength", RedLogic::PropertyValue(9));
+    bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KLeverId,
+        RedLogic::ComponentTypeId("redlogic.lever"), "Lever", std::move(leverProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KConstantId,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(constantProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KJunctionId,
+        RedLogic::ComponentTypeId("redlogic.junction"), "Junction"));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KFirstLampId,
+        RedLogic::ComponentTypeId("redlogic.lamp"), "Lamp A"));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KSecondLampId,
+        RedLogic::ComponentTypeId("redlogic.lamp"), "Lamp B"));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KLeverId,
+        RedLogic::PortKey("output"), KJunctionId, RedLogic::PortKey("input"), 4));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KConstantId,
+        RedLogic::PortKey("output"), KJunctionId, RedLogic::PortKey("input"), 0));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(3), KJunctionId,
+        RedLogic::PortKey("output"), KFirstLampId, RedLogic::PortKey("input"), 0));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(4), KJunctionId,
+        RedLogic::PortKey("output"), KSecondLampId, RedLogic::PortKey("input"), 5));
+    ready &= document.AddModule(KModuleId, std::move(module));
+
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+    if (!ready || simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const bool initial = HasSignal(simulator->ResolvedInputSignal(KJunctionId, RedLogic::PortKey("input")), 11)
+        && HasSignal(simulator->OutputSignal(KJunctionId, RedLogic::PortKey("output")), 11)
+        && HasSignal(simulator->ResolvedInputSignal(KFirstLampId, RedLogic::PortKey("input")), 11)
+        && HasSignal(simulator->ResolvedInputSignal(KSecondLampId, RedLogic::PortKey("input")), 6);
+    const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(
+        KLeverId, RedLogic::EComponentUserAction::Toggle);
+
+    return initial && toggled.Succeeded() && toggled.Tick.Value() == 0
+        && HasSignal(simulator->ResolvedInputSignal(KJunctionId, RedLogic::PortKey("input")), 9)
+        && HasSignal(simulator->OutputSignal(KJunctionId, RedLogic::PortKey("output")), 9)
+        && HasSignal(simulator->ResolvedInputSignal(KFirstLampId, RedLogic::PortKey("input")), 9)
+        && HasSignal(simulator->ResolvedInputSignal(KSecondLampId, RedLogic::PortKey("input")), 4);
+}
+
 bool SimulationResetTest()
 {
     SimulationFixture fixture;

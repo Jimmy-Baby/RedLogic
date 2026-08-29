@@ -1193,6 +1193,41 @@ namespace RedLogic
             signalStrength = liveSignal.has_value() ? liveSignal->Value() : 0;
         }
 
+        if (definition.Visual.NodeStyle == EComponentNodeStyle::Junction
+            && definition.Inputs.size() == 1 && definition.Outputs.size() == 1)
+        {
+            const EditorPortEndpoint inputEndpoint
+            {
+                component.Id(), definition.Inputs.front().Key, EEditorPortDirection::Input
+            };
+            const EditorPortEndpoint outputEndpoint
+            {
+                component.Id(), definition.Outputs.front().Key, EEditorPortDirection::Output
+            };
+            const ImVec4 signalColor = EditorTheme::SignalColor(signalStrength);
+
+            ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(5.0F, 3.0F));
+            ImNodes::BeginNode(editorNodeId);
+            ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(signalColor));
+            ImNodes::PushColorStyle(ImNodesCol_PinHovered,
+                EditorTheme::Color(EditorTheme::SignalColor(std::min(signalStrength + 3, 15))));
+            ImNodes::BeginInputAttribute(editorIds.PortIdFor(inputEndpoint), ImNodesPinShape_CircleFilled);
+            ImGui::TextUnformatted(" ");
+            ImNodes::EndInputAttribute();
+            ImGui::SameLine(0.0F, 2.0F);
+            ImGui::TextColored(signalColor, "%d", signalStrength);
+            ImGui::SameLine(0.0F, 2.0F);
+            ImNodes::BeginOutputAttribute(editorIds.PortIdFor(outputEndpoint), ImNodesPinShape_CircleFilled);
+            ImGui::TextUnformatted(" ");
+            ImNodes::EndOutputAttribute();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::EndNode();
+            ImNodes::PopStyleVar();
+
+            return;
+        }
+
         const bool isLever = definition.TypeId.Value() == "redlogic.lever";
         const bool isButton = definition.TypeId.Value() == "redlogic.button";
         const bool isClock = definition.TypeId.Value() == "redlogic.clock";

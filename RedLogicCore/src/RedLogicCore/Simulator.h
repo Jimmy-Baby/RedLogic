@@ -19,7 +19,9 @@ namespace RedLogic
         InvalidEventTarget,
         InvalidEventTime,
         InvalidUserActionTarget,
-        UnsupportedUserAction
+        UnsupportedUserAction,
+        InvalidConnectionTarget,
+        InvalidAttenuation
     };
 
     struct SimulationResult
@@ -54,6 +56,7 @@ namespace RedLogic
         [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(
             NodeId nodeId) const noexcept;
         [[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
+        [[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
 
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
         [[nodiscard]] bool CancelEventGeneration(NodeId nodeId, std::uint32_t channel);

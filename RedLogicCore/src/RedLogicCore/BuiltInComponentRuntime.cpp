@@ -283,6 +283,15 @@ namespace RedLogic
             bool IsLit_ = false;
         };
 
+        class JunctionRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                context.SetOutput(0, context.Input(0));
+            }
+        };
+
         class RepeaterRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -467,6 +476,11 @@ namespace RedLogic
             });
         const bool repeaterRegistered = compiler.RegisterBehavior("redlogic.repeater", 1,
             CreateRepeaterBehavior);
+        const bool junctionRegistered = compiler.RegisterBehavior("redlogic.junction", 1,
+            [](const ComponentInstance&, const ComponentDefinition&)
+            {
+                return std::make_unique<JunctionRuntimeBehavior>();
+            });
         const bool lampRegistered = compiler.RegisterBehavior("redlogic.lamp", 1,
             [](const ComponentInstance&, const ComponentDefinition&)
             {
@@ -474,6 +488,6 @@ namespace RedLogic
             });
 
         return constantRegistered && leverRegistered && buttonRegistered && clockRegistered && torchRegistered
-            && repeaterRegistered && lampRegistered;
+            && repeaterRegistered && junctionRegistered && lampRegistered;
     }
 }

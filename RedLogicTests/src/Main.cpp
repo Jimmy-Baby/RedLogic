@@ -27,6 +27,7 @@ bool ComponentRegistryUniqueTypeIdTest();
 bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
+bool ComponentRegistryJunctionContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
 bool VisualShowcaseDocumentTest();
@@ -47,6 +48,10 @@ bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
 bool SimulationStaleEventRejectionTest();
 bool SimulationFanOutTest();
+bool SimulationConnectionAttenuationTest();
+bool SimulationStrongestSourceResolutionTest();
+bool SimulationSourceRemovalTest();
+bool SimulationBuiltInJunctionTest();
 bool SimulationResetTest();
 bool SimulationZeroDelayOscillationTest();
 bool SimulationBuiltInConstantSourceTest();
@@ -101,6 +106,7 @@ int main()
         TestHarness::TestCase { "Component definition unique port keys", ComponentRegistryUniquePortKeyTest },
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },
         TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
+        TestHarness::TestCase { "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
         TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
         TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
@@ -154,6 +160,11 @@ int main()
         TestHarness::TestCase { "Simulation deterministic event order", SimulationDeterministicEventOrderTest },
         TestHarness::TestCase { "Simulation stale event rejection", SimulationStaleEventRejectionTest },
         TestHarness::TestCase { "Simulation fan-out", SimulationFanOutTest },
+        TestHarness::TestCase { "Simulation connection attenuation", SimulationConnectionAttenuationTest },
+        TestHarness::TestCase { "Simulation strongest-source resolution",
+            SimulationStrongestSourceResolutionTest },
+        TestHarness::TestCase { "Simulation source removal", SimulationSourceRemovalTest },
+        TestHarness::TestCase { "Built-in junction runtime", SimulationBuiltInJunctionTest },
         TestHarness::TestCase { "Simulation reset", SimulationResetTest },
         TestHarness::TestCase { "Simulation zero-delay oscillation", SimulationZeroDelayOscillationTest }
     };

@@ -87,6 +87,25 @@ namespace
         return value.Get<RedLogic::PropertyEnumValue>().Value();
     }
 
+    const RedLogic::PropertyValue* FindPropertyValue(const RedLogic::ComponentInstance& component,
+        const RedLogic::ComponentDefinition& definition, const std::string_view key)
+    {
+        const auto configured = component.PropertyValues().find(std::string(key));
+
+        if (configured != component.PropertyValues().end())
+        {
+            return &configured->second;
+        }
+
+        const auto property = std::ranges::find_if(definition.Properties,
+            [key](const RedLogic::PropertyDefinition& candidate)
+            {
+                return candidate.Key == key;
+            });
+
+        return property == definition.Properties.end() ? nullptr : &property->DefaultValue;
+    }
+
     void RenderTitleIcon(const RedLogic::EEditorIcon icon, const int signalStrength)
     {
         const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
@@ -365,12 +384,102 @@ namespace
         }
     }
 
-    bool RenderButtonControl(const bool isPressed)
+    bool RenderButtonControl(const bool isPressed, const float depression)
     {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
         const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
-        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize);
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.35f);
+        const bool clicked = ImGui::InvisibleButton("##ButtonPress", size);
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive
+            : ImGui::IsItemHovered() ? colors.ControlHovered : colors.Control;
+        const float travel = metrics.IconStroke * 3.0f;
+        const float offset = std::clamp(depression, 0.0f, 1.0f) * travel;
+        const float buttonWidth = size.x * 0.48f;
+        const float buttonHeight = size.y * 0.30f;
+        const float centerX = (minimum.x + maximum.x) * 0.5f;
+        const float baseTop = minimum.y + (size.y * 0.43f);
+        const ImVec2 baseMinimum(centerX - (buttonWidth * 0.62f), baseTop);
+        const ImVec2 baseMaximum(centerX + (buttonWidth * 0.62f), maximum.y - metrics.ItemInnerSpacing.y);
+        const ImVec2 capMinimum(centerX - (buttonWidth * 0.5f), minimum.y + metrics.ItemInnerSpacing.y + offset);
+        const ImVec2 capMaximum(centerX + (buttonWidth * 0.5f), capMinimum.y + buttonHeight);
+        const ImVec4 signalColor = RedLogic::EditorTheme::SignalColor(isPressed ? 15 : 0);
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(background), metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+        drawList->AddRectFilled(baseMinimum, baseMaximum, RedLogic::EditorTheme::Color(colors.BorderStrong),
+            metrics.FrameRadius);
+        drawList->AddRectFilled(capMinimum, capMaximum, RedLogic::EditorTheme::Color(signalColor),
+            metrics.FrameRadius);
+        drawList->AddRect(capMinimum, capMaximum, RedLogic::EditorTheme::Color(colors.TextSecondary),
+            metrics.FrameRadius, ImDrawFlags_None, metrics.IconStroke);
 
-        return ImGui::Button(isPressed ? "PRESSED##ButtonPress" : "PRESS##ButtonPress", size);
+        const char* const stateText = isPressed ? "PRESSED" : "READY";
+        const ImVec2 textSize = ImGui::CalcTextSize(stateText);
+        drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x,
+            minimum.y + metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), stateText);
+
+        return clicked;
+    }
+
+    void RenderClockSurface(const bool isHigh, const std::uint64_t highLength,
+        const std::uint64_t lowLength, const RedLogic::SimulationTick currentTick,
+        const std::optional<RedLogic::PendingTransitionState>& pendingTransition)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.55f);
+        ImGui::Dummy(size);
+
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const float graphLeft = minimum.x + metrics.ItemInnerSpacing.x;
+        const float graphRight = maximum.x - metrics.ItemInnerSpacing.x;
+        const float highY = minimum.y + (size.y * 0.30f);
+        const float lowY = minimum.y + (size.y * 0.62f);
+        const float totalLength = static_cast<float>(highLength + lowLength);
+        const float lowRight = graphLeft + ((graphRight - graphLeft)
+            * (static_cast<float>(lowLength) / totalLength));
+        const ImU32 inactiveColor = RedLogic::EditorTheme::Color(colors.TextDisabled);
+        const ImU32 activeColor = RedLogic::EditorTheme::Color(
+            RedLogic::EditorTheme::SignalColor(isHigh ? 15 : 0));
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground),
+            metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+        drawList->AddLine(ImVec2(graphLeft, lowY), ImVec2(lowRight, lowY),
+            isHigh ? inactiveColor : activeColor, metrics.IconStroke * (isHigh ? 1.0f : 2.2f));
+        drawList->AddLine(ImVec2(lowRight, lowY), ImVec2(lowRight, highY), inactiveColor, metrics.IconStroke);
+        drawList->AddLine(ImVec2(lowRight, highY), ImVec2(graphRight, highY),
+            isHigh ? activeColor : inactiveColor, metrics.IconStroke * (isHigh ? 2.2f : 1.0f));
+        drawList->AddLine(ImVec2(graphRight, highY), ImVec2(graphRight, lowY), inactiveColor,
+            metrics.IconStroke);
+
+        float phaseProgress = 0.0f;
+
+        if (pendingTransition.has_value())
+        {
+            const std::uint64_t started = pendingTransition->StartedTick.Value();
+            const std::uint64_t scheduled = pendingTransition->ScheduledTick.Value();
+            const std::uint64_t elapsed = currentTick.Value() > started ? currentTick.Value() - started : 0;
+            const std::uint64_t duration = scheduled > started ? scheduled - started : 1;
+            phaseProgress = std::clamp(static_cast<float>(elapsed) / static_cast<float>(duration), 0.0f, 1.0f);
+        }
+
+        const float markerStart = isHigh ? lowRight : graphLeft;
+        const float markerEnd = isHigh ? graphRight : lowRight;
+        const float markerX = markerStart + ((markerEnd - markerStart) * phaseProgress);
+        const float markerY = isHigh ? highY : lowY;
+        drawList->AddCircleFilled(ImVec2(markerX, markerY), metrics.IconStroke * 2.1f, activeColor, 12);
+
+        char phaseText[32] = {};
+        std::snprintf(phaseText, sizeof(phaseText), "%s  %llu ticks", isHigh ? "HIGH" : "LOW",
+            static_cast<unsigned long long>(isHigh ? highLength : lowLength));
+        const ImVec2 textSize = ImGui::CalcTextSize(phaseText);
+        drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x,
+            maximum.y - textSize.y - metrics.ItemInnerSpacing.y * 0.35f),
+            RedLogic::EditorTheme::Color(colors.TextPrimary), phaseText);
     }
 }
 
@@ -1086,6 +1195,7 @@ namespace RedLogic
 
         const bool isLever = definition.TypeId.Value() == "redlogic.lever";
         const bool isButton = definition.TypeId.Value() == "redlogic.button";
+        const bool isClock = definition.TypeId.Value() == "redlogic.clock";
         const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
         const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
         const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
@@ -1098,6 +1208,7 @@ namespace RedLogic
         {
             presentation.DisplayedStrength = static_cast<float>(signalStrength);
             presentation.LeverAngle = targetLeverAngle;
+            presentation.ButtonDepression = poweredState ? 1.0f : 0.0f;
             presentation.Initialized = true;
         }
         else
@@ -1107,6 +1218,8 @@ namespace RedLogic
                 static_cast<float>(signalStrength), deltaSeconds, 10.0f);
             presentation.LeverAngle = SmoothTowards(presentation.LeverAngle, targetLeverAngle,
                 deltaSeconds, 15.0f);
+            presentation.ButtonDepression = SmoothTowards(presentation.ButtonDepression,
+                poweredState ? 1.0f : 0.0f, deltaSeconds, 18.0f);
         }
 
         ImNodes::BeginNode(editorNodeId);
@@ -1141,7 +1254,7 @@ namespace RedLogic
             return property.Key != "label";
         });
         const bool hasRuntimeControl = simulator != nullptr
-            && (isLever || isButton || isTorch || isRepeater || isLamp);
+            && (isLever || isButton || isClock || isTorch || isRepeater || isLamp);
 
         if (hasPropertySummary || hasRuntimeControl)
         {
@@ -1163,12 +1276,25 @@ namespace RedLogic
                 const bool isPressed = simulator->ComponentPoweredState(component.Id()).value_or(false);
                 ImGui::PushID(editorNodeId);
 
-                if (RenderButtonControl(isPressed))
+                if (RenderButtonControl(isPressed, presentation.ButtonDepression))
                 {
                     static_cast<void>(simulator->ApplyUserAction(component.Id(), EComponentUserAction::Press));
                 }
 
                 ImGui::PopID();
+            }
+            else if (isClock && simulator != nullptr)
+            {
+                const PropertyValue* const highLengthValue = FindPropertyValue(component, definition, "highLength");
+                const PropertyValue* const lowLengthValue = FindPropertyValue(component, definition, "lowLength");
+                const std::uint64_t highLength = highLengthValue != nullptr
+                    && highLengthValue->Is<std::int64_t>()
+                    ? static_cast<std::uint64_t>(highLengthValue->Get<std::int64_t>()) : 1;
+                const std::uint64_t lowLength = lowLengthValue != nullptr
+                    && lowLengthValue->Is<std::int64_t>()
+                    ? static_cast<std::uint64_t>(lowLengthValue->Get<std::int64_t>()) : 1;
+                RenderClockSurface(poweredState, highLength, lowLength, simulator->CurrentTick(),
+                    simulator->ComponentPendingTransition(component.Id()));
             }
             else if (isLamp && simulator != nullptr)
             {

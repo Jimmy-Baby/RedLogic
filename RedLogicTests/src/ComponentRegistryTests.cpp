@@ -137,23 +137,31 @@ bool ComponentRegistryPropertyDefaultTest()
     }
 
     const RedLogic::ComponentDefinition* constant = registry.Find(RedLogic::ComponentTypeId("redlogic.constant"));
+    const RedLogic::ComponentDefinition* button = registry.Find(RedLogic::ComponentTypeId("redlogic.button"));
     const RedLogic::ComponentDefinition* clock = registry.Find(RedLogic::ComponentTypeId("redlogic.clock"));
     const RedLogic::ComponentDefinition* repeater = registry.Find(RedLogic::ComponentTypeId("redlogic.repeater"));
 
-    if (constant == nullptr || clock == nullptr || repeater == nullptr)
+    if (constant == nullptr || button == nullptr || clock == nullptr || repeater == nullptr)
     {
         return false;
     }
 
     const RedLogic::PropertyDefinition* strength = FindProperty(*constant, "strength");
+    const RedLogic::PropertyDefinition* pulseLength = FindProperty(*button, "pulseLength");
     const RedLogic::PropertyDefinition* highLength = FindProperty(*clock, "highLength");
     const RedLogic::PropertyDefinition* lowLength = FindProperty(*clock, "lowLength");
+    const RedLogic::PropertyDefinition* initialPhase = FindProperty(*clock, "initialPhase");
     const RedLogic::PropertyDefinition* delay = FindProperty(*repeater, "delay");
 
     return strength != nullptr && strength->DefaultValue.Get<std::int64_t>() == 15
         && !strength->IsValidValue(RedLogic::PropertyValue(16))
+        && pulseLength != nullptr && pulseLength->DefaultValue.Get<std::int64_t>() == 20
         && highLength != nullptr && highLength->DefaultValue.Get<std::int64_t>() == 10
         && lowLength != nullptr && lowLength->DefaultValue.Get<std::int64_t>() == 10
+        && initialPhase != nullptr
+        && initialPhase->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("low"))
+        && initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("high")))
+        && !initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("rising")))
         && delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2
         && repeater->Inputs.size() == 1 && repeater->Inputs.front().Key == RedLogic::PortKey("input")
         && repeater->Outputs.size() == 1 && repeater->Outputs.front().Key == RedLogic::PortKey("output")

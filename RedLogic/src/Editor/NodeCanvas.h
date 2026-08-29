@@ -59,6 +59,7 @@ namespace RedLogic
         {
             float DisplayedStrength = 0.0f;
             float LeverAngle = 0.0f;
+            float ButtonDepression = 0.0f;
             bool Initialized = false;
         };
 

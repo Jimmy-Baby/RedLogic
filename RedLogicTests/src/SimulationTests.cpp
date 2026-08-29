@@ -5,8 +5,10 @@
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -310,6 +312,44 @@ namespace
 
         return CompileBuiltInCircuit(document);
     }
+
+    std::unique_ptr<RedLogic::Simulator> CompileButtonCircuit(
+        const std::optional<std::int64_t> pulseLength = std::nullopt)
+    {
+        RedLogic::CircuitDocument document("Button", { "redlogic.circuit", 1 }, KModuleId);
+        RedLogic::ModuleDefinition module;
+        module.Name = "Button";
+        RedLogic::ComponentPropertyValues properties;
+
+        if (pulseLength.has_value())
+        {
+            properties.try_emplace("pulseLength", RedLogic::PropertyValue(*pulseLength));
+        }
+
+        const bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(1),
+            RedLogic::ComponentTypeId("redlogic.button"), "Button", std::move(properties)))
+            && document.AddModule(KModuleId, std::move(module));
+
+        return ready ? CompileBuiltInCircuit(document) : nullptr;
+    }
+
+    std::unique_ptr<RedLogic::Simulator> CompileClockCircuit(const std::int64_t highLength,
+        const std::int64_t lowLength, const std::string_view initialPhase)
+    {
+        RedLogic::CircuitDocument document("Clock", { "redlogic.circuit", 1 }, KModuleId);
+        RedLogic::ModuleDefinition module;
+        module.Name = "Clock";
+        RedLogic::ComponentPropertyValues properties;
+        properties.try_emplace("highLength", RedLogic::PropertyValue(highLength));
+        properties.try_emplace("lowLength", RedLogic::PropertyValue(lowLength));
+        properties.try_emplace("initialPhase",
+            RedLogic::PropertyValue(RedLogic::PropertyEnumValue(initialPhase)));
+        const bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(1),
+            RedLogic::ComponentTypeId("redlogic.clock"), "Clock", std::move(properties)))
+            && document.AddModule(KModuleId, std::move(module));
+
+        return ready ? CompileBuiltInCircuit(document) : nullptr;
+    }
 }
 
 bool SimulationBuiltInConstantSourceTest()
@@ -450,6 +490,247 @@ bool SimulationBuiltInButtonTest()
         && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
         && simulator->ComponentPoweredState(KButtonId) == false
         && simulator->ComponentPoweredState(KLampId) == false;
+}
+
+bool SimulationBuiltInButtonPulseLengthTest()
+{
+    constexpr RedLogic::NodeId KButtonId { 1 };
+    constexpr std::uint64_t KPulseLength = 20;
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit();
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || simulator->ComponentPoweredState(KButtonId) != false
+        || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded())
+    {
+        return false;
+    }
+
+    for (std::uint64_t elapsed = 0; elapsed < KPulseLength; ++elapsed)
+    {
+        if (simulator->CurrentTick().Value() != elapsed
+            || !HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 15)
+            || simulator->ComponentPoweredState(KButtonId) != true)
+        {
+            return false;
+        }
+
+        if (elapsed + 1 < KPulseLength && !simulator->AdvanceOneTick().Succeeded())
+        {
+            return false;
+        }
+    }
+
+    const RedLogic::SimulationResult release = simulator->AdvanceOneTick();
+
+    return release.Succeeded() && release.Tick.Value() == KPulseLength
+        && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
+        && simulator->ComponentPoweredState(KButtonId) == false;
+}
+
+bool SimulationBuiltInButtonRepeatedActivationTest()
+{
+    constexpr RedLogic::NodeId KButtonId { 1 };
+    constexpr std::uint64_t KPulseLength = 6;
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit(KPulseLength);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded()
+        || !simulator->AdvanceTicks(4).Succeeded()
+        || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult originalRelease = simulator->AdvanceTicks(2);
+
+    if (!originalRelease.Succeeded() || originalRelease.Tick.Value() != KPulseLength
+        || simulator->ComponentPoweredState(KButtonId) != true)
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult beforeRestartedRelease = simulator->AdvanceTicks(KPulseLength - 3);
+    const bool stillPressedBeforeRelease = beforeRestartedRelease.Succeeded()
+        && beforeRestartedRelease.Tick.Value() == 9
+        && simulator->ComponentPoweredState(KButtonId) == true;
+    const RedLogic::SimulationResult restartedRelease = simulator->AdvanceOneTick();
+
+    return stillPressedBeforeRelease && simulator->CurrentTick().Value() == 10 && restartedRelease.Succeeded()
+        && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
+        && simulator->ComponentPoweredState(KButtonId) == false;
+}
+
+bool SimulationBuiltInButtonResetTest()
+{
+    constexpr RedLogic::NodeId KButtonId { 1 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit(8);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded()
+        || !simulator->AdvanceTicks(3).Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const RedLogic::SimulationResult afterOldRelease = simulator->AdvanceTicks(8);
+
+    return reset.Succeeded() && reset.Tick.Value() == 0 && afterOldRelease.Succeeded()
+        && simulator->PendingEventCount() == 0
+        && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
+        && simulator->ComponentPoweredState(KButtonId) == false;
+}
+
+bool SimulationBuiltInClockPeriodTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileClockCircuit(2, 3, "low");
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !HasSignal(simulator->OutputSignal(KClockId, RedLogic::PortKey("output")), 0))
+    {
+        return false;
+    }
+
+    constexpr std::array KExpected { 0, 0, 0, 15, 15, 0, 0, 0, 15, 15, 0 };
+
+    for (std::size_t tick = 0; tick < std::size(KExpected); ++tick)
+    {
+        if (simulator->CurrentTick().Value() != tick
+            || !HasSignal(simulator->OutputSignal(KClockId, RedLogic::PortKey("output")), KExpected[tick])
+            || simulator->PendingEventCount() != 1)
+        {
+            return false;
+        }
+
+        if (tick + 1 < std::size(KExpected) && !simulator->AdvanceOneTick().Succeeded())
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool SimulationBuiltInClockInitialPhaseTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    std::unique_ptr<RedLogic::Simulator> lowClock = CompileClockCircuit(4, 7, "low");
+    std::unique_ptr<RedLogic::Simulator> highClock = CompileClockCircuit(4, 7, "high");
+
+    if (lowClock == nullptr || highClock == nullptr || !lowClock->Reset().Succeeded()
+        || !highClock->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const std::optional<RedLogic::PendingTransitionState> lowTransition =
+        lowClock->ComponentPendingTransition(KClockId);
+    const std::optional<RedLogic::PendingTransitionState> highTransition =
+        highClock->ComponentPendingTransition(KClockId);
+
+    return lowClock->ComponentPoweredState(KClockId) == false
+        && HasSignal(lowClock->OutputSignal(KClockId, RedLogic::PortKey("output")), 0)
+        && lowTransition.has_value() && lowTransition->ScheduledTick.Value() == 7
+        && lowTransition->TargetOutput.Value() == 15
+        && highClock->ComponentPoweredState(KClockId) == true
+        && HasSignal(highClock->OutputSignal(KClockId, RedLogic::PortKey("output")), 15)
+        && highTransition.has_value() && highTransition->ScheduledTick.Value() == 4
+        && highTransition->TargetOutput.Value() == 0;
+}
+
+bool SimulationBuiltInClockResetTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileClockCircuit(3, 5, "high");
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !simulator->AdvanceTicks(11).Succeeded()
+        || simulator->ComponentPoweredState(KClockId) != false)
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const std::optional<RedLogic::PendingTransitionState> transition =
+        simulator->ComponentPendingTransition(KClockId);
+
+    return reset.Succeeded() && reset.Tick.Value() == 0 && simulator->PendingEventCount() == 1
+        && simulator->ComponentPoweredState(KClockId) == true
+        && HasSignal(simulator->OutputSignal(KClockId, RedLogic::PortKey("output")), 15)
+        && transition.has_value() && transition->StartedTick.Value() == 0
+        && transition->ScheduledTick.Value() == 3 && transition->TargetOutput.Value() == 0;
+}
+
+bool SimulationBuiltInClockPlaybackLifecycleTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileClockCircuit(2, 2, "low");
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    RedLogic::SimulationPlayback playback;
+    const RedLogic::SimulationFrameAdvance stopped = playback.AdvanceFrame(*simulator, 1.0);
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance running = playback.AdvanceFrame(*simulator, 0.1);
+    playback.Pause();
+    const RedLogic::SimulationFrameAdvance paused = playback.AdvanceFrame(*simulator, 1.0);
+
+    if (stopped.TicksAdvanced != 0 || running.TicksAdvanced != 2 || paused.TicksAdvanced != 0
+        || simulator->CurrentTick().Value() != 2
+        || !HasSignal(simulator->OutputSignal(KClockId, RedLogic::PortKey("output")), 15))
+    {
+        return false;
+    }
+
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance resumed = playback.AdvanceFrame(*simulator, 0.1);
+
+    return resumed.TicksAdvanced == 2 && simulator->CurrentTick().Value() == 4
+        && HasSignal(simulator->OutputSignal(KClockId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInClockLongDeterministicRunTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    constexpr std::uint64_t KHighLength = 7;
+    constexpr std::uint64_t KLowLength = 11;
+    constexpr std::uint64_t KPeriod = KHighLength + KLowLength;
+    constexpr std::uint64_t KRunLength = 100'000;
+    std::unique_ptr<RedLogic::Simulator> first = CompileClockCircuit(KHighLength, KLowLength, "high");
+    std::unique_ptr<RedLogic::Simulator> second = CompileClockCircuit(KHighLength, KLowLength, "high");
+
+    if (first == nullptr || second == nullptr || !first->Reset().Succeeded() || !second->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    for (std::uint64_t tick = 0; tick <= KRunLength; ++tick)
+    {
+        const bool expectedHigh = tick % KPeriod < KHighLength;
+        const std::optional<RedLogic::SignalStrength> firstSignal = first->OutputSignal(
+            KClockId, RedLogic::PortKey("output"));
+        const std::optional<RedLogic::SignalStrength> secondSignal = second->OutputSignal(
+            KClockId, RedLogic::PortKey("output"));
+
+        if (!firstSignal.has_value() || firstSignal != secondSignal
+            || firstSignal->IsPowered() != expectedHigh || first->PendingEventCount() != 1
+            || second->PendingEventCount() != 1)
+        {
+            return false;
+        }
+
+        if (tick < KRunLength
+            && (!first->AdvanceOneTick().Succeeded() || !second->AdvanceOneTick().Succeeded()))
+        {
+            return false;
+        }
+    }
+
+    return first->CurrentTick().Value() == KRunLength && second->CurrentTick().Value() == KRunLength;
 }
 
 bool SimulationBuiltInTorchInversionTest()

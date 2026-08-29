@@ -45,6 +45,18 @@ namespace RedLogic
                 std::move(schema), PropertyValue(defaultValue));
         }
 
+        PropertyDefinition MakeEnumerationProperty(const std::string_view key, const std::string_view displayName,
+            const std::string_view description, const std::string_view defaultValue,
+            std::vector<PropertyEnumValue> values)
+        {
+            PropertySchema schema;
+            schema.ValueType = EPropertyValueType::Enumeration;
+            schema.EnumerationValues = std::move(values);
+
+            return PropertyDefinition(std::string(key), std::string(displayName), std::string(description),
+                std::move(schema), PropertyValue(PropertyEnumValue(defaultValue)));
+        }
+
         PortDefinition MakePort(const std::string_view key, const std::string_view displayName,
             const std::string_view description, const EConnectionMultiplicity multiplicity)
         {
@@ -229,7 +241,7 @@ namespace RedLogic
         static_cast<void>(registry.Register(MakeDefinition("redlogic.button", "Button", "Controls",
             "Emits a fixed-length pulse when pressed.", {},
             { MakePort("output", "Output", "Button pulse signal output.", multiple) },
-            { MakeIntegerProperty("pulseLength", "Pulse Length", "Pulse duration in simulation ticks.", 2, 1,
+            { MakeIntegerProperty("pulseLength", "Pulse Length", "Pulse duration in simulation ticks.", 20, 1,
                 KMaximumConfigurableTickLength), MakeLabelProperty() }, EComponentVisualCategory::Control,
             EComponentNodeStyle::Compact, "button")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.clock", "Clock", "Timing",
@@ -238,6 +250,8 @@ namespace RedLogic
             { MakeIntegerProperty("highLength", "High Length", "High phase duration in simulation ticks.", 10, 1,
                 KMaximumConfigurableTickLength), MakeIntegerProperty("lowLength", "Low Length",
                 "Low phase duration in simulation ticks.", 10, 1, KMaximumConfigurableTickLength),
+                MakeEnumerationProperty("initialPhase", "Initial Phase", "Phase applied when the circuit resets.",
+                    "low", { PropertyEnumValue("low"), PropertyEnumValue("high") }),
                 MakeLabelProperty() }, EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "clock")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.torch", "Torch", "Logic",
             "Inverts whether its input is powered after a two-tick delay.",

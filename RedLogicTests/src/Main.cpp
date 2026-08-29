@@ -52,6 +52,14 @@ bool SimulationZeroDelayOscillationTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
+bool SimulationBuiltInButtonPulseLengthTest();
+bool SimulationBuiltInButtonRepeatedActivationTest();
+bool SimulationBuiltInButtonResetTest();
+bool SimulationBuiltInClockPeriodTest();
+bool SimulationBuiltInClockInitialPhaseTest();
+bool SimulationBuiltInClockResetTest();
+bool SimulationBuiltInClockPlaybackLifecycleTest();
+bool SimulationBuiltInClockLongDeterministicRunTest();
 bool SimulationBuiltInTorchInversionTest();
 bool SimulationBuiltInTorchTwoTickDelayTest();
 bool SimulationBuiltInTorchRapidInputReversalTest();
@@ -111,6 +119,17 @@ int main()
         TestHarness::TestCase { "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
         TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
         TestHarness::TestCase { "Built-in button runtime", SimulationBuiltInButtonTest },
+        TestHarness::TestCase { "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },
+        TestHarness::TestCase { "Built-in button repeated activation",
+            SimulationBuiltInButtonRepeatedActivationTest },
+        TestHarness::TestCase { "Built-in button reset", SimulationBuiltInButtonResetTest },
+        TestHarness::TestCase { "Built-in clock period", SimulationBuiltInClockPeriodTest },
+        TestHarness::TestCase { "Built-in clock initial phase", SimulationBuiltInClockInitialPhaseTest },
+        TestHarness::TestCase { "Built-in clock reset", SimulationBuiltInClockResetTest },
+        TestHarness::TestCase { "Built-in clock playback lifecycle",
+            SimulationBuiltInClockPlaybackLifecycleTest },
+        TestHarness::TestCase { "Built-in clock long deterministic run",
+            SimulationBuiltInClockLongDeterministicRunTest },
         TestHarness::TestCase { "Built-in torch inversion", SimulationBuiltInTorchInversionTest },
         TestHarness::TestCase { "Built-in torch two-tick delay", SimulationBuiltInTorchTwoTickDelayTest },
         TestHarness::TestCase { "Built-in torch rapid input reversal",

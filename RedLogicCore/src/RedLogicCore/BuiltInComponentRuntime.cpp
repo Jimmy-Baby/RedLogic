@@ -147,6 +147,68 @@ namespace RedLogic
             bool IsPressed_ = false;
         };
 
+        class ClockRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            ClockRuntimeBehavior(const std::uint64_t highLength, const std::uint64_t lowLength,
+                const bool initiallyHigh) noexcept
+                : HighLength_(highLength), LowLength_(lowLength), InitiallyHigh_(initiallyHigh),
+                IsHigh_(initiallyHigh)
+            {
+            }
+
+            std::uint32_t EventChannelCount() const noexcept override
+            {
+                return 1;
+            }
+
+            void Reset(ComponentRuntimeContext& context) override
+            {
+                IsHigh_ = InitiallyHigh_;
+                context.SetOutput(0, SignalStrength(IsHigh_ ? 15 : 0));
+                ScheduleTransition(context);
+            }
+
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                context.SetOutput(0, SignalStrength(IsHigh_ ? 15 : 0));
+            }
+
+            void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event) override
+            {
+                IsHigh_ = event.Payload.IsPowered();
+                context.SetOutput(0, event.Payload);
+                ScheduleTransition(context);
+            }
+
+            std::optional<bool> PoweredState() const noexcept override
+            {
+                return IsHigh_;
+            }
+
+            std::optional<PendingTransitionState> PendingTransition() const noexcept override
+            {
+                return PendingTransition_;
+            }
+
+        private:
+            void ScheduleTransition(ComponentRuntimeContext& context)
+            {
+                const std::uint64_t phaseLength = IsHigh_ ? HighLength_ : LowLength_;
+                const SignalStrength target(IsHigh_ ? 0 : 15);
+                const SimulationTick startedTick = context.CurrentTick();
+                const SimulationTick scheduledTick(startedTick.Value() + phaseLength);
+                PendingTransition_ = PendingTransitionState { startedTick, scheduledTick, target };
+                static_cast<void>(context.ScheduleLatestEventAfter(phaseLength, 0, target));
+            }
+
+            std::uint64_t HighLength_ = 1;
+            std::uint64_t LowLength_ = 1;
+            bool InitiallyHigh_ = false;
+            bool IsHigh_ = false;
+            std::optional<PendingTransitionState> PendingTransition_;
+        };
+
         class TorchRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -340,6 +402,33 @@ namespace RedLogic
                 static_cast<std::uint64_t>(value->Get<std::int64_t>()));
         }
 
+        std::unique_ptr<IComponentRuntimeBehavior> CreateClockBehavior(
+            const ComponentInstance& instance, const ComponentDefinition& definition)
+        {
+            const PropertyValue* const highLengthValue = FindPropertyValue(instance, definition, "highLength");
+            const PropertyValue* const lowLengthValue = FindPropertyValue(instance, definition, "lowLength");
+            const PropertyValue* const initialPhaseValue = FindPropertyValue(instance, definition, "initialPhase");
+
+            if (highLengthValue == nullptr || !highLengthValue->Is<std::int64_t>()
+                || lowLengthValue == nullptr || !lowLengthValue->Is<std::int64_t>()
+                || initialPhaseValue == nullptr || !initialPhaseValue->Is<PropertyEnumValue>())
+            {
+                return nullptr;
+            }
+
+            const std::int64_t highLength = highLengthValue->Get<std::int64_t>();
+            const std::int64_t lowLength = lowLengthValue->Get<std::int64_t>();
+            const std::string& initialPhase = initialPhaseValue->Get<PropertyEnumValue>().Value();
+
+            if (highLength <= 0 || lowLength <= 0 || (initialPhase != "low" && initialPhase != "high"))
+            {
+                return nullptr;
+            }
+
+            return std::make_unique<ClockRuntimeBehavior>(static_cast<std::uint64_t>(highLength),
+                static_cast<std::uint64_t>(lowLength), initialPhase == "high");
+        }
+
         std::unique_ptr<IComponentRuntimeBehavior> CreateRepeaterBehavior(
             const ComponentInstance& instance, const ComponentDefinition& definition)
         {
@@ -369,6 +458,8 @@ namespace RedLogic
             CreateLeverBehavior);
         const bool buttonRegistered = compiler.RegisterBehavior("redlogic.button", 1,
             CreateButtonBehavior);
+        const bool clockRegistered = compiler.RegisterBehavior("redlogic.clock", 1,
+            CreateClockBehavior);
         const bool torchRegistered = compiler.RegisterBehavior("redlogic.torch", 1,
             [](const ComponentInstance&, const ComponentDefinition&)
             {
@@ -382,7 +473,7 @@ namespace RedLogic
                 return std::make_unique<LampRuntimeBehavior>();
             });
 
-        return constantRegistered && leverRegistered && buttonRegistered && torchRegistered
+        return constantRegistered && leverRegistered && buttonRegistered && clockRegistered && torchRegistered
             && repeaterRegistered && lampRegistered;
     }
 }

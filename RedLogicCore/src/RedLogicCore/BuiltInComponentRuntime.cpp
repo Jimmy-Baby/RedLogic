@@ -147,6 +147,58 @@ namespace RedLogic
             bool IsPressed_ = false;
         };
 
+        class TorchRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            std::uint32_t EventChannelCount() const noexcept override
+            {
+                return 1;
+            }
+
+            void Reset(ComponentRuntimeContext& context) override
+            {
+                Target_ = SignalStrength(15);
+                IsLit_ = true;
+                context.SetOutput(0, Target_);
+            }
+
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                const SignalStrength target(context.Input(0).IsPowered() ? 0 : 15);
+
+                if (target == Target_)
+                {
+                    return;
+                }
+
+                Target_ = target;
+
+                if (target == context.Output(0))
+                {
+                    context.CancelEventGeneration(0);
+
+                    return;
+                }
+
+                static_cast<void>(context.ScheduleLatestEventAfter(2, 0, target));
+            }
+
+            void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event) override
+            {
+                IsLit_ = event.Payload.IsPowered();
+                context.SetOutput(0, event.Payload);
+            }
+
+            std::optional<bool> PoweredState() const noexcept override
+            {
+                return IsLit_;
+            }
+
+        private:
+            SignalStrength Target_ { 15 };
+            bool IsLit_ = true;
+        };
+
         class LampRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -225,12 +277,17 @@ namespace RedLogic
             CreateLeverBehavior);
         const bool buttonRegistered = compiler.RegisterBehavior("redlogic.button", 1,
             CreateButtonBehavior);
+        const bool torchRegistered = compiler.RegisterBehavior("redlogic.torch", 1,
+            [](const ComponentInstance&, const ComponentDefinition&)
+            {
+                return std::make_unique<TorchRuntimeBehavior>();
+            });
         const bool lampRegistered = compiler.RegisterBehavior("redlogic.lamp", 1,
             [](const ComponentInstance&, const ComponentDefinition&)
             {
                 return std::make_unique<LampRuntimeBehavior>();
             });
 
-        return constantRegistered && leverRegistered && buttonRegistered && lampRegistered;
+        return constantRegistered && leverRegistered && buttonRegistered && torchRegistered && lampRegistered;
     }
 }

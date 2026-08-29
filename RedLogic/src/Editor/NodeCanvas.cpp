@@ -230,6 +230,65 @@ namespace
             - metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
     }
 
+    void RenderTorchSurface(const bool isLit, const bool isPending)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.55f);
+        ImGui::Dummy(size);
+
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const ImVec2 head(minimum.x + (size.x * 0.34f), minimum.y + (size.y * 0.29f));
+        const float headRadius = metrics.IconStroke * 4.1f;
+        const ImVec4 actualColor = RedLogic::EditorTheme::SignalColor(isLit ? 15 : 0);
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground),
+            metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+
+        if (isLit)
+        {
+            drawList->AddCircleFilled(head, headRadius * 2.15f,
+                RedLogic::EditorTheme::Color(WithAlpha(actualColor, 0.11f)), 24);
+        }
+
+        const ImVec2 bodyTop(head.x, head.y + headRadius * 0.82f);
+        const ImVec2 bodyBottom(head.x, maximum.y - metrics.ItemInnerSpacing.y * 1.4f);
+        drawList->AddLine(bodyTop, bodyBottom, RedLogic::EditorTheme::Color(colors.TextSecondary),
+            metrics.IconStroke * 3.0f);
+        drawList->AddLine(bodyTop, bodyBottom, RedLogic::EditorTheme::Color(colors.BorderStrong),
+            metrics.IconStroke * 1.15f);
+        drawList->AddLine(ImVec2(bodyBottom.x - headRadius, bodyBottom.y),
+            ImVec2(bodyBottom.x + headRadius, bodyBottom.y), RedLogic::EditorTheme::Color(colors.TextSecondary),
+            metrics.IconStroke);
+        drawList->AddCircleFilled(head, headRadius, RedLogic::EditorTheme::Color(actualColor), 18);
+        drawList->AddCircle(head, headRadius, RedLogic::EditorTheme::Color(colors.TextPrimary), 18,
+            metrics.IconStroke);
+
+        const char* const stateText = isLit ? "ON" : "OFF";
+        const ImVec2 stateSize = ImGui::CalcTextSize(stateText);
+        const ImVec2 statePosition(maximum.x - metrics.ItemInnerSpacing.x - stateSize.x,
+            minimum.y + metrics.ItemInnerSpacing.y);
+        drawList->AddText(statePosition, RedLogic::EditorTheme::Color(actualColor), stateText);
+
+        if (isPending)
+        {
+            constexpr const char* KDelayText = "DELAY";
+            const ImVec2 delaySize = ImGui::CalcTextSize(KDelayText);
+            const float indicatorY = maximum.y - metrics.ItemInnerSpacing.y - (metrics.IconStroke * 1.4f);
+            const float indicatorRight = maximum.x - metrics.ItemInnerSpacing.x;
+            const float dotSpacing = metrics.IconStroke * 3.2f;
+            const ImU32 warning = RedLogic::EditorTheme::Color(colors.Warning);
+            drawList->AddText(ImVec2(indicatorRight - delaySize.x - (dotSpacing * 2.8f),
+                maximum.y - metrics.ItemInnerSpacing.y - delaySize.y), warning, KDelayText);
+            drawList->AddCircleFilled(ImVec2(indicatorRight - dotSpacing, indicatorY),
+                metrics.IconStroke * 1.15f, warning, 10);
+            drawList->AddCircleFilled(ImVec2(indicatorRight, indicatorY),
+                metrics.IconStroke * 1.15f, warning, 10);
+        }
+    }
+
     bool RenderButtonControl(const bool isPressed)
     {
         const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -951,6 +1010,7 @@ namespace RedLogic
 
         const bool isLever = definition.TypeId.Value() == "redlogic.lever";
         const bool isButton = definition.TypeId.Value() == "redlogic.button";
+        const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
         const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
         const bool poweredState = simulator != nullptr
             && simulator->ComponentPoweredState(component.Id()).value_or(signalStrength > 0);
@@ -1003,7 +1063,7 @@ namespace RedLogic
         {
             return property.Key != "label";
         });
-        const bool hasRuntimeControl = simulator != nullptr && (isLever || isButton || isLamp);
+        const bool hasRuntimeControl = simulator != nullptr && (isLever || isButton || isTorch || isLamp);
 
         if (hasPropertySummary || hasRuntimeControl)
         {
@@ -1035,6 +1095,14 @@ namespace RedLogic
             else if (isLamp && simulator != nullptr)
             {
                 RenderLampSurface(presentation.DisplayedStrength, signalStrength);
+            }
+            else if (isTorch && simulator != nullptr)
+            {
+                const std::optional<SignalStrength> inputSignal = simulator->ResolvedInputSignal(component.Id(),
+                    definition.Inputs.front().Key);
+                const bool isPending = liveSignal.has_value() && inputSignal.has_value()
+                    && liveSignal->IsPowered() == inputSignal->IsPowered();
+                RenderTorchSurface(signalStrength > 0, isPending);
             }
             else
             {

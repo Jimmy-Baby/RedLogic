@@ -239,6 +239,49 @@ namespace
 
         return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit());
     }
+
+    std::unique_ptr<RedLogic::Simulator> CompileTorchCircuit(const bool firstSourceInitialState,
+        const std::optional<bool> secondSourceInitialState = std::nullopt)
+    {
+        constexpr RedLogic::NodeId KFirstSourceId { 1 };
+        constexpr RedLogic::NodeId KSecondSourceId { 2 };
+        constexpr RedLogic::NodeId KTorchId { 3 };
+        RedLogic::CircuitDocument document("Torch", { "redlogic.circuit", 1 }, KModuleId);
+        RedLogic::ModuleDefinition module;
+        module.Name = "Torch";
+        RedLogic::ComponentPropertyValues firstSourceProperties;
+        firstSourceProperties.try_emplace("initialState", RedLogic::PropertyValue(firstSourceInitialState));
+        bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KFirstSourceId,
+            RedLogic::ComponentTypeId("redlogic.lever"), "Source A", std::move(firstSourceProperties)));
+
+        if (secondSourceInitialState.has_value())
+        {
+            RedLogic::ComponentPropertyValues secondSourceProperties;
+            secondSourceProperties.try_emplace("initialState", RedLogic::PropertyValue(*secondSourceInitialState));
+            ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KSecondSourceId,
+                RedLogic::ComponentTypeId("redlogic.lever"), "Source B", std::move(secondSourceProperties)));
+        }
+
+        ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KTorchId,
+            RedLogic::ComponentTypeId("redlogic.torch"), "Torch"));
+        ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KFirstSourceId,
+            RedLogic::PortKey("output"), KTorchId, RedLogic::PortKey("input"), 0));
+
+        if (secondSourceInitialState.has_value())
+        {
+            ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KSecondSourceId,
+                RedLogic::PortKey("output"), KTorchId, RedLogic::PortKey("input"), 0));
+        }
+
+        ready &= document.AddModule(KModuleId, std::move(module));
+
+        if (!ready)
+        {
+            return nullptr;
+        }
+
+        return CompileBuiltInCircuit(document);
+    }
 }
 
 bool SimulationBuiltInConstantSourceTest()
@@ -379,6 +422,180 @@ bool SimulationBuiltInButtonTest()
         && HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0)
         && simulator->ComponentPoweredState(KButtonId) == false
         && simulator->ComponentPoweredState(KLampId) == false;
+}
+
+bool SimulationBuiltInTorchInversionTest()
+{
+    constexpr RedLogic::NodeId KSourceId { 1 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0)
+        || !HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15))
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult powered = simulator->ApplyUserAction(KSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::SimulationResult poweredSettled = simulator->AdvanceTicks(2);
+    const bool invertedLow = powered.Succeeded() && poweredSettled.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15)
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
+    const RedLogic::SimulationResult unpowered = simulator->ApplyUserAction(KSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::SimulationResult unpoweredSettled = simulator->AdvanceTicks(2);
+
+    return invertedLow && unpowered.Succeeded() && unpoweredSettled.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0)
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationBuiltInTorchTwoTickDelayTest()
+{
+    constexpr RedLogic::NodeId KSourceId { 1 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult changed = simulator->ApplyUserAction(KSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const bool unchangedAtTargetTick = changed.Succeeded() && simulator->PendingEventCount() == 1
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
+    const RedLogic::SimulationResult firstTick = simulator->AdvanceOneTick();
+    const bool unchangedAfterOneTick = firstTick.Succeeded() && firstTick.Tick.Value() == 1
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
+    const RedLogic::SimulationResult secondTick = simulator->AdvanceOneTick();
+
+    return unchangedAtTargetTick && unchangedAfterOneTick && secondTick.Succeeded()
+        && secondTick.Tick.Value() == 2 && simulator->PendingEventCount() == 0
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInTorchRapidInputReversalTest()
+{
+    constexpr RedLogic::NodeId KSourceId { 1 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        || !simulator->AdvanceOneTick().Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
+    const RedLogic::SimulationResult laterTick = simulator->AdvanceOneTick();
+
+    return staleTick.Succeeded() && laterTick.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0)
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15)
+        && simulator->ComponentPoweredState(KTorchId) == true;
+}
+
+bool SimulationBuiltInTorchStaleEventRejectionTest()
+{
+    constexpr RedLogic::NodeId KSourceId { 1 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        || !simulator->AdvanceOneTick().Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
+    const bool staleIgnored = staleTick.Succeeded() && staleTick.Tick.Value() == 2
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
+    const RedLogic::SimulationResult currentTick = simulator->AdvanceOneTick();
+
+    return staleIgnored && currentTick.Succeeded() && currentTick.Tick.Value() == 3
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0)
+        && simulator->ComponentPoweredState(KTorchId) == false;
+}
+
+bool SimulationBuiltInTorchMultipleSourceResolutionTest()
+{
+    constexpr RedLogic::NodeId KFirstSourceId { 1 };
+    constexpr RedLogic::NodeId KSecondSourceId { 2 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(true, false);
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->AdvanceTicks(2).Succeeded()
+        || !HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15)
+        || !HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0))
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult firstOff = simulator->ApplyUserAction(KFirstSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::SimulationResult oneTick = simulator->AdvanceOneTick();
+    const RedLogic::SimulationResult secondOn = simulator->ApplyUserAction(KSecondSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
+    const bool strongestSourceKeptTorchOff = firstOff.Succeeded() && oneTick.Succeeded()
+        && secondOn.Succeeded() && staleTick.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15)
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
+    const RedLogic::SimulationResult secondOff = simulator->ApplyUserAction(KSecondSourceId,
+        RedLogic::EComponentUserAction::Toggle);
+    const RedLogic::SimulationResult settled = simulator->AdvanceTicks(2);
+
+    return strongestSourceKeptTorchOff && secondOff.Succeeded() && settled.Succeeded()
+        && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0)
+        && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationBuiltInTorchDeterministicResetTest()
+{
+    constexpr RedLogic::NodeId KSourceId { 1 };
+    constexpr RedLogic::NodeId KTorchId { 3 };
+    std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(true);
+
+    if (simulator == nullptr)
+    {
+        return false;
+    }
+
+    const auto hasResetState = [&simulator, KTorchId]()
+    {
+        return simulator->CurrentTick().Value() == 0 && simulator->PendingEventCount() == 1
+            && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15)
+            && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15)
+            && simulator->ComponentPoweredState(KTorchId) == true;
+    };
+
+    const RedLogic::SimulationResult firstReset = simulator->Reset();
+
+    if (!firstReset.Succeeded() || !hasResetState() || !simulator->AdvanceOneTick().Succeeded()
+        || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult secondReset = simulator->Reset();
+
+    if (!secondReset.Succeeded() || !hasResetState() || !simulator->AdvanceTicks(2).Succeeded()
+        || !HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0))
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult thirdReset = simulator->Reset();
+
+    return thirdReset.Succeeded() && hasResetState();
 }
 
 bool SimulationPlaybackTimingTest()

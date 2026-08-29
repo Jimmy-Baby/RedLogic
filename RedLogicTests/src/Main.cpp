@@ -52,6 +52,12 @@ bool SimulationZeroDelayOscillationTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
+bool SimulationBuiltInTorchInversionTest();
+bool SimulationBuiltInTorchTwoTickDelayTest();
+bool SimulationBuiltInTorchRapidInputReversalTest();
+bool SimulationBuiltInTorchStaleEventRejectionTest();
+bool SimulationBuiltInTorchMultipleSourceResolutionTest();
+bool SimulationBuiltInTorchDeterministicResetTest();
 bool SimulationPlaybackTimingTest();
 
 int main()
@@ -101,6 +107,16 @@ int main()
         TestHarness::TestCase { "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
         TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
         TestHarness::TestCase { "Built-in button runtime", SimulationBuiltInButtonTest },
+        TestHarness::TestCase { "Built-in torch inversion", SimulationBuiltInTorchInversionTest },
+        TestHarness::TestCase { "Built-in torch two-tick delay", SimulationBuiltInTorchTwoTickDelayTest },
+        TestHarness::TestCase { "Built-in torch rapid input reversal",
+            SimulationBuiltInTorchRapidInputReversalTest },
+        TestHarness::TestCase { "Built-in torch stale-event rejection",
+            SimulationBuiltInTorchStaleEventRejectionTest },
+        TestHarness::TestCase { "Built-in torch multiple-source resolution",
+            SimulationBuiltInTorchMultipleSourceResolutionTest },
+        TestHarness::TestCase { "Built-in torch deterministic reset",
+            SimulationBuiltInTorchDeterministicResetTest },
         TestHarness::TestCase { "Fixed-rate simulation playback", SimulationPlaybackTimingTest },
         TestHarness::TestCase { "Simulation immediate propagation", SimulationImmediatePropagationTest },
         TestHarness::TestCase { "Simulation delayed propagation", SimulationDelayedPropagationTest },

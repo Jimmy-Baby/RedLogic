@@ -38,15 +38,21 @@ namespace RedLogic
         struct NodeIdTag;
         struct ConnectionIdTag;
         struct ModuleIdTag;
+        struct AnnotationIdTag;
+        struct GroupIdTag;
     }
 
     using NodeId = Detail::OpaqueId<Detail::NodeIdTag>;
     using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
     using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
+    using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
+    using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
 
     static_assert(sizeof(NodeId) == sizeof(std::uint64_t));
     static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
     static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
+    static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
+    static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
 
     class ComponentTypeId final
     {
@@ -192,6 +198,8 @@ namespace RedLogic
         [[nodiscard]] NodeId NextNodeId();
         [[nodiscard]] ConnectionId NextConnectionId();
         [[nodiscard]] ModuleId NextModuleId();
+        [[nodiscard]] AnnotationId NextAnnotationId();
+        [[nodiscard]] GroupId NextGroupId();
 
     private:
         struct Sequence
@@ -205,5 +213,7 @@ namespace RedLogic
         Sequence Nodes_;
         Sequence Connections_;
         Sequence Modules_;
+        Sequence Annotations_;
+        Sequence Groups_;
     };
 }

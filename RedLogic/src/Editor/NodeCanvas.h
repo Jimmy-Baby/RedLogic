@@ -24,7 +24,7 @@ namespace RedLogic
     {
     public:
         void BeginPlacement(ComponentTypeId typeId);
-        void OnDocumentStateRestored() noexcept;
+        void OnDocumentStateRestored(bool frameRoot = false) noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
             const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
             EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
@@ -87,5 +87,6 @@ namespace RedLogic
         std::vector<ConnectionId> ConnectionIdsScratch_;
         std::uint64_t PresentationRevision_ = 0;
         bool ForcePositionReload_ = false;
+        bool FrameRootOnNextRender_ = false;
     };
 }

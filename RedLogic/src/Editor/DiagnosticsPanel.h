@@ -2,16 +2,26 @@
 
 #include "RedLogicCore/SimulationDiagnostics.h"
 
+#include <span>
+#include <string>
+
 struct ImVec2;
 
 namespace RedLogic
 {
     class Simulator;
 
+    struct EditorDiagnostic final
+    {
+        EDiagnosticSeverity Severity = EDiagnosticSeverity::Error;
+        std::string Summary;
+        std::string Explanation;
+    };
+
     class DiagnosticsPanel final
     {
     public:
         void Render(const ImVec2& size, const SimulationDiagnostics& diagnostics,
-            const Simulator* simulator);
+            std::span<const EditorDiagnostic> editorDiagnostics, const Simulator* simulator);
     };
 }

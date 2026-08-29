@@ -100,7 +100,8 @@ namespace RedLogic
     }
 
     IdAllocator::IdAllocator(const std::uint64_t firstValue) noexcept
-        : Nodes_ { firstValue, false }, Connections_ { firstValue, false }, Modules_ { firstValue, false }
+        : Nodes_ { firstValue, false }, Connections_ { firstValue, false }, Modules_ { firstValue, false },
+        Annotations_ { firstValue, false }, Groups_ { firstValue, false }
     {
     }
 
@@ -117,6 +118,16 @@ namespace RedLogic
     ModuleId IdAllocator::NextModuleId()
     {
         return ModuleId(Next(Modules_));
+    }
+
+    AnnotationId IdAllocator::NextAnnotationId()
+    {
+        return AnnotationId(Next(Annotations_));
+    }
+
+    GroupId IdAllocator::NextGroupId()
+    {
+        return GroupId(Next(Groups_));
     }
 
     std::uint64_t IdAllocator::Next(Sequence& sequence)

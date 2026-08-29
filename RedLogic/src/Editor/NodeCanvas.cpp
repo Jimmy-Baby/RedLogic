@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <string>
@@ -490,7 +491,7 @@ namespace RedLogic
         PlacementTypeId_ = std::move(typeId);
     }
 
-    void NodeCanvas::OnDocumentStateRestored() noexcept
+    void NodeCanvas::OnDocumentStateRestored(const bool frameRoot) noexcept
     {
         PlacementTypeId_.reset();
         ContextMenuPosition_.reset();
@@ -498,6 +499,7 @@ namespace RedLogic
         NodePresentationStates_.clear();
         ConnectionPresentationStates_.clear();
         ForcePositionReload_ = true;
+        FrameRootOnNextRender_ = FrameRootOnNextRender_ || frameRoot;
     }
 
     std::string_view NodeCanvas::StatusText() const noexcept
@@ -534,6 +536,41 @@ namespace RedLogic
         ActiveModuleId_ = document.RootModuleId();
         const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
         const std::string_view moduleName = module == nullptr ? "missing root" : module->Name;
+
+        if (FrameRootOnNextRender_)
+        {
+            ImVec2 panning(32.0F, 32.0F);
+
+            if (module != nullptr && !module->Graph.Nodes().empty())
+            {
+                float minimumX = std::numeric_limits<float>::max();
+                float minimumY = std::numeric_limits<float>::max();
+                float maximumX = std::numeric_limits<float>::lowest();
+                float maximumY = std::numeric_limits<float>::lowest();
+
+                for (const auto& [nodeId, component] : module->Graph.Nodes())
+                {
+                    static_cast<void>(component);
+                    const NodePosition* const position = document.EditorMetadata().FindNodePosition(
+                        ActiveModuleId_, nodeId);
+                    const float x = position == nullptr ? 0.0F : position->X;
+                    const float y = position == nullptr ? 0.0F : position->Y;
+                    minimumX = std::min(minimumX, x);
+                    minimumY = std::min(minimumY, y);
+                    maximumX = std::max(maximumX, x);
+                    maximumY = std::max(maximumY, y);
+                }
+
+                constexpr float estimatedNodeWidth = 180.0F;
+                constexpr float estimatedNodeHeight = 110.0F;
+                const float centerX = (minimumX + maximumX + estimatedNodeWidth) * 0.5F;
+                const float centerY = (minimumY + maximumY + estimatedNodeHeight) * 0.5F;
+                panning = ImVec2((size.x * 0.5F) - centerX, (size.y * 0.5F) - centerY);
+            }
+
+            ImNodes::EditorContextResetPanning(panning);
+            FrameRootOnNextRender_ = false;
+        }
 
         ImGui::TextUnformatted("CIRCUIT  /");
         ImGui::SameLine();

@@ -24,17 +24,27 @@ namespace RedLogic
 
     using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
 
+    struct UnknownComponentPlaceholder
+    {
+        ComponentTypeId OriginalTypeId;
+
+        bool operator==(const UnknownComponentPlaceholder&) const = default;
+    };
+
     class ComponentInstance final
     {
     public:
         ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel,
-            ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt);
+            ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt,
+            std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt);
 
         [[nodiscard]] NodeId Id() const noexcept;
         [[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
         [[nodiscard]] const std::string& DisplayLabel() const noexcept;
         [[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
         [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
+        [[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
+        [[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
         bool operator==(const ComponentInstance&) const = default;
 
     private:
@@ -45,6 +55,7 @@ namespace RedLogic
         std::string DisplayLabel_;
         ComponentPropertyValues PropertyValues_;
         std::optional<ModuleId> ReferencedModuleId_;
+        std::optional<UnknownComponentPlaceholder> UnknownPlaceholder_;
     };
 
     class Connection final
@@ -119,6 +130,35 @@ namespace RedLogic
         bool operator==(const NodePosition&) const = default;
     };
 
+    struct EditorBounds
+    {
+        float X = 0.0F;
+        float Y = 0.0F;
+        float Width = 0.0F;
+        float Height = 0.0F;
+
+        bool operator==(const EditorBounds&) const = default;
+    };
+
+    struct EditorAnnotation
+    {
+        ModuleId Module;
+        std::string Text;
+        EditorBounds Bounds;
+
+        bool operator==(const EditorAnnotation&) const = default;
+    };
+
+    struct EditorGroupMetadata
+    {
+        ModuleId Module;
+        std::string Label;
+        EditorBounds Bounds;
+        std::vector<NodeId> Nodes;
+
+        bool operator==(const EditorGroupMetadata&) const = default;
+    };
+
     enum class EConnectionValidationError
     {
         None,
@@ -168,15 +208,25 @@ namespace RedLogic
     public:
         using ModuleNodePositions = std::map<NodeId, NodePosition>;
         using PositionTable = std::map<ModuleId, ModuleNodePositions>;
+        using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
+        using GroupTable = std::map<GroupId, EditorGroupMetadata>;
 
         void SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
         [[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
         [[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
         [[nodiscard]] const PositionTable& NodePositions() const noexcept;
+        void RemoveNodeFromGroups(ModuleId moduleId, NodeId nodeId);
+        void RemoveModule(ModuleId moduleId);
+        [[nodiscard]] bool AddAnnotation(AnnotationId id, EditorAnnotation annotation);
+        [[nodiscard]] const AnnotationTable& Annotations() const noexcept;
+        [[nodiscard]] bool AddGroup(GroupId id, EditorGroupMetadata group);
+        [[nodiscard]] const GroupTable& Groups() const noexcept;
         bool operator==(const CircuitEditorMetadata&) const = default;
 
     private:
         PositionTable NodePositions_;
+        AnnotationTable Annotations_;
+        GroupTable Groups_;
     };
 
     class CircuitDocument final

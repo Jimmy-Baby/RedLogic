@@ -2,11 +2,15 @@
 
 #include "Editor/EditorDocumentFactory.h"
 #include "Editor/EditorTheme.h"
+#include "Platform/ProjectPlatformServices.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
+#include "RedLogicCore/CircuitPersistence.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -17,6 +21,30 @@
 
 namespace
 {
+    std::string PathToUtf8(const std::filesystem::path& path)
+    {
+        const std::u8string value = path.u8string();
+
+        return { reinterpret_cast<const char*>(value.data()), value.size() };
+    }
+
+    std::string PersistenceErrorsToString(const std::vector<RedLogic::PersistenceError>& errors)
+    {
+        std::string message;
+
+        for (const RedLogic::PersistenceError& error : errors)
+        {
+            if (!message.empty())
+            {
+                message.push_back('\n');
+            }
+
+            message += error.ToString();
+        }
+
+        return message;
+    }
+
     bool HasSameConnectionTopology(const RedLogic::CircuitGraph& left, const RedLogic::CircuitGraph& right,
         const bool compareAttenuation)
     {
@@ -128,10 +156,21 @@ namespace
 
 namespace RedLogic
 {
-    EditorWorkspace::EditorWorkspace()
-        : Document_(CreateStartupCircuitDocument()), ComponentRegistry_(ComponentRegistry::CreateBuiltIn())
+    EditorWorkspace::EditorWorkspace(ProjectPlatformServices& platformServices)
+        : PlatformServices_(platformServices), Document_(CreateStartupCircuitDocument()),
+          ComponentRegistry_(ComponentRegistry::CreateBuiltIn())
     {
         CommandHistory_.Reset(Document_);
+
+        std::vector<std::filesystem::path> recentPaths;
+        const PlatformOperationResult recentResult = PlatformServices_.LoadRecentProjects(recentPaths);
+        RecentProjects_.Reset(recentPaths);
+
+        if (!recentResult.Succeeded())
+        {
+            SetEditorDiagnostics("Recent projects unavailable", recentResult.Error,
+                EDiagnosticSeverity::Warning);
+        }
 
         const EditorMetrics& metrics = EditorTheme::Metrics();
         LeftPanelWidth_ = metrics.PreferredPaletteWidth;
@@ -239,7 +278,8 @@ namespace RedLogic
 
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
         const float diagnosticsWidth = availableSize.x * 0.48F;
-        DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), Simulator_.get());
+        DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(),
+            EditorDiagnostics_, Simulator_.get());
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + diagnosticsWidth, workspaceOrigin.y + upperHeight
             + metrics.SplitterThickness));
         SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight));
@@ -249,8 +289,11 @@ namespace RedLogic
         const std::string_view simulationStatus = SimulationError_.empty()
             ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
         StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(),
-            simulationStatus, CurrentDiagnostics().WarningCount(), CurrentDiagnostics().ErrorCount(),
+            simulationStatus, CurrentDiagnostics().WarningCount() + EditorWarningCount(),
+            CurrentDiagnostics().ErrorCount() + EditorErrorCount(),
             NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
+
+        RenderFileModals();
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
         {
@@ -258,6 +301,31 @@ namespace RedLogic
         }
 
         ImGui::End();
+    }
+
+    void EditorWorkspace::RequestClose()
+    {
+        RequestFileAction(EPendingFileAction::Exit);
+    }
+
+    bool EditorWorkspace::ShouldClose() const noexcept
+    {
+        return ShouldClose_;
+    }
+
+    std::string EditorWorkspace::WindowTitle() const
+    {
+        std::string title = ProjectPath_.has_value()
+            ? PathToUtf8(ProjectPath_->filename()) : Document_.Name();
+
+        if (CommandHistory_.IsDirty())
+        {
+            title += " *";
+        }
+
+        title += " - RedLogic";
+
+        return title;
     }
 
     void EditorWorkspace::ReplaceDocument(CircuitDocument document, const bool documentIsSaved)
@@ -270,7 +338,7 @@ namespace RedLogic
         SimulationError_.clear();
         Diagnostics_.Clear();
         SimulationToolbar_.OnSimulatorReplaced();
-        NodeCanvas_.OnDocumentStateRestored();
+        NodeCanvas_.OnDocumentStateRestored(true);
         ImNodes::EditorContextSet(EditorContext_);
         ImNodes::ClearNodeSelection();
         ImNodes::ClearLinkSelection();
@@ -292,18 +360,82 @@ namespace RedLogic
 
         if (ImGui::BeginMenu("File"))
         {
-            ImGui::MenuItem("New", "Ctrl+N");
-            ImGui::MenuItem("Open...", "Ctrl+O");
-            ImGui::MenuItem("Save", "Ctrl+S");
+            if (ImGui::MenuItem("New", "Ctrl+N"))
+            {
+                RequestFileAction(EPendingFileAction::NewProject);
+            }
+
+            if (ImGui::MenuItem("Open...", "Ctrl+O"))
+            {
+                RequestFileAction(EPendingFileAction::OpenDialog);
+            }
+
+            if (ImGui::BeginMenu("Open Recent"))
+            {
+                if (RecentProjects_.Items().empty())
+                {
+                    ImGui::MenuItem("No recent projects", nullptr, false, false);
+                }
+
+                for (const std::filesystem::path& path : RecentProjects_.Items())
+                {
+                    const std::string pathText = PathToUtf8(path);
+                    const std::string name = PathToUtf8(path.filename());
+                    ImGui::PushID(pathText.c_str());
+
+                    if (ImGui::MenuItem(name.empty() ? pathText.c_str() : name.c_str()))
+                    {
+                        RequestFileAction(EPendingFileAction::OpenRecent, path);
+                    }
+
+                    if (ImGui::IsItemHovered())
+                    {
+                        ImGui::SetTooltip("%s", pathText.c_str());
+                    }
+
+                    ImGui::PopID();
+                }
+
+                if (!RecentProjects_.Items().empty())
+                {
+                    ImGui::Separator();
+
+                    if (ImGui::MenuItem("Clear Recent Projects"))
+                    {
+                        RecentProjects_.Clear();
+                        StoreRecentProjects();
+                    }
+                }
+
+                ImGui::EndMenu();
+            }
+
+            ImGui::Separator();
+
+            if (ImGui::MenuItem("Save", "Ctrl+S"))
+            {
+                static_cast<void>(SaveProject());
+            }
+
+            if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S"))
+            {
+                static_cast<void>(SaveProjectAs());
+            }
+
             ImGui::Separator();
 
             if (ImGui::MenuItem("Open visual showcase"))
             {
-                ReplaceDocument(CreateVisualShowcaseDocument());
+                RequestFileAction(EPendingFileAction::OpenVisualShowcase);
             }
 
             ImGui::Separator();
-            ImGui::MenuItem("Exit");
+
+            if (ImGui::MenuItem("Exit"))
+            {
+                RequestFileAction(EPendingFileAction::Exit);
+            }
+
             ImGui::EndMenu();
         }
 
@@ -372,11 +504,303 @@ namespace RedLogic
         return deleteRequested;
     }
 
+    void EditorWorkspace::RenderFileModals()
+    {
+        if (OpenUnsavedModal_)
+        {
+            ImGui::OpenPopup("Unsaved changes");
+            OpenUnsavedModal_ = false;
+        }
+
+        ImGui::SetNextWindowSize(ImVec2(470.0F, 0.0F), ImGuiCond_Appearing);
+
+        if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextWrapped("Save changes to '%s' before continuing?", Document_.Name().c_str());
+            ImGui::Spacing();
+
+            if (ImGui::Button("Save", ImVec2(110.0F, 0.0F)))
+            {
+                const EPendingFileAction action = PendingFileAction_;
+                const std::filesystem::path path = PendingFilePath_;
+
+                if (SaveProject())
+                {
+                    PendingFileAction_ = EPendingFileAction::None;
+                    PendingFilePath_.clear();
+                    ImGui::CloseCurrentPopup();
+                    ExecuteFileAction(action, path);
+                }
+                else
+                {
+                    PendingFileAction_ = EPendingFileAction::None;
+                    PendingFilePath_.clear();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Discard", ImVec2(110.0F, 0.0F)))
+            {
+                const EPendingFileAction action = PendingFileAction_;
+                const std::filesystem::path path = PendingFilePath_;
+                PendingFileAction_ = EPendingFileAction::None;
+                PendingFilePath_.clear();
+                ImGui::CloseCurrentPopup();
+                ExecuteFileAction(action, path);
+            }
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Cancel", ImVec2(110.0F, 0.0F)))
+            {
+                PendingFileAction_ = EPendingFileAction::None;
+                PendingFilePath_.clear();
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
+
+        if (OpenErrorModal_)
+        {
+            ImGui::OpenPopup("Project operation failed");
+            OpenErrorModal_ = false;
+        }
+
+        ImGui::SetNextWindowSize(ImVec2(560.0F, 0.0F), ImGuiCond_Appearing);
+
+        if (ImGui::BeginPopupModal("Project operation failed", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted(ErrorModalTitle_.c_str());
+            ImGui::Separator();
+            ImGui::PushTextWrapPos(520.0F);
+            ImGui::TextWrapped("%s", ErrorModalMessage_.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+
+            if (ImGui::Button("OK", ImVec2(100.0F, 0.0F)))
+            {
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
+    }
+
+    void EditorWorkspace::RequestFileAction(const EPendingFileAction action,
+        std::filesystem::path path)
+    {
+        if (CommandHistory_.IsDirty())
+        {
+            PendingFileAction_ = action;
+            PendingFilePath_ = std::move(path);
+            OpenUnsavedModal_ = true;
+
+            return;
+        }
+
+        ExecuteFileAction(action, path);
+    }
+
+    void EditorWorkspace::ExecuteFileAction(const EPendingFileAction action,
+        const std::filesystem::path& path)
+    {
+        switch (action)
+        {
+        case EPendingFileAction::NewProject:
+            NewProject();
+            break;
+        case EPendingFileAction::OpenDialog:
+            ShowOpenDialog();
+            break;
+        case EPendingFileAction::OpenRecent:
+            OpenProject(path);
+            break;
+        case EPendingFileAction::OpenVisualShowcase:
+            ProjectPath_.reset();
+            ClearEditorDiagnostics();
+            ReplaceDocument(CreateVisualShowcaseDocument());
+            break;
+        case EPendingFileAction::Exit:
+            ShouldClose_ = true;
+            break;
+        case EPendingFileAction::None:
+            break;
+        }
+    }
+
+    void EditorWorkspace::NewProject()
+    {
+        ProjectPath_.reset();
+        ClearEditorDiagnostics();
+        ReplaceDocument(CreateNewCircuitDocument(), false);
+    }
+
+    void EditorWorkspace::ShowOpenDialog()
+    {
+        const FileDialogResult dialog = PlatformServices_.ChooseProjectToOpen();
+
+        if (dialog.Status == EFileDialogStatus::Selected)
+        {
+            OpenProject(dialog.Path);
+        }
+        else if (dialog.Status == EFileDialogStatus::Failed)
+        {
+            ShowOperationError("Could not open a project", dialog.Error);
+        }
+    }
+
+    void EditorWorkspace::OpenProject(const std::filesystem::path& path)
+    {
+        DocumentLoadResult loaded = LoadRedLogicDocument(path, ComponentRegistry_);
+
+        if (!loaded.Succeeded())
+        {
+            ShowOperationError("Could not open '" + PathToUtf8(path.filename()) + "'",
+                PersistenceErrorsToString(loaded.Errors));
+
+            return;
+        }
+
+        ProjectPath_ = path;
+        ClearEditorDiagnostics();
+        ReplaceDocument(std::move(*loaded.Document), true);
+        AddRecentProject(path);
+    }
+
+    bool EditorWorkspace::SaveProject()
+    {
+        return ProjectPath_.has_value() ? SaveProjectTo(*ProjectPath_) : SaveProjectAs();
+    }
+
+    bool EditorWorkspace::SaveProjectAs()
+    {
+        std::filesystem::path suggested = ProjectPath_.has_value()
+            ? ProjectPath_->filename() : std::filesystem::path(Document_.Name() + ".redlogic");
+        const FileDialogResult dialog = PlatformServices_.ChooseProjectToSave(suggested);
+
+        if (dialog.Status == EFileDialogStatus::Cancelled)
+        {
+            return false;
+        }
+
+        if (dialog.Status == EFileDialogStatus::Failed)
+        {
+            ShowOperationError("Could not choose a save location", dialog.Error);
+
+            return false;
+        }
+
+        return SaveProjectTo(dialog.Path);
+    }
+
+    bool EditorWorkspace::SaveProjectTo(const std::filesystem::path& path)
+    {
+        DocumentJsonSaveResult serialized = SerializeRedLogicDocument(Document_, ComponentRegistry_);
+
+        if (!serialized.Succeeded())
+        {
+            ShowOperationError("Could not save '" + PathToUtf8(path.filename()) + "'",
+                PersistenceErrorsToString(serialized.Errors));
+
+            return false;
+        }
+
+        const PlatformOperationResult saved = PlatformServices_.WriteFileAtomically(path, *serialized.Json);
+
+        if (!saved.Succeeded())
+        {
+            ShowOperationError("Could not save '" + PathToUtf8(path.filename()) + "'", saved.Error);
+
+            return false;
+        }
+
+        ProjectPath_ = path;
+        MarkDocumentSaved();
+        ClearEditorDiagnostics();
+        AddRecentProject(path);
+
+        return true;
+    }
+
+    void EditorWorkspace::AddRecentProject(const std::filesystem::path& path)
+    {
+        RecentProjects_.Add(path);
+        StoreRecentProjects();
+    }
+
+    void EditorWorkspace::StoreRecentProjects()
+    {
+        const PlatformOperationResult stored = PlatformServices_.StoreRecentProjects(RecentProjects_.Items());
+
+        if (!stored.Succeeded())
+        {
+            SetEditorDiagnostics("Recent projects could not be updated", stored.Error,
+                EDiagnosticSeverity::Warning);
+        }
+    }
+
+    void EditorWorkspace::ShowOperationError(std::string title, std::string message)
+    {
+        ErrorModalTitle_ = std::move(title);
+        ErrorModalMessage_ = std::move(message);
+        OpenErrorModal_ = true;
+        SetEditorDiagnostics(ErrorModalTitle_, ErrorModalMessage_);
+    }
+
+    void EditorWorkspace::SetEditorDiagnostics(std::string summary, std::string explanation,
+        const EDiagnosticSeverity severity)
+    {
+        EditorDiagnostics_.clear();
+        EditorDiagnostics_.push_back({ severity, std::move(summary), std::move(explanation) });
+    }
+
+    void EditorWorkspace::ClearEditorDiagnostics() noexcept
+    {
+        EditorDiagnostics_.clear();
+    }
+
     void EditorWorkspace::HandleHistoryShortcuts()
     {
         const ImGuiIO& io = ImGui::GetIO();
 
-        if (!io.KeyCtrl || io.WantTextInput)
+        if (!io.KeyCtrl)
+        {
+            return;
+        }
+
+        if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S))
+        {
+            static_cast<void>(SaveProjectAs());
+
+            return;
+        }
+
+        if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S))
+        {
+            static_cast<void>(SaveProject());
+
+            return;
+        }
+
+        if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_N))
+        {
+            RequestFileAction(EPendingFileAction::NewProject);
+
+            return;
+        }
+
+        if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_O))
+        {
+            RequestFileAction(EPendingFileAction::OpenDialog);
+
+            return;
+        }
+
+        if (io.WantTextInput)
         {
             return;
         }
@@ -529,5 +953,19 @@ namespace RedLogic
     const SimulationDiagnostics& EditorWorkspace::CurrentDiagnostics() const noexcept
     {
         return Simulator_ == nullptr ? Diagnostics_ : Simulator_->Diagnostics();
+    }
+
+    std::size_t EditorWorkspace::EditorWarningCount() const noexcept
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(EditorDiagnostics_,
+            [](const EditorDiagnostic& diagnostic)
+            {
+                return diagnostic.Severity == EDiagnosticSeverity::Warning;
+            }));
+    }
+
+    std::size_t EditorWorkspace::EditorErrorCount() const noexcept
+    {
+        return EditorDiagnostics_.size() - EditorWarningCount();
     }
 }

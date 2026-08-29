@@ -34,9 +34,11 @@ namespace RedLogic
     }
 
     ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel,
-        ComponentPropertyValues propertyValues, const std::optional<ModuleId> referencedModuleId)
+        ComponentPropertyValues propertyValues, const std::optional<ModuleId> referencedModuleId,
+        std::optional<UnknownComponentPlaceholder> unknownPlaceholder)
         : Id_(id), TypeId_(std::move(typeId)), DisplayLabel_(std::move(displayLabel)),
-        PropertyValues_(std::move(propertyValues)), ReferencedModuleId_(referencedModuleId)
+        PropertyValues_(std::move(propertyValues)), ReferencedModuleId_(referencedModuleId),
+        UnknownPlaceholder_(std::move(unknownPlaceholder))
     {
     }
 
@@ -63,6 +65,16 @@ namespace RedLogic
     const std::optional<ModuleId>& ComponentInstance::ReferencedModuleId() const noexcept
     {
         return ReferencedModuleId_;
+    }
+
+    const std::optional<UnknownComponentPlaceholder>& ComponentInstance::UnknownPlaceholder() const noexcept
+    {
+        return UnknownPlaceholder_;
+    }
+
+    bool ComponentInstance::IsUnknownPlaceholder() const noexcept
+    {
+        return UnknownPlaceholder_.has_value();
     }
 
     Connection::Connection(const ConnectionId id, const NodeId sourceNodeId, PortKey sourcePortKey,
@@ -259,6 +271,59 @@ namespace RedLogic
         return NodePositions_;
     }
 
+    void CircuitEditorMetadata::RemoveNodeFromGroups(const ModuleId moduleId, const NodeId nodeId)
+    {
+        for (auto& [groupId, group] : Groups_)
+        {
+            static_cast<void>(groupId);
+
+            if (group.Module == moduleId)
+            {
+                std::erase(group.Nodes, nodeId);
+            }
+        }
+    }
+
+    void CircuitEditorMetadata::RemoveModule(const ModuleId moduleId)
+    {
+        NodePositions_.erase(moduleId);
+        std::erase_if(Annotations_, [moduleId](const auto& entry)
+        {
+            return entry.second.Module == moduleId;
+        });
+        std::erase_if(Groups_, [moduleId](const auto& entry)
+        {
+            return entry.second.Module == moduleId;
+        });
+    }
+
+    bool CircuitEditorMetadata::AddAnnotation(const AnnotationId id, EditorAnnotation annotation)
+    {
+        return Annotations_.try_emplace(id, std::move(annotation)).second;
+    }
+
+    const CircuitEditorMetadata::AnnotationTable& CircuitEditorMetadata::Annotations() const noexcept
+    {
+        return Annotations_;
+    }
+
+    bool CircuitEditorMetadata::AddGroup(const GroupId id, EditorGroupMetadata group)
+    {
+        std::ranges::sort(group.Nodes);
+
+        if (std::ranges::adjacent_find(group.Nodes) != group.Nodes.end())
+        {
+            return false;
+        }
+
+        return Groups_.try_emplace(id, std::move(group)).second;
+    }
+
+    const CircuitEditorMetadata::GroupTable& CircuitEditorMetadata::Groups() const noexcept
+    {
+        return Groups_;
+    }
+
     std::string_view ConnectionValidationMessage(const EConnectionValidationError error) noexcept
     {
         switch (error)
@@ -414,6 +479,12 @@ namespace RedLogic
         }
 
         const bool removed = Modules_.erase(id) != 0;
+
+        if (removed)
+        {
+            EditorMetadata_.RemoveModule(id);
+        }
+
         Dirty_ |= removed;
 
         return removed;
@@ -615,6 +686,7 @@ namespace RedLogic
         }
 
         static_cast<void>(EditorMetadata_.RemoveNodePosition(moduleId, nodeId));
+        EditorMetadata_.RemoveNodeFromGroups(moduleId, nodeId);
         Dirty_ = true;
 
         return true;

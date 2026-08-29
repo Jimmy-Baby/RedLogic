@@ -5,6 +5,24 @@
 
 namespace RedLogic
 {
+    CircuitDocument CreateNewCircuitDocument()
+    {
+        IdAllocator idAllocator;
+        const ModuleId rootModuleId = idAllocator.NextModuleId();
+        CircuitDocument document("Untitled", { "redlogic.circuit", 1 }, rootModuleId);
+        ModuleDefinition rootModule;
+        rootModule.Name = "root";
+
+        if (!document.AddModule(rootModuleId, std::move(rootModule)))
+        {
+            throw std::logic_error("Failed to create a new circuit document");
+        }
+
+        document.MarkClean();
+
+        return document;
+    }
+
     CircuitDocument CreateStartupCircuitDocument()
     {
         IdAllocator idAllocator;

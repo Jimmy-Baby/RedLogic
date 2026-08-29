@@ -1,5 +1,8 @@
 #include "Editor/EditorDocumentFactory.h"
 #include "Editor/EditorIdRegistry.h"
+#include "Editor/RecentProjects.h"
+
+#include <array>
 
 bool EditorIdRegistryMappingTest()
 {
@@ -79,6 +82,43 @@ bool StartupCircuitDocumentTest()
         && connection.DestinationPortKey() == RedLogic::PortKey("input") && connection.Attenuation() == 0
         && leverPosition != nullptr && *leverPosition == RedLogic::NodePosition { 80.0f, 80.0f }
         && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 80.0f };
+}
+
+bool NewCircuitDocumentTest()
+{
+    const RedLogic::CircuitDocument document = RedLogic::CreateNewCircuitDocument();
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+
+    return document.Name() == "Untitled" && root != nullptr && root->Name == "root"
+        && root->Graph.Nodes().empty() && root->Graph.Connections().empty() && !document.IsDirty();
+}
+
+bool RecentProjectsOrderingTest()
+{
+    RedLogic::RecentProjects recent(3);
+    recent.Add("C:/projects/one.redlogic");
+    recent.Add("C:/projects/two.redlogic");
+    recent.Add("C:/projects/one.redlogic");
+    recent.Add("C:/projects/three.redlogic");
+    recent.Add("C:/projects/four.redlogic");
+    const std::span<const std::filesystem::path> items = recent.Items();
+
+    if (items.size() != 3 || items[0].filename() != "four.redlogic"
+        || items[1].filename() != "three.redlogic" || items[2].filename() != "one.redlogic")
+    {
+        return false;
+    }
+
+    const std::array resetPaths
+    {
+        std::filesystem::path("C:/projects/two.redlogic"),
+        std::filesystem::path("C:/projects/one.redlogic"),
+        std::filesystem::path("C:/projects/two.redlogic")
+    };
+    recent.Reset(resetPaths);
+
+    return recent.Items().size() == 2 && recent.Items()[0].filename() == "two.redlogic"
+        && recent.Items()[1].filename() == "one.redlogic";
 }
 
 bool VisualShowcaseDocumentTest()

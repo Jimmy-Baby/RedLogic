@@ -23,6 +23,14 @@ bool CircuitDocumentModuleTableTest();
 bool CircuitDocumentNodeMutationTest();
 bool CircuitDocumentPropertyMutationTest();
 bool CircuitDocumentAttenuationMutationTest();
+bool CircuitPersistenceRoundTripTest();
+bool CircuitPersistenceFileRoundTripTest();
+bool CircuitPersistenceAtomicReplacementTest();
+bool CircuitPersistenceMalformedJsonTest();
+bool CircuitPersistenceDuplicateIdTest();
+bool CircuitPersistenceInvalidEndpointTest();
+bool CircuitPersistenceUnknownComponentTest();
+bool CircuitPersistenceUnsupportedVersionTest();
 bool ComponentRegistryUniqueTypeIdTest();
 bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
@@ -30,6 +38,8 @@ bool ComponentRegistryLookupTest();
 bool ComponentRegistryJunctionContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
+bool NewCircuitDocumentTest();
+bool RecentProjectsOrderingTest();
 bool VisualShowcaseDocumentTest();
 bool ConnectionDirectionValidationTest();
 bool ConnectionPortDefinitionValidationTest();
@@ -106,6 +116,15 @@ int main()
         TestHarness::TestCase { "Circuit document node mutations", CircuitDocumentNodeMutationTest },
         TestHarness::TestCase { "Circuit document property mutations", CircuitDocumentPropertyMutationTest },
         TestHarness::TestCase { "Circuit document attenuation mutations", CircuitDocumentAttenuationMutationTest },
+        TestHarness::TestCase { "Circuit persistence round trip", CircuitPersistenceRoundTripTest },
+        TestHarness::TestCase { "Circuit persistence file round trip", CircuitPersistenceFileRoundTripTest },
+        TestHarness::TestCase { "Circuit persistence atomic replacement",
+            CircuitPersistenceAtomicReplacementTest },
+        TestHarness::TestCase { "Circuit persistence malformed JSON", CircuitPersistenceMalformedJsonTest },
+        TestHarness::TestCase { "Circuit persistence duplicate IDs", CircuitPersistenceDuplicateIdTest },
+        TestHarness::TestCase { "Circuit persistence invalid endpoints", CircuitPersistenceInvalidEndpointTest },
+        TestHarness::TestCase { "Circuit persistence unknown components", CircuitPersistenceUnknownComponentTest },
+        TestHarness::TestCase { "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
         TestHarness::TestCase { "Component registry unique type IDs", ComponentRegistryUniqueTypeIdTest },
         TestHarness::TestCase { "Component definition unique port keys", ComponentRegistryUniquePortKeyTest },
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },
@@ -113,6 +132,8 @@ int main()
         TestHarness::TestCase { "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
         TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
+        TestHarness::TestCase { "New circuit document", NewCircuitDocumentTest },
+        TestHarness::TestCase { "Recent-project ordering", RecentProjectsOrderingTest },
         TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
         TestHarness::TestCase { "Connection direction validation", ConnectionDirectionValidationTest },
         TestHarness::TestCase { "Connection component port validation", ConnectionPortDefinitionValidationTest },

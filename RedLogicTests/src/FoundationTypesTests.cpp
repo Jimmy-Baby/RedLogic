@@ -79,11 +79,15 @@ bool DeterministicIdAllocatorTest()
     const RedLogic::NodeId firstNode = first.NextNodeId();
     const RedLogic::ConnectionId firstConnection = first.NextConnectionId();
     const RedLogic::ModuleId firstModule = first.NextModuleId();
+    const RedLogic::AnnotationId firstAnnotation = first.NextAnnotationId();
+    const RedLogic::GroupId firstGroup = first.NextGroupId();
 
     return firstNode.Value() == 40 && first.NextNodeId().Value() == 41 && firstConnection.Value() == 40
         && first.NextConnectionId().Value() == 41 && firstModule.Value() == 40 && first.NextModuleId().Value() == 41
         && second.NextNodeId() == firstNode && second.NextConnectionId() == firstConnection
-        && second.NextModuleId() == firstModule;
+        && second.NextModuleId() == firstModule && firstAnnotation.Value() == 40
+        && first.NextAnnotationId().Value() == 41 && second.NextAnnotationId() == firstAnnotation
+        && firstGroup.Value() == 40 && first.NextGroupId().Value() == 41 && second.NextGroupId() == firstGroup;
 }
 
 bool IdAllocatorExhaustionTest()

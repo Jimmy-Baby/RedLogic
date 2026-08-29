@@ -3,6 +3,8 @@
 #include "Editor/EditorTheme.h"
 #include "RedLogicCore/Simulator.h"
 
+#include <algorithm>
+
 #include <imgui.h>
 
 namespace RedLogic
@@ -52,17 +54,25 @@ namespace RedLogic
     }
 
     void DiagnosticsPanel::Render(const ImVec2& size, const SimulationDiagnostics& diagnostics,
-        const Simulator* const simulator)
+        const std::span<const EditorDiagnostic> editorDiagnostics, const Simulator* const simulator)
     {
         const EditorColors& colors = EditorTheme::Colors();
+        const std::size_t editorWarningCount = static_cast<std::size_t>(std::ranges::count_if(
+            editorDiagnostics, [](const EditorDiagnostic& diagnostic)
+            {
+                return diagnostic.Severity == EDiagnosticSeverity::Warning;
+            }));
+        const std::size_t editorErrorCount = editorDiagnostics.size() - editorWarningCount;
+        const std::size_t warningCount = diagnostics.WarningCount() + editorWarningCount;
+        const std::size_t errorCount = diagnostics.ErrorCount() + editorErrorCount;
         ImGui::BeginChild("DiagnosticsPanel", size, true);
         ImGui::TextUnformatted("DIAGNOSTICS");
         ImGui::SameLine();
-        ImGui::TextColored(colors.Warning, "%zu warning%s", diagnostics.WarningCount(),
-            diagnostics.WarningCount() == 1 ? "" : "s");
+        ImGui::TextColored(colors.Warning, "%zu warning%s", warningCount,
+            warningCount == 1 ? "" : "s");
         ImGui::SameLine();
-        ImGui::TextColored(colors.Error, "%zu error%s", diagnostics.ErrorCount(),
-            diagnostics.ErrorCount() == 1 ? "" : "s");
+        ImGui::TextColored(colors.Error, "%zu error%s", errorCount,
+            errorCount == 1 ? "" : "s");
 
         if (simulator != nullptr)
         {
@@ -85,12 +95,26 @@ namespace RedLogic
 
         ImGui::Separator();
 
-        if (diagnostics.Empty())
+        if (diagnostics.Empty() && editorDiagnostics.empty())
         {
-            ImGui::TextDisabled("No simulation diagnostics.");
+            ImGui::TextDisabled("No diagnostics.");
             ImGui::EndChild();
 
             return;
+        }
+
+        for (std::size_t index = 0; index < editorDiagnostics.size(); ++index)
+        {
+            const EditorDiagnostic& diagnostic = editorDiagnostics[index];
+            const ImVec4& color = diagnostic.Severity == EDiagnosticSeverity::Error
+                ? colors.Error : colors.Warning;
+            ImGui::PushID(static_cast<int>(index));
+            ImGui::TextColored(color, "%s", diagnostic.Summary.c_str());
+            ImGui::PushTextWrapPos(0.0F);
+            ImGui::TextWrapped("%s", diagnostic.Explanation.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopID();
+            ImGui::Separator();
         }
 
         for (std::size_t index = 0; index < diagnostics.Items().size(); ++index)

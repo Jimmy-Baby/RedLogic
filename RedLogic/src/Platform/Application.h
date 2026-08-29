@@ -10,6 +10,7 @@ struct SDL_Window;
 namespace RedLogic
 {
     class EditorWorkspace;
+    class ProjectPlatformServices;
 
     class ApplicationInitializationError final : public std::runtime_error
     {
@@ -38,6 +39,7 @@ namespace RedLogic
         void* GlContext_ = nullptr;
         ImGuiContext* ImGuiContext_ = nullptr;
         ImNodesContext* ImNodesContext_ = nullptr;
+        std::unique_ptr<ProjectPlatformServices> ProjectPlatformServices_;
         std::unique_ptr<EditorWorkspace> EditorWorkspace_;
         bool SdlInitialized_ = false;
         bool PlatformBackendInitialized_ = false;

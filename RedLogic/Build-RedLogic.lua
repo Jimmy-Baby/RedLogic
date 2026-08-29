@@ -31,11 +31,18 @@ project "RedLogic"
       "imgui",
       "ImNodes",
       "../vendor/SDL2/lib/x64/SDL2.lib",
-      "Opengl32.lib"
+      "Opengl32.lib",
+      "Ole32.lib",
+      "Shell32.lib"
    }
 
    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
    objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
+
+   postbuildcommands
+   {
+      '{COPYFILE} "../vendor/SDL2/lib/x64/SDL2.dll" "%{cfg.targetdir}/SDL2.dll"'
+   }
 
    filter "configurations:Dist"
       kind "WindowedApp"

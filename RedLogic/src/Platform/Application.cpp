@@ -1,6 +1,7 @@
 #include "Platform/Application.h"
 
 #include "Platform/RenderConfiguration.h"
+#include "Platform/ProjectPlatformServices.h"
 
 #include "Editor/EditorTheme.h"
 #include "Editor/EditorWorkspace.h"
@@ -157,6 +158,7 @@ namespace RedLogic
     int Application::Run()
     {
         bool done = false;
+        std::string windowTitle;
 
         while (!done)
         {
@@ -168,12 +170,12 @@ namespace RedLogic
 
                 if (event.type == SDL_QUIT)
                 {
-                    done = true;
+                    EditorWorkspace_->RequestClose();
                 }
 
                 if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(Window_))
                 {
-                    done = true;
+                    EditorWorkspace_->RequestClose();
                 }
             }
 
@@ -182,6 +184,16 @@ namespace RedLogic
             ImGui::NewFrame();
 
             EditorWorkspace_->Render();
+
+            const std::string nextWindowTitle = EditorWorkspace_->WindowTitle();
+
+            if (nextWindowTitle != windowTitle)
+            {
+                SDL_SetWindowTitle(Window_, nextWindowTitle.c_str());
+                windowTitle = nextWindowTitle;
+            }
+
+            done = EditorWorkspace_->ShouldClose();
 
             ImGui::Render();
 
@@ -303,7 +315,8 @@ namespace RedLogic
         ImGuiIO& io = ImGui::GetIO();
         io.Fonts->AddFontDefault(&fontConfiguration);
 
-        EditorWorkspace_ = std::make_unique<EditorWorkspace>();
+        ProjectPlatformServices_ = CreateProjectPlatformServices(Window_);
+        EditorWorkspace_ = std::make_unique<EditorWorkspace>(*ProjectPlatformServices_);
 
         const bool platformBackendInitialized = ImGui_ImplSDL2_InitForOpenGL(Window_, GlContext_);
 
@@ -341,6 +354,7 @@ namespace RedLogic
         }
 
         EditorWorkspace_.reset();
+        ProjectPlatformServices_.reset();
 
         if (ImNodesContext_ != nullptr)
         {

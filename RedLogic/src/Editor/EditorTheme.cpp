@@ -122,6 +122,7 @@ namespace
         metrics.WaveformAmplitude = 6.0f * scale;
         metrics.WaveformInactiveWidth = 1.5f * scale;
         metrics.WaveformActiveWidth = 2.25f * scale;
+        metrics.InactiveLinkWidth = 1.35f * scale;
         metrics.ActiveLinkWidth = 3.25f * scale;
         metrics.NodeControlWidth = 120.0f * scale;
         GMetrics = metrics;
@@ -222,7 +223,7 @@ namespace
         style.NodeCornerRounding = 3.0f * scale;
         style.NodePadding = Scaled(10.0f, 8.0f, scale);
         style.NodeBorderThickness = 1.0f * scale;
-        style.LinkThickness = 2.0f * scale;
+        style.LinkThickness = GMetrics.InactiveLinkWidth;
         style.LinkLineSegmentsPerLength = 0.1f;
         style.LinkHoverDistance = 7.0f * scale;
         style.PinCircleRadius = 4.5f * scale;

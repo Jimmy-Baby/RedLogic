@@ -179,6 +179,7 @@ namespace RedLogic
 
         StatusMessage_.clear();
         const SimulationResult result = Playback_.Reset(*simulator);
+        ++PresentationRevision_;
 
         if (!result.Succeeded())
         {
@@ -220,9 +221,15 @@ namespace RedLogic
         return Playback_.RunState() == ESimulationRunState::Running;
     }
 
+    std::uint64_t SimulationToolbar::PresentationRevision() const noexcept
+    {
+        return PresentationRevision_;
+    }
+
     void SimulationToolbar::OnSimulatorReplaced(std::string statusMessage)
     {
         Playback_.OnSimulatorReplaced();
         StatusMessage_ = std::move(statusMessage);
+        ++PresentationRevision_;
     }
 }

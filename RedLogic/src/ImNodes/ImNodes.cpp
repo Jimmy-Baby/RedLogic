@@ -1624,7 +1624,7 @@ namespace IMNODES_NAMESPACE
 				cubic_bezier.P2,
 				cubic_bezier.P3,
 				link_color,
-				GImNodes->Style.LinkThickness,
+				link.Thickness,
 				cubic_bezier.NumSegments);
 		}
 
@@ -2614,6 +2614,7 @@ namespace IMNODES_NAMESPACE
 		link.ColorStyle.Base = GImNodes->Style.Colors[ImNodesCol_Link];
 		link.ColorStyle.Hovered = GImNodes->Style.Colors[ImNodesCol_LinkHovered];
 		link.ColorStyle.Selected = GImNodes->Style.Colors[ImNodesCol_LinkSelected];
+		link.Thickness = GImNodes->Style.LinkThickness;
 
 		// Check if this link was created by the current link event
 		if ((editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation &&
@@ -2625,6 +2626,26 @@ namespace IMNODES_NAMESPACE
 		{
 			GImNodes->SnapLinkIdx = ObjectPoolFindOrCreateIndex(editor.Links, id);
 		}
+	}
+
+	bool GetLinkScreenSpaceEndpoints(const int link_id, ImVec2* const start, ImVec2* const end)
+	{
+		IM_ASSERT(start != NULL);
+		IM_ASSERT(end != NULL);
+
+		ImNodesEditorContext& editor = EditorContextGet();
+		const int link_idx = ObjectPoolFind(editor.Links, link_id);
+
+		if (link_idx == -1)
+		{
+			return false;
+		}
+
+		const ImLinkData& link = editor.Links.Pool[link_idx];
+		*start = editor.Pins.Pool[link.StartPinIdx].Pos;
+		*end = editor.Pins.Pool[link.EndPinIdx].Pos;
+
+		return true;
 	}
 
 	void PushColorStyle(const ImNodesCol item, unsigned int color)

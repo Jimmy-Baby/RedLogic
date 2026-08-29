@@ -90,6 +90,7 @@ namespace RedLogic
         float WaveformAmplitude = 0.0f;
         float WaveformInactiveWidth = 0.0f;
         float WaveformActiveWidth = 0.0f;
+        float InactiveLinkWidth = 0.0f;
         float ActiveLinkWidth = 0.0f;
         float NodeControlWidth = 0.0f;
     };

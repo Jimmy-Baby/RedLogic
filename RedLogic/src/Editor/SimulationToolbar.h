@@ -2,6 +2,7 @@
 
 #include "Editor/SimulationPlayback.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -18,11 +19,13 @@ namespace RedLogic
         void Reset(Simulator* simulator);
         [[nodiscard]] std::string_view StatusText(const Simulator* simulator) const;
         [[nodiscard]] bool IsRunning() const noexcept;
+        [[nodiscard]] std::uint64_t PresentationRevision() const noexcept;
         void OnSimulatorReplaced(std::string statusMessage = {});
 
     private:
         SimulationPlayback Playback_;
         int PlaybackSpeedIndex_ = 2;
         std::string StatusMessage_;
+        std::uint64_t PresentationRevision_ = 0;
     };
 }

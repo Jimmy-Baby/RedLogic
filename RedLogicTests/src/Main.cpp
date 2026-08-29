@@ -29,6 +29,7 @@ bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
+bool VisualShowcaseDocumentTest();
 bool ConnectionDirectionValidationTest();
 bool ConnectionPortDefinitionValidationTest();
 bool ConnectionSignalKindValidationTest();
@@ -84,6 +85,7 @@ int main()
         TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
         TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
+        TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
         TestHarness::TestCase { "Connection direction validation", ConnectionDirectionValidationTest },
         TestHarness::TestCase { "Connection component port validation", ConnectionPortDefinitionValidationTest },
         TestHarness::TestCase { "Connection signal kind validation", ConnectionSignalKindValidationTest },

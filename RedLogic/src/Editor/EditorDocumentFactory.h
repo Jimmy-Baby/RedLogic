@@ -5,4 +5,5 @@
 namespace RedLogic
 {
     [[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
+    [[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
 }

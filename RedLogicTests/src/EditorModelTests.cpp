@@ -80,3 +80,65 @@ bool StartupCircuitDocumentTest()
         && leverPosition != nullptr && *leverPosition == RedLogic::NodePosition { 80.0f, 80.0f }
         && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition { 360.0f, 80.0f };
 }
+
+bool VisualShowcaseDocumentTest()
+{
+    const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+
+    if (root == nullptr || root->Graph.Nodes().size() != 6 || root->Graph.Connections().size() != 3)
+    {
+        return false;
+    }
+
+    bool hasOffLever = false;
+    bool hasOnLever = false;
+    bool hasMediumSource = false;
+    bool hasInactiveConnection = false;
+    bool hasFullConnection = false;
+    bool hasAttenuatedConnection = false;
+
+    for (const auto& [nodeId, component] : root->Graph.Nodes())
+    {
+        static_cast<void>(nodeId);
+
+        if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lever"))
+        {
+            const bool initialState = component.PropertyValues().at("initialState").Get<bool>();
+            hasOffLever |= !initialState;
+            hasOnLever |= initialState;
+        }
+        else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.constant"))
+        {
+            hasMediumSource = component.PropertyValues().at("strength") == RedLogic::PropertyValue(11);
+        }
+    }
+
+    for (const auto& [connectionId, connection] : root->Graph.Connections())
+    {
+        static_cast<void>(connectionId);
+        const RedLogic::ComponentInstance* const source = root->Graph.FindNode(connection.SourceNodeId());
+
+        if (source == nullptr)
+        {
+            return false;
+        }
+
+        if (source->DisplayLabel() == "Lever - OFF")
+        {
+            hasInactiveConnection = connection.Attenuation() == 0;
+        }
+        else if (source->DisplayLabel() == "Lever - ON")
+        {
+            hasFullConnection = connection.Attenuation() == 0;
+        }
+        else if (source->DisplayLabel() == "Signal - 11")
+        {
+            hasAttenuatedConnection = connection.Attenuation() == 5;
+        }
+    }
+
+    return !document.IsDirty() && document.Name() == "Visual Showcase"
+        && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection
+        && hasFullConnection && hasAttenuatedConnection;
+}

@@ -5,9 +5,12 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 struct ImNodesEditorContext;
 struct ImVec2;
@@ -23,7 +26,8 @@ namespace RedLogic
         void OnDocumentStateRestored() noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
             const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
-            EditorIdRegistry& editorIds, Simulator* simulator, bool deleteRequested);
+            EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
+            bool deleteRequested);
         [[nodiscard]] std::string_view StatusText() const noexcept;
         [[nodiscard]] bool StatusIsError() const noexcept;
 
@@ -43,6 +47,28 @@ namespace RedLogic
         void RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
             EditorIdRegistry& editorIds, Simulator* simulator);
         void RenderUnknownNode(const ComponentInstance& component, EditorIdRegistry& editorIds);
+        void RenderConnectionPulse(ConnectionId connectionId, int editorConnectionId,
+            const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+        void RenderConnectionTooltip(const CircuitGraph& graph, const EditorIdRegistry& editorIds,
+            Simulator* simulator) const;
+        void RenderSelectionBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum,
+            const EditorIdRegistry& editorIds);
+        void PrunePresentationState(const CircuitGraph& graph);
+
+        struct NodePresentationState final
+        {
+            float DisplayedStrength = 0.0f;
+            float LeverAngle = 0.0f;
+            bool Initialized = false;
+        };
+
+        struct ConnectionPresentationState final
+        {
+            int DeliveredStrength = 0;
+            int PulseStrength = 0;
+            double PulseStartedAt = -1.0;
+            bool Initialized = false;
+        };
 
         std::optional<ComponentTypeId> PlacementTypeId_;
         std::optional<NodePosition> ContextMenuPosition_;
@@ -50,6 +76,14 @@ namespace RedLogic
         std::string ConnectionFeedback_;
         double ConnectionFeedbackExpiresAt_ = 0.0;
         ModuleId ActiveModuleId_;
+        std::map<NodeId, NodePresentationState> NodePresentationStates_;
+        std::map<ConnectionId, ConnectionPresentationState> ConnectionPresentationStates_;
+        std::vector<NodeMove> NodeMovesScratch_;
+        std::vector<int> SelectedNodeIdsScratch_;
+        std::vector<int> SelectedLinkIdsScratch_;
+        std::vector<NodeId> NodeIdsScratch_;
+        std::vector<ConnectionId> ConnectionIdsScratch_;
+        std::uint64_t PresentationRevision_ = 0;
         bool ForcePositionReload_ = false;
     };
 }

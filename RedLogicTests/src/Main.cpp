@@ -67,6 +67,10 @@ bool SimulationZeroDelayOscillationTest();
 bool SimulationSameTickPropagationLimitTest();
 bool SimulationQueuedEventLimitTest();
 bool SimulationInvalidRuntimeEventTargetTest();
+bool SimulationModulePortMappingTest();
+bool SimulationModuleInstancesHaveIndependentStateTest();
+bool SimulationNestedModuleTest();
+bool SimulationModuleInterfaceChangeDetectionTest();
 bool SimulationRecursiveModuleDefinitionTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInLeverToLampTest();
@@ -196,6 +200,12 @@ int main()
         TestHarness::TestCase { "Simulation queued-event limit", SimulationQueuedEventLimitTest },
         TestHarness::TestCase { "Simulation invalid runtime event target",
             SimulationInvalidRuntimeEventTargetTest },
+        TestHarness::TestCase { "Module instance port mapping", SimulationModulePortMappingTest },
+        TestHarness::TestCase { "Module instances have independent runtime state",
+            SimulationModuleInstancesHaveIndependentStateTest },
+        TestHarness::TestCase { "Nested module simulation", SimulationNestedModuleTest },
+        TestHarness::TestCase { "Module interface change detection",
+            SimulationModuleInterfaceChangeDetectionTest },
         TestHarness::TestCase { "Simulation recursive module definition",
             SimulationRecursiveModuleDefinitionTest }
     };

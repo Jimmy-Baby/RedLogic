@@ -482,8 +482,9 @@ namespace RedLogic::PersistenceDetail
         }
     }
 
-    void ValidateConnections(const ModuleDefinition& module, const ComponentRegistry& componentRegistry,
-        const std::string& path, std::vector<PersistenceError>& errors)
+    void ValidateConnections(const CircuitDocument& document, const ModuleDefinition& module,
+        const ComponentRegistry& componentRegistry, const std::string& path,
+        std::vector<PersistenceError>& errors)
     {
         using EndpointKey = std::pair<NodeId, PortKey>;
         std::map<EndpointKey, std::size_t> incomingCounts;
@@ -535,12 +536,28 @@ namespace RedLogic::PersistenceDetail
                 continue;
             }
 
-            const ComponentDefinition* const sourceDefinition = componentRegistry.Find(source->TypeId());
-            const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destination->TypeId());
             const PortDefinition* sourcePort = nullptr;
             const PortDefinition* destinationPort = nullptr;
+            bool sourceModulePort = false;
+            bool destinationModulePort = false;
 
-            if (sourceDefinition != nullptr)
+            if (source->ReferencedModuleId().has_value())
+            {
+                const ModuleDefinition* const referenced = document.FindModule(*source->ReferencedModuleId());
+                sourceModulePort = referenced != nullptr
+                    && std::ranges::find(referenced->Outputs, connection.SourcePortKey())
+                        != referenced->Outputs.end();
+
+                if (!sourceModulePort)
+                {
+                    AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port",
+                        "Port '" + connection.SourcePortKey().Value()
+                        + "' is not an output of referenced module "
+                        + std::to_string(source->ReferencedModuleId()->Value()));
+                }
+            }
+            else if (const ComponentDefinition* const sourceDefinition = componentRegistry.Find(source->TypeId());
+                sourceDefinition != nullptr)
             {
                 sourcePort = FindPort(sourceDefinition->Outputs, connection.SourcePortKey());
 
@@ -552,7 +569,25 @@ namespace RedLogic::PersistenceDetail
                 }
             }
 
-            if (destinationDefinition != nullptr)
+            if (destination->ReferencedModuleId().has_value())
+            {
+                const ModuleDefinition* const referenced = document.FindModule(
+                    *destination->ReferencedModuleId());
+                destinationModulePort = referenced != nullptr
+                    && std::ranges::find(referenced->Inputs, connection.DestinationPortKey())
+                        != referenced->Inputs.end();
+
+                if (!destinationModulePort)
+                {
+                    AddError(errors, EPersistenceErrorCode::InvalidDocument,
+                        connectionPath + ".destination.port", "Port '"
+                            + connection.DestinationPortKey().Value()
+                            + "' is not an input of referenced module "
+                            + std::to_string(destination->ReferencedModuleId()->Value()));
+                }
+            }
+            else if (const ComponentDefinition* const destinationDefinition = componentRegistry.Find(
+                destination->TypeId()); destinationDefinition != nullptr)
             {
                 destinationPort = FindPort(destinationDefinition->Inputs, connection.DestinationPortKey());
 
@@ -571,12 +606,13 @@ namespace RedLogic::PersistenceDetail
                     "Connection endpoint signal kinds are incompatible");
             }
 
-            if (destinationPort != nullptr)
+            if (destinationPort != nullptr || destinationModulePort)
             {
                 const EndpointKey destinationKey { connection.DestinationNodeId(), connection.DestinationPortKey() };
                 const std::size_t incomingCount = ++incomingCounts[destinationKey];
 
-                if (incomingCount > 1 && destinationPort->Multiplicity == EConnectionMultiplicity::Single)
+                if (incomingCount > 1 && (destinationModulePort
+                    || destinationPort->Multiplicity == EConnectionMultiplicity::Single))
                 {
                     AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination",
                         "Component input accepts only one incoming connection");
@@ -1077,7 +1113,7 @@ namespace RedLogic
                 }
             }
 
-            ValidateConnections(module, componentRegistry, modulePath, errors);
+            ValidateConnections(document, module, componentRegistry, modulePath, errors);
         }
 
         for (const auto& [moduleId, positions] : document.EditorMetadata().NodePositions())

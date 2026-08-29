@@ -22,6 +22,7 @@ namespace RedLogic
         MissingRuntimeBehavior,
         RuntimeBehaviorCreationFailed,
         MissingConnectionEndpoint,
+        InvalidModuleInterface,
         RecursiveModuleDefinition,
         RuntimeIndexCapacityExceeded
     };

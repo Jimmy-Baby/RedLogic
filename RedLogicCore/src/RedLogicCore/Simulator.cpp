@@ -30,6 +30,7 @@ namespace RedLogic
         }
 
         InputSignals_.assign(Circuit_.Inputs_.size(), SignalStrength(0));
+        ExternalInputSignals_.assign(Circuit_.Inputs_.size(), SignalStrength(0));
         OutputSignals_.assign(Circuit_.Outputs_.size(), SignalStrength(0));
         ComponentDirty_.assign(Circuit_.Components_.size(), false);
         ComponentEvaluationCounts_.assign(Circuit_.Components_.size(), 0);
@@ -54,6 +55,7 @@ namespace RedLogic
         EventQueue_.Clear();
         DirtyComponents_.clear();
         std::fill(InputSignals_.begin(), InputSignals_.end(), SignalStrength(0));
+        std::fill(ExternalInputSignals_.begin(), ExternalInputSignals_.end(), SignalStrength(0));
         std::fill(OutputSignals_.begin(), OutputSignals_.end(), SignalStrength(0));
         std::fill(ComponentDirty_.begin(), ComponentDirty_.end(), false);
 
@@ -177,6 +179,15 @@ namespace RedLogic
         return OutputSignals_[output->second];
     }
 
+    std::optional<SignalStrength> Simulator::OutputSignal(const RuntimePath& path,
+        const PortKey& port) const noexcept
+    {
+        const auto output = Circuit_.PathOutputLookup_.find({ path, port });
+
+        return output == Circuit_.PathOutputLookup_.end()
+            ? std::nullopt : std::optional<SignalStrength>(OutputSignals_[output->second]);
+    }
+
     std::optional<SignalStrength> Simulator::ResolvedInputSignal(const NodeId nodeId,
         const PortKey& port) const noexcept
     {
@@ -190,6 +201,49 @@ namespace RedLogic
         return InputSignals_[input->second];
     }
 
+    std::optional<SignalStrength> Simulator::ResolvedInputSignal(const RuntimePath& path,
+        const PortKey& port) const noexcept
+    {
+        const auto input = Circuit_.PathInputLookup_.find({ path, port });
+
+        return input == Circuit_.PathInputLookup_.end()
+            ? std::nullopt : std::optional<SignalStrength>(InputSignals_[input->second]);
+    }
+
+    std::optional<SignalStrength> Simulator::ModuleOutputSignal(const PortKey& port) const noexcept
+    {
+        const auto output = Circuit_.ModuleOutputLookup_.find(port);
+
+        return output == Circuit_.ModuleOutputLookup_.end()
+            ? std::nullopt : std::optional<SignalStrength>(OutputSignals_[output->second]);
+    }
+
+    SimulationResult Simulator::SetModuleInputSignal(const PortKey& port, const SignalStrength value)
+    {
+        if (Status_ != ESimulationStatus::Stable)
+        {
+            return Result(Status_);
+        }
+
+        const auto input = Circuit_.ModuleInputLookup_.find(port);
+
+        if (input == Circuit_.ModuleInputLookup_.end())
+        {
+            return Result(ESimulationStatus::InvalidUserActionTarget);
+        }
+
+        if (ExternalInputSignals_[input->second] == value)
+        {
+            return Result(Status_);
+        }
+
+        ExternalInputSignals_[input->second] = value;
+        BeginSettlingAttempt();
+        ResolveInput(input->second);
+
+        return SettleCurrentTick();
+    }
+
     std::optional<bool> Simulator::ComponentPoweredState(const NodeId nodeId) const noexcept
     {
         const auto component = Circuit_.ComponentLookup_.find(nodeId);
@@ -200,6 +254,14 @@ namespace RedLogic
         }
 
         return Circuit_.Components_[component->second].Behavior->PoweredState();
+    }
+
+    std::optional<bool> Simulator::ComponentPoweredState(const RuntimePath& path) const noexcept
+    {
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        return component == Circuit_.PathComponentLookup_.end()
+            ? std::nullopt : Circuit_.Components_[component->second].Behavior->PoweredState();
     }
 
     std::optional<PendingTransitionState> Simulator::ComponentPendingTransition(
@@ -215,6 +277,15 @@ namespace RedLogic
         return Circuit_.Components_[component->second].Behavior->PendingTransition();
     }
 
+    std::optional<PendingTransitionState> Simulator::ComponentPendingTransition(
+        const RuntimePath& path) const noexcept
+    {
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        return component == Circuit_.PathComponentLookup_.end()
+            ? std::nullopt : Circuit_.Components_[component->second].Behavior->PendingTransition();
+    }
+
     SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserAction action)
     {
         if (Status_ != ESimulationStatus::Stable)
@@ -225,6 +296,34 @@ namespace RedLogic
         const auto component = Circuit_.ComponentLookup_.find(nodeId);
 
         if (component == Circuit_.ComponentLookup_.end())
+        {
+            return Result(ESimulationStatus::InvalidUserActionTarget);
+        }
+
+        BeginSettlingAttempt();
+        ComponentRuntimeContext context(*this, component->second);
+        const bool applied = Circuit_.Components_[component->second].Behavior->ApplyUserAction(context, action);
+
+        if (!applied)
+        {
+            return Result(ESimulationStatus::UnsupportedUserAction);
+        }
+
+        Status_ = ESimulationStatus::Stable;
+
+        return SettleCurrentTick();
+    }
+
+    SimulationResult Simulator::ApplyUserAction(const RuntimePath& path, const EComponentUserAction action)
+    {
+        if (Status_ != ESimulationStatus::Stable)
+        {
+            return Result(Status_);
+        }
+
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        if (component == Circuit_.PathComponentLookup_.end())
         {
             return Result(ESimulationStatus::InvalidUserActionTarget);
         }
@@ -278,6 +377,41 @@ namespace RedLogic
         return SettleCurrentTick();
     }
 
+    SimulationResult Simulator::SetConnectionAttenuation(const RuntimeConnectionPath& path,
+        const int attenuation)
+    {
+        if (Status_ != ESimulationStatus::Stable)
+        {
+            return Result(Status_);
+        }
+
+        if (attenuation < 0 || attenuation > SignalStrength::KMaximum)
+        {
+            return Result(ESimulationStatus::InvalidAttenuation);
+        }
+
+        const auto connection = Circuit_.PathConnectionLookup_.find(path);
+
+        if (connection == Circuit_.PathConnectionLookup_.end())
+        {
+            return Result(ESimulationStatus::InvalidConnectionTarget);
+        }
+
+        CompiledCircuit::Connection& runtimeConnection = Circuit_.Connections_[connection->second];
+        const auto nextAttenuation = static_cast<std::uint8_t>(attenuation);
+
+        if (runtimeConnection.Attenuation == nextAttenuation)
+        {
+            return Result(Status_);
+        }
+
+        runtimeConnection.Attenuation = nextAttenuation;
+        BeginSettlingAttempt();
+        ResolveInput(runtimeConnection.DestinationInput);
+
+        return SettleCurrentTick();
+    }
+
     std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId,
         const std::uint32_t channel)
     {
@@ -292,11 +426,40 @@ namespace RedLogic
         return BeginEventGeneration(component->second, channel);
     }
 
+    std::optional<EventGeneration> Simulator::BeginEventGeneration(const RuntimePath& path,
+        const std::uint32_t channel)
+    {
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        if (component == Circuit_.PathComponentLookup_.end()
+            || channel >= EventGenerations_[component->second].size())
+        {
+            return std::nullopt;
+        }
+
+        return BeginEventGeneration(component->second, channel);
+    }
+
     bool Simulator::CancelEventGeneration(const NodeId nodeId, const std::uint32_t channel)
     {
         const auto component = Circuit_.ComponentLookup_.find(nodeId);
 
         if (component == Circuit_.ComponentLookup_.end()
+            || channel >= EventGenerations_[component->second].size())
+        {
+            return false;
+        }
+
+        CancelEventGeneration(component->second, channel);
+
+        return true;
+    }
+
+    bool Simulator::CancelEventGeneration(const RuntimePath& path, const std::uint32_t channel)
+    {
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        if (component == Circuit_.PathComponentLookup_.end()
             || channel >= EventGenerations_[component->second].size())
         {
             return false;
@@ -344,6 +507,75 @@ namespace RedLogic
             diagnostic.Tick = CurrentTick_;
             diagnostic.AffectedModules.push_back(Circuit_.Module_);
             diagnostic.AffectedNodes.push_back(nodeId);
+            ReportFailure(ESimulationStatus::InvalidEventTime, std::move(diagnostic));
+
+            return Result(ESimulationStatus::InvalidEventTime);
+        }
+
+        if (!QueueEvent({ scheduledTick, 0, component->second, channel, generation, payload }, component->second))
+        {
+            return Result(Status_);
+        }
+
+        if (scheduledTick == CurrentTick_)
+        {
+            BeginSettlingAttempt();
+            Status_ = ESimulationStatus::Stable;
+
+            return SettleCurrentTick();
+        }
+
+        return Result(Status_);
+    }
+
+    SimulationResult Simulator::ScheduleEvent(const RuntimePath& path, const SimulationTick scheduledTick,
+        const std::uint32_t channel, const EventGeneration generation, const SignalStrength payload)
+    {
+        if (Status_ != ESimulationStatus::Stable)
+        {
+            return Result(Status_);
+        }
+
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+        const NodeId nodeId = path.Nodes.empty() ? NodeId {} : path.Nodes.back();
+
+        if (component == Circuit_.PathComponentLookup_.end()
+            || channel >= EventGenerations_[component->second].size())
+        {
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
+            diagnostic.Summary = "Event targets an invalid runtime path";
+            diagnostic.Explanation = "An event targeted runtime path '" + path.ToString()
+                + "' or an event channel absent from the compiled circuit. Rebuild the simulation after topology changes.";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+
+            if (nodeId.Value() != 0)
+            {
+                diagnostic.AffectedNodes.push_back(nodeId);
+            }
+
+            ReportFailure(ESimulationStatus::InvalidEventTarget, std::move(diagnostic));
+
+            return Result(ESimulationStatus::InvalidEventTarget);
+        }
+
+        if (scheduledTick < CurrentTick_)
+        {
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
+            diagnostic.Summary = "Event was scheduled in the past";
+            diagnostic.Explanation = "Runtime path '" + path.ToString() + "' scheduled an event for tick "
+                + std::to_string(scheduledTick.Value()) + " while the simulator was at tick "
+                + std::to_string(CurrentTick_.Value()) + ".";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+
+            if (nodeId.Value() != 0)
+            {
+                diagnostic.AffectedNodes.push_back(nodeId);
+            }
+
             ReportFailure(ESimulationStatus::InvalidEventTime, std::move(diagnostic));
 
             return Result(ESimulationStatus::InvalidEventTime);
@@ -645,7 +877,7 @@ namespace RedLogic
 
     void Simulator::ResolveInput(const CompiledCircuit::RuntimePortIndex input)
     {
-        SignalStrength resolved(0);
+        SignalStrength resolved = ExternalInputSignals_[input];
 
         for (const CompiledCircuit::RuntimeConnectionIndex connectionIndex : Circuit_.Inputs_[input].Drivers)
         {

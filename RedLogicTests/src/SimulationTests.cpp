@@ -1676,6 +1676,296 @@ bool SimulationInvalidRuntimeEventTargetTest()
         && simulator->StopExplanation().find("Rebuild the simulation") != std::string_view::npos;
 }
 
+bool SimulationModulePortMappingTest()
+{
+    constexpr RedLogic::ModuleId KRootModuleId { 1 };
+    constexpr RedLogic::ModuleId KChildModuleId { 2 };
+    constexpr RedLogic::NodeId KLeftSource { 1 };
+    constexpr RedLogic::NodeId KRightSource { 2 };
+    constexpr RedLogic::NodeId KInstance { 10 };
+    RedLogic::CircuitDocument document("Module port mapping", { "redlogic.circuit", 1 }, KRootModuleId);
+    RedLogic::ModuleDefinition child;
+    child.Name = "Two channels";
+    child.Inputs = { RedLogic::PortKey("left"), RedLogic::PortKey("right") };
+    child.Outputs = { RedLogic::PortKey("leftOut"), RedLogic::PortKey("rightOut") };
+    bool ready = child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20),
+        RedLogic::ComponentTypeId("redlogic.module-input"), "right"));
+    ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(21),
+        RedLogic::ComponentTypeId("redlogic.module-input"), "left"));
+    ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(22),
+        RedLogic::ComponentTypeId("redlogic.module-output"), "rightOut"));
+    ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(23),
+        RedLogic::ComponentTypeId("redlogic.module-output"), "leftOut"));
+    ready &= child.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100),
+        RedLogic::NodeId(21), RedLogic::PortKey("output"), RedLogic::NodeId(23),
+        RedLogic::PortKey("input"), 0));
+    ready &= child.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101),
+        RedLogic::NodeId(20), RedLogic::PortKey("output"), RedLogic::NodeId(22),
+        RedLogic::PortKey("input"), 0));
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    RedLogic::ComponentPropertyValues leftProperties;
+    leftProperties.try_emplace("strength", RedLogic::PropertyValue(5));
+    RedLogic::ComponentPropertyValues rightProperties;
+    rightProperties.try_emplace("strength", RedLogic::PropertyValue(12));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KLeftSource,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Left", std::move(leftProperties)));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRightSource,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Right", std::move(rightProperties)));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstance,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Channels", {}, KChildModuleId));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KLeftSource,
+        RedLogic::PortKey("output"), KInstance, RedLogic::PortKey("left"), 0));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KRightSource,
+        RedLogic::PortKey("output"), KInstance, RedLogic::PortKey("right"), 0));
+    ready &= document.AddModule(KRootModuleId, std::move(root));
+    ready &= document.AddModule(KChildModuleId, std::move(child));
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    RedLogic::CircuitCompiler compiler(registry);
+    ready &= RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+    RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+    if (!ready || !compilation.Succeeded())
+    {
+        return false;
+    }
+
+    RedLogic::Simulator simulator(compilation.TakeCircuit());
+
+    return simulator.Reset().Succeeded()
+        && HasSignal(simulator.OutputSignal(KInstance, RedLogic::PortKey("leftOut")), 5)
+        && HasSignal(simulator.OutputSignal(KInstance, RedLogic::PortKey("rightOut")), 12)
+        && HasSignal(simulator.ResolvedInputSignal(KInstance, RedLogic::PortKey("left")), 5)
+        && HasSignal(simulator.ResolvedInputSignal(KInstance, RedLogic::PortKey("right")), 12);
+}
+
+bool SimulationModuleInstancesHaveIndependentStateTest()
+{
+    constexpr RedLogic::ModuleId KRootModuleId { 1 };
+    constexpr RedLogic::ModuleId KNotModuleId { 2 };
+    constexpr RedLogic::NodeId KSourceA { 1 };
+    constexpr RedLogic::NodeId KSourceB { 2 };
+    constexpr RedLogic::NodeId KInstanceA { 10 };
+    constexpr RedLogic::NodeId KInstanceB { 11 };
+    constexpr RedLogic::NodeId KModuleInput { 20 };
+    constexpr RedLogic::NodeId KTorch { 21 };
+    constexpr RedLogic::NodeId KModuleOutput { 22 };
+    RedLogic::CircuitDocument document("Two NOT instances", { "redlogic.circuit", 1 }, KRootModuleId);
+    RedLogic::ModuleDefinition notModule;
+    notModule.Name = "NOT";
+    notModule.Inputs = { RedLogic::PortKey("in") };
+    notModule.Outputs = { RedLogic::PortKey("out") };
+    bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleInput,
+        RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+    ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KTorch,
+        RedLogic::ComponentTypeId("redlogic.torch"), "NOT"));
+    ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleOutput,
+        RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+    ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), KModuleInput,
+        RedLogic::PortKey("output"), KTorch, RedLogic::PortKey("input"), 0));
+    ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), KTorch,
+        RedLogic::PortKey("output"), KModuleOutput, RedLogic::PortKey("input"), 0));
+
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    RedLogic::ComponentPropertyValues sourceBProperties;
+    sourceBProperties.try_emplace("initialState", RedLogic::PropertyValue(true));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSourceA,
+        RedLogic::ComponentTypeId("redlogic.lever"), "A"));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSourceB,
+        RedLogic::ComponentTypeId("redlogic.lever"), "B", std::move(sourceBProperties)));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceA,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "NOT A", {}, KNotModuleId));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceB,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "NOT B", {}, KNotModuleId));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KSourceA,
+        RedLogic::PortKey("output"), KInstanceA, RedLogic::PortKey("in"), 0));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KSourceB,
+        RedLogic::PortKey("output"), KInstanceB, RedLogic::PortKey("in"), 0));
+    ready &= document.AddModule(KRootModuleId, std::move(root));
+    ready &= document.AddModule(KNotModuleId, std::move(notModule));
+
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    RedLogic::CircuitCompiler compiler(registry);
+    ready &= RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+    RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+    if (!ready || !compilation.Succeeded() || compilation.Circuit() == nullptr)
+    {
+        return false;
+    }
+
+    const RedLogic::CompiledCircuit& compiled = *compilation.Circuit();
+    const std::array expectedPaths
+    {
+        RedLogic::RuntimePath { { KSourceA } },
+        RedLogic::RuntimePath { { KSourceB } },
+        RedLogic::RuntimePath { { KInstanceA, KModuleInput } },
+        RedLogic::RuntimePath { { KInstanceA, KTorch } },
+        RedLogic::RuntimePath { { KInstanceA, KModuleOutput } },
+        RedLogic::RuntimePath { { KInstanceB, KModuleInput } },
+        RedLogic::RuntimePath { { KInstanceB, KTorch } },
+        RedLogic::RuntimePath { { KInstanceB, KModuleOutput } }
+    };
+
+    if (compiled.ComponentCount() != expectedPaths.size())
+    {
+        return false;
+    }
+
+    for (std::size_t index = 0; index < expectedPaths.size(); ++index)
+    {
+        const RedLogic::RuntimePath* const path = compiled.ComponentPath(index);
+
+        if (path == nullptr || *path != expectedPaths[index])
+        {
+            return false;
+        }
+    }
+
+    RedLogic::Simulator simulator(compilation.TakeCircuit());
+
+    if (!simulator.Reset().Succeeded() || !simulator.AdvanceTicks(2).Succeeded()
+        || !HasSignal(simulator.OutputSignal(KInstanceA, RedLogic::PortKey("out")), 15)
+        || !HasSignal(simulator.OutputSignal(KInstanceB, RedLogic::PortKey("out")), 0)
+        || simulator.ComponentPoweredState(RedLogic::RuntimePath { { KInstanceA, KTorch } }) != true
+        || simulator.ComponentPoweredState(RedLogic::RuntimePath { { KInstanceB, KTorch } }) != false)
+    {
+        return false;
+    }
+
+    return simulator.ApplyUserAction(KSourceA, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        && simulator.AdvanceTicks(2).Succeeded()
+        && HasSignal(simulator.OutputSignal(KInstanceA, RedLogic::PortKey("out")), 0)
+        && HasSignal(simulator.OutputSignal(KInstanceB, RedLogic::PortKey("out")), 0);
+}
+
+bool SimulationNestedModuleTest()
+{
+    constexpr RedLogic::ModuleId KRootModuleId { 1 };
+    constexpr RedLogic::ModuleId KNotModuleId { 2 };
+    constexpr RedLogic::ModuleId KWrapperModuleId { 3 };
+    constexpr RedLogic::NodeId KRootInput { 1 };
+    constexpr RedLogic::NodeId KRootInstance { 10 };
+    constexpr RedLogic::NodeId KRootOutput { 2 };
+    constexpr RedLogic::NodeId KNotInput { 20 };
+    constexpr RedLogic::NodeId KTorch { 21 };
+    constexpr RedLogic::NodeId KNotOutput { 22 };
+    constexpr RedLogic::NodeId KWrapperInput { 30 };
+    constexpr RedLogic::NodeId KNestedInstance { 31 };
+    constexpr RedLogic::NodeId KWrapperOutput { 32 };
+    RedLogic::CircuitDocument document("Nested module", { "redlogic.circuit", 1 }, KRootModuleId);
+    RedLogic::ModuleDefinition notModule;
+    notModule.Name = "NOT";
+    notModule.Inputs = { RedLogic::PortKey("in") };
+    notModule.Outputs = { RedLogic::PortKey("out") };
+    bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotInput,
+        RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+    ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KTorch,
+        RedLogic::ComponentTypeId("redlogic.torch"), "NOT"));
+    ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotOutput,
+        RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+    ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), KNotInput,
+        RedLogic::PortKey("output"), KTorch, RedLogic::PortKey("input"), 0));
+    ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), KTorch,
+        RedLogic::PortKey("output"), KNotOutput, RedLogic::PortKey("input"), 0));
+
+    RedLogic::ModuleDefinition wrapper;
+    wrapper.Name = "Wrapper";
+    wrapper.Inputs = { RedLogic::PortKey("in") };
+    wrapper.Outputs = { RedLogic::PortKey("out") };
+    ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperInput,
+        RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+    ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KNestedInstance,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Nested NOT", {}, KNotModuleId));
+    ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperOutput,
+        RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+    ready &= wrapper.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(200), KWrapperInput,
+        RedLogic::PortKey("output"), KNestedInstance, RedLogic::PortKey("in"), 0));
+    ready &= wrapper.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(201), KNestedInstance,
+        RedLogic::PortKey("out"), KWrapperOutput, RedLogic::PortKey("input"), 0));
+
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    root.Inputs = { RedLogic::PortKey("in") };
+    root.Outputs = { RedLogic::PortKey("out") };
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootInput,
+        RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootOutput,
+        RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootInstance,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Wrapper", {}, KWrapperModuleId));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KRootInput,
+        RedLogic::PortKey("output"), KRootInstance, RedLogic::PortKey("in"), 0));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KRootInstance,
+        RedLogic::PortKey("out"), KRootOutput, RedLogic::PortKey("input"), 0));
+    ready &= document.AddModule(KRootModuleId, std::move(root));
+    ready &= document.AddModule(KNotModuleId, std::move(notModule));
+    ready &= document.AddModule(KWrapperModuleId, std::move(wrapper));
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    RedLogic::CircuitCompiler compiler(registry);
+    ready &= RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+    RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+    if (!ready || !compilation.Succeeded() || compilation.Circuit()->ModuleInputCount() != 1
+        || compilation.Circuit()->ModuleOutputCount() != 1)
+    {
+        return false;
+    }
+
+    RedLogic::Simulator simulator(compilation.TakeCircuit());
+    const RedLogic::RuntimePath nestedTorch { { KRootInstance, KNestedInstance, KTorch } };
+
+    return simulator.Reset().Succeeded()
+        && HasSignal(simulator.ModuleOutputSignal(RedLogic::PortKey("out")), 15)
+        && simulator.ComponentPoweredState(nestedTorch) == true
+        && simulator.SetModuleInputSignal(RedLogic::PortKey("in"), RedLogic::SignalStrength(15)).Succeeded()
+        && simulator.AdvanceTicks(2).Succeeded()
+        && HasSignal(simulator.ModuleOutputSignal(RedLogic::PortKey("out")), 0)
+        && simulator.ComponentPoweredState(nestedTorch) == false;
+}
+
+bool SimulationModuleInterfaceChangeDetectionTest()
+{
+    constexpr RedLogic::ModuleId KRootModuleId { 1 };
+    constexpr RedLogic::ModuleId KChildModuleId { 2 };
+    constexpr RedLogic::NodeId KSource { 1 };
+    constexpr RedLogic::NodeId KInstance { 10 };
+    RedLogic::CircuitDocument document("Changed interface", { "redlogic.circuit", 1 }, KRootModuleId);
+    RedLogic::ModuleDefinition child;
+    child.Name = "Child";
+    child.Inputs = { RedLogic::PortKey("renamed") };
+    bool ready = child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20),
+        RedLogic::ComponentTypeId("redlogic.module-input"), "renamed"));
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSource,
+        RedLogic::ComponentTypeId("redlogic.constant"), "Source"));
+    ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstance,
+        RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, KChildModuleId));
+    ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KSource,
+        RedLogic::PortKey("output"), KInstance, RedLogic::PortKey("in"), 0));
+    ready &= document.AddModule(KRootModuleId, std::move(root));
+    ready &= document.AddModule(KChildModuleId, std::move(child));
+    RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    RedLogic::CircuitCompiler compiler(registry);
+    ready &= RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+    const RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+    const auto& diagnostics = compilation.Diagnostics().Items();
+    const RedLogic::EConnectionValidationError validation = document.ValidateConnection(KRootModuleId,
+        KSource, RedLogic::PortKey("output"), KInstance, RedLogic::PortKey("in"), 0, registry);
+
+    return ready && !compilation.Succeeded()
+        && compilation.Error() == RedLogic::ECircuitCompileError::MissingConnectionEndpoint
+        && validation == RedLogic::EConnectionValidationError::MissingDestinationPort
+        && diagnostics.size() == 1
+        && diagnostics.front().AffectedModules == std::vector<RedLogic::ModuleId> { KRootModuleId }
+        && diagnostics.front().AffectedNodes == std::vector<RedLogic::NodeId> { KInstance }
+        && diagnostics.front().AffectedConnections
+            == std::vector<RedLogic::ConnectionId> { RedLogic::ConnectionId(1) }
+        && diagnostics.front().Explanation.find("interface may have changed") != std::string::npos;
+}
+
 bool SimulationRecursiveModuleDefinitionTest()
 {
     constexpr RedLogic::ModuleId KRootModuleId { 1 };

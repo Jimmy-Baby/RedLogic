@@ -295,6 +295,10 @@ namespace RedLogic
             { MakePort("input", "Input", "Signal published by the containing module output.", multiple) }, {},
             { MakeLabelProperty("Output") }, EComponentVisualCategory::ModuleInterface,
             EComponentNodeStyle::Interface, "module-output")));
+        static_cast<void>(registry.Register(MakeDefinition("redlogic.module-instance", "Module Instance",
+            "Modules", "Instantiates a module definition with ports derived from its declared interface.", {}, {},
+            { MakeLabelProperty("Module") }, EComponentVisualCategory::ModuleInterface,
+            EComponentNodeStyle::Standard, "module-instance")));
 
         return registry;
     }

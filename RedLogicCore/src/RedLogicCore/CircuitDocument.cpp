@@ -558,39 +558,88 @@ namespace RedLogic
             return EConnectionValidationError::MissingDestinationNode;
         }
 
-        const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
+        ESignalKind sourceSignalKind = ESignalKind::Redstone;
+        ESignalKind destinationSignalKind = ESignalKind::Redstone;
+        EConnectionMultiplicity destinationMultiplicity = EConnectionMultiplicity::Single;
 
-        if (sourceDefinition == nullptr)
+        if (sourceNode->ReferencedModuleId().has_value())
         {
-            return EConnectionValidationError::MissingSourceComponentDefinition;
+            const ModuleDefinition* const referenced = FindModule(*sourceNode->ReferencedModuleId());
+
+            if (referenced == nullptr)
+            {
+                return EConnectionValidationError::MissingSourceComponentDefinition;
+            }
+
+            if (std::ranges::find(referenced->Outputs, sourcePortKey) == referenced->Outputs.end())
+            {
+                return std::ranges::find(referenced->Inputs, sourcePortKey) == referenced->Inputs.end()
+                    ? EConnectionValidationError::MissingSourcePort
+                    : EConnectionValidationError::SourcePortIsNotOutput;
+            }
+        }
+        else
+        {
+            const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
+
+            if (sourceDefinition == nullptr)
+            {
+                return EConnectionValidationError::MissingSourceComponentDefinition;
+            }
+
+            const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
+
+            if (sourcePort == nullptr)
+            {
+                return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr
+                    ? EConnectionValidationError::MissingSourcePort
+                    : EConnectionValidationError::SourcePortIsNotOutput;
+            }
+
+            sourceSignalKind = sourcePort->SignalKind;
         }
 
-        const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destinationNode->TypeId());
-
-        if (destinationDefinition == nullptr)
+        if (destinationNode->ReferencedModuleId().has_value())
         {
-            return EConnectionValidationError::MissingDestinationComponentDefinition;
+            const ModuleDefinition* const referenced = FindModule(*destinationNode->ReferencedModuleId());
+
+            if (referenced == nullptr)
+            {
+                return EConnectionValidationError::MissingDestinationComponentDefinition;
+            }
+
+            if (std::ranges::find(referenced->Inputs, destinationPortKey) == referenced->Inputs.end())
+            {
+                return std::ranges::find(referenced->Outputs, destinationPortKey) == referenced->Outputs.end()
+                    ? EConnectionValidationError::MissingDestinationPort
+                    : EConnectionValidationError::DestinationPortIsNotInput;
+            }
+        }
+        else
+        {
+            const ComponentDefinition* const destinationDefinition = componentRegistry.Find(
+                destinationNode->TypeId());
+
+            if (destinationDefinition == nullptr)
+            {
+                return EConnectionValidationError::MissingDestinationComponentDefinition;
+            }
+
+            const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs,
+                destinationPortKey);
+
+            if (destinationPort == nullptr)
+            {
+                return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr
+                    ? EConnectionValidationError::MissingDestinationPort
+                    : EConnectionValidationError::DestinationPortIsNotInput;
+            }
+
+            destinationSignalKind = destinationPort->SignalKind;
+            destinationMultiplicity = destinationPort->Multiplicity;
         }
 
-        const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
-
-        if (sourcePort == nullptr)
-        {
-            return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr
-                ? EConnectionValidationError::MissingSourcePort
-                : EConnectionValidationError::SourcePortIsNotOutput;
-        }
-
-        const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
-
-        if (destinationPort == nullptr)
-        {
-            return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr
-                ? EConnectionValidationError::MissingDestinationPort
-                : EConnectionValidationError::DestinationPortIsNotInput;
-        }
-
-        if (sourcePort->SignalKind != destinationPort->SignalKind)
+        if (sourceSignalKind != destinationSignalKind)
         {
             return EConnectionValidationError::IncompatibleSignalKinds;
         }
@@ -615,7 +664,7 @@ namespace RedLogic
             return EConnectionValidationError::DuplicateConnection;
         }
 
-        if (destinationPort->Multiplicity == EConnectionMultiplicity::Single)
+        if (destinationMultiplicity == EConnectionMultiplicity::Single)
         {
             const bool alreadyConnected = std::ranges::any_of(graph.Connections(), [&](const auto& entry)
             {

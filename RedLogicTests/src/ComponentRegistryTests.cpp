@@ -9,7 +9,7 @@
 
 namespace
 {
-    constexpr std::array<std::string_view, 12> KBuiltInTypeIds
+    constexpr std::array<std::string_view, 13> KBuiltInTypeIds
     {
         "redlogic.constant",
         "redlogic.lever",
@@ -22,7 +22,8 @@ namespace
         "redlogic.probe",
         "redlogic.hex-display-4",
         "redlogic.module-input",
-        "redlogic.module-output"
+        "redlogic.module-output",
+        "redlogic.module-instance"
     };
 
     const RedLogic::PropertyDefinition* FindProperty(const RedLogic::ComponentDefinition& definition,

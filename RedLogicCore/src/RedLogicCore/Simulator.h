@@ -66,17 +66,34 @@ namespace RedLogic
         [[nodiscard]] std::string_view StopExplanation() const noexcept;
 
         [[nodiscard]] std::optional<SignalStrength> OutputSignal(NodeId nodeId, const PortKey& port) const noexcept;
+        [[nodiscard]] std::optional<SignalStrength> OutputSignal(const RuntimePath& path,
+            const PortKey& port) const noexcept;
         [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId,
             const PortKey& port) const noexcept;
+        [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(const RuntimePath& path,
+            const PortKey& port) const noexcept;
+        [[nodiscard]] std::optional<SignalStrength> ModuleOutputSignal(const PortKey& port) const noexcept;
+        [[nodiscard]] SimulationResult SetModuleInputSignal(const PortKey& port, SignalStrength value);
         [[nodiscard]] std::optional<bool> ComponentPoweredState(NodeId nodeId) const noexcept;
+        [[nodiscard]] std::optional<bool> ComponentPoweredState(const RuntimePath& path) const noexcept;
         [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(
             NodeId nodeId) const noexcept;
+        [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(
+            const RuntimePath& path) const noexcept;
         [[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
+        [[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, EComponentUserAction action);
         [[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
+        [[nodiscard]] SimulationResult SetConnectionAttenuation(const RuntimeConnectionPath& path,
+            int attenuation);
 
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
+        [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(const RuntimePath& path,
+            std::uint32_t channel);
         [[nodiscard]] bool CancelEventGeneration(NodeId nodeId, std::uint32_t channel);
+        [[nodiscard]] bool CancelEventGeneration(const RuntimePath& path, std::uint32_t channel);
         [[nodiscard]] SimulationResult ScheduleEvent(NodeId nodeId, SimulationTick scheduledTick,
+            std::uint32_t channel, EventGeneration generation, SignalStrength payload);
+        [[nodiscard]] SimulationResult ScheduleEvent(const RuntimePath& path, SimulationTick scheduledTick,
             std::uint32_t channel, EventGeneration generation, SignalStrength payload);
 
     private:
@@ -112,6 +129,7 @@ namespace RedLogic
 
         CompiledCircuit Circuit_;
         std::vector<SignalStrength> InputSignals_;
+        std::vector<SignalStrength> ExternalInputSignals_;
         std::vector<SignalStrength> OutputSignals_;
         std::vector<std::vector<EventGeneration>> EventGenerations_;
         DeterministicEventQueue EventQueue_;

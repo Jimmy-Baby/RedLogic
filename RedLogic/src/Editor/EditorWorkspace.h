@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/ComponentPalette.h"
+#include "Editor/DiagnosticsPanel.h"
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/InspectorPanel.h"
@@ -41,6 +42,7 @@ namespace RedLogic
         void Undo();
         void Redo();
         void SynchronizeSimulation();
+        [[nodiscard]] const SimulationDiagnostics& CurrentDiagnostics() const noexcept;
 
         CircuitDocument Document_;
         ComponentRegistry ComponentRegistry_;
@@ -48,12 +50,14 @@ namespace RedLogic
         std::unique_ptr<Simulator> Simulator_;
         std::optional<CircuitDocument> SimulatedDocument_;
         std::string SimulationError_;
+        SimulationDiagnostics Diagnostics_;
         ImNodesEditorContext* EditorContext_ = nullptr;
         EditorIdRegistry EditorIds_;
         ComponentPalette ComponentPalette_;
         NodeCanvas NodeCanvas_;
         InspectorPanel InspectorPanel_;
         SimulationToolbar SimulationToolbar_;
+        DiagnosticsPanel DiagnosticsPanel_;
         SignalMonitorPanel SignalMonitorPanel_;
         StatusBar StatusBar_;
         float LeftPanelWidth_ = 0.0f;

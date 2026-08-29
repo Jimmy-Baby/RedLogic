@@ -513,7 +513,8 @@ namespace RedLogic
     void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size,
         CircuitDocument& document, const ComponentRegistry& componentRegistry,
         EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* const simulator,
-        const std::uint64_t presentationRevision, const bool deleteRequested)
+        const std::uint64_t presentationRevision, const SimulationDiagnostics& diagnostics,
+        const bool deleteRequested)
     {
         ImNodes::EditorContextSet(editorContext);
         ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -556,6 +557,14 @@ namespace RedLogic
                 }
 
                 const ComponentDefinition* const definition = componentRegistry.Find(component.TypeId());
+                const bool affected = diagnostics.AffectsNode(ActiveModuleId_, nodeId);
+
+                if (affected)
+                {
+                    ImNodes::PushColorStyle(ImNodesCol_NodeOutline,
+                        EditorTheme::Color(EditorTheme::Colors().Error));
+                    ImNodes::PushStyleVar(ImNodesStyleVar_NodeBorderThickness, 3.0F);
+                }
 
                 if (definition == nullptr)
                 {
@@ -564,6 +573,12 @@ namespace RedLogic
                 else
                 {
                     RenderNode(component, *definition, editorIds, simulator);
+                }
+
+                if (affected)
+                {
+                    ImNodes::PopStyleVar();
+                    ImNodes::PopColorStyle();
                 }
             }
 
@@ -603,11 +618,13 @@ namespace RedLogic
 
                 const EditorColors& colors = EditorTheme::Colors();
                 const EditorMetrics& metrics = EditorTheme::Metrics();
-                const ImVec4 baseColor = signalStrength > 0
+                const bool affected = diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
+                const ImVec4 baseColor = affected ? colors.Error : signalStrength > 0
                     ? EditorTheme::SignalColor(signalStrength) : colors.Link;
-                const ImVec4 hoveredColor = signalStrength > 0
+                const ImVec4 hoveredColor = affected ? colors.Error : signalStrength > 0
                     ? EditorTheme::SignalColor(std::min(signalStrength + 3, 15)) : colors.TextSecondary;
-                const float thickness = signalStrength > 0 ? metrics.ActiveLinkWidth : metrics.InactiveLinkWidth;
+                const float thickness = affected ? metrics.ActiveLinkWidth * 1.8F
+                    : signalStrength > 0 ? metrics.ActiveLinkWidth : metrics.InactiveLinkWidth;
 
                 ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(baseColor));
                 ImNodes::PushColorStyle(ImNodesCol_LinkHovered, EditorTheme::Color(hoveredColor));

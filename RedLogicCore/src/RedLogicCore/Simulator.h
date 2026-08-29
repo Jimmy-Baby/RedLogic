@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RedLogicCore/CompiledCircuit.h"
+#include "RedLogicCore/SimulationDiagnostics.h"
 #include "RedLogicCore/SimulationEvent.h"
 
 #include <cstddef>
@@ -15,6 +16,7 @@ namespace RedLogic
     {
         Stable,
         InstabilityDetected,
+        ExcessiveQueuedEvents,
         TickOverflow,
         InvalidEventTarget,
         InvalidEventTime,
@@ -22,6 +24,14 @@ namespace RedLogic
         UnsupportedUserAction,
         InvalidConnectionTarget,
         InvalidAttenuation
+    };
+
+    struct SimulationMetrics final
+    {
+        SimulationTick Tick;
+        std::size_t ProcessedEventCount = 0;
+        std::size_t QueuedEventCount = 0;
+        std::optional<NodeId> LastChangedNode;
     };
 
     struct SimulationResult
@@ -37,9 +47,11 @@ namespace RedLogic
     {
     public:
         static constexpr std::size_t KDefaultMaximumWorkPerTick = 100'000;
+        static constexpr std::size_t KDefaultMaximumQueuedEvents = 100'000;
 
         explicit Simulator(CompiledCircuit circuit,
-            std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick);
+            std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick,
+            std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents);
 
         [[nodiscard]] SimulationResult Reset();
         [[nodiscard]] SimulationResult AdvanceOneTick();
@@ -47,7 +59,11 @@ namespace RedLogic
         [[nodiscard]] SimulationTick CurrentTick() const noexcept;
         [[nodiscard]] ESimulationStatus Status() const noexcept;
         [[nodiscard]] std::size_t MaximumWorkPerTick() const noexcept;
+        [[nodiscard]] std::size_t MaximumQueuedEvents() const noexcept;
         [[nodiscard]] std::size_t PendingEventCount() const noexcept;
+        [[nodiscard]] SimulationMetrics Metrics() const noexcept;
+        [[nodiscard]] const SimulationDiagnostics& Diagnostics() const noexcept;
+        [[nodiscard]] std::string_view StopExplanation() const noexcept;
 
         [[nodiscard]] std::optional<SignalStrength> OutputSignal(NodeId nodeId, const PortKey& port) const noexcept;
         [[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId,
@@ -76,10 +92,23 @@ namespace RedLogic
 
         [[nodiscard]] SimulationResult SettleCurrentTick();
         [[nodiscard]] bool ConsumeWork() noexcept;
+        [[nodiscard]] bool QueueEvent(SimulationEvent event, RuntimeComponentIndex reportingComponent);
+        void BeginSettlingAttempt();
+        void ReportWorkLimitFailure();
+        void ReportFailure(ESimulationStatus status, SimulationDiagnostic diagnostic);
         void MarkComponentDirty(RuntimeComponentIndex component);
         void ResolveInput(CompiledCircuit::RuntimePortIndex input);
         [[nodiscard]] bool IsCurrent(const SimulationEvent& event) const noexcept;
+        [[nodiscard]] bool IsValidEventTarget(const SimulationEvent& event) const noexcept;
         [[nodiscard]] SimulationResult Result(ESimulationStatus status) const noexcept;
+
+        struct CycleTrace final
+        {
+            std::vector<NodeId> Nodes;
+            std::vector<ConnectionId> Connections;
+        };
+
+        [[nodiscard]] std::optional<CycleTrace> FindChangedFeedbackCycle() const;
 
         CompiledCircuit Circuit_;
         std::vector<SignalStrength> InputSignals_;
@@ -88,9 +117,16 @@ namespace RedLogic
         DeterministicEventQueue EventQueue_;
         std::deque<RuntimeComponentIndex> DirtyComponents_;
         std::vector<bool> ComponentDirty_;
+        std::vector<std::size_t> ComponentEvaluationCounts_;
+        std::vector<std::size_t> ComponentOutputChangeCounts_;
+        std::vector<bool> ConnectionChangedThisAttempt_;
         SimulationTick CurrentTick_;
         ESimulationStatus Status_ = ESimulationStatus::Stable;
         std::size_t MaximumWorkPerTick_ = KDefaultMaximumWorkPerTick;
+        std::size_t MaximumQueuedEvents_ = KDefaultMaximumQueuedEvents;
         std::size_t WorkPerformed_ = 0;
+        std::size_t ProcessedEventCount_ = 0;
+        std::optional<NodeId> LastChangedNode_;
+        SimulationDiagnostics Diagnostics_;
     };
 }

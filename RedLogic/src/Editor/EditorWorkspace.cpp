@@ -219,7 +219,7 @@ namespace RedLogic
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y));
         NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, upperHeight), Document_, ComponentRegistry_,
             CommandHistory_, EditorIds_, Simulator_.get(), SimulationToolbar_.PresentationRevision(),
-            deleteRequested);
+            CurrentDiagnostics(), deleteRequested);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
         RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
@@ -238,14 +238,19 @@ namespace RedLogic
         }
 
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
-        SignalMonitorPanel_.Render(ImVec2(availableSize.x, bottomHeight));
+        const float diagnosticsWidth = availableSize.x * 0.48F;
+        DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), Simulator_.get());
+        ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + diagnosticsWidth, workspaceOrigin.y + upperHeight
+            + metrics.SplitterThickness));
+        SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight));
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
         const ModuleDefinition* const rootModule = Document_.FindModule(Document_.RootModuleId());
         const std::string_view moduleName = rootModule == nullptr ? "missing root" : rootModule->Name;
         const std::string_view simulationStatus = SimulationError_.empty()
             ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
         StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(),
-            simulationStatus, NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
+            simulationStatus, CurrentDiagnostics().WarningCount(), CurrentDiagnostics().ErrorCount(),
+            NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
         {
@@ -263,6 +268,7 @@ namespace RedLogic
         Simulator_.reset();
         SimulatedDocument_.reset();
         SimulationError_.clear();
+        Diagnostics_.Clear();
         SimulationToolbar_.OnSimulatorReplaced();
         NodeCanvas_.OnDocumentStateRestored();
         ImNodes::EditorContextSet(EditorContext_);
@@ -421,6 +427,13 @@ namespace RedLogic
             SimulatedDocument_.reset();
             SimulationToolbar_.OnSimulatorReplaced();
             SimulationError_ = "Simulation unavailable: missing root module";
+            Diagnostics_.Clear();
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::CompilationFailure;
+            diagnostic.Summary = "Missing root module";
+            diagnostic.Explanation = "The document root module is absent, so no simulation can be compiled.";
+            diagnostic.AffectedModules.push_back(Document_.RootModuleId());
+            Diagnostics_.Add(std::move(diagnostic));
 
             return;
         }
@@ -460,6 +473,7 @@ namespace RedLogic
 
             SimulatedDocument_ = Document_;
             SimulationError_.clear();
+            Diagnostics_.Clear();
 
             return;
         }
@@ -490,6 +504,7 @@ namespace RedLogic
         if (!compilation.Succeeded())
         {
             SimulationError_ = "Simulation unavailable: " + compilation.Message();
+            Diagnostics_ = compilation.Diagnostics();
 
             return;
         }
@@ -499,12 +514,20 @@ namespace RedLogic
 
         if (!reset.Succeeded())
         {
-            SimulationError_ = "Simulation reset failed";
+            SimulationError_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+            Diagnostics_.Clear();
+            Simulator_ = std::move(simulator);
 
             return;
         }
 
         SimulationError_.clear();
+        Diagnostics_.Clear();
         Simulator_ = std::move(simulator);
+    }
+
+    const SimulationDiagnostics& EditorWorkspace::CurrentDiagnostics() const noexcept
+    {
+        return Simulator_ == nullptr ? Diagnostics_ : Simulator_->Diagnostics();
     }
 }

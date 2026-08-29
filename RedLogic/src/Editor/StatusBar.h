@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string_view>
 
 namespace RedLogic
@@ -8,7 +9,7 @@ namespace RedLogic
     {
     public:
         void Render(float height, std::string_view documentName, std::string_view moduleName,
-            bool documentDirty, std::string_view simulationStatus, std::string_view editorStatus,
-            bool editorStatusIsError);
+            bool documentDirty, std::string_view simulationStatus, std::size_t warningCount,
+            std::size_t errorCount, std::string_view editorStatus, bool editorStatusIsError);
     };
 }

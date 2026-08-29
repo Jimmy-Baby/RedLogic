@@ -79,6 +79,7 @@ namespace RedLogic
         std::vector<Input> Inputs_;
         std::vector<Output> Outputs_;
         std::vector<Connection> Connections_;
+        ModuleId Module_;
         std::map<NodeId, RuntimeComponentIndex> ComponentLookup_;
         std::map<ConnectionId, RuntimeConnectionIndex> ConnectionLookup_;
         std::map<EndpointKey, RuntimePortIndex> InputLookup_;

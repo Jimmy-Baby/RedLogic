@@ -54,6 +54,10 @@ bool SimulationSourceRemovalTest();
 bool SimulationBuiltInJunctionTest();
 bool SimulationResetTest();
 bool SimulationZeroDelayOscillationTest();
+bool SimulationSameTickPropagationLimitTest();
+bool SimulationQueuedEventLimitTest();
+bool SimulationInvalidRuntimeEventTargetTest();
+bool SimulationRecursiveModuleDefinitionTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
@@ -166,7 +170,13 @@ int main()
         TestHarness::TestCase { "Simulation source removal", SimulationSourceRemovalTest },
         TestHarness::TestCase { "Built-in junction runtime", SimulationBuiltInJunctionTest },
         TestHarness::TestCase { "Simulation reset", SimulationResetTest },
-        TestHarness::TestCase { "Simulation zero-delay oscillation", SimulationZeroDelayOscillationTest }
+        TestHarness::TestCase { "Simulation zero-delay oscillation", SimulationZeroDelayOscillationTest },
+        TestHarness::TestCase { "Simulation same-tick propagation limit", SimulationSameTickPropagationLimitTest },
+        TestHarness::TestCase { "Simulation queued-event limit", SimulationQueuedEventLimitTest },
+        TestHarness::TestCase { "Simulation invalid runtime event target",
+            SimulationInvalidRuntimeEventTargetTest },
+        TestHarness::TestCase { "Simulation recursive module definition",
+            SimulationRecursiveModuleDefinitionTest }
     };
 
     return TestHarness::Run(tests);

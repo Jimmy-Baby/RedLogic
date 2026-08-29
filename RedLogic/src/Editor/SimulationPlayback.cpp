@@ -53,6 +53,13 @@ namespace RedLogic
             return advance;
         }
 
+        if (!advance.Result.Succeeded())
+        {
+            Pause();
+
+            return advance;
+        }
+
         std::size_t ticksDue = KMaximumCatchUpTicksPerFrame;
 
         if (Speed_ != ESimulationPlaybackSpeed::Maximum)

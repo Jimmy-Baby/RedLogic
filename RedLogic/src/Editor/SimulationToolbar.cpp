@@ -128,7 +128,7 @@ namespace RedLogic
 
         if (!advance.Result.Succeeded())
         {
-            StatusMessage_ = "Simulation paused: tick advancement failed";
+            StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
         }
     }
 
@@ -136,6 +136,14 @@ namespace RedLogic
     {
         if (simulator == nullptr)
         {
+            return;
+        }
+
+        if (simulator->Status() != ESimulationStatus::Stable)
+        {
+            Playback_.Pause();
+            StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+
             return;
         }
 
@@ -166,7 +174,7 @@ namespace RedLogic
 
         if (!result.Succeeded())
         {
-            StatusMessage_ = "Simulation paused: single tick failed";
+            StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
         }
     }
 
@@ -183,7 +191,7 @@ namespace RedLogic
 
         if (!result.Succeeded())
         {
-            StatusMessage_ = "Simulation reset failed";
+            StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
         }
     }
 
@@ -194,9 +202,11 @@ namespace RedLogic
             return "Simulation unavailable";
         }
 
-        if (simulator->Status() == ESimulationStatus::InstabilityDetected)
+        if (simulator->Status() != ESimulationStatus::Stable)
         {
-            return "Simulation unstable";
+            const std::string_view explanation = simulator->StopExplanation();
+
+            return explanation.empty() ? std::string_view("Simulation stopped") : explanation;
         }
 
         if (!StatusMessage_.empty())

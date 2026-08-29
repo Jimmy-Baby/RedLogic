@@ -105,6 +105,53 @@ namespace
         }
     };
 
+    class SameTickEventStormBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        [[nodiscard]] std::uint32_t EventChannelCount() const noexcept override
+        {
+            return 1;
+        }
+
+        void Reset(RedLogic::ComponentRuntimeContext& context) override
+        {
+            Generation_ = context.BeginEventGeneration(0);
+            context.ScheduleEventAfter(0, 0, Generation_, RedLogic::SignalStrength(0));
+        }
+
+        void Evaluate(RedLogic::ComponentRuntimeContext&) override
+        {
+        }
+
+        void HandleEvent(RedLogic::ComponentRuntimeContext& context,
+            const RedLogic::SimulationEvent&) override
+        {
+            context.ScheduleEventAfter(0, 0, Generation_, RedLogic::SignalStrength(0));
+        }
+
+    private:
+        RedLogic::EventGeneration Generation_ = 0;
+    };
+
+    class QueueFloodBehavior final : public RedLogic::IComponentRuntimeBehavior
+    {
+    public:
+        [[nodiscard]] std::uint32_t EventChannelCount() const noexcept override
+        {
+            return 1;
+        }
+
+        void Evaluate(RedLogic::ComponentRuntimeContext& context) override
+        {
+            const RedLogic::EventGeneration generation = context.BeginEventGeneration(0);
+
+            for (std::uint64_t delay = 1; delay <= 16; ++delay)
+            {
+                context.ScheduleEventAfter(delay, 0, generation, RedLogic::SignalStrength(0));
+            }
+        }
+    };
+
     RedLogic::PortDefinition MakePort(const std::string_view key,
         const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single)
     {
@@ -162,10 +209,13 @@ namespace
             Ready &= Registry.Register(MakeDefinition("test.delay", true, true));
             Ready &= Registry.Register(MakeDefinition("test.event-output", false, true));
             Ready &= Registry.Register(MakeDefinition("test.inverter", true, true));
+            Ready &= Registry.Register(MakeDefinition("test.same-tick-storm", false, false));
+            Ready &= Registry.Register(MakeDefinition("test.queue-flood", false, false));
         }
 
         [[nodiscard]] std::unique_ptr<RedLogic::Simulator> Compile(RedLogic::ModuleDefinition module,
-            std::vector<int>* const eventLog = nullptr, const std::size_t workLimit = 1'000)
+            std::vector<int>* const eventLog = nullptr, const std::size_t workLimit = 1'000,
+            const std::size_t queueLimit = RedLogic::Simulator::KDefaultMaximumQueuedEvents)
         {
             Ready &= Document.AddModule(KModuleId, std::move(module));
 
@@ -195,6 +245,16 @@ namespace
                 {
                     return std::make_unique<InverterBehavior>();
                 });
+            Ready &= compiler.RegisterBehavior("test.same-tick-storm", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<SameTickEventStormBehavior>();
+                });
+            Ready &= compiler.RegisterBehavior("test.queue-flood", 1,
+                [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+                {
+                    return std::make_unique<QueueFloodBehavior>();
+                });
 
             RedLogic::CircuitCompileResult compilation = compiler.Compile(Document);
 
@@ -209,7 +269,7 @@ namespace
             Ready &= compiled != nullptr && compiled->ComponentCount() == Document.FindModule(KModuleId)->Graph.Nodes().size()
                 && compiled->ConnectionCount() == Document.FindModule(KModuleId)->Graph.Connections().size();
 
-            return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit(), workLimit);
+            return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit(), workLimit, queueLimit);
         }
 
         RedLogic::ComponentRegistry Registry;
@@ -1520,8 +1580,139 @@ bool SimulationZeroDelayOscillationTest()
     constexpr std::size_t KWorkLimit = 32;
     std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), nullptr, KWorkLimit);
     const RedLogic::SimulationResult reset = simulator->Reset();
+    const RedLogic::SimulationDiagnostics firstDiagnostics = simulator->Diagnostics();
+    const RedLogic::SimulationResult repeatedReset = simulator->Reset();
+    const RedLogic::SimulationMetrics metrics = simulator->Metrics();
 
     return fixture.Ready && reset.Status == RedLogic::ESimulationStatus::InstabilityDetected
         && reset.Tick.Value() == 0 && reset.WorkPerformed == KWorkLimit
-        && simulator->Status() == RedLogic::ESimulationStatus::InstabilityDetected;
+        && repeatedReset.Status == reset.Status && repeatedReset.Tick == reset.Tick
+        && repeatedReset.WorkPerformed == reset.WorkPerformed && simulator->Diagnostics() == firstDiagnostics
+        && simulator->Status() == RedLogic::ESimulationStatus::InstabilityDetected
+        && firstDiagnostics.ErrorCount() == 1 && firstDiagnostics.WarningCount() == 0
+        && firstDiagnostics.Items().front().Code == RedLogic::ESimulationDiagnosticCode::ZeroDelayOscillation
+        && firstDiagnostics.Items().front().AffectedNodes == std::vector<RedLogic::NodeId> { RedLogic::NodeId(1) }
+        && firstDiagnostics.Items().front().AffectedConnections
+            == std::vector<RedLogic::ConnectionId> { RedLogic::ConnectionId(1) }
+        && metrics.Tick.Value() == 0 && metrics.QueuedEventCount == 0
+        && metrics.LastChangedNode == RedLogic::NodeId(1)
+        && simulator->StopExplanation().find("feedback loop") != std::string_view::npos;
+}
+
+bool SimulationSameTickPropagationLimitTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Same-tick event storm";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(7, "test.same-tick-storm"));
+
+    constexpr std::size_t KWorkLimit = 24;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), nullptr, KWorkLimit);
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const RedLogic::SimulationMetrics metrics = simulator->Metrics();
+    const RedLogic::SimulationDiagnostics diagnostics = simulator->Diagnostics();
+    RedLogic::SimulationPlayback playback;
+    playback.Run();
+    const RedLogic::SimulationFrameAdvance frame = playback.AdvanceFrame(*simulator, 1.0);
+    const RedLogic::SimulationResult repeatedReset = simulator->Reset();
+
+    return fixture.Ready && reset.Status == RedLogic::ESimulationStatus::InstabilityDetected
+        && reset.WorkPerformed == KWorkLimit && repeatedReset.Status == reset.Status
+        && repeatedReset.WorkPerformed == reset.WorkPerformed && simulator->Diagnostics() == diagnostics
+        && diagnostics.Items().size() == 1
+        && diagnostics.Items().front().Code == RedLogic::ESimulationDiagnosticCode::ExcessiveSameTickPropagation
+        && diagnostics.Items().front().AffectedNodes == std::vector<RedLogic::NodeId> { RedLogic::NodeId(7) }
+        && diagnostics.Items().front().AffectedConnections.empty()
+        && metrics.ProcessedEventCount == KWorkLimit - 1 && metrics.QueuedEventCount == 1
+        && frame.TicksAdvanced == 0 && playback.RunState() == RedLogic::ESimulationRunState::Paused
+        && simulator->StopExplanation().find("keep the editor responsive") != std::string_view::npos;
+}
+
+bool SimulationQueuedEventLimitTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Queue flood";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(9, "test.queue-flood"));
+
+    constexpr std::size_t KQueueLimit = 4;
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), nullptr, 100,
+        KQueueLimit);
+    const RedLogic::SimulationResult reset = simulator->Reset();
+    const RedLogic::SimulationMetrics metrics = simulator->Metrics();
+    const RedLogic::SimulationDiagnostics diagnostics = simulator->Diagnostics();
+    const RedLogic::SimulationResult repeatedReset = simulator->Reset();
+
+    return fixture.Ready && reset.Status == RedLogic::ESimulationStatus::ExcessiveQueuedEvents
+        && repeatedReset.Status == reset.Status && simulator->Diagnostics() == diagnostics
+        && diagnostics.Items().size() == 1
+        && diagnostics.Items().front().Code == RedLogic::ESimulationDiagnosticCode::ExcessiveQueuedEvents
+        && diagnostics.Items().front().AffectedNodes == std::vector<RedLogic::NodeId> { RedLogic::NodeId(9) }
+        && metrics.QueuedEventCount == KQueueLimit && metrics.ProcessedEventCount == 0
+        && simulator->StopExplanation().find("memory use") != std::string_view::npos;
+}
+
+bool SimulationInvalidRuntimeEventTargetTest()
+{
+    SimulationFixture fixture;
+    RedLogic::ModuleDefinition module;
+    module.Name = "Invalid event target";
+    fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.event-output"));
+    std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+    if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    const RedLogic::SimulationResult result = simulator->ScheduleEvent(RedLogic::NodeId(404),
+        RedLogic::SimulationTick(1), 0, 1, RedLogic::SignalStrength(15));
+    const auto& diagnostics = simulator->Diagnostics().Items();
+
+    return result.Status == RedLogic::ESimulationStatus::InvalidEventTarget && diagnostics.size() == 1
+        && diagnostics.front().Code == RedLogic::ESimulationDiagnosticCode::InvalidRuntimeEventTarget
+        && diagnostics.front().AffectedNodes == std::vector<RedLogic::NodeId> { RedLogic::NodeId(404) }
+        && simulator->AdvanceOneTick().Status == RedLogic::ESimulationStatus::InvalidEventTarget
+        && simulator->StopExplanation().find("Rebuild the simulation") != std::string_view::npos;
+}
+
+bool SimulationRecursiveModuleDefinitionTest()
+{
+    constexpr RedLogic::ModuleId KRootModuleId { 1 };
+    constexpr RedLogic::ModuleId KChildModuleId { 2 };
+    RedLogic::CircuitDocument document("Recursive modules", { "redlogic.circuit", 1 }, KRootModuleId);
+    RedLogic::ModuleDefinition root;
+    root.Name = "Root";
+    RedLogic::ModuleDefinition child;
+    child.Name = "Child";
+    const bool rootNodeAdded = root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10),
+        RedLogic::ComponentTypeId("test.relay"), "Child instance", {}, KChildModuleId));
+    const bool childNodeAdded = child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20),
+        RedLogic::ComponentTypeId("test.relay"), "Root instance", {}, KRootModuleId));
+    const bool modulesAdded = document.AddModule(KRootModuleId, std::move(root))
+        && document.AddModule(KChildModuleId, std::move(child));
+    RedLogic::ComponentRegistry registry;
+    const bool definitionAdded = registry.Register(MakeDefinition("test.relay", true, true));
+    RedLogic::CircuitCompiler compiler(registry);
+    const bool behaviorAdded = compiler.RegisterBehavior("test.relay", 1,
+        [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+        {
+            return std::make_unique<RelayBehavior>();
+        });
+    const RedLogic::CircuitCompileResult first = compiler.Compile(document);
+    const RedLogic::CircuitCompileResult second = compiler.Compile(document);
+    const auto& diagnostics = first.Diagnostics().Items();
+
+    return rootNodeAdded && childNodeAdded && modulesAdded && definitionAdded && behaviorAdded
+        && !first.Succeeded() && !second.Succeeded()
+        && first.Error() == RedLogic::ECircuitCompileError::RecursiveModuleDefinition
+        && second.Error() == first.Error() && second.Diagnostics() == first.Diagnostics()
+        && diagnostics.size() == 1
+        && diagnostics.front().Code == RedLogic::ESimulationDiagnosticCode::RecursiveModuleDefinition
+        && diagnostics.front().AffectedModules == std::vector<RedLogic::ModuleId> {
+            KRootModuleId, KChildModuleId, KRootModuleId }
+        && diagnostics.front().AffectedNodes == std::vector<RedLogic::NodeId> {
+            RedLogic::NodeId(10), RedLogic::NodeId(20) }
+        && diagnostics.front().Explanation
+            == "Module expansion would recurse forever: module 1 -> module 2 -> module 1. Break the module-instance reference cycle before compiling hierarchy.";
 }

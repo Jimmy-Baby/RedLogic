@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RedLogicCore/CompiledCircuit.h"
+#include "RedLogicCore/SimulationDiagnostics.h"
 
 #include <cstdint>
 #include <map>
@@ -21,6 +22,7 @@ namespace RedLogic
         MissingRuntimeBehavior,
         RuntimeBehaviorCreationFailed,
         MissingConnectionEndpoint,
+        RecursiveModuleDefinition,
         RuntimeIndexCapacityExceeded
     };
 
@@ -30,6 +32,7 @@ namespace RedLogic
         [[nodiscard]] bool Succeeded() const noexcept;
         [[nodiscard]] ECircuitCompileError Error() const noexcept;
         [[nodiscard]] const std::string& Message() const noexcept;
+        [[nodiscard]] const SimulationDiagnostics& Diagnostics() const noexcept;
         [[nodiscard]] const CompiledCircuit* Circuit() const noexcept;
         [[nodiscard]] CompiledCircuit TakeCircuit();
 
@@ -39,6 +42,7 @@ namespace RedLogic
         std::optional<CompiledCircuit> Circuit_;
         ECircuitCompileError Error_ = ECircuitCompileError::None;
         std::string Message_;
+        SimulationDiagnostics Diagnostics_;
     };
 
     class CircuitCompiler final
@@ -60,7 +64,8 @@ namespace RedLogic
             auto operator<=>(const BehaviorKey&) const = default;
         };
 
-        [[nodiscard]] static CircuitCompileResult Failure(ECircuitCompileError error, std::string message);
+        [[nodiscard]] static CircuitCompileResult Failure(ECircuitCompileError error, std::string message,
+            SimulationDiagnostic diagnostic = {});
 
         const ComponentRegistry& ComponentRegistry_;
         std::map<BehaviorKey, ComponentRuntimeBehaviorFactory> BehaviorFactories_;

@@ -3,9 +3,13 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
+#include <algorithm>
 #include <limits>
+#include <map>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace RedLogic
 {
@@ -15,6 +19,104 @@ namespace RedLogic
         [[nodiscard]] bool FitsRuntimeIndex(const Value value) noexcept
         {
             return value <= std::numeric_limits<std::uint32_t>::max();
+        }
+
+        struct ModuleCycle final
+        {
+            std::vector<ModuleId> Modules;
+            std::vector<NodeId> InstanceNodes;
+        };
+
+        [[nodiscard]] std::optional<ModuleCycle> FindRecursiveModuleDefinition(
+            const CircuitDocument& document, const ModuleId rootModuleId)
+        {
+            enum class EVisitState
+            {
+                Visiting,
+                Complete
+            };
+
+            std::map<ModuleId, EVisitState> states;
+            std::vector<ModuleId> moduleStack;
+            std::vector<NodeId> instanceStack;
+            std::optional<ModuleCycle> cycle;
+
+            const auto visit = [&](const auto& self, const ModuleId moduleId) -> void
+            {
+                if (cycle.has_value())
+                {
+                    return;
+                }
+
+                const auto existingState = states.find(moduleId);
+
+                if (existingState != states.end())
+                {
+                    if (existingState->second == EVisitState::Visiting)
+                    {
+                        const auto cycleStart = std::ranges::find(moduleStack, moduleId);
+                        const std::size_t offset = static_cast<std::size_t>(cycleStart - moduleStack.begin());
+                        cycle.emplace();
+                        cycle->Modules.assign(cycleStart, moduleStack.end());
+                        cycle->Modules.push_back(moduleId);
+                        cycle->InstanceNodes.assign(instanceStack.begin() + static_cast<std::ptrdiff_t>(offset),
+                            instanceStack.end());
+                    }
+
+                    return;
+                }
+
+                states.emplace(moduleId, EVisitState::Visiting);
+                moduleStack.push_back(moduleId);
+                const ModuleDefinition* const module = document.FindModule(moduleId);
+
+                if (module != nullptr)
+                {
+                    for (const auto& [nodeId, instance] : module->Graph.Nodes())
+                    {
+                        if (!instance.ReferencedModuleId().has_value())
+                        {
+                            continue;
+                        }
+
+                        instanceStack.push_back(nodeId);
+                        self(self, *instance.ReferencedModuleId());
+                        instanceStack.pop_back();
+
+                        if (cycle.has_value())
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                moduleStack.pop_back();
+                states[moduleId] = EVisitState::Complete;
+            };
+
+            visit(visit, rootModuleId);
+
+            return cycle;
+        }
+
+        [[nodiscard]] std::string ModuleCycleExplanation(const ModuleCycle& cycle)
+        {
+            std::ostringstream explanation;
+            explanation << "Module expansion would recurse forever: ";
+
+            for (std::size_t index = 0; index < cycle.Modules.size(); ++index)
+            {
+                if (index != 0)
+                {
+                    explanation << " -> ";
+                }
+
+                explanation << "module " << cycle.Modules[index].Value();
+            }
+
+            explanation << ". Break the module-instance reference cycle before compiling hierarchy.";
+
+            return explanation.str();
         }
     }
 
@@ -31,6 +133,11 @@ namespace RedLogic
     const std::string& CircuitCompileResult::Message() const noexcept
     {
         return Message_;
+    }
+
+    const SimulationDiagnostics& CircuitCompileResult::Diagnostics() const noexcept
+    {
+        return Diagnostics_;
     }
 
     const CompiledCircuit* CircuitCompileResult::Circuit() const noexcept
@@ -85,7 +192,28 @@ namespace RedLogic
 
         if (module == nullptr)
         {
-            return Failure(ECircuitCompileError::MissingModule, "Circuit module does not exist");
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::CompilationFailure;
+            diagnostic.Summary = "Circuit module does not exist";
+            diagnostic.Explanation = "The requested module was removed or is not present in the document.";
+            diagnostic.AffectedModules.push_back(moduleId);
+
+            return Failure(ECircuitCompileError::MissingModule, diagnostic.Summary, std::move(diagnostic));
+        }
+
+        const std::optional<ModuleCycle> moduleCycle = FindRecursiveModuleDefinition(document, moduleId);
+
+        if (moduleCycle.has_value())
+        {
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::RecursiveModuleDefinition;
+            diagnostic.Summary = "Recursive module definition detected";
+            diagnostic.Explanation = ModuleCycleExplanation(*moduleCycle);
+            diagnostic.AffectedModules = moduleCycle->Modules;
+            diagnostic.AffectedNodes = moduleCycle->InstanceNodes;
+
+            return Failure(ECircuitCompileError::RecursiveModuleDefinition, diagnostic.Summary,
+                std::move(diagnostic));
         }
 
         if (!FitsRuntimeIndex(module->Graph.Nodes().size())
@@ -96,6 +224,7 @@ namespace RedLogic
         }
 
         CompiledCircuit compiled;
+        compiled.Module_ = moduleId;
         compiled.Components_.reserve(module->Graph.Nodes().size());
 
         for (const auto& [nodeId, instance] : module->Graph.Nodes())
@@ -193,11 +322,21 @@ namespace RedLogic
         return result;
     }
 
-    CircuitCompileResult CircuitCompiler::Failure(const ECircuitCompileError error, std::string message)
+    CircuitCompileResult CircuitCompiler::Failure(const ECircuitCompileError error, std::string message,
+        SimulationDiagnostic diagnostic)
     {
         CircuitCompileResult result;
         result.Error_ = error;
         result.Message_ = std::move(message);
+
+        if (diagnostic.Summary.empty())
+        {
+            diagnostic.Code = ESimulationDiagnosticCode::CompilationFailure;
+            diagnostic.Summary = result.Message_;
+            diagnostic.Explanation = result.Message_;
+        }
+
+        result.Diagnostics_.Add(std::move(diagnostic));
 
         return result;
     }

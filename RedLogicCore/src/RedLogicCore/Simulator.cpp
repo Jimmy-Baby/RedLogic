@@ -1,7 +1,9 @@
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
+#include <functional>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -12,17 +14,27 @@ namespace RedLogic
         return Status == ESimulationStatus::Stable;
     }
 
-    Simulator::Simulator(CompiledCircuit circuit, const std::size_t maximumWorkPerTick)
-        : Circuit_(std::move(circuit)), MaximumWorkPerTick_(maximumWorkPerTick)
+    Simulator::Simulator(CompiledCircuit circuit, const std::size_t maximumWorkPerTick,
+        const std::size_t maximumQueuedEvents)
+        : Circuit_(std::move(circuit)), MaximumWorkPerTick_(maximumWorkPerTick),
+        MaximumQueuedEvents_(maximumQueuedEvents)
     {
         if (MaximumWorkPerTick_ == 0)
         {
             throw std::invalid_argument("Simulation work limit must be greater than zero");
         }
 
+        if (MaximumQueuedEvents_ == 0)
+        {
+            throw std::invalid_argument("Simulation event queue limit must be greater than zero");
+        }
+
         InputSignals_.assign(Circuit_.Inputs_.size(), SignalStrength(0));
         OutputSignals_.assign(Circuit_.Outputs_.size(), SignalStrength(0));
         ComponentDirty_.assign(Circuit_.Components_.size(), false);
+        ComponentEvaluationCounts_.assign(Circuit_.Components_.size(), 0);
+        ComponentOutputChangeCounts_.assign(Circuit_.Components_.size(), 0);
+        ConnectionChangedThisAttempt_.assign(Circuit_.Connections_.size(), false);
         EventGenerations_.reserve(Circuit_.Components_.size());
 
         for (const CompiledCircuit::Component& component : Circuit_.Components_)
@@ -35,7 +47,10 @@ namespace RedLogic
     {
         CurrentTick_ = SimulationTick(0);
         Status_ = ESimulationStatus::Stable;
-        WorkPerformed_ = 0;
+        Diagnostics_.Clear();
+        ProcessedEventCount_ = 0;
+        LastChangedNode_.reset();
+        BeginSettlingAttempt();
         EventQueue_.Clear();
         DirtyComponents_.clear();
         std::fill(InputSignals_.begin(), InputSignals_.end(), SignalStrength(0));
@@ -63,21 +78,27 @@ namespace RedLogic
 
     SimulationResult Simulator::AdvanceOneTick()
     {
-        if (Status_ == ESimulationStatus::InstabilityDetected)
+        if (Status_ != ESimulationStatus::Stable)
         {
             return Result(Status_);
         }
 
         if (CurrentTick_.Value() == std::numeric_limits<SimulationTick::ValueType>::max())
         {
-            Status_ = ESimulationStatus::TickOverflow;
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::TickOverflow;
+            diagnostic.Summary = "Simulation tick overflow";
+            diagnostic.Explanation = "The simulation reached the largest representable tick and stopped before time wrapped.";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+            ReportFailure(ESimulationStatus::TickOverflow, std::move(diagnostic));
 
             return Result(Status_);
         }
 
         CurrentTick_ = SimulationTick(CurrentTick_.Value() + 1);
         Status_ = ESimulationStatus::Stable;
-        WorkPerformed_ = 0;
+        BeginSettlingAttempt();
 
         return SettleCurrentTick();
     }
@@ -114,9 +135,34 @@ namespace RedLogic
         return MaximumWorkPerTick_;
     }
 
+    std::size_t Simulator::MaximumQueuedEvents() const noexcept
+    {
+        return MaximumQueuedEvents_;
+    }
+
     std::size_t Simulator::PendingEventCount() const noexcept
     {
         return EventQueue_.Size();
+    }
+
+    SimulationMetrics Simulator::Metrics() const noexcept
+    {
+        return { CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), LastChangedNode_ };
+    }
+
+    const SimulationDiagnostics& Simulator::Diagnostics() const noexcept
+    {
+        return Diagnostics_;
+    }
+
+    std::string_view Simulator::StopExplanation() const noexcept
+    {
+        if (Diagnostics_.Items().empty())
+        {
+            return {};
+        }
+
+        return Diagnostics_.Items().back().Explanation;
     }
 
     std::optional<SignalStrength> Simulator::OutputSignal(const NodeId nodeId, const PortKey& port) const noexcept
@@ -171,7 +217,7 @@ namespace RedLogic
 
     SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserAction action)
     {
-        if (Status_ == ESimulationStatus::InstabilityDetected)
+        if (Status_ != ESimulationStatus::Stable)
         {
             return Result(Status_);
         }
@@ -183,6 +229,7 @@ namespace RedLogic
             return Result(ESimulationStatus::InvalidUserActionTarget);
         }
 
+        BeginSettlingAttempt();
         ComponentRuntimeContext context(*this, component->second);
         const bool applied = Circuit_.Components_[component->second].Behavior->ApplyUserAction(context, action);
 
@@ -191,7 +238,6 @@ namespace RedLogic
             return Result(ESimulationStatus::UnsupportedUserAction);
         }
 
-        WorkPerformed_ = 0;
         Status_ = ESimulationStatus::Stable;
 
         return SettleCurrentTick();
@@ -199,7 +245,7 @@ namespace RedLogic
 
     SimulationResult Simulator::SetConnectionAttenuation(const ConnectionId connectionId, const int attenuation)
     {
-        if (Status_ == ESimulationStatus::InstabilityDetected)
+        if (Status_ != ESimulationStatus::Stable)
         {
             return Result(Status_);
         }
@@ -225,7 +271,7 @@ namespace RedLogic
         }
 
         runtimeConnection.Attenuation = nextAttenuation;
-        WorkPerformed_ = 0;
+        BeginSettlingAttempt();
         Status_ = ESimulationStatus::Stable;
         ResolveInput(runtimeConnection.DestinationInput);
 
@@ -264,7 +310,7 @@ namespace RedLogic
     SimulationResult Simulator::ScheduleEvent(const NodeId nodeId, const SimulationTick scheduledTick,
         const std::uint32_t channel, const EventGeneration generation, const SignalStrength payload)
     {
-        if (Status_ == ESimulationStatus::InstabilityDetected)
+        if (Status_ != ESimulationStatus::Stable)
         {
             return Result(Status_);
         }
@@ -274,20 +320,43 @@ namespace RedLogic
         if (component == Circuit_.ComponentLookup_.end()
             || channel >= EventGenerations_[component->second].size())
         {
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
+            diagnostic.Summary = "Event targets an invalid runtime object";
+            diagnostic.Explanation = "An event targeted node " + std::to_string(nodeId.Value())
+                + " or an event channel that is no longer present in the compiled circuit. Rebuild the simulation after topology changes.";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+            diagnostic.AffectedNodes.push_back(nodeId);
+            ReportFailure(ESimulationStatus::InvalidEventTarget, std::move(diagnostic));
+
             return Result(ESimulationStatus::InvalidEventTarget);
         }
 
         if (scheduledTick < CurrentTick_)
         {
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
+            diagnostic.Summary = "Event was scheduled in the past";
+            diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " scheduled an event for tick "
+                + std::to_string(scheduledTick.Value()) + " while the simulator was at tick "
+                + std::to_string(CurrentTick_.Value()) + ".";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+            diagnostic.AffectedNodes.push_back(nodeId);
+            ReportFailure(ESimulationStatus::InvalidEventTime, std::move(diagnostic));
+
             return Result(ESimulationStatus::InvalidEventTime);
         }
 
-        static_cast<void>(EventQueue_.Push(
-            { scheduledTick, 0, component->second, channel, generation, payload }));
+        if (!QueueEvent({ scheduledTick, 0, component->second, channel, generation, payload }, component->second))
+        {
+            return Result(Status_);
+        }
 
         if (scheduledTick == CurrentTick_)
         {
-            WorkPerformed_ = 0;
+            BeginSettlingAttempt();
             Status_ = ESimulationStatus::Stable;
 
             return SettleCurrentTick();
@@ -341,9 +410,12 @@ namespace RedLogic
         }
 
         OutputSignals_[output] = value;
+        ++ComponentOutputChangeCounts_[component];
+        LastChangedNode_ = runtimeComponent.Node;
 
         for (const CompiledCircuit::RuntimeConnectionIndex connection : Circuit_.Outputs_[output].FanOut)
         {
+            ConnectionChangedThisAttempt_[connection] = true;
             ResolveInput(Circuit_.Connections_[connection].DestinationInput);
         }
     }
@@ -382,7 +454,7 @@ namespace RedLogic
         }
 
         const SimulationTick scheduledTick(CurrentTick_.Value() + delayTicks);
-        static_cast<void>(EventQueue_.Push({ scheduledTick, 0, component, channel, generation, payload }));
+        static_cast<void>(QueueEvent({ scheduledTick, 0, component, channel, generation, payload }, component));
     }
 
     SimulationResult Simulator::SettleCurrentTick()
@@ -399,6 +471,7 @@ namespace RedLogic
                 const RuntimeComponentIndex component = DirtyComponents_.front();
                 DirtyComponents_.pop_front();
                 ComponentDirty_[component] = false;
+                ++ComponentEvaluationCounts_[component];
 
                 ComponentRuntimeContext context(*this, component);
                 Circuit_.Components_[component].Behavior->Evaluate(context);
@@ -420,7 +493,27 @@ namespace RedLogic
 
             const std::optional<SimulationEvent> event = EventQueue_.Pop();
 
-            if (event && IsCurrent(*event))
+            if (!event.has_value())
+            {
+                continue;
+            }
+
+            ++ProcessedEventCount_;
+
+            if (!IsValidEventTarget(*event))
+            {
+                SimulationDiagnostic diagnostic;
+                diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
+                diagnostic.Summary = "Queued event targets an invalid runtime object";
+                diagnostic.Explanation = "A queued event references a component or channel that is absent from the compiled circuit. The simulation stopped before dereferencing it.";
+                diagnostic.Tick = CurrentTick_;
+                diagnostic.AffectedModules.push_back(Circuit_.Module_);
+                ReportFailure(ESimulationStatus::InvalidEventTarget, std::move(diagnostic));
+
+                break;
+            }
+
+            if (IsCurrent(*event))
             {
                 ComponentRuntimeContext context(*this, event->Component);
                 Circuit_.Components_[event->Component].Behavior->HandleEvent(context, *event);
@@ -434,7 +527,7 @@ namespace RedLogic
     {
         if (WorkPerformed_ >= MaximumWorkPerTick_)
         {
-            Status_ = ESimulationStatus::InstabilityDetected;
+            ReportWorkLimitFailure();
 
             return false;
         }
@@ -442,6 +535,101 @@ namespace RedLogic
         ++WorkPerformed_;
 
         return true;
+    }
+
+    bool Simulator::QueueEvent(SimulationEvent event, const RuntimeComponentIndex reportingComponent)
+    {
+        if (Status_ != ESimulationStatus::Stable)
+        {
+            return false;
+        }
+
+        if (EventQueue_.Size() >= MaximumQueuedEvents_)
+        {
+            const NodeId nodeId = reportingComponent < Circuit_.Components_.size()
+                ? Circuit_.Components_[reportingComponent].Node : NodeId {};
+            SimulationDiagnostic diagnostic;
+            diagnostic.Code = ESimulationDiagnosticCode::ExcessiveQueuedEvents;
+            diagnostic.Summary = "Simulation event queue limit exceeded";
+            diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " attempted to queue more than "
+                + std::to_string(MaximumQueuedEvents_) + " events. The simulation stopped before memory use could grow without bound.";
+            diagnostic.Tick = CurrentTick_;
+            diagnostic.AffectedModules.push_back(Circuit_.Module_);
+
+            if (reportingComponent < Circuit_.Components_.size())
+            {
+                diagnostic.AffectedNodes.push_back(nodeId);
+            }
+
+            ReportFailure(ESimulationStatus::ExcessiveQueuedEvents, std::move(diagnostic));
+
+            return false;
+        }
+
+        static_cast<void>(EventQueue_.Push(std::move(event)));
+
+        return true;
+    }
+
+    void Simulator::BeginSettlingAttempt()
+    {
+        WorkPerformed_ = 0;
+        std::fill(ComponentEvaluationCounts_.begin(), ComponentEvaluationCounts_.end(), 0);
+        std::fill(ComponentOutputChangeCounts_.begin(), ComponentOutputChangeCounts_.end(), 0);
+        std::fill(ConnectionChangedThisAttempt_.begin(), ConnectionChangedThisAttempt_.end(), false);
+    }
+
+    void Simulator::ReportWorkLimitFailure()
+    {
+        SimulationDiagnostic diagnostic;
+        diagnostic.Tick = CurrentTick_;
+        diagnostic.AffectedModules.push_back(Circuit_.Module_);
+        const std::optional<CycleTrace> cycle = FindChangedFeedbackCycle();
+
+        if (cycle.has_value())
+        {
+            diagnostic.Code = ESimulationDiagnosticCode::ZeroDelayOscillation;
+            diagnostic.Summary = "Zero-delay oscillation detected";
+            diagnostic.Explanation = "A feedback loop kept changing without advancing past tick "
+                + std::to_string(CurrentTick_.Value()) + ". The simulation stopped after "
+                + std::to_string(MaximumWorkPerTick_) + " same-tick operations. Add delay or break the feedback loop.";
+            diagnostic.AffectedNodes = cycle->Nodes;
+            diagnostic.AffectedConnections = cycle->Connections;
+        }
+        else
+        {
+            diagnostic.Code = ESimulationDiagnosticCode::ExcessiveSameTickPropagation;
+            diagnostic.Summary = "Same-tick propagation limit exceeded";
+            diagnostic.Explanation = "Circuit activity did not settle at tick "
+                + std::to_string(CurrentTick_.Value()) + " within " + std::to_string(MaximumWorkPerTick_)
+                + " component evaluations or events. The simulation stopped to keep the editor responsive.";
+
+            for (RuntimeComponentIndex component = 0; component < Circuit_.Components_.size(); ++component)
+            {
+                if (ComponentEvaluationCounts_[component] != 0 || ComponentOutputChangeCounts_[component] != 0)
+                {
+                    diagnostic.AffectedNodes.push_back(Circuit_.Components_[component].Node);
+                }
+            }
+
+            for (CompiledCircuit::RuntimeConnectionIndex connection = 0;
+                connection < Circuit_.Connections_.size(); ++connection)
+            {
+                if (ConnectionChangedThisAttempt_[connection])
+                {
+                    diagnostic.AffectedConnections.push_back(Circuit_.Connections_[connection].Id);
+                }
+            }
+        }
+
+        ReportFailure(ESimulationStatus::InstabilityDetected, std::move(diagnostic));
+    }
+
+    void Simulator::ReportFailure(const ESimulationStatus status, SimulationDiagnostic diagnostic)
+    {
+        Status_ = status;
+        Diagnostics_.Clear();
+        Diagnostics_.Add(std::move(diagnostic));
     }
 
     void Simulator::MarkComponentDirty(const RuntimeComponentIndex component)
@@ -485,6 +673,97 @@ namespace RedLogic
         return event.Component < EventGenerations_.size()
             && event.Channel < EventGenerations_[event.Component].size()
             && EventGenerations_[event.Component][event.Channel] == event.Generation;
+    }
+
+    bool Simulator::IsValidEventTarget(const SimulationEvent& event) const noexcept
+    {
+        return event.Component < EventGenerations_.size()
+            && event.Channel < EventGenerations_[event.Component].size();
+    }
+
+    std::optional<Simulator::CycleTrace> Simulator::FindChangedFeedbackCycle() const
+    {
+        std::vector<bool> visited(Circuit_.Components_.size(), false);
+        std::vector<RuntimeComponentIndex> nodePath;
+        std::vector<CompiledCircuit::RuntimeConnectionIndex> connectionPath;
+
+        for (RuntimeComponentIndex start = 0; start < Circuit_.Components_.size(); ++start)
+        {
+            if (ComponentOutputChangeCounts_[start] < 2)
+            {
+                continue;
+            }
+
+            std::fill(visited.begin(), visited.end(), false);
+            nodePath.clear();
+            connectionPath.clear();
+
+            const auto visit = [&](const auto& self, const RuntimeComponentIndex component) -> bool
+            {
+                visited[component] = true;
+                nodePath.push_back(component);
+                const CompiledCircuit::Component& runtimeComponent = Circuit_.Components_[component];
+
+                for (CompiledCircuit::RuntimePortIndex localOutput = 0;
+                    localOutput < runtimeComponent.OutputCount; ++localOutput)
+                {
+                    const CompiledCircuit::Output& output = Circuit_.Outputs_[runtimeComponent.FirstOutput
+                        + localOutput];
+
+                    for (const CompiledCircuit::RuntimeConnectionIndex connectionIndex : output.FanOut)
+                    {
+                        const RuntimeComponentIndex destination = Circuit_.Inputs_[
+                            Circuit_.Connections_[connectionIndex].DestinationInput].Component;
+
+                        if (!ConnectionChangedThisAttempt_[connectionIndex]
+                            || (destination != start && ComponentOutputChangeCounts_[destination] < 2))
+                        {
+                            continue;
+                        }
+
+                        connectionPath.push_back(connectionIndex);
+
+                        if (destination == start)
+                        {
+                            return true;
+                        }
+
+                        if (!visited[destination] && self(self, destination))
+                        {
+                            return true;
+                        }
+
+                        connectionPath.pop_back();
+                    }
+                }
+
+                nodePath.pop_back();
+                return false;
+            };
+
+            if (!visit(visit, start))
+            {
+                continue;
+            }
+
+            CycleTrace trace;
+            trace.Nodes.reserve(nodePath.size());
+            trace.Connections.reserve(connectionPath.size());
+
+            for (const RuntimeComponentIndex component : nodePath)
+            {
+                trace.Nodes.push_back(Circuit_.Components_[component].Node);
+            }
+
+            for (const CompiledCircuit::RuntimeConnectionIndex connection : connectionPath)
+            {
+                trace.Connections.push_back(Circuit_.Connections_[connection].Id);
+            }
+
+            return trace;
+        }
+
+        return std::nullopt;
     }
 
     SimulationResult Simulator::Result(const ESimulationStatus status) const noexcept

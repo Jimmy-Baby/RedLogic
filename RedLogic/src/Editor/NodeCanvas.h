@@ -4,6 +4,7 @@
 #include "Editor/EditorIdRegistry.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/SimulationDiagnostics.h"
 
 #include <cstdint>
 #include <map>
@@ -27,7 +28,7 @@ namespace RedLogic
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
             const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
             EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
-            bool deleteRequested);
+            const SimulationDiagnostics& diagnostics, bool deleteRequested);
         [[nodiscard]] std::string_view StatusText() const noexcept;
         [[nodiscard]] bool StatusIsError() const noexcept;
 

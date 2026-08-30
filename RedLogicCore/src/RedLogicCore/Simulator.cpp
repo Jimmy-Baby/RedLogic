@@ -293,6 +293,22 @@ namespace RedLogic
             ? std::nullopt : Circuit_.Components_[component->second].Behavior->PoweredState();
     }
 
+    std::optional<int> Simulator::ComponentDisplayValue(const NodeId nodeId) const noexcept
+    {
+        const auto component = Circuit_.ComponentLookup_.find(nodeId);
+
+        return component == Circuit_.ComponentLookup_.end()
+            ? std::nullopt : Circuit_.Components_[component->second].Behavior->DisplayValue();
+    }
+
+    std::optional<int> Simulator::ComponentDisplayValue(const RuntimePath& path) const noexcept
+    {
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        return component == Circuit_.PathComponentLookup_.end()
+            ? std::nullopt : Circuit_.Components_[component->second].Behavior->DisplayValue();
+    }
+
     std::optional<PendingTransitionState> Simulator::ComponentPendingTransition(
         const NodeId nodeId) const noexcept
     {

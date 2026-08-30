@@ -20,6 +20,7 @@ namespace RedLogic
         Torch,
         Repeater,
         Lamp,
+        HexDisplay,
         Module,
         Probe
     };

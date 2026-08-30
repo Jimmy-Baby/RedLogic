@@ -64,6 +64,7 @@ namespace RedLogic
         [[nodiscard]] virtual bool ApplyUserAction(ComponentRuntimeContext& context,
             EComponentUserAction action);
         [[nodiscard]] virtual std::optional<bool> PoweredState() const noexcept;
+        [[nodiscard]] virtual std::optional<int> DisplayValue() const noexcept;
         [[nodiscard]] virtual std::optional<PendingTransitionState> PendingTransition() const noexcept;
         [[nodiscard]] virtual bool IsPassiveSignalProbe() const noexcept;
     };

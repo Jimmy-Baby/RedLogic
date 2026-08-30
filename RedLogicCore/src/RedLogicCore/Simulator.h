@@ -89,6 +89,8 @@ namespace RedLogic
         [[nodiscard]] SimulationResult SetModuleInputSignal(const PortKey& port, SignalStrength value);
         [[nodiscard]] std::optional<bool> ComponentPoweredState(NodeId nodeId) const noexcept;
         [[nodiscard]] std::optional<bool> ComponentPoweredState(const RuntimePath& path) const noexcept;
+        [[nodiscard]] std::optional<int> ComponentDisplayValue(NodeId nodeId) const noexcept;
+        [[nodiscard]] std::optional<int> ComponentDisplayValue(const RuntimePath& path) const noexcept;
         [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(
             NodeId nodeId) const noexcept;
         [[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(

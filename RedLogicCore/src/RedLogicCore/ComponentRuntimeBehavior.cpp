@@ -25,6 +25,11 @@ namespace RedLogic
         return std::nullopt;
     }
 
+    std::optional<int> IComponentRuntimeBehavior::DisplayValue() const noexcept
+    {
+        return std::nullopt;
+    }
+
     std::optional<PendingTransitionState> IComponentRuntimeBehavior::PendingTransition() const noexcept
     {
         return std::nullopt;

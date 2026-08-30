@@ -557,6 +557,88 @@ bool SimulationBuiltInProbeBoundedStrengthHistoryTest()
         RedLogic::SimulationTick(2), RedLogic::SignalStrength(11) };
 }
 
+bool SimulationBuiltInHexDisplay4AllCombinationsTest()
+{
+    constexpr std::array<RedLogic::NodeId, 4> KBitSourceIds
+    {
+        RedLogic::NodeId(1), RedLogic::NodeId(2), RedLogic::NodeId(3), RedLogic::NodeId(4)
+    };
+    constexpr RedLogic::NodeId KDisplayId { 5 };
+    constexpr std::array<std::string_view, 4> KInputKeys { "b0", "b1", "b2", "b3" };
+    RedLogic::CircuitDocument document("Hex display", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Hex display";
+    bool ready = true;
+
+    for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+    {
+        RedLogic::ComponentPropertyValues properties;
+        properties.try_emplace("initialState", RedLogic::PropertyValue(false));
+        ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KBitSourceIds[bit],
+            RedLogic::ComponentTypeId("redlogic.lever"), "B" + std::to_string(bit),
+            std::move(properties)));
+    }
+
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KDisplayId,
+        RedLogic::ComponentTypeId("redlogic.hex-display-4"), "Display"));
+
+    for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+    {
+        ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(bit + 1),
+            KBitSourceIds[bit], RedLogic::PortKey("output"), KDisplayId,
+            RedLogic::PortKey(KInputKeys[bit]), 14 - static_cast<int>(bit)));
+    }
+
+    ready &= document.AddModule(KModuleId, std::move(module));
+    std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded())
+    {
+        return false;
+    }
+
+    int previousValue = 0;
+
+    for (int expectedValue = 0; expectedValue < 16; ++expectedValue)
+    {
+        const int changedBits = previousValue ^ expectedValue;
+
+        for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+        {
+            if ((changedBits & (1 << bit)) != 0
+                && !simulator->ApplyUserAction(KBitSourceIds[bit],
+                    RedLogic::EComponentUserAction::Toggle).Succeeded())
+            {
+                return false;
+            }
+        }
+
+        if (simulator->ComponentDisplayValue(KDisplayId) != expectedValue
+            || simulator->OutputSignal(KDisplayId, RedLogic::PortKey("output")).has_value()
+            || simulator->ComponentPoweredState(KDisplayId).has_value()
+            || simulator->PendingEventCount() != 0 || simulator->CurrentTick() != RedLogic::SimulationTick(0))
+        {
+            return false;
+        }
+
+        for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+        {
+            const int expectedStrength = (expectedValue & (1 << bit)) != 0
+                ? static_cast<int>(bit) + 1 : 0;
+
+            if (!HasSignal(simulator->ResolvedInputSignal(KDisplayId,
+                RedLogic::PortKey(KInputKeys[bit])), expectedStrength))
+            {
+                return false;
+            }
+        }
+
+        previousValue = expectedValue;
+    }
+
+    return true;
+}
+
 bool SimulationBuiltInLeverToLampTest()
 {
     constexpr RedLogic::NodeId KLeverId { 1 };

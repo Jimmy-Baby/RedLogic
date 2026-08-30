@@ -6,6 +6,7 @@
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +37,11 @@ namespace
     constexpr float KMinimumGroupWidth = 180.0f;
     constexpr float KMinimumGroupHeight = 120.0f;
     constexpr float KGroupPadding = 40.0f;
+    constexpr std::array<std::uint8_t, 16> KHexSegmentMasks
+    {
+        0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07,
+        0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71
+    };
 
     float SmoothTowards(const float current, const float target, const float deltaSeconds,
         const float responsiveness)
@@ -184,6 +190,34 @@ namespace
             minimum.y + ((size.y - textSize.y) * 0.5f)), RedLogic::EditorTheme::Color(colors.TextPrimary), text);
     }
 
+    void RenderHexStateBadge(const std::optional<int> exactValue)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        char text[3] = "--";
+
+        if (exactValue.has_value())
+        {
+            std::snprintf(text, sizeof(text), "%X", *exactValue);
+        }
+
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const ImVec2 size(textSize.x + (metrics.ItemInnerSpacing.x * 2.0f),
+            ImGui::GetTextLineHeight() + (metrics.ItemInnerSpacing.y * 0.5f));
+        ImGui::Dummy(size);
+
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const ImVec4 borderColor = exactValue.has_value() ? colors.SignalHigh : colors.TextDisabled;
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground),
+            size.y * 0.5f);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(borderColor), size.y * 0.5f,
+            ImDrawFlags_None, exactValue.has_value() ? 1.75f : 1.0f);
+        drawList->AddText(ImVec2(minimum.x + metrics.ItemInnerSpacing.x,
+            minimum.y + ((size.y - textSize.y) * 0.5f)), RedLogic::EditorTheme::Color(colors.TextPrimary), text);
+    }
+
     bool RenderLeverControl(const bool isOn, const float handleAngle)
     {
         const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
@@ -256,6 +290,112 @@ namespace
         const ImVec2 textSize = ImGui::CalcTextSize(exactText);
         drawList->AddText(ImVec2(center.x - (textSize.x * 0.5f), maximum.y - textSize.y
             - metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
+    }
+
+    void DrawDisplaySegment(ImDrawList& drawList, const ImVec2& start, const ImVec2& end,
+        const float width, const ImU32 color)
+    {
+        const float deltaX = end.x - start.x;
+        const float deltaY = end.y - start.y;
+        const float length = std::sqrt((deltaX * deltaX) + (deltaY * deltaY));
+
+        if (length <= 0.0f)
+        {
+            return;
+        }
+
+        const ImVec2 direction(deltaX / length, deltaY / length);
+        const ImVec2 perpendicular(-direction.y, direction.x);
+        const float halfWidth = width * 0.5f;
+        const float bevelLength = std::min(halfWidth, length * 0.25f);
+        const std::array<ImVec2, 6> points
+        {
+            start,
+            ImVec2(start.x + (direction.x * bevelLength) + (perpendicular.x * halfWidth),
+                start.y + (direction.y * bevelLength) + (perpendicular.y * halfWidth)),
+            ImVec2(end.x - (direction.x * bevelLength) + (perpendicular.x * halfWidth),
+                end.y - (direction.y * bevelLength) + (perpendicular.y * halfWidth)),
+            end,
+            ImVec2(end.x - (direction.x * bevelLength) - (perpendicular.x * halfWidth),
+                end.y - (direction.y * bevelLength) - (perpendicular.y * halfWidth)),
+            ImVec2(start.x + (direction.x * bevelLength) - (perpendicular.x * halfWidth),
+                start.y + (direction.y * bevelLength) - (perpendicular.y * halfWidth))
+        };
+        drawList.AddConvexPolyFilled(points.data(), static_cast<int>(points.size()), color);
+    }
+
+    void RenderHexDisplaySurface(const std::array<float, 7>& segmentBrightness,
+        const std::optional<int> exactValue, const bool showDecimal)
+    {
+        const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+        const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+        const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 3.15f);
+        ImGui::Dummy(size);
+
+        const ImVec2 minimum = ImGui::GetItemRectMin();
+        const ImVec2 maximum = ImGui::GetItemRectMax();
+        const float left = minimum.x + (metrics.ItemInnerSpacing.x * 2.3f);
+        const float right = left + (size.x * 0.34f);
+        const float top = minimum.y + (metrics.ItemInnerSpacing.y * 2.0f);
+        const float middle = (minimum.y + maximum.y) * 0.5f;
+        const float bottom = maximum.y - (metrics.ItemInnerSpacing.y * 2.0f);
+        const float stroke = metrics.IconStroke * 3.4f;
+        const float segmentGap = stroke * 1.15f;
+        const std::array<std::pair<ImVec2, ImVec2>, 7> segments
+        {
+            std::pair { ImVec2(left + segmentGap, top), ImVec2(right - segmentGap, top) },
+            std::pair { ImVec2(right, top + segmentGap), ImVec2(right, middle - segmentGap) },
+            std::pair { ImVec2(right, middle + segmentGap), ImVec2(right, bottom - segmentGap) },
+            std::pair { ImVec2(left + segmentGap, bottom), ImVec2(right - segmentGap, bottom) },
+            std::pair { ImVec2(left, middle + segmentGap), ImVec2(left, bottom - segmentGap) },
+            std::pair { ImVec2(left, top + segmentGap), ImVec2(left, middle - segmentGap) },
+            std::pair { ImVec2(left + segmentGap, middle), ImVec2(right - segmentGap, middle) }
+        };
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(minimum, maximum,
+            RedLogic::EditorTheme::Color(colors.ApplicationBackground), metrics.FrameRadius);
+        drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+
+        for (std::size_t segment = 0; segment < segments.size(); ++segment)
+        {
+            const auto& [start, end] = segments[segment];
+            DrawDisplaySegment(*drawList, start, end, stroke,
+                RedLogic::EditorTheme::Color(WithAlpha(colors.SignalOff, 0.62f)));
+            const float brightness = std::clamp(segmentBrightness[segment], 0.0f, 1.0f);
+
+            if (brightness > 0.001f)
+            {
+                DrawDisplaySegment(*drawList, start, end, stroke * 1.75f,
+                    RedLogic::EditorTheme::Color(WithAlpha(colors.SignalHigh, brightness * 0.11f)));
+                DrawDisplaySegment(*drawList, start, end, stroke,
+                    RedLogic::EditorTheme::Color(WithAlpha(
+                        RedLogic::EditorTheme::SignalColor(15), brightness)));
+            }
+        }
+
+        const float textX = right + (metrics.ItemInnerSpacing.x * 2.2f);
+        char hexadecimalText[8] = "--";
+
+        if (exactValue.has_value())
+        {
+            std::snprintf(hexadecimalText, sizeof(hexadecimalText), "0x%X", *exactValue);
+        }
+
+        drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.25f,
+            ImVec2(textX, top), RedLogic::EditorTheme::Color(colors.TextPrimary), hexadecimalText);
+
+        if (showDecimal)
+        {
+            char decimalText[12] = "DEC --";
+
+            if (exactValue.has_value())
+            {
+                std::snprintf(decimalText, sizeof(decimalText), "DEC %d", *exactValue);
+            }
+
+            drawList->AddText(ImVec2(textX, middle + metrics.ItemInnerSpacing.y),
+                RedLogic::EditorTheme::Color(colors.TextSecondary), decimalText);
+        }
     }
 
     void RenderTorchSurface(const bool isLit, const bool isPending)
@@ -2329,6 +2469,9 @@ namespace RedLogic
         const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
         const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
         const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
+        const bool isHexDisplay = definition.TypeId.Value() == "redlogic.hex-display-4";
+        const std::optional<int> displayValue = isHexDisplay && simulator != nullptr
+            ? simulator->ComponentDisplayValue(component.Id()) : std::nullopt;
         const bool poweredState = simulator != nullptr
             && simulator->ComponentPoweredState(component.Id()).value_or(signalStrength > 0);
         const float targetLeverAngle = poweredState ? KLeverAngleRadians : -KLeverAngleRadians;
@@ -2339,6 +2482,17 @@ namespace RedLogic
             presentation.DisplayedStrength = static_cast<float>(signalStrength);
             presentation.LeverAngle = targetLeverAngle;
             presentation.ButtonDepression = poweredState ? 1.0f : 0.0f;
+
+            if (displayValue.has_value())
+            {
+                const std::uint8_t mask = KHexSegmentMasks[static_cast<std::size_t>(*displayValue)];
+
+                for (std::size_t segment = 0; segment < presentation.HexSegmentBrightness.size(); ++segment)
+                {
+                    presentation.HexSegmentBrightness[segment] = (mask & (1U << segment)) != 0 ? 1.0f : 0.0f;
+                }
+            }
+
             presentation.Initialized = true;
         }
         else
@@ -2350,6 +2504,20 @@ namespace RedLogic
                 deltaSeconds, 15.0f);
             presentation.ButtonDepression = SmoothTowards(presentation.ButtonDepression,
                 poweredState ? 1.0f : 0.0f, deltaSeconds, 18.0f);
+            const std::uint8_t mask = displayValue.has_value()
+                ? KHexSegmentMasks[static_cast<std::size_t>(*displayValue)] : 0;
+
+            for (std::size_t segment = 0; segment < presentation.HexSegmentBrightness.size(); ++segment)
+            {
+                const float target = (mask & (1U << segment)) != 0 ? 1.0f : 0.0f;
+                presentation.HexSegmentBrightness[segment] = SmoothTowards(
+                    presentation.HexSegmentBrightness[segment], target, deltaSeconds, 14.0f);
+            }
+        }
+
+        if (isHexDisplay)
+        {
+            ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0f, 5.0f));
         }
 
         ImNodes::BeginNode(editorNodeId);
@@ -2359,7 +2527,14 @@ namespace RedLogic
         ImGui::SameLine();
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine();
-        RenderStateBadge(signalStrength, liveSignal.has_value());
+        if (isHexDisplay)
+        {
+            RenderHexStateBadge(displayValue);
+        }
+        else
+        {
+            RenderStateBadge(signalStrength, liveSignal.has_value());
+        }
         ImNodes::EndNodeTitleBar();
 
         for (const PortDefinition& input : definition.Inputs)
@@ -2383,8 +2558,8 @@ namespace RedLogic
         {
             return property.Key != "label";
         });
-        const bool hasRuntimeControl = simulator != nullptr
-            && (isLever || isButton || isClock || isTorch || isRepeater || isLamp);
+        const bool hasRuntimeControl = isHexDisplay || (simulator != nullptr
+            && (isLever || isButton || isClock || isTorch || isRepeater || isLamp));
 
         if (hasPropertySummary || hasRuntimeControl || isModuleInstance)
         {
@@ -2434,6 +2609,14 @@ namespace RedLogic
             else if (isLamp && simulator != nullptr)
             {
                 RenderLampSurface(presentation.DisplayedStrength, signalStrength);
+            }
+            else if (isHexDisplay)
+            {
+                const PropertyValue* const showDecimalValue = FindPropertyValue(component, definition,
+                    "showDecimal");
+                const bool showDecimal = showDecimalValue != nullptr && showDecimalValue->Is<bool>()
+                    && showDecimalValue->Get<bool>();
+                RenderHexDisplaySurface(presentation.HexSegmentBrightness, displayValue, showDecimal);
             }
             else if (isRepeater && simulator != nullptr)
             {
@@ -2497,6 +2680,11 @@ namespace RedLogic
         }
 
         ImNodes::EndNode();
+
+        if (isHexDisplay)
+        {
+            ImNodes::PopStyleVar();
+        }
     }
 
     void NodeCanvas::RenderUnknownNode(const ComponentInstance& component, EditorIdRegistry& editorIds)

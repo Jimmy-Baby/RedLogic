@@ -225,3 +225,36 @@ bool ComponentRegistryProbeContractTest()
         && label->DefaultValue == RedLogic::PropertyValue("Probe")
         && probe->Runtime.BehaviorKey == "redlogic.probe";
 }
+
+bool ComponentRegistryHexDisplay4ContractTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::ComponentDefinition* const display = registry.Find(
+        RedLogic::ComponentTypeId("redlogic.hex-display-4"));
+    const RedLogic::PropertyDefinition* const showDecimal = display == nullptr
+        ? nullptr : FindProperty(*display, "showDecimal");
+    constexpr std::array<std::string_view, 4> KPortNames { "b0", "b1", "b2", "b3" };
+
+    if (display == nullptr || display->Inputs.size() != KPortNames.size() || !display->Outputs.empty()
+        || showDecimal == nullptr || showDecimal->Schema.ValueType != RedLogic::EPropertyValueType::Boolean
+        || showDecimal->DefaultValue != RedLogic::PropertyValue(true)
+        || display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display
+        || display->Runtime.BehaviorKey != "redlogic.hex-display-4")
+    {
+        return false;
+    }
+
+    for (std::size_t index = 0; index < KPortNames.size(); ++index)
+    {
+        const RedLogic::PortDefinition& port = display->Inputs[index];
+        const std::string expectedDisplayName = "B" + std::to_string(index);
+
+        if (port.Key != RedLogic::PortKey(KPortNames[index]) || port.DisplayName != expectedDisplayName
+            || port.SignalKind != RedLogic::ESignalKind::Redstone)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}

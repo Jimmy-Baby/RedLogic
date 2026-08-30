@@ -130,6 +130,17 @@ namespace
         drawList.AddLine(geometry.Point(KRayStart, 0.0f), geometry.Point(KRayEnd, 0.0f), color, stroke);
     }
 
+    void DrawHexDisplay(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color,
+        const ImU32 accent, const float stroke)
+    {
+        drawList.AddRect(geometry.Point(-0.34f, -0.43f), geometry.Point(0.34f, 0.43f), color,
+            geometry.Size * 0.04f, ImDrawFlags_None, stroke);
+        drawList.AddLine(geometry.Point(-0.18f, -0.28f), geometry.Point(0.18f, -0.28f), accent, stroke);
+        drawList.AddLine(geometry.Point(-0.18f, 0.0f), geometry.Point(0.18f, 0.0f), accent, stroke);
+        drawList.AddLine(geometry.Point(-0.18f, -0.28f), geometry.Point(-0.18f, 0.28f), accent, stroke);
+        drawList.AddLine(geometry.Point(0.18f, -0.28f), geometry.Point(0.18f, 0.28f), accent, stroke);
+    }
+
     void DrawModule(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
     {
         drawList.AddRect(geometry.Point(-0.29f, -0.34f), geometry.Point(0.29f, 0.34f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
@@ -192,6 +203,11 @@ namespace RedLogic
         if (iconKey == "probe")
         {
             return EEditorIcon::Probe;
+        }
+
+        if (iconKey == "hex-display-4")
+        {
+            return EEditorIcon::HexDisplay;
         }
 
         switch (definition.Visual.Category)
@@ -257,6 +273,9 @@ namespace RedLogic
             break;
         case EEditorIcon::Lamp:
             DrawLamp(drawList, geometry, color, accent, stroke);
+            break;
+        case EEditorIcon::HexDisplay:
+            DrawHexDisplay(drawList, geometry, color, accent, stroke);
             break;
         case EEditorIcon::Module:
             DrawModule(drawList, geometry, color, accent, stroke);

@@ -296,6 +296,36 @@ namespace RedLogic
             }
         };
 
+        class HexDisplay4RuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            void Reset(ComponentRuntimeContext&) override
+            {
+                Value_ = 0;
+            }
+
+            void Evaluate(ComponentRuntimeContext& context) override
+            {
+                Value_ = 0;
+
+                for (std::size_t bit = 0; bit < 4; ++bit)
+                {
+                    if (context.Input(bit).IsPowered())
+                    {
+                        Value_ |= 1 << bit;
+                    }
+                }
+            }
+
+            std::optional<int> DisplayValue() const noexcept override
+            {
+                return Value_;
+            }
+
+        private:
+            int Value_ = 0;
+        };
+
         class JunctionRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -504,8 +534,14 @@ namespace RedLogic
             {
                 return std::make_unique<ProbeRuntimeBehavior>();
             });
+        const bool hexDisplay4Registered = compiler.RegisterBehavior("redlogic.hex-display-4", 1,
+            [](const ComponentInstance&, const ComponentDefinition&)
+            {
+                return std::make_unique<HexDisplay4RuntimeBehavior>();
+            });
 
         return constantRegistered && leverRegistered && buttonRegistered && clockRegistered && torchRegistered
-            && repeaterRegistered && junctionRegistered && lampRegistered && probeRegistered;
+            && repeaterRegistered && junctionRegistered && lampRegistered && probeRegistered
+            && hexDisplay4Registered;
     }
 }

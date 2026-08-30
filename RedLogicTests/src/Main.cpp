@@ -39,6 +39,7 @@ bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
 bool ComponentRegistryJunctionContractTest();
 bool ComponentRegistryProbeContractTest();
+bool ComponentRegistryHexDisplay4ContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
@@ -85,6 +86,7 @@ bool SimulationRecursiveModuleDefinitionTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInProbeTransitionTimingTest();
 bool SimulationBuiltInProbeBoundedStrengthHistoryTest();
+bool SimulationBuiltInHexDisplay4AllCombinationsTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
 bool SimulationBuiltInButtonPulseLengthTest();
@@ -151,6 +153,8 @@ int main()
         TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
         TestHarness::TestCase { "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
         TestHarness::TestCase { "Probe registry contract", ComponentRegistryProbeContractTest },
+        TestHarness::TestCase { "4-bit hex display registry contract",
+            ComponentRegistryHexDisplay4ContractTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
         TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
         TestHarness::TestCase { "New circuit document", NewCircuitDocumentTest },
@@ -182,6 +186,8 @@ int main()
             SimulationBuiltInProbeTransitionTimingTest },
         TestHarness::TestCase { "Built-in probe bounded strength history",
             SimulationBuiltInProbeBoundedStrengthHistoryTest },
+        TestHarness::TestCase { "Built-in 4-bit hex display all input combinations",
+            SimulationBuiltInHexDisplay4AllCombinationsTest },
         TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
         TestHarness::TestCase { "Built-in button runtime", SimulationBuiltInButtonTest },
         TestHarness::TestCase { "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },

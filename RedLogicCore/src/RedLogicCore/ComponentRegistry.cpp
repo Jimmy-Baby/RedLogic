@@ -280,10 +280,12 @@ namespace RedLogic
             "probe")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.hex-display-4", "4-Bit Hex Display", "Outputs",
             "Displays four binary inputs as one hexadecimal digit.",
-            { MakePort("bit0", "Bit 0", "Least-significant input bit.", multiple),
-                MakePort("bit1", "Bit 1", "Input bit one.", multiple),
-                MakePort("bit2", "Bit 2", "Input bit two.", multiple),
-                MakePort("bit3", "Bit 3", "Most-significant input bit.", multiple) }, {}, { MakeLabelProperty() },
+            { MakePort("b0", "B0", "Least-significant input bit.", multiple),
+                MakePort("b1", "B1", "Input bit one.", multiple),
+                MakePort("b2", "B2", "Input bit two.", multiple),
+                MakePort("b3", "B3", "Most-significant input bit.", multiple) }, {},
+            { MakeBooleanProperty("showDecimal", "Show Decimal", "Show the exact decimal value beside the digit.",
+                true), MakeLabelProperty() },
             EComponentVisualCategory::Display, EComponentNodeStyle::Display, "hex-display-4")));
         static_cast<void>(registry.Register(MakeDefinition("redlogic.module-input", "Module Input",
             "Module Interface", "Introduces a module input signal into its internal graph.", {},

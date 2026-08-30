@@ -81,6 +81,7 @@ namespace RedLogic
 		[[nodiscard]] bool SaveProject();
 		[[nodiscard]] bool SaveProjectAs();
 		[[nodiscard]] bool SaveProjectTo(const std::filesystem::path& path);
+		[[nodiscard]] std::string ProjectDisplayName() const;
 		void AddRecentProject(const std::filesystem::path& path);
 		void StoreRecentProjects();
 		void ShowOperationError(std::string title, std::string message);

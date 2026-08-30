@@ -316,7 +316,7 @@ namespace RedLogic
 			WindowTitleDocumentName_ = Document_.Name();
 			WindowTitleDirty_ = dirty;
 			WindowTitleInitialized_ = true;
-			WindowTitleCache_ = ProjectPath_.has_value() ? PathToUtf8(ProjectPath_->filename()) : Document_.Name();
+			WindowTitleCache_ = ProjectDisplayName();
 
 			if (dirty)
 				WindowTitleCache_ += " *";
@@ -744,8 +744,9 @@ namespace RedLogic
 
 		if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 		{
+			const std::string projectName = ProjectDisplayName();
 			ImGui::TextColored(EditorTheme::Colors().Warning, "Unsaved project changes");
-			ImGui::TextWrapped("Save changes to '%s' before continuing?", Document_.Name().c_str());
+			ImGui::TextWrapped("Save changes to '%s' before continuing?", projectName.c_str());
 			ImGui::Spacing();
 
 			if (ImGui::Button("Save", ImVec2(110.0F, 0.0F)))
@@ -1128,6 +1129,11 @@ namespace RedLogic
 		AddRecentProject(path);
 
 		return true;
+	}
+
+	std::string EditorWorkspace::ProjectDisplayName() const
+	{
+		return ProjectPath_.has_value() ? PathToUtf8(ProjectPath_->filename()) : Document_.Name();
 	}
 
 	void EditorWorkspace::AddRecentProject(const std::filesystem::path& path)

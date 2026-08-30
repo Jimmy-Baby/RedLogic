@@ -10,7 +10,8 @@ namespace RedLogic
     {
         Probe,
         VisualShowcase,
-        LogicLibrary
+        LogicLibrary,
+        SequentialLogicLibrary
     };
 
     class ExampleProjectBuilder final
@@ -22,6 +23,7 @@ namespace RedLogic
         [[nodiscard]] CircuitDocument BuildProbeExample() const;
         [[nodiscard]] CircuitDocument BuildVisualShowcase() const;
         [[nodiscard]] CircuitDocument BuildLogicLibrary() const;
+        [[nodiscard]] CircuitDocument BuildSequentialLogicLibrary() const;
 
     private:
         const ComponentRegistry& ComponentRegistry_;

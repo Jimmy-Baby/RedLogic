@@ -22,6 +22,8 @@ namespace RedLogic
         constexpr std::string_view KModuleOutputType = "redlogic.module-output";
         constexpr std::string_view KTorchType = "redlogic.torch";
         constexpr std::string_view KJunctionType = "redlogic.junction";
+        constexpr std::string_view KRepeaterType = "redlogic.repeater";
+        constexpr std::string_view KProbeType = "redlogic.probe";
 
         struct LogicModuleIds final
         {
@@ -31,6 +33,14 @@ namespace RedLogic
             ModuleId Nand2;
             ModuleId And2;
             ModuleId Xor2;
+        };
+
+        struct SequentialModuleIds final
+        {
+            ModuleId SrLatch;
+            ModuleId DLatch;
+            ModuleId DFlipFlop;
+            ModuleId TFlipFlop;
         };
 
         struct BinaryInterfaceNodes final
@@ -215,6 +225,23 @@ namespace RedLogic
                 referencedModuleId);
         }
 
+        [[nodiscard]] NodeId AddRepeater(DocumentAssembly& assembly, const ModuleId moduleId,
+            const std::string_view label, const NodePosition position, const std::int64_t delay)
+        {
+            ComponentPropertyValues properties;
+            properties.try_emplace("delay", PropertyValue(delay));
+            properties.try_emplace("label", PropertyValue(label));
+
+            return assembly.AddNode(moduleId, KRepeaterType, std::string(label), position,
+                std::move(properties));
+        }
+
+        [[nodiscard]] NodeId AddProbe(DocumentAssembly& assembly, const ModuleId moduleId,
+            const std::string_view label, const NodePosition position)
+        {
+            return assembly.AddLabelledNode(moduleId, KProbeType, label, position);
+        }
+
         [[nodiscard]] ModuleId BuildNotModule(DocumentAssembly& assembly)
         {
             const ModuleId moduleId = assembly.AddModule("NOT");
@@ -350,6 +377,215 @@ namespace RedLogic
             return moduleId;
         }
 
+        [[nodiscard]] ModuleId BuildSrLatchModule(DocumentAssembly& assembly,
+            const LogicModuleIds& logicModules)
+        {
+            const ModuleId moduleId = assembly.AddModule("SR Latch");
+            assembly.SetInterface(moduleId, { PortKey("S"), PortKey("R") },
+                { PortKey("Q"), PortKey("QB") });
+            const NodeId inputS = assembly.AddLabelledNode(moduleId, KModuleInputType, "S",
+                { 40.0F, 120.0F });
+            const NodeId inputR = assembly.AddLabelledNode(moduleId, KModuleInputType, "R",
+                { 40.0F, 520.0F });
+            const NodeId qNor = AddModuleInstance(assembly, moduleId, logicModules.Nor2,
+                "Q reset NOR", { 470.0F, 230.0F });
+            const NodeId qbNor = AddModuleInstance(assembly, moduleId, logicModules.Nor2,
+                "QB set NOR", { 820.0F, 500.0F });
+            const NodeId feedbackDelay = AddRepeater(assembly, moduleId, "Q feedback delay",
+                { 850.0F, 100.0F }, 1);
+            const NodeId outputQ = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Q",
+                { 1280.0F, 230.0F });
+            const NodeId outputQB = assembly.AddLabelledNode(moduleId, KModuleOutputType, "QB",
+                { 1280.0F, 500.0F });
+            const NodeId feedbackProbe = AddProbe(assembly, moduleId, "Delayed Q feedback",
+                { 1210.0F, 70.0F });
+
+            assembly.Connect(moduleId, inputR, "output", qNor, "A");
+            assembly.Connect(moduleId, qbNor, "Y", qNor, "B");
+            assembly.Connect(moduleId, inputS, "output", qbNor, "A");
+            assembly.Connect(moduleId, qNor, "Y", feedbackDelay, "input");
+            assembly.Connect(moduleId, feedbackDelay, "output", qbNor, "B");
+            assembly.Connect(moduleId, qNor, "Y", outputQ, "input");
+            assembly.Connect(moduleId, qbNor, "Y", outputQB, "input");
+            assembly.Connect(moduleId, feedbackDelay, "output", feedbackProbe, "input");
+            assembly.Annotate(moduleId, "SR Latch: active-high S and R",
+                "Cross-coupled NOR2 modules retain state. The two-tick Q feedback repeater breaks symmetric startup, establishes Q=0/QB=1, and prevents zero-delay feedback. Set settles in 4 ticks; reset settles in 6. Never assert S and R together.",
+                { 40.0F, -170.0F, 1430.0F, 115.0F });
+            assembly.Group(moduleId, "Delayed feedback storage",
+                "The NOR pair stores state; Q feedback contains an explicit two-simulation-tick delay.",
+                { 390.0F, 20.0F, 1040.0F, 690.0F },
+                { qNor, qbNor, feedbackDelay, outputQ, outputQB, feedbackProbe });
+
+            return moduleId;
+        }
+
+        [[nodiscard]] ModuleId BuildDLatchModule(DocumentAssembly& assembly,
+            const SequentialModuleIds& sequentialModules)
+        {
+            const ModuleId moduleId = assembly.AddModule("Gated D Latch");
+            assembly.SetInterface(moduleId, { PortKey("D"), PortKey("EN"), PortKey("RESET") },
+                { PortKey("Q"), PortKey("QB") });
+            const NodeId inputD = assembly.AddLabelledNode(moduleId, KModuleInputType, "D",
+                { 40.0F, 100.0F });
+            const NodeId inputEnable = assembly.AddLabelledNode(moduleId, KModuleInputType, "EN",
+                { 40.0F, 360.0F });
+            const NodeId inputReset = assembly.AddLabelledNode(moduleId, KModuleInputType, "RESET",
+                { 40.0F, 620.0F });
+            const NodeId notD = assembly.AddLabelledNode(moduleId, KTorchType, "NOT D",
+                { 340.0F, 180.0F });
+            const NodeId notEnable = assembly.AddLabelledNode(moduleId, KTorchType, "NOT EN",
+                { 340.0F, 500.0F });
+            const NodeId setBlock = assembly.AddLabelledNode(moduleId, KJunctionType,
+                "!D OR !EN OR RESET", { 680.0F, 160.0F });
+            const NodeId setDrive = assembly.AddLabelledNode(moduleId, KTorchType, "Set drive",
+                { 1000.0F, 160.0F });
+            const NodeId resetBlock = assembly.AddLabelledNode(moduleId, KJunctionType,
+                "D OR !EN", { 680.0F, 520.0F });
+            const NodeId resetData = assembly.AddLabelledNode(moduleId, KTorchType, "Data reset drive",
+                { 1000.0F, 520.0F });
+            const NodeId resetDrive = assembly.AddLabelledNode(moduleId, KJunctionType,
+                "Data reset OR RESET", { 1320.0F, 520.0F });
+            const NodeId latch = AddModuleInstance(assembly, moduleId, sequentialModules.SrLatch,
+                "Storage SR latch", { 1650.0F, 300.0F });
+            const NodeId outputQ = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Q",
+                { 2070.0F, 230.0F });
+            const NodeId outputQB = assembly.AddLabelledNode(moduleId, KModuleOutputType, "QB",
+                { 2070.0F, 500.0F });
+            const NodeId setProbe = AddProbe(assembly, moduleId, "Internal set",
+                { 1280.0F, 100.0F });
+            const NodeId resetProbe = AddProbe(assembly, moduleId, "Internal reset",
+                { 1710.0F, 700.0F });
+
+            assembly.Connect(moduleId, inputD, "output", notD, "input");
+            assembly.Connect(moduleId, inputEnable, "output", notEnable, "input");
+            assembly.Connect(moduleId, notD, "output", setBlock, "input");
+            assembly.Connect(moduleId, notEnable, "output", setBlock, "input");
+            assembly.Connect(moduleId, inputReset, "output", setBlock, "input");
+            assembly.Connect(moduleId, setBlock, "output", setDrive, "input");
+            assembly.Connect(moduleId, inputD, "output", resetBlock, "input");
+            assembly.Connect(moduleId, notEnable, "output", resetBlock, "input");
+            assembly.Connect(moduleId, resetBlock, "output", resetData, "input");
+            assembly.Connect(moduleId, resetData, "output", resetDrive, "input");
+            assembly.Connect(moduleId, inputReset, "output", resetDrive, "input");
+            assembly.Connect(moduleId, setDrive, "output", latch, "S");
+            assembly.Connect(moduleId, resetDrive, "output", latch, "R");
+            assembly.Connect(moduleId, latch, "Q", outputQ, "input");
+            assembly.Connect(moduleId, latch, "QB", outputQB, "input");
+            assembly.Connect(moduleId, setDrive, "output", setProbe, "input");
+            assembly.Connect(moduleId, resetDrive, "output", resetProbe, "input");
+            assembly.Annotate(moduleId, "Gated D Latch: transparent while EN is high",
+                "Two input torches and two torch/junction gates derive mutually exclusive S and R. RESET blocks set and drives reset directly. Data capture settles in at most 10 simulation ticks; RESET settles in 6.",
+                { 40.0F, -170.0F, 2180.0F, 115.0F });
+            assembly.Group(moduleId, "Input gating",
+                "Direct torch/junction logic minimizes the D-to-storage path.",
+                { 270.0F, 40.0F, 1270.0F, 780.0F },
+                { notD, notEnable, setBlock, setDrive, resetBlock, resetData, resetDrive, setProbe });
+            assembly.Group(moduleId, "Storage",
+                "The optimized SR latch retains Q and exposes the internal reset request.",
+                { 1600.0F, 160.0F, 620.0F, 700.0F },
+                { latch, outputQ, outputQB, resetProbe });
+
+            return moduleId;
+        }
+
+        [[nodiscard]] ModuleId BuildDFlipFlopModule(DocumentAssembly& assembly,
+            const LogicModuleIds& logicModules, const SequentialModuleIds& sequentialModules)
+        {
+            const ModuleId moduleId = assembly.AddModule("Rising-edge D Flip-Flop");
+            assembly.SetInterface(moduleId, { PortKey("D"), PortKey("CLK"), PortKey("RESET") },
+                { PortKey("Q"), PortKey("QB") });
+            const NodeId inputD = assembly.AddLabelledNode(moduleId, KModuleInputType, "D",
+                { 40.0F, 100.0F });
+            const NodeId inputClock = assembly.AddLabelledNode(moduleId, KModuleInputType, "CLK",
+                { 40.0F, 350.0F });
+            const NodeId inputReset = assembly.AddLabelledNode(moduleId, KModuleInputType, "RESET",
+                { 40.0F, 620.0F });
+            const NodeId masterEnable = AddModuleInstance(assembly, moduleId, logicModules.Not,
+                "Master enable = !CLK", { 380.0F, 350.0F });
+            const NodeId master = AddModuleInstance(assembly, moduleId, sequentialModules.DLatch,
+                "Master D latch", { 800.0F, 150.0F });
+            const NodeId slave = AddModuleInstance(assembly, moduleId, sequentialModules.DLatch,
+                "Slave D latch", { 1240.0F, 410.0F });
+            const NodeId outputQ = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Q",
+                { 1660.0F, 330.0F });
+            const NodeId outputQB = assembly.AddLabelledNode(moduleId, KModuleOutputType, "QB",
+                { 1660.0F, 570.0F });
+            const NodeId masterEnableProbe = AddProbe(assembly, moduleId, "Master enable",
+                { 400.0F, 620.0F });
+            const NodeId masterProbe = AddProbe(assembly, moduleId, "Master Q",
+                { 1220.0F, 60.0F });
+
+            assembly.Connect(moduleId, inputClock, "output", masterEnable, "A");
+            assembly.Connect(moduleId, inputD, "output", master, "D");
+            assembly.Connect(moduleId, masterEnable, "Y", master, "EN");
+            assembly.Connect(moduleId, inputReset, "output", master, "RESET");
+            assembly.Connect(moduleId, master, "Q", slave, "D");
+            assembly.Connect(moduleId, inputClock, "output", slave, "EN");
+            assembly.Connect(moduleId, inputReset, "output", slave, "RESET");
+            assembly.Connect(moduleId, slave, "Q", outputQ, "input");
+            assembly.Connect(moduleId, slave, "QB", outputQB, "input");
+            assembly.Connect(moduleId, masterEnable, "Y", masterEnableProbe, "input");
+            assembly.Connect(moduleId, master, "Q", masterProbe, "input");
+            assembly.Annotate(moduleId, "Rising-edge D Flip-Flop: master/slave storage",
+                "A single two-tick NOT path closes the master as CLK opens the slave. Stable D transfers to Q within 10 simulation ticks of a rising edge. Use at least 16 ticks per clock phase.",
+                { 40.0F, -170.0F, 1770.0F, 115.0F });
+            assembly.Group(moduleId, "Clock phasing",
+                "One NOT module creates the complementary master enable with minimum physical delay.",
+                { 300.0F, 260.0F, 390.0F, 520.0F },
+                { masterEnable, masterEnableProbe });
+            assembly.Group(moduleId, "Master/slave storage",
+                "The master is transparent in the low phase; the slave transfers it in the high phase.",
+                { 730.0F, 20.0F, 1080.0F, 730.0F },
+                { master, slave, outputQ, outputQB, masterProbe });
+
+            return moduleId;
+        }
+
+        [[nodiscard]] ModuleId BuildTFlipFlopModule(DocumentAssembly& assembly,
+            const LogicModuleIds& logicModules, const SequentialModuleIds& sequentialModules)
+        {
+            const ModuleId moduleId = assembly.AddModule("T Flip-Flop with Reset");
+            assembly.SetInterface(moduleId, { PortKey("T"), PortKey("CLK"), PortKey("RESET") },
+                { PortKey("Q"), PortKey("QB") });
+            const NodeId inputT = assembly.AddLabelledNode(moduleId, KModuleInputType, "T",
+                { 40.0F, 100.0F });
+            const NodeId inputClock = assembly.AddLabelledNode(moduleId, KModuleInputType, "CLK",
+                { 40.0F, 360.0F });
+            const NodeId inputReset = assembly.AddLabelledNode(moduleId, KModuleInputType, "RESET",
+                { 40.0F, 620.0F });
+            const NodeId nextState = AddModuleInstance(assembly, moduleId, logicModules.Xor2,
+                "Next D = Q XOR T", { 430.0F, 120.0F });
+            const NodeId flipFlop = AddModuleInstance(assembly, moduleId, sequentialModules.DFlipFlop,
+                "State D flip-flop", { 1100.0F, 350.0F });
+            const NodeId outputQ = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Q",
+                { 1540.0F, 280.0F });
+            const NodeId outputQB = assembly.AddLabelledNode(moduleId, KModuleOutputType, "QB",
+                { 1540.0F, 520.0F });
+            const NodeId nextStateProbe = AddProbe(assembly, moduleId, "Next D",
+                { 760.0F, 40.0F });
+
+            assembly.Connect(moduleId, inputT, "output", nextState, "A");
+            assembly.Connect(moduleId, flipFlop, "Q", nextState, "B");
+            assembly.Connect(moduleId, nextState, "Y", flipFlop, "D");
+            assembly.Connect(moduleId, inputClock, "output", flipFlop, "CLK");
+            assembly.Connect(moduleId, inputReset, "output", flipFlop, "RESET");
+            assembly.Connect(moduleId, flipFlop, "Q", outputQ, "input");
+            assembly.Connect(moduleId, flipFlop, "QB", outputQB, "input");
+            assembly.Connect(moduleId, nextState, "Y", nextStateProbe, "input");
+            assembly.Annotate(moduleId, "T Flip-Flop with asynchronous RESET",
+                "XOR feedback computes D = Q XOR T; the rising-edge D flip-flop stores it. Next-state logic settles in 4 ticks; use at least 10 ticks per clock phase. RESET drives Q low independently of T and clock.",
+                { 40.0F, -170.0F, 1650.0F, 115.0F });
+            assembly.Group(moduleId, "Delayed next-state feedback",
+                "The XOR path contains torches, so the state feedback is not a zero-delay loop.",
+                { 350.0F, 20.0F, 620.0F, 360.0F }, { nextState, nextStateProbe });
+            assembly.Group(moduleId, "Edge-triggered storage",
+                "The D flip-flop stores the XOR result and applies asynchronous reset.",
+                { 1030.0F, 240.0F, 720.0F, 480.0F },
+                { flipFlop, outputQ, outputQB });
+
+            return moduleId;
+        }
+
         void AddLogicLibraryRow(DocumentAssembly& assembly, const ModuleId rootModuleId,
             const ModuleId gateModuleId, const std::string_view gateName, const bool binary,
             const float rowY)
@@ -389,6 +625,142 @@ namespace RedLogic
             assembly.Group(rootModuleId, std::string(gateName),
                 "Toggle the labelled input levers and inspect output Y. Double-click the module to open it.",
                 { 30.0F, rowY, 1030.0F, 320.0F }, std::move(groupNodes));
+        }
+
+        [[nodiscard]] NodeId AddLever(DocumentAssembly& assembly, const ModuleId moduleId,
+            const std::string_view label, const NodePosition position, const bool initialState = false)
+        {
+            ComponentPropertyValues properties;
+            properties.try_emplace("initialState", PropertyValue(initialState));
+            properties.try_emplace("label", PropertyValue(label));
+
+            return assembly.AddNode(moduleId, "redlogic.lever", std::string(label), position,
+                std::move(properties));
+        }
+
+        [[nodiscard]] NodeId AddSlowClock(DocumentAssembly& assembly, const ModuleId moduleId,
+            const std::string_view label, const NodePosition position)
+        {
+            ComponentPropertyValues properties;
+        properties.try_emplace("highLength", PropertyValue(std::int64_t(10)));
+        properties.try_emplace("lowLength", PropertyValue(std::int64_t(10)));
+            properties.try_emplace("initialPhase", PropertyValue(PropertyEnumValue("low")));
+            properties.try_emplace("label", PropertyValue(label));
+
+            return assembly.AddNode(moduleId, "redlogic.clock", std::string(label), position,
+                std::move(properties));
+        }
+
+        void AddSrLatchExample(DocumentAssembly& assembly, const ModuleId rootModuleId,
+            const ModuleId moduleId, const float rowY)
+        {
+            const NodeId inputS = AddLever(assembly, rootModuleId, "S", { 100.0F, rowY + 90.0F });
+            const NodeId inputR = AddLever(assembly, rootModuleId, "R", { 100.0F, rowY + 290.0F });
+            const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "SR Latch",
+                { 520.0F, rowY + 190.0F });
+            const NodeId qLamp = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Q",
+                { 950.0F, rowY + 90.0F });
+            const NodeId qbLamp = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "QB",
+                { 950.0F, rowY + 290.0F });
+            const NodeId qProbe = AddProbe(assembly, rootModuleId, "SR Q",
+                { 1260.0F, rowY + 90.0F });
+            const NodeId qbProbe = AddProbe(assembly, rootModuleId, "SR QB",
+                { 1260.0F, rowY + 290.0F });
+
+            assembly.Connect(rootModuleId, inputS, "output", instance, "S");
+            assembly.Connect(rootModuleId, inputR, "output", instance, "R");
+            assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
+            assembly.Connect(rootModuleId, instance, "QB", qbLamp, "input");
+            assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
+            assembly.Connect(rootModuleId, instance, "QB", qbProbe, "input");
+            assembly.Group(rootModuleId, "SR Latch",
+                "Pulse S for 4 ticks or R for 6 ticks. Q and QB are both monitored.",
+                { 30.0F, rowY, 1530.0F, 440.0F },
+                { inputS, inputR, instance, qLamp, qbLamp, qProbe, qbProbe });
+        }
+
+        void AddDLatchExample(DocumentAssembly& assembly, const ModuleId rootModuleId,
+            const ModuleId moduleId, const float rowY)
+        {
+            const NodeId inputD = AddLever(assembly, rootModuleId, "D", { 100.0F, rowY + 70.0F });
+            const NodeId inputEnable = AddLever(assembly, rootModuleId, "EN",
+                { 100.0F, rowY + 220.0F });
+            const NodeId inputReset = AddLever(assembly, rootModuleId, "RESET",
+                { 100.0F, rowY + 370.0F });
+            const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "Gated D Latch",
+                { 520.0F, rowY + 220.0F });
+            const NodeId qLamp = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Q",
+                { 970.0F, rowY + 160.0F });
+            const NodeId qProbe = AddProbe(assembly, rootModuleId, "D latch Q",
+                { 1280.0F, rowY + 160.0F });
+
+            assembly.Connect(rootModuleId, inputD, "output", instance, "D");
+            assembly.Connect(rootModuleId, inputEnable, "output", instance, "EN");
+            assembly.Connect(rootModuleId, inputReset, "output", instance, "RESET");
+            assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
+            assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
+            assembly.Group(rootModuleId, "Gated D Latch",
+                "Q follows D while EN is high, holds while EN is low, and clears when RESET is high.",
+                { 30.0F, rowY, 1530.0F, 480.0F },
+                { inputD, inputEnable, inputReset, instance, qLamp, qProbe });
+        }
+
+        void AddDFlipFlopExample(DocumentAssembly& assembly, const ModuleId rootModuleId,
+            const ModuleId moduleId, const float rowY)
+        {
+            const NodeId inputD = AddLever(assembly, rootModuleId, "D", { 100.0F, rowY + 80.0F }, true);
+            const NodeId clock = AddSlowClock(assembly, rootModuleId, "CLK 10/10",
+                { 100.0F, rowY + 250.0F });
+            const NodeId inputReset = AddLever(assembly, rootModuleId, "RESET",
+                { 100.0F, rowY + 420.0F });
+            const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId,
+                "Rising-edge D Flip-Flop", { 540.0F, rowY + 240.0F });
+            const NodeId qLamp = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Q",
+                { 1010.0F, rowY + 150.0F });
+            const NodeId clockProbe = AddProbe(assembly, rootModuleId, "DFF clock",
+                { 1010.0F, rowY + 360.0F });
+            const NodeId qProbe = AddProbe(assembly, rootModuleId, "DFF Q",
+                { 1320.0F, rowY + 150.0F });
+
+            assembly.Connect(rootModuleId, inputD, "output", instance, "D");
+            assembly.Connect(rootModuleId, clock, "output", instance, "CLK");
+            assembly.Connect(rootModuleId, inputReset, "output", instance, "RESET");
+            assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
+            assembly.Connect(rootModuleId, clock, "output", clockProbe, "input");
+            assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
+            assembly.Group(rootModuleId, "Rising-edge D Flip-Flop",
+                "The 10-tick clock phases match the optimized propagation and setup/hold intervals.",
+                { 30.0F, rowY, 1580.0F, 530.0F },
+                { inputD, clock, inputReset, instance, qLamp, clockProbe, qProbe });
+        }
+
+        void AddTFlipFlopExample(DocumentAssembly& assembly, const ModuleId rootModuleId,
+            const ModuleId moduleId, const float rowY)
+        {
+            const NodeId inputT = AddLever(assembly, rootModuleId, "T", { 100.0F, rowY + 80.0F }, true);
+            const NodeId clock = AddSlowClock(assembly, rootModuleId, "CLK 10/10",
+                { 100.0F, rowY + 250.0F });
+            const NodeId inputReset = AddLever(assembly, rootModuleId, "RESET",
+                { 100.0F, rowY + 420.0F });
+            const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId,
+                "T Flip-Flop with Reset", { 540.0F, rowY + 240.0F });
+            const NodeId qLamp = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Q",
+                { 1010.0F, rowY + 150.0F });
+            const NodeId clockProbe = AddProbe(assembly, rootModuleId, "TFF clock",
+                { 1010.0F, rowY + 360.0F });
+            const NodeId qProbe = AddProbe(assembly, rootModuleId, "TFF Q",
+                { 1320.0F, rowY + 150.0F });
+
+            assembly.Connect(rootModuleId, inputT, "output", instance, "T");
+            assembly.Connect(rootModuleId, clock, "output", instance, "CLK");
+            assembly.Connect(rootModuleId, inputReset, "output", instance, "RESET");
+            assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
+            assembly.Connect(rootModuleId, clock, "output", clockProbe, "input");
+            assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
+            assembly.Group(rootModuleId, "T Flip-Flop with Reset",
+                "T=1 toggles on each rising edge; T=0 holds. RESET asynchronously clears Q.",
+                { 30.0F, rowY, 1580.0F, 530.0F },
+                { inputT, clock, inputReset, instance, qLamp, clockProbe, qProbe });
         }
 
         [[nodiscard]] CircuitDocument AssembleProbeExample(const ComponentRegistry& componentRegistry)
@@ -456,6 +828,8 @@ namespace RedLogic
             return BuildVisualShowcase();
         case EBuiltInExampleProject::LogicLibrary:
             return BuildLogicLibrary();
+        case EBuiltInExampleProject::SequentialLogicLibrary:
+            return BuildSequentialLogicLibrary();
         }
 
         throw std::logic_error("Unknown built-in example project");
@@ -491,6 +865,33 @@ namespace RedLogic
         AddLogicLibraryRow(assembly, rootModuleId, modules.Nand2, "NAND2", true, 1080.0F);
         AddLogicLibraryRow(assembly, rootModuleId, modules.And2, "AND2", true, 1440.0F);
         AddLogicLibraryRow(assembly, rootModuleId, modules.Xor2, "XOR2", true, 1800.0F);
+
+        return assembly.Finish();
+    }
+
+    CircuitDocument ExampleProjectBuilder::BuildSequentialLogicLibrary() const
+    {
+        DocumentAssembly assembly("Sequential Logic Library", "Sequential Logic Library", ComponentRegistry_);
+        LogicModuleIds logicModules;
+        logicModules.Not = BuildNotModule(assembly);
+        logicModules.Nor2 = BuildNor2Module(assembly);
+        logicModules.Or2 = BuildOr2Module(assembly);
+        logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+        logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+        logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
+        SequentialModuleIds sequentialModules;
+        sequentialModules.SrLatch = BuildSrLatchModule(assembly, logicModules);
+        sequentialModules.DLatch = BuildDLatchModule(assembly, sequentialModules);
+        sequentialModules.DFlipFlop = BuildDFlipFlopModule(assembly, logicModules, sequentialModules);
+        sequentialModules.TFlipFlop = BuildTFlipFlopModule(assembly, logicModules, sequentialModules);
+        const ModuleId rootModuleId = assembly.RootModuleId();
+        assembly.Annotate(rootModuleId, "Sequential Logic Library",
+            "Inspectable state elements built from the combinational Logic Library, Redstone Torches, Repeaters, probes, and ordinary connections. All feedback contains physical simulation delay; optimized example clocks use 10-tick phases.",
+            { 30.0F, -180.0F, 1580.0F, 115.0F });
+        AddSrLatchExample(assembly, rootModuleId, sequentialModules.SrLatch, 0.0F);
+        AddDLatchExample(assembly, rootModuleId, sequentialModules.DLatch, 500.0F);
+        AddDFlipFlopExample(assembly, rootModuleId, sequentialModules.DFlipFlop, 1060.0F);
+        AddTFlipFlopExample(assembly, rootModuleId, sequentialModules.TFlipFlop, 1650.0F);
 
         return assembly.Finish();
     }

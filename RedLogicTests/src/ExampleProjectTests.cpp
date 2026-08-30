@@ -158,6 +158,109 @@ namespace
 
         return true;
     }
+
+    [[nodiscard]] std::optional<RedLogic::Simulator> CreateSequentialModuleSimulator(
+        const std::string_view moduleName)
+    {
+        const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+        const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry)
+            .BuildSequentialLogicLibrary();
+        RedLogic::ModuleId moduleId;
+
+        if (FindModuleByName(document, moduleName, moduleId) == nullptr)
+        {
+            return std::nullopt;
+        }
+
+        RedLogic::CircuitCompiler compiler(registry);
+
+        if (!RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler))
+        {
+            return std::nullopt;
+        }
+
+        RedLogic::CircuitCompileResult compilation = compiler.Compile(document, moduleId);
+
+        if (!compilation.Succeeded())
+        {
+            return std::nullopt;
+        }
+
+        return std::optional<RedLogic::Simulator>(std::in_place, compilation.TakeCircuit());
+    }
+
+    [[nodiscard]] bool SetInput(RedLogic::Simulator& simulator, const std::string_view port,
+        const bool powered)
+    {
+        return simulator.SetModuleInputSignal(RedLogic::PortKey(port),
+            RedLogic::SignalStrength(powered ? 15 : 0)).Succeeded();
+    }
+
+    [[nodiscard]] bool OutputIs(const RedLogic::Simulator& simulator, const std::string_view port,
+        const bool powered)
+    {
+        const std::optional<RedLogic::SignalStrength> output = simulator.ModuleOutputSignal(
+            RedLogic::PortKey(port));
+
+        return output.has_value() && output->IsPowered() == powered;
+    }
+
+    [[nodiscard]] bool Advance(RedLogic::Simulator& simulator, const std::uint64_t ticks)
+    {
+        return simulator.AdvanceTicks(ticks).Succeeded();
+    }
+
+    [[nodiscard]] bool OrganizationBoundsAreSeparated(const RedLogic::CircuitDocument& document,
+        const RedLogic::ModuleId moduleId)
+    {
+        std::vector<RedLogic::EditorBounds> bounds;
+
+        for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+        {
+            static_cast<void>(annotationId);
+
+            if (annotation.Module == moduleId)
+            {
+                bounds.push_back(annotation.Bounds);
+            }
+        }
+
+        for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+        {
+            static_cast<void>(groupId);
+
+            if (group.Module == moduleId)
+            {
+                bounds.push_back(group.Bounds);
+            }
+        }
+
+        constexpr float KMinimumGap = 20.0F;
+
+        for (std::size_t first = 0; first < bounds.size(); ++first)
+        {
+            for (std::size_t second = first + 1; second < bounds.size(); ++second)
+            {
+                const RedLogic::EditorBounds& a = bounds[first];
+                const RedLogic::EditorBounds& b = bounds[second];
+                const bool separated = a.X + a.Width + KMinimumGap <= b.X
+                    || b.X + b.Width + KMinimumGap <= a.X
+                    || a.Y + a.Height + KMinimumGap <= b.Y
+                    || b.Y + b.Height + KMinimumGap <= a.Y;
+
+                if (!separated)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    constexpr std::uint64_t KSequentialStartupTicks = 2;
+    constexpr std::uint64_t KSequentialSettleTicks = 10;
+    constexpr std::uint64_t KSlowClockPhaseTicks = 10;
 }
 
 bool LogicLibraryExampleDocumentTest()
@@ -293,4 +396,232 @@ bool LogicLibraryXor2TruthTableTest()
     {
         return a != b;
     } });
+}
+
+bool SequentialLogicLibraryExampleDocumentTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).Build(
+        RedLogic::EBuiltInExampleProject::SequentialLogicLibrary);
+    const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+
+    if (!errors.empty() || document.IsDirty() || document.Name() != "Sequential Logic Library"
+        || document.Modules().size() != 11 || root == nullptr
+        || !OrganizationBoundsAreSeparated(document, document.RootModuleId()))
+    {
+        return false;
+    }
+
+    constexpr std::array sequentialNames
+    {
+        "SR Latch", "Gated D Latch", "Rising-edge D Flip-Flop", "T Flip-Flop with Reset"
+    };
+    std::size_t rootSequentialInstances = 0;
+    std::size_t rootProbeCount = 0;
+    std::size_t slowClockCount = 0;
+
+    for (const auto& [nodeId, node] : root->Graph.Nodes())
+    {
+        static_cast<void>(nodeId);
+        rootProbeCount += node.TypeId().Value() == "redlogic.probe" ? 1U : 0U;
+
+        if (node.TypeId().Value() == "redlogic.clock")
+        {
+            const auto high = node.PropertyValues().find("highLength");
+            const auto low = node.PropertyValues().find("lowLength");
+
+            if (high == node.PropertyValues().end() || low == node.PropertyValues().end()
+                || !high->second.Is<std::int64_t>() || !low->second.Is<std::int64_t>()
+                || high->second.Get<std::int64_t>() < 10 || low->second.Get<std::int64_t>() < 10)
+            {
+                return false;
+            }
+
+            ++slowClockCount;
+        }
+
+        if (!node.ReferencedModuleId().has_value())
+        {
+            continue;
+        }
+
+        const RedLogic::ModuleDefinition* const referenced = document.FindModule(*node.ReferencedModuleId());
+
+        if (referenced == nullptr)
+        {
+            return false;
+        }
+
+        for (const std::string_view name : sequentialNames)
+        {
+            rootSequentialInstances += referenced->Name == name ? 1U : 0U;
+        }
+    }
+
+    for (const std::string_view name : sequentialNames)
+    {
+        RedLogic::ModuleId moduleId;
+        const RedLogic::ModuleDefinition* const module = FindModuleByName(document, name, moduleId);
+        bool hasAnnotation = false;
+        bool hasProbe = false;
+
+        if (module == nullptr || module->Inputs.empty()
+            || module->Outputs != std::vector { RedLogic::PortKey("Q"), RedLogic::PortKey("QB") })
+        {
+            return false;
+        }
+
+        for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+        {
+            static_cast<void>(annotationId);
+            hasAnnotation |= annotation.Module == moduleId;
+        }
+
+        for (const auto& [nodeId, node] : module->Graph.Nodes())
+        {
+            if (document.EditorMetadata().FindNodePosition(moduleId, nodeId) == nullptr)
+            {
+                return false;
+            }
+
+            hasProbe |= node.TypeId().Value() == "redlogic.probe";
+            const std::string_view type = node.TypeId().Value();
+            const bool allowed = type == "redlogic.module-input" || type == "redlogic.module-output"
+                || type == "redlogic.torch" || type == "redlogic.repeater"
+                || type == "redlogic.junction" || type == "redlogic.probe"
+                || type == "redlogic.module-instance";
+
+            if (!allowed)
+            {
+                return false;
+            }
+        }
+
+        if (!hasAnnotation || !hasProbe || !OrganizationBoundsAreSeparated(document, moduleId))
+        {
+            return false;
+        }
+    }
+
+    return rootSequentialInstances == sequentialNames.size() && rootProbeCount >= 7 && slowClockCount == 2;
+}
+
+bool SequentialSrLatchSetResetTest()
+{
+    std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator("SR Latch");
+
+    if (!simulator.has_value() || !simulator->Reset().Succeeded()
+        || !Advance(*simulator, KSequentialStartupTicks)
+        || !OutputIs(*simulator, "Q", false) || !OutputIs(*simulator, "QB", true))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "S", true) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", true) || !OutputIs(*simulator, "QB", false)
+        || !SetInput(*simulator, "S", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", true))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "R", true) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", false) || !OutputIs(*simulator, "QB", true)
+        || !SetInput(*simulator, "R", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", false))
+    {
+        return false;
+    }
+
+    return simulator->Reset().Succeeded() && Advance(*simulator, KSequentialStartupTicks)
+        && OutputIs(*simulator, "Q", false) && OutputIs(*simulator, "QB", true);
+}
+
+bool SequentialDLatchCaptureTest()
+{
+    std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator("Gated D Latch");
+
+    if (!simulator.has_value() || !simulator->Reset().Succeeded()
+        || !Advance(*simulator, KSequentialStartupTicks) || !OutputIs(*simulator, "Q", false)
+        || !SetInput(*simulator, "D", true) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", false) || !SetInput(*simulator, "EN", true)
+        || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", true))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "EN", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !SetInput(*simulator, "D", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", true) || !SetInput(*simulator, "EN", true)
+        || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", false))
+    {
+        return false;
+    }
+
+    return SetInput(*simulator, "D", true) && SetInput(*simulator, "RESET", true)
+        && Advance(*simulator, KSequentialSettleTicks) && OutputIs(*simulator, "Q", false);
+}
+
+bool SequentialDFlipFlopEdgeTest()
+{
+    std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator(
+        "Rising-edge D Flip-Flop");
+
+    if (!simulator.has_value() || !simulator->Reset().Succeeded()
+        || !Advance(*simulator, KSequentialStartupTicks) || !SetInput(*simulator, "D", true)
+        || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", false)
+        || !SetInput(*simulator, "CLK", true) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !OutputIs(*simulator, "Q", true))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "D", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !OutputIs(*simulator, "Q", true) || !SetInput(*simulator, "CLK", false)
+        || !Advance(*simulator, KSlowClockPhaseTicks) || !OutputIs(*simulator, "Q", true)
+        || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", true))
+    {
+        return false;
+    }
+
+    return SetInput(*simulator, "CLK", true) && Advance(*simulator, KSlowClockPhaseTicks)
+        && OutputIs(*simulator, "Q", false);
+}
+
+bool SequentialTFlipFlopToggleResetTest()
+{
+    std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator(
+        "T Flip-Flop with Reset");
+
+    if (!simulator.has_value() || !simulator->Reset().Succeeded()
+        || !Advance(*simulator, KSequentialStartupTicks) || !SetInput(*simulator, "T", true)
+        || !Advance(*simulator, KSequentialSettleTicks)
+        || !SetInput(*simulator, "CLK", true) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !OutputIs(*simulator, "Q", true) || !SetInput(*simulator, "CLK", false)
+        || !Advance(*simulator, KSlowClockPhaseTicks) || !OutputIs(*simulator, "Q", true)
+        || !SetInput(*simulator, "CLK", true) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !OutputIs(*simulator, "Q", false))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "CLK", false) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !SetInput(*simulator, "T", false) || !Advance(*simulator, KSequentialSettleTicks)
+        || !SetInput(*simulator, "CLK", true) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !OutputIs(*simulator, "Q", false))
+    {
+        return false;
+    }
+
+    if (!SetInput(*simulator, "CLK", false) || !SetInput(*simulator, "T", true)
+        || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !SetInput(*simulator, "CLK", true) || !Advance(*simulator, KSlowClockPhaseTicks)
+        || !OutputIs(*simulator, "Q", true))
+    {
+        return false;
+    }
+
+    return SetInput(*simulator, "RESET", true) && Advance(*simulator, KSequentialSettleTicks)
+        && OutputIs(*simulator, "Q", false) && OutputIs(*simulator, "QB", true);
 }

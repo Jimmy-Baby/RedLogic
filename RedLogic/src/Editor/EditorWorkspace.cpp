@@ -728,6 +728,11 @@ namespace RedLogic
                     RequestFileAction(EPendingFileAction::OpenLogicLibraryExample);
                 }
 
+                if (ImGui::MenuItem("Sequential Logic Library"))
+                {
+                    RequestFileAction(EPendingFileAction::OpenSequentialLogicLibraryExample);
+                }
+
                 ImGui::EndMenu();
             }
 
@@ -980,6 +985,11 @@ namespace RedLogic
             ProjectPath_.reset();
             ClearEditorDiagnostics();
             ReplaceDocument(CreateLogicLibraryExampleDocument());
+            break;
+        case EPendingFileAction::OpenSequentialLogicLibraryExample:
+            ProjectPath_.reset();
+            ClearEditorDiagnostics();
+            ReplaceDocument(CreateSequentialLogicLibraryExampleDocument());
             break;
         case EPendingFileAction::Exit:
             ShouldClose_ = true;

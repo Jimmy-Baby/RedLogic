@@ -53,6 +53,11 @@ bool LogicLibraryOr2TruthTableTest();
 bool LogicLibraryNand2TruthTableTest();
 bool LogicLibraryAnd2TruthTableTest();
 bool LogicLibraryXor2TruthTableTest();
+bool SequentialLogicLibraryExampleDocumentTest();
+bool SequentialSrLatchSetResetTest();
+bool SequentialDLatchCaptureTest();
+bool SequentialDFlipFlopEdgeTest();
+bool SequentialTFlipFlopToggleResetTest();
 bool ModuleNavigationHistoryTest();
 bool ModuleComponentDefinitionRefreshTest();
 bool ConnectionDirectionValidationTest();
@@ -175,6 +180,14 @@ int main()
         TestHarness::TestCase { "Logic Library NAND2 truth table", LogicLibraryNand2TruthTableTest },
         TestHarness::TestCase { "Logic Library AND2 truth table", LogicLibraryAnd2TruthTableTest },
         TestHarness::TestCase { "Logic Library XOR2 truth table", LogicLibraryXor2TruthTableTest },
+        TestHarness::TestCase { "Sequential Logic Library example document",
+            SequentialLogicLibraryExampleDocumentTest },
+        TestHarness::TestCase { "Sequential SR latch set/reset sequence", SequentialSrLatchSetResetTest },
+        TestHarness::TestCase { "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },
+        TestHarness::TestCase { "Sequential rising-edge D flip-flop sequence",
+            SequentialDFlipFlopEdgeTest },
+        TestHarness::TestCase { "Sequential T flip-flop toggle/reset sequence",
+            SequentialTFlipFlopToggleResetTest },
         TestHarness::TestCase { "Module navigation history", ModuleNavigationHistoryTest },
         TestHarness::TestCase { "Module component definition refresh",
             ModuleComponentDefinitionRefreshTest },

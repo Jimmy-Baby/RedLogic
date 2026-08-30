@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: TestHarness.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <span>
@@ -5,13 +11,13 @@
 
 namespace TestHarness
 {
-    using TestFunction = bool (*)();
+using TestFunction = bool (*)();
 
-    struct TestCase
-    {
-        std::string_view Name;
-        TestFunction Function;
-    };
+struct TestCase
+{
+	std::string_view Name;
+	TestFunction Function;
+};
 
-    int Run(std::span<const TestCase> tests);
+int Run(std::span<const TestCase> tests);
 }

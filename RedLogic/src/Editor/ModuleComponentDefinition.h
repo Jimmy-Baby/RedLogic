@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleComponentDefinition.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -5,6 +11,5 @@
 
 namespace RedLogic
 {
-    [[nodiscard]] ComponentDefinition MakeModuleComponentDefinition(const ModuleDefinition& module,
-        const ComponentRegistry& componentRegistry);
+[[nodiscard]] ComponentDefinition MakeModuleComponentDefinition(const ModuleDefinition& module, const ComponentRegistry& componentRegistry);
 }

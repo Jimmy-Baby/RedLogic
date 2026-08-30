@@ -217,6 +217,7 @@ enum ImNodesMiniMapLocation_
 };
 
 struct ImGuiContext;
+struct ImDrawList;
 struct ImVec2;
 
 struct ImNodesContext;
@@ -270,6 +271,9 @@ IMNODES_NAMESPACE
 	// will result the node editor grid workspace being rendered.
 	void BeginNodeEditor();
 	void EndNodeEditor();
+	// Returns the draw list owned by the most recently rendered node-editor canvas.
+	// Use after EndNodeEditor() for canvas-local overlays that must remain below later ImGui windows.
+	ImDrawList* GetNodeEditorDrawList();
 
 	// Add a navigable minimap to the editor; call before EndNodeEditor after all
 	// nodes and links have been specified

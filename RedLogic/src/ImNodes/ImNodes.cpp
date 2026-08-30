@@ -2428,6 +2428,12 @@ namespace IMNODES_NAMESPACE
 		ImGui::EndGroup();
 	}
 
+	ImDrawList* GetNodeEditorDrawList()
+	{
+		IM_ASSERT(GImNodes->CurrentScope == ImNodesScope_None);
+		return GImNodes->CanvasDrawList;
+	}
+
 	void MiniMap(
 		const float minimap_size_fraction,
 		const ImNodesMiniMapLocation location,

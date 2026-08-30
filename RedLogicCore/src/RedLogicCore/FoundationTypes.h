@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: FoundationTypes.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <compare>
@@ -10,210 +16,195 @@
 
 namespace RedLogic
 {
-    namespace Detail
-    {
-        template<typename Tag>
-        class OpaqueId final
-        {
-        public:
-            using ValueType = std::uint64_t;
+namespace Detail
+{
+template <typename Tag> class OpaqueId final
+{
+  public:
+	using ValueType = std::uint64_t;
 
-            constexpr OpaqueId() noexcept = default;
-            explicit constexpr OpaqueId(const ValueType value) noexcept
-                : Value_(value)
-            {
-            }
+	constexpr OpaqueId() noexcept = default;
 
-            [[nodiscard]] constexpr ValueType Value() const noexcept
-            {
-                return Value_;
-            }
+	explicit constexpr OpaqueId(const ValueType value) noexcept : Value_(value) {}
 
-            auto operator<=>(const OpaqueId&) const = default;
+	[[nodiscard]] constexpr ValueType Value() const noexcept
+	{
+		return Value_;
+	}
 
-        private:
-            ValueType Value_ = 0;
-        };
+	auto operator<=>(const OpaqueId&) const = default;
 
-        struct NodeIdTag;
-        struct ConnectionIdTag;
-        struct ModuleIdTag;
-        struct AnnotationIdTag;
-        struct GroupIdTag;
-    }
+  private:
+	ValueType Value_ = 0;
+};
 
-    using NodeId = Detail::OpaqueId<Detail::NodeIdTag>;
-    using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
-    using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
-    using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
-    using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
+struct NodeIdTag;
+struct ConnectionIdTag;
+struct ModuleIdTag;
+struct AnnotationIdTag;
+struct GroupIdTag;
+}
 
-    static_assert(sizeof(NodeId) == sizeof(std::uint64_t));
-    static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
-    static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
-    static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
-    static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
+using NodeId = Detail::OpaqueId<Detail::NodeIdTag>;
+using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
+using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
+using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
+using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
 
-    class ComponentTypeId final
-    {
-    public:
-        ComponentTypeId() = default;
-        explicit ComponentTypeId(std::string_view value);
+static_assert(sizeof(NodeId) == sizeof(std::uint64_t));
+static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
+static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
+static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
+static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
 
-        [[nodiscard]] const std::string& Value() const noexcept;
+class ComponentTypeId final
+{
+  public:
+	ComponentTypeId() = default;
+	explicit ComponentTypeId(std::string_view value);
 
-        auto operator<=>(const ComponentTypeId&) const = default;
+	[[nodiscard]] const std::string& Value() const noexcept;
 
-    private:
-        std::string Value_;
-    };
+	auto operator<=>(const ComponentTypeId&) const = default;
 
-    class PortKey final
-    {
-    public:
-        PortKey() = default;
-        explicit PortKey(std::string_view value);
+  private:
+	std::string Value_;
+};
 
-        [[nodiscard]] const std::string& Value() const noexcept;
+class PortKey final
+{
+  public:
+	PortKey() = default;
+	explicit PortKey(std::string_view value);
 
-        auto operator<=>(const PortKey&) const = default;
+	[[nodiscard]] const std::string& Value() const noexcept;
 
-    private:
-        std::string Value_;
-    };
+	auto operator<=>(const PortKey&) const = default;
 
-    class SimulationTick final
-    {
-    public:
-        using ValueType = std::uint64_t;
+  private:
+	std::string Value_;
+};
 
-        constexpr SimulationTick() noexcept = default;
-        explicit constexpr SimulationTick(const ValueType value) noexcept
-            : Value_(value)
-        {
-        }
+class SimulationTick final
+{
+  public:
+	using ValueType = std::uint64_t;
 
-        [[nodiscard]] constexpr ValueType Value() const noexcept
-        {
-            return Value_;
-        }
+	constexpr SimulationTick() noexcept = default;
 
-        auto operator<=>(const SimulationTick&) const = default;
+	explicit constexpr SimulationTick(const ValueType value) noexcept : Value_(value) {}
 
-    private:
-        ValueType Value_ = 0;
-    };
+	[[nodiscard]] constexpr ValueType Value() const noexcept
+	{
+		return Value_;
+	}
 
-    class SignalStrength final
-    {
-    public:
-        static constexpr int KMinimum = 0;
-        static constexpr int KMaximum = 15;
+	auto operator<=>(const SimulationTick&) const = default;
 
-        explicit SignalStrength(int value);
+  private:
+	ValueType Value_ = 0;
+};
 
-        [[nodiscard]] static SignalStrength Clamp(int value) noexcept;
-        [[nodiscard]] bool IsPowered() const noexcept;
-        [[nodiscard]] std::uint8_t Value() const noexcept;
-        [[nodiscard]] SignalStrength AttenuatedBy(unsigned int attenuation) const noexcept;
+class SignalStrength final
+{
+  public:
+	static constexpr int KMinimum = 0;
+	static constexpr int KMaximum = 15;
 
-        auto operator<=>(const SignalStrength&) const = default;
+	explicit SignalStrength(int value);
 
-    private:
-        struct UncheckedTag
-        {
-        };
+	[[nodiscard]] static SignalStrength Clamp(int value) noexcept;
+	[[nodiscard]] bool IsPowered() const noexcept;
+	[[nodiscard]] std::uint8_t Value() const noexcept;
+	[[nodiscard]] SignalStrength AttenuatedBy(unsigned int attenuation) const noexcept;
 
-        constexpr SignalStrength(const std::uint8_t value, UncheckedTag) noexcept
-            : Value_(value)
-        {
-        }
+	auto operator<=>(const SignalStrength&) const = default;
 
-        std::uint8_t Value_ = 0;
-    };
+  private:
+	struct UncheckedTag
+	{
+	};
 
-    class PropertyEnumValue final
-    {
-    public:
-        PropertyEnumValue() = default;
-        explicit PropertyEnumValue(std::string_view value);
+	constexpr SignalStrength(const std::uint8_t value, UncheckedTag) noexcept : Value_(value) {}
 
-        [[nodiscard]] const std::string& Value() const noexcept;
+	std::uint8_t Value_ = 0;
+};
 
-        auto operator<=>(const PropertyEnumValue&) const = default;
+class PropertyEnumValue final
+{
+  public:
+	PropertyEnumValue() = default;
+	explicit PropertyEnumValue(std::string_view value);
 
-    private:
-        std::string Value_;
-    };
+	[[nodiscard]] const std::string& Value() const noexcept;
 
-    class PropertyValue final
-    {
-    public:
-        using Variant = std::variant<bool, std::int64_t, double, std::string, PropertyEnumValue>;
+	auto operator<=>(const PropertyEnumValue&) const = default;
 
-        explicit PropertyValue(bool value) noexcept;
+  private:
+	std::string Value_;
+};
 
-        template<std::signed_integral Integer>
-            requires (!std::same_as<std::remove_cv_t<Integer>, bool> && sizeof(Integer) <= sizeof(std::int64_t))
-        explicit PropertyValue(const Integer value) noexcept
-            : Value_(static_cast<std::int64_t>(value))
-        {
-        }
+class PropertyValue final
+{
+  public:
+	using Variant = std::variant<bool, std::int64_t, double, std::string, PropertyEnumValue>;
 
-        template<std::floating_point FloatingPoint>
-        explicit PropertyValue(const FloatingPoint value) noexcept
-            : Value_(static_cast<double>(value))
-        {
-        }
+	explicit PropertyValue(bool value) noexcept;
 
-        explicit PropertyValue(const char* value);
-        explicit PropertyValue(std::string_view value);
-        explicit PropertyValue(PropertyEnumValue value);
+	template <std::signed_integral Integer>
+	    requires(!std::same_as<std::remove_cv_t<Integer>, bool> && sizeof(Integer) <= sizeof(std::int64_t))
+	explicit PropertyValue(const Integer value) noexcept : Value_(static_cast<std::int64_t>(value))
+	{
+	}
 
-        template<typename ValueType>
-        [[nodiscard]] bool Is() const noexcept
-        {
-            return std::holds_alternative<ValueType>(Value_);
-        }
+	template <std::floating_point FloatingPoint> explicit PropertyValue(const FloatingPoint value) noexcept : Value_(static_cast<double>(value)) {}
 
-        template<typename ValueType>
-        [[nodiscard]] const ValueType& Get() const
-        {
-            return std::get<ValueType>(Value_);
-        }
+	explicit PropertyValue(const char* value);
+	explicit PropertyValue(std::string_view value);
+	explicit PropertyValue(PropertyEnumValue value);
 
-        [[nodiscard]] const Variant& Storage() const noexcept;
+	template <typename ValueType> [[nodiscard]] bool Is() const noexcept
+	{
+		return std::holds_alternative<ValueType>(Value_);
+	}
 
-        bool operator==(const PropertyValue&) const = default;
+	template <typename ValueType> [[nodiscard]] const ValueType& Get() const
+	{
+		return std::get<ValueType>(Value_);
+	}
 
-    private:
-        Variant Value_;
-    };
+	[[nodiscard]] const Variant& Storage() const noexcept;
 
-    class IdAllocator final
-    {
-    public:
-        explicit IdAllocator(std::uint64_t firstValue = 1) noexcept;
+	bool operator==(const PropertyValue&) const = default;
 
-        [[nodiscard]] NodeId NextNodeId();
-        [[nodiscard]] ConnectionId NextConnectionId();
-        [[nodiscard]] ModuleId NextModuleId();
-        [[nodiscard]] AnnotationId NextAnnotationId();
-        [[nodiscard]] GroupId NextGroupId();
+  private:
+	Variant Value_;
+};
 
-    private:
-        struct Sequence
-        {
-            std::uint64_t Next = 1;
-            bool Exhausted = false;
-        };
+class IdAllocator final
+{
+  public:
+	explicit IdAllocator(std::uint64_t firstValue = 1) noexcept;
 
-        [[nodiscard]] static std::uint64_t Next(Sequence& sequence);
+	[[nodiscard]] NodeId NextNodeId();
+	[[nodiscard]] ConnectionId NextConnectionId();
+	[[nodiscard]] ModuleId NextModuleId();
+	[[nodiscard]] AnnotationId NextAnnotationId();
+	[[nodiscard]] GroupId NextGroupId();
 
-        Sequence Nodes_;
-        Sequence Connections_;
-        Sequence Modules_;
-        Sequence Annotations_;
-        Sequence Groups_;
-    };
+  private:
+	struct Sequence
+	{
+		std::uint64_t Next = 1;
+		bool Exhausted = false;
+	};
+
+	[[nodiscard]] static std::uint64_t Next(Sequence& sequence);
+
+	Sequence Nodes_;
+	Sequence Connections_;
+	Sequence Modules_;
+	Sequence Annotations_;
+	Sequence Groups_;
+};
 }

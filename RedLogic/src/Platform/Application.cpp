@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: Application.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Platform/Application.h"
 
 #include "Platform/RenderConfiguration.h"
@@ -5,12 +11,11 @@
 
 #include "Editor/EditorTheme.h"
 #include "Editor/EditorWorkspace.h"
-#include "RedLogicCore/Application.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -23,367 +28,344 @@
 
 namespace
 {
-    bool SetGlAttribute(const SDL_GLattr attribute, const int value, const std::string_view description, std::string& error)
-    {
-        const int result = SDL_GL_SetAttribute(attribute, value);
+bool SetGlAttribute(const SDL_GLattr attribute, const int value, const std::string_view description, std::string& error)
+{
+	const int result = SDL_GL_SetAttribute(attribute, value);
 
-        if (result != 0)
-        {
-            error = "OpenGL " + std::string(description) + " attribute failed: " + SDL_GetError();
+	if (result != 0)
+	{
+		error = "OpenGL " + std::string(description) + " attribute failed: " + SDL_GetError();
 
-            return false;
-        }
+		return false;
+	}
 
-        return true;
-    }
+	return true;
+}
 
-    bool ConfigureGlAttributes(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, std::string& error)
-    {
-        const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
+bool ConfigureGlAttributes(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, std::string& error)
+{
+	const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
 
-        SDL_GL_ResetAttributes();
+	SDL_GL_ResetAttributes();
 
-        return SetGlAttribute(SDL_GL_CONTEXT_FLAGS, 0, "context flags", error)
-            && SetGlAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "context profile", error)
-            && SetGlAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, contextConfiguration.MajorVersion, "major version", error)
-            && SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error)
-            && SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error)
-            && SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error)
-            && SetGlAttribute(SDL_GL_STENCIL_SIZE, renderConfiguration.StencilBufferBits, "stencil size", error)
-            && SetGlAttribute(SDL_GL_MULTISAMPLEBUFFERS, multisampleSamples > 0 ? 1 : 0, "multisample buffer", error)
-            && SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
-    }
+	return SetGlAttribute(SDL_GL_CONTEXT_FLAGS, 0, "context flags", error) && SetGlAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "context profile", error) &&
+	       SetGlAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, contextConfiguration.MajorVersion, "major version", error) &&
+	       SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error) &&
+	       SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error) && SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error) &&
+	       SetGlAttribute(SDL_GL_STENCIL_SIZE, renderConfiguration.StencilBufferBits, "stencil size", error) &&
+	       SetGlAttribute(SDL_GL_MULTISAMPLEBUFFERS, multisampleSamples > 0 ? 1 : 0, "multisample buffer", error) &&
+	       SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
+}
 
-    bool TryCreateGraphicsContext(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, SDL_Window*& window, SDL_GLContext& glContext, std::string& error)
-    {
-        if (!ConfigureGlAttributes(contextConfiguration, multisampleSamples, error))
-        {
-            return false;
-        }
+bool TryCreateGraphicsContext(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, SDL_Window*& window, SDL_GLContext& glContext,
+                              std::string& error)
+{
+	if (!ConfigureGlAttributes(contextConfiguration, multisampleSamples, error))
+		return false;
 
-        constexpr auto KWindowFlags = static_cast<SDL_WindowFlags>(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_HIDDEN);
-        const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
+	constexpr auto KWindowFlags = static_cast<SDL_WindowFlags>(SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_HIDDEN);
+	const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
 
-        SDL_ClearError();
-        window = SDL_CreateWindow(RedLogic::ApplicationName().data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight, KWindowFlags);
+	SDL_ClearError();
+	window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth,
+	                          renderConfiguration.InitialWindowHeight, KWindowFlags);
 
-        if (window == nullptr)
-        {
-            error = "SDL window creation failed: " + std::string(SDL_GetError());
+	if (window == nullptr)
+	{
+		error = "SDL window creation failed: " + std::string(SDL_GetError());
 
-            return false;
-        }
+		return false;
+	}
 
-        glContext = SDL_GL_CreateContext(window);
+	glContext = SDL_GL_CreateContext(window);
 
-        if (glContext == nullptr)
-        {
-            error = "OpenGL context creation failed: " + std::string(SDL_GetError());
-            SDL_DestroyWindow(window);
-            window = nullptr;
+	if (glContext == nullptr)
+	{
+		error = "OpenGL context creation failed: " + std::string(SDL_GetError());
+		SDL_DestroyWindow(window);
+		window = nullptr;
 
-            return false;
-        }
+		return false;
+	}
 
-        const int makeCurrentResult = SDL_GL_MakeCurrent(window, glContext);
+	const int makeCurrentResult = SDL_GL_MakeCurrent(window, glContext);
 
-        if (makeCurrentResult != 0)
-        {
-            error = "Making the OpenGL context current failed: " + std::string(SDL_GetError());
-            SDL_GL_DeleteContext(glContext);
-            SDL_DestroyWindow(window);
-            glContext = nullptr;
-            window = nullptr;
+	if (makeCurrentResult != 0)
+	{
+		error = "Making the OpenGL context current failed: " + std::string(SDL_GetError());
+		SDL_GL_DeleteContext(glContext);
+		SDL_DestroyWindow(window);
+		glContext = nullptr;
+		window = nullptr;
 
-            return false;
-        }
+		return false;
+	}
 
-        return true;
-    }
+	return true;
+}
 
-    float GetUiScale(SDL_Window* const window)
-    {
-        const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
-        const int displayIndex = SDL_GetWindowDisplayIndex(window);
+float GetUiScale(SDL_Window* const window)
+{
+	const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
+	const int displayIndex = SDL_GetWindowDisplayIndex(window);
 
-        if (displayIndex < 0)
-        {
-            return 1.0f;
-        }
+	if (displayIndex < 0)
+		return 1.0f;
 
-        float horizontalDpi = 0.0f;
-        const int dpiResult = SDL_GetDisplayDPI(displayIndex, nullptr, &horizontalDpi, nullptr);
+	float horizontalDpi = 0.0f;
+	const int dpiResult = SDL_GetDisplayDPI(displayIndex, nullptr, &horizontalDpi, nullptr);
 
-        if (dpiResult != 0 || horizontalDpi <= 0.0f)
-        {
-            SDL_ClearError();
+	if (dpiResult != 0 || horizontalDpi <= 0.0f)
+	{
+		SDL_ClearError();
 
-            return 1.0f;
-        }
+		return 1.0f;
+	}
 
-        const float uiScale = horizontalDpi / renderConfiguration.ReferenceDpi;
+	const float uiScale = horizontalDpi / renderConfiguration.ReferenceDpi;
 
-        return std::clamp(uiScale, renderConfiguration.MinimumUiScale, renderConfiguration.MaximumUiScale);
-    }
-
+	return std::clamp(uiScale, renderConfiguration.MinimumUiScale, renderConfiguration.MaximumUiScale);
+}
 }
 
 namespace RedLogic
 {
-    Application::Application()
-    {
-        try
-        {
-            Initialize();
-        }
-        catch (const std::exception& exception)
-        {
-            Shutdown();
+Application::Application()
+{
+	try
+	{
+		Initialize();
+	}
+	catch (const std::exception& exception)
+	{
+		Shutdown();
 
-            throw ApplicationInitializationError(exception.what());
-        }
-        catch (...)
-        {
-            Shutdown();
+		throw ApplicationInitializationError(exception.what());
+	}
+	catch (...)
+	{
+		Shutdown();
 
-            throw ApplicationInitializationError("unknown error");
-        }
-    }
+		throw ApplicationInitializationError("unknown error");
+	}
+}
 
-    Application::~Application()
-    {
-        Shutdown();
-    }
+Application::~Application()
+{
+	Shutdown();
+}
 
-    int Application::Run()
-    {
-        bool done = false;
-        std::string windowTitle;
+int Application::Run(const bool exitAfterInitialization) const
+{
+	if (exitAfterInitialization)
+		return EXIT_SUCCESS;
 
-        while (!done)
-        {
-            SDL_Event event;
+	bool done = false;
+	std::string windowTitle;
 
-            while (SDL_PollEvent(&event) != 0)
-            {
-                ImGui_ImplSDL2_ProcessEvent(&event);
+	while (!done)
+	{
+		SDL_Event event;
 
-                if (event.type == SDL_QUIT)
-                {
-                    EditorWorkspace_->RequestClose();
-                }
+		while (SDL_PollEvent(&event) != 0)
+		{
+			ImGui_ImplSDL2_ProcessEvent(&event);
 
-                if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(Window_))
-                {
-                    EditorWorkspace_->RequestClose();
-                }
-            }
+			if (event.type == SDL_QUIT)
+				EditorWorkspace_->RequestClose();
 
-            ImGui_ImplOpenGL3_NewFrame();
-            ImGui_ImplSDL2_NewFrame();
-            ImGui::NewFrame();
+			if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(Window_))
+				EditorWorkspace_->RequestClose();
+		}
 
-            EditorWorkspace_->Render();
+		ImGui_ImplOpenGL3_NewFrame();
+		ImGui_ImplSDL2_NewFrame();
+		ImGui::NewFrame();
 
-            const std::string nextWindowTitle = EditorWorkspace_->WindowTitle();
+		EditorWorkspace_->Render();
 
-            if (nextWindowTitle != windowTitle)
-            {
-                SDL_SetWindowTitle(Window_, nextWindowTitle.c_str());
-                windowTitle = nextWindowTitle;
-            }
+		const std::string_view nextWindowTitle = EditorWorkspace_->WindowTitle();
 
-            done = EditorWorkspace_->ShouldClose();
+		if (nextWindowTitle != windowTitle)
+		{
+			SDL_SetWindowTitle(Window_, nextWindowTitle.data());
+			windowTitle.assign(nextWindowTitle);
+		}
 
-            ImGui::Render();
+		done = EditorWorkspace_->ShouldClose();
 
-            int drawableWidth = 0;
-            int drawableHeight = 0;
+		ImGui::Render();
 
-            SDL_GL_GetDrawableSize(Window_, &drawableWidth, &drawableHeight);
+		int drawableWidth = 0;
+		int drawableHeight = 0;
 
-            const ImVec4& clearColor = EditorTheme::Colors().ApplicationBackground;
+		SDL_GL_GetDrawableSize(Window_, &drawableWidth, &drawableHeight);
 
-            glViewport(0, 0, drawableWidth, drawableHeight);
-            glClearColor(clearColor.x * clearColor.w, clearColor.y * clearColor.w, clearColor.z * clearColor.w, clearColor.w);
-            glClear(GL_COLOR_BUFFER_BIT);
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            SDL_GL_SwapWindow(Window_);
-        }
+		const ImVec4& clearColor = EditorTheme::Colors().ApplicationBackground;
 
-        return EXIT_SUCCESS;
-    }
+		glViewport(0, 0, drawableWidth, drawableHeight);
+		glClearColor(clearColor.x * clearColor.w, clearColor.y * clearColor.w, clearColor.z * clearColor.w, clearColor.w);
+		glClear(GL_COLOR_BUFFER_BIT);
+		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+		SDL_GL_SwapWindow(Window_);
+	}
 
-    void Application::Initialize()
-    {
+	return EXIT_SUCCESS;
+}
+
+void Application::Initialize()
+{
 #ifdef _WIN32
-        SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
-        SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
+	SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+	SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
 #endif
 
-        const int sdlResult = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER);
+	const int sdlResult = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER);
 
-        if (sdlResult != 0)
-        {
-            const std::string error = SDL_GetError();
+	if (sdlResult != 0)
+	{
+		const std::string error = SDL_GetError();
 
-            SDL_Quit();
+		SDL_Quit();
 
-            throw ApplicationInitializationError("SDL initialization failed: " + error);
-        }
+		throw ApplicationInitializationError("SDL initialization failed: " + error);
+	}
 
-        SdlInitialized_ = true;
+	SdlInitialized_ = true;
 
-        const GlContextConfiguration* selectedContextConfiguration = nullptr;
-        int selectedMultisampleSamples = 0;
-        std::string graphicsContextError;
+	const GlContextConfiguration* selectedContextConfiguration = nullptr;
+	int selectedMultisampleSamples = 0;
+	std::string graphicsContextError;
 
-        for (const GlContextConfiguration& contextConfiguration : KRenderConfiguration.GlContexts)
-        {
-            constexpr int preferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
+	for (const GlContextConfiguration& contextConfiguration : KRenderConfiguration.GlContexts)
+	{
+		constexpr int preferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
 
-            if (TryCreateGraphicsContext(contextConfiguration, preferredMultisampleSamples, Window_, GlContext_, graphicsContextError))
-            {
-                selectedContextConfiguration = &contextConfiguration;
-                selectedMultisampleSamples = preferredMultisampleSamples;
+		if (TryCreateGraphicsContext(contextConfiguration, preferredMultisampleSamples, Window_, GlContext_, graphicsContextError))
+		{
+			selectedContextConfiguration = &contextConfiguration;
+			selectedMultisampleSamples = preferredMultisampleSamples;
 
-                break;
-            }
+			break;
+		}
 
-            if (preferredMultisampleSamples > 0 && TryCreateGraphicsContext(contextConfiguration, 0, Window_, GlContext_, graphicsContextError))
-            {
-                selectedContextConfiguration = &contextConfiguration;
+		if (preferredMultisampleSamples > 0 && TryCreateGraphicsContext(contextConfiguration, 0, Window_, GlContext_, graphicsContextError))
+		{
+			selectedContextConfiguration = &contextConfiguration;
 
-                break;
-            }
-        }
+			break;
+		}
+	}
 
-        if (selectedContextConfiguration == nullptr)
-        {
-            throw ApplicationInitializationError("No supported OpenGL core context could be created: " + graphicsContextError);
-        }
+	if (selectedContextConfiguration == nullptr)
+		throw ApplicationInitializationError("No supported OpenGL core context could be created: " + graphicsContextError);
 
-        SDL_SetWindowMinimumSize(Window_, KRenderConfiguration.MinimumWindowWidth, KRenderConfiguration.MinimumWindowHeight);
+	SDL_SetWindowMinimumSize(Window_, KRenderConfiguration.MinimumWindowWidth, KRenderConfiguration.MinimumWindowHeight);
 
-        const GlContextConfiguration& preferredContextConfiguration = KRenderConfiguration.GlContexts.front();
+	const GlContextConfiguration& preferredContextConfiguration = KRenderConfiguration.GlContexts.front();
 
-        if (selectedContextConfiguration != &preferredContextConfiguration)
-        {
-            std::cerr << "RedLogic warning: OpenGL " << preferredContextConfiguration.MajorVersion << '.' << preferredContextConfiguration.MinorVersion
-                << " core is unavailable; using OpenGL " << selectedContextConfiguration->MajorVersion << '.' << selectedContextConfiguration->MinorVersion << " core\n";
-        }
+	if (selectedContextConfiguration != &preferredContextConfiguration)
+		std::cerr << "RedLogic warning: OpenGL " << preferredContextConfiguration.MajorVersion << '.' << preferredContextConfiguration.MinorVersion
+		          << " core is unavailable; using OpenGL " << selectedContextConfiguration->MajorVersion << '.' << selectedContextConfiguration->MinorVersion << " core\n";
 
-        if (KRenderConfiguration.EnableMultisampling && selectedMultisampleSamples == 0)
-        {
-            std::cerr << "RedLogic warning: " << KRenderConfiguration.MultisampleSamples << "x multisampling is unavailable; continuing without multisampling\n";
-        }
+	if (KRenderConfiguration.EnableMultisampling && selectedMultisampleSamples == 0)
+		std::cerr << "RedLogic warning: " << KRenderConfiguration.MultisampleSamples << "x multisampling is unavailable; continuing without multisampling\n";
 
-        if (selectedMultisampleSamples > 0)
-        {
-            glEnable(GL_MULTISAMPLE);
-        }
+	if (selectedMultisampleSamples > 0)
+		glEnable(GL_MULTISAMPLE);
 
-        constexpr int swapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
-        const int swapIntervalResult = SDL_GL_SetSwapInterval(swapInterval);
+	constexpr int swapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
+	const int swapIntervalResult = SDL_GL_SetSwapInterval(swapInterval);
 
-        if (swapIntervalResult != 0)
-        {
-            std::cerr << "RedLogic warning: setting the OpenGL swap interval to " << swapInterval << " failed: " << SDL_GetError() << '\n';
-        }
+	if (swapIntervalResult != 0)
+		std::cerr << "RedLogic warning: setting the OpenGL swap interval to " << swapInterval << " failed: " << SDL_GetError() << '\n';
 
-        IMGUI_CHECKVERSION();
-        ImGuiContext_ = ImGui::CreateContext();
+	IMGUI_CHECKVERSION();
+	ImGuiContext_ = ImGui::CreateContext();
 
-        if (ImGuiContext_ == nullptr)
-        {
-            throw ApplicationInitializationError("Dear ImGui context creation failed");
-        }
+	if (ImGuiContext_ == nullptr)
+		throw ApplicationInitializationError("Dear ImGui context creation failed");
 
-        ImNodesContext_ = ImNodes::CreateContext();
+	ImNodesContext_ = ImNodes::CreateContext();
 
-        if (ImNodesContext_ == nullptr)
-        {
-            throw ApplicationInitializationError("ImNodes context creation failed");
-        }
+	if (ImNodesContext_ == nullptr)
+		throw ApplicationInitializationError("ImNodes context creation failed");
 
-        const float uiScale = GetUiScale(Window_);
-        EditorTheme::Apply(uiScale);
+	const float uiScale = GetUiScale(Window_);
+	EditorTheme::Apply(uiScale);
 
-        ImFontConfig fontConfiguration;
-        fontConfiguration.SizePixels = KRenderConfiguration.DefaultFontSize * uiScale;
+	ImFontConfig fontConfiguration;
+	fontConfiguration.SizePixels = KRenderConfiguration.DefaultFontSize * uiScale;
 
-        const ImGuiIO& io = ImGui::GetIO();
-        io.Fonts->AddFontDefault(&fontConfiguration);
+	ImGuiIO& io = ImGui::GetIO();
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+	io.Fonts->AddFontDefault(&fontConfiguration);
 
-        ProjectPlatformServices_ = CreateProjectPlatformServices(Window_);
-        EditorWorkspace_ = std::make_unique<EditorWorkspace>(*ProjectPlatformServices_);
+	ProjectPlatformServices_ = CreateProjectPlatformServices(Window_);
+	EditorWorkspace_ = std::make_unique<EditorWorkspace>(*ProjectPlatformServices_);
 
-        const bool platformBackendInitialized = ImGui_ImplSDL2_InitForOpenGL(Window_, GlContext_);
+	const bool platformBackendInitialized = ImGui_ImplSDL2_InitForOpenGL(Window_, GlContext_);
 
-        if (!platformBackendInitialized)
-        {
-            throw ApplicationInitializationError("Dear ImGui SDL2 platform backend initialization failed");
-        }
+	if (!platformBackendInitialized)
+		throw ApplicationInitializationError("Dear ImGui SDL2 platform backend initialization failed");
 
-        PlatformBackendInitialized_ = true;
+	PlatformBackendInitialized_ = true;
 
-        const bool rendererBackendInitialized = ImGui_ImplOpenGL3_Init(selectedContextConfiguration->GlslVersion.data());
+	const bool rendererBackendInitialized = ImGui_ImplOpenGL3_Init(selectedContextConfiguration->GlslVersion.data());
 
-        if (!rendererBackendInitialized)
-        {
-            throw ApplicationInitializationError("Dear ImGui OpenGL renderer backend initialization failed");
-        }
+	if (!rendererBackendInitialized)
+		throw ApplicationInitializationError("Dear ImGui OpenGL renderer backend initialization failed");
 
-        RendererBackendInitialized_ = true;
+	RendererBackendInitialized_ = true;
 
-        SDL_ShowWindow(Window_);
-    }
+	SDL_ShowWindow(Window_);
+}
 
-    void Application::Shutdown() noexcept
-    {
-        if (RendererBackendInitialized_)
-        {
-            ImGui_ImplOpenGL3_Shutdown();
-            RendererBackendInitialized_ = false;
-        }
+void Application::Shutdown() noexcept
+{
+	if (RendererBackendInitialized_)
+	{
+		ImGui_ImplOpenGL3_Shutdown();
+		RendererBackendInitialized_ = false;
+	}
 
-        if (PlatformBackendInitialized_)
-        {
-            ImGui_ImplSDL2_Shutdown();
-            PlatformBackendInitialized_ = false;
-        }
+	if (PlatformBackendInitialized_)
+	{
+		ImGui_ImplSDL2_Shutdown();
+		PlatformBackendInitialized_ = false;
+	}
 
-        EditorWorkspace_.reset();
-        ProjectPlatformServices_.reset();
+	EditorWorkspace_.reset();
+	ProjectPlatformServices_.reset();
 
-        if (ImNodesContext_ != nullptr)
-        {
-            ImNodes::DestroyContext(ImNodesContext_);
-            ImNodesContext_ = nullptr;
-        }
+	if (ImNodesContext_ != nullptr)
+	{
+		ImNodes::DestroyContext(ImNodesContext_);
+		ImNodesContext_ = nullptr;
+	}
 
-        if (ImGuiContext_ != nullptr)
-        {
-            ImGui::DestroyContext(ImGuiContext_);
-            ImGuiContext_ = nullptr;
-        }
+	if (ImGuiContext_ != nullptr)
+	{
+		ImGui::DestroyContext(ImGuiContext_);
+		ImGuiContext_ = nullptr;
+	}
 
-        if (GlContext_ != nullptr)
-        {
-            SDL_GL_DeleteContext(GlContext_);
-            GlContext_ = nullptr;
-        }
+	if (GlContext_ != nullptr)
+	{
+		SDL_GL_DeleteContext(GlContext_);
+		GlContext_ = nullptr;
+	}
 
-        if (Window_ != nullptr)
-        {
-            SDL_DestroyWindow(Window_);
-            Window_ = nullptr;
-        }
+	if (Window_ != nullptr)
+	{
+		SDL_DestroyWindow(Window_);
+		Window_ = nullptr;
+	}
 
-        if (SdlInitialized_)
-        {
-            SDL_Quit();
-            SdlInitialized_ = false;
-        }
-    }
+	if (SdlInitialized_)
+	{
+		SDL_Quit();
+		SdlInitialized_ = false;
+	}
+}
 }

@@ -1,7 +1,14 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: CircuitDocument.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -13,368 +20,359 @@
 
 namespace RedLogic
 {
-    class ComponentRegistry;
+class ComponentRegistry;
 
-    struct DocumentFormatMetadata
-    {
-        std::string Identifier;
-        std::uint32_t Version = 0;
+struct DocumentFormatMetadata
+{
+	std::string Identifier;
+	std::uint32_t Version = 0;
 
-        bool operator==(const DocumentFormatMetadata&) const = default;
-    };
+	bool operator==(const DocumentFormatMetadata&) const = default;
+};
 
-    using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
+using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
 
-    struct UnknownComponentPlaceholder
-    {
-        ComponentTypeId OriginalTypeId;
+struct UnknownComponentPlaceholder
+{
+	ComponentTypeId OriginalTypeId;
 
-        bool operator==(const UnknownComponentPlaceholder&) const = default;
-    };
+	bool operator==(const UnknownComponentPlaceholder&) const = default;
+};
 
-    class ComponentInstance final
-    {
-    public:
-        ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel,
-            ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt,
-            std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt);
+class ComponentInstance final
+{
+  public:
+	ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues = {},
+	                  std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt);
 
-        [[nodiscard]] NodeId Id() const noexcept;
-        [[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
-        [[nodiscard]] const std::string& DisplayLabel() const noexcept;
-        [[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
-        [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
-        [[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
-        [[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
-        bool operator==(const ComponentInstance&) const = default;
+	[[nodiscard]] NodeId Id() const noexcept;
+	[[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
+	[[nodiscard]] const std::string& DisplayLabel() const noexcept;
+	[[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
+	[[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
+	[[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
+	[[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
+	bool operator==(const ComponentInstance&) const = default;
 
-    private:
-        friend class CircuitDocument;
+  private:
+	friend class CircuitDocument;
 
-        NodeId Id_;
-        ComponentTypeId TypeId_;
-        std::string DisplayLabel_;
-        ComponentPropertyValues PropertyValues_;
-        std::optional<ModuleId> ReferencedModuleId_;
-        std::optional<UnknownComponentPlaceholder> UnknownPlaceholder_;
-    };
+	NodeId Id_;
+	ComponentTypeId TypeId_;
+	std::string DisplayLabel_;
+	ComponentPropertyValues PropertyValues_;
+	std::optional<ModuleId> ReferencedModuleId_;
+	std::optional<UnknownComponentPlaceholder> UnknownPlaceholder_;
+};
 
-    class Connection final
-    {
-    public:
-        static constexpr std::uint8_t KMinimumAttenuation = 0;
-        static constexpr std::uint8_t KMaximumAttenuation = 15;
+class Connection final
+{
+  public:
+	static constexpr std::uint8_t KMinimumAttenuation = 0;
+	static constexpr std::uint8_t KMaximumAttenuation = 15;
 
-        Connection(ConnectionId id, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId,
-            PortKey destinationPortKey, int attenuation);
+	Connection(ConnectionId id, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey, int attenuation);
 
-        [[nodiscard]] ConnectionId Id() const noexcept;
-        [[nodiscard]] NodeId SourceNodeId() const noexcept;
-        [[nodiscard]] const PortKey& SourcePortKey() const noexcept;
-        [[nodiscard]] NodeId DestinationNodeId() const noexcept;
-        [[nodiscard]] const PortKey& DestinationPortKey() const noexcept;
-        [[nodiscard]] std::uint8_t Attenuation() const noexcept;
-        [[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
-        bool operator==(const Connection&) const = default;
+	[[nodiscard]] ConnectionId Id() const noexcept;
+	[[nodiscard]] NodeId SourceNodeId() const noexcept;
+	[[nodiscard]] const PortKey& SourcePortKey() const noexcept;
+	[[nodiscard]] NodeId DestinationNodeId() const noexcept;
+	[[nodiscard]] const PortKey& DestinationPortKey() const noexcept;
+	[[nodiscard]] std::uint8_t Attenuation() const noexcept;
+	[[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
+	bool operator==(const Connection&) const = default;
 
-    private:
-        friend class CircuitDocument;
+  private:
+	friend class CircuitDocument;
 
-        ConnectionId Id_;
-        NodeId SourceNodeId_;
-        PortKey SourcePortKey_;
-        NodeId DestinationNodeId_;
-        PortKey DestinationPortKey_;
-        std::uint8_t Attenuation_ = 0;
-    };
+	ConnectionId Id_;
+	NodeId SourceNodeId_;
+	PortKey SourcePortKey_;
+	NodeId DestinationNodeId_;
+	PortKey DestinationPortKey_;
+	std::uint8_t Attenuation_ = 0;
+};
 
-    class CircuitGraph final
-    {
-    public:
-        using NodeTable = std::map<NodeId, ComponentInstance>;
-        using ConnectionTable = std::map<ConnectionId, Connection>;
+class CircuitGraph final
+{
+  public:
+	using NodeTable = std::map<NodeId, ComponentInstance>;
+	using ConnectionTable = std::map<ConnectionId, Connection>;
 
-        [[nodiscard]] bool AddNode(ComponentInstance node);
-        [[nodiscard]] const ComponentInstance* FindNode(NodeId id) const noexcept;
-        [[nodiscard]] bool RemoveNode(NodeId id);
+	[[nodiscard]] bool AddNode(ComponentInstance node);
+	[[nodiscard]] const ComponentInstance* FindNode(NodeId id) const noexcept;
+	[[nodiscard]] bool RemoveNode(NodeId id);
 
-        [[nodiscard]] bool AddConnection(Connection connection);
-        [[nodiscard]] const Connection* FindConnection(ConnectionId id) const noexcept;
-        [[nodiscard]] bool RemoveConnection(ConnectionId id);
+	[[nodiscard]] bool AddConnection(Connection connection);
+	[[nodiscard]] const Connection* FindConnection(ConnectionId id) const noexcept;
+	[[nodiscard]] bool RemoveConnection(ConnectionId id);
 
-        [[nodiscard]] const NodeTable& Nodes() const noexcept;
-        [[nodiscard]] const ConnectionTable& Connections() const noexcept;
-        bool operator==(const CircuitGraph&) const = default;
+	[[nodiscard]] const NodeTable& Nodes() const noexcept;
+	[[nodiscard]] const ConnectionTable& Connections() const noexcept;
+	bool operator==(const CircuitGraph&) const = default;
 
-    private:
-        friend class CircuitDocument;
+  private:
+	friend class CircuitDocument;
 
-        NodeTable Nodes_;
-        ConnectionTable Connections_;
-    };
+	NodeTable Nodes_;
+	ConnectionTable Connections_;
+};
 
-    struct ModuleDefinition
-    {
-        std::string Name;
-        CircuitGraph Graph;
-        std::vector<PortKey> Inputs;
-        std::vector<PortKey> Outputs;
+struct ModuleDefinition
+{
+	std::string Name;
+	CircuitGraph Graph;
+	std::vector<PortKey> Inputs;
+	std::vector<PortKey> Outputs;
 
-        bool operator==(const ModuleDefinition&) const = default;
-    };
+	bool operator==(const ModuleDefinition&) const = default;
+};
 
-    struct ModuleInstanceLocation
-    {
-        ModuleId OwnerModule;
-        NodeId InstanceNode;
+struct ModuleInstanceLocation
+{
+	ModuleId OwnerModule;
+	NodeId InstanceNode;
 
-        auto operator<=>(const ModuleInstanceLocation&) const = default;
-    };
+	auto operator<=>(const ModuleInstanceLocation&) const = default;
+};
 
-    struct NodePosition
-    {
-        float X = 0.0F;
-        float Y = 0.0F;
+struct NodePosition
+{
+	float X = 0.0F;
+	float Y = 0.0F;
 
-        bool operator==(const NodePosition&) const = default;
-    };
+	bool operator==(const NodePosition&) const = default;
+};
 
-    enum class EModuleExtractionError
-    {
-        None,
-        MissingOwnerModule,
-        EmptySelection,
-        DuplicateSelectedNode,
-        MissingSelectedNode,
-        ModuleInterfaceNodeSelected,
-        InvalidModuleName,
-        PortConfigurationChanged,
-        InvalidPortName,
-        DuplicatePortName,
-        ModuleIdsExhausted,
-        NodeIdsExhausted,
-        ConnectionIdsExhausted,
-        InvalidBoundaryConnection,
-        TransformationFailed
-    };
+enum class EModuleExtractionError
+{
+	None,
+	MissingOwnerModule,
+	EmptySelection,
+	DuplicateSelectedNode,
+	MissingSelectedNode,
+	ModuleInterfaceNodeSelected,
+	InvalidModuleName,
+	PortConfigurationChanged,
+	InvalidPortName,
+	DuplicatePortName,
+	ModuleIdsExhausted,
+	NodeIdsExhausted,
+	ConnectionIdsExhausted,
+	InvalidBoundaryConnection,
+	TransformationFailed
+};
 
-    struct ModuleExtractionPreview
-    {
-        std::string SuggestedName;
-        std::vector<PortKey> SuggestedInputs;
-        std::vector<PortKey> SuggestedOutputs;
-        NodePosition InstancePosition;
-    };
+struct ModuleExtractionPreview
+{
+	std::string SuggestedName;
+	std::vector<PortKey> SuggestedInputs;
+	std::vector<PortKey> SuggestedOutputs;
+	NodePosition InstancePosition;
+};
 
-    struct ModuleExtractionAnalysis
-    {
-        std::optional<ModuleExtractionPreview> Preview;
-        EModuleExtractionError Error = EModuleExtractionError::None;
-        std::string Explanation;
+struct ModuleExtractionAnalysis
+{
+	std::optional<ModuleExtractionPreview> Preview;
+	EModuleExtractionError Error = EModuleExtractionError::None;
+	std::string Explanation;
 
-        [[nodiscard]] bool Succeeded() const noexcept;
-    };
+	[[nodiscard]] bool Succeeded() const noexcept;
+};
 
-    struct ModuleExtractionConfiguration
-    {
-        std::string Name;
-        std::vector<PortKey> Inputs;
-        std::vector<PortKey> Outputs;
-    };
+struct ModuleExtractionConfiguration
+{
+	std::string Name;
+	std::vector<PortKey> Inputs;
+	std::vector<PortKey> Outputs;
+};
 
-    struct ModuleExtractionResult
-    {
-        std::optional<ModuleId> Module;
-        std::optional<NodeId> InstanceNode;
-        EModuleExtractionError Error = EModuleExtractionError::None;
-        std::string Explanation;
+struct ModuleExtractionResult
+{
+	std::optional<ModuleId> Module;
+	std::optional<NodeId> InstanceNode;
+	EModuleExtractionError Error = EModuleExtractionError::None;
+	std::string Explanation;
 
-        [[nodiscard]] bool Succeeded() const noexcept;
-    };
+	[[nodiscard]] bool Succeeded() const noexcept;
+};
 
-    struct EditorBounds
-    {
-        float X = 0.0F;
-        float Y = 0.0F;
-        float Width = 0.0F;
-        float Height = 0.0F;
+struct EditorBounds
+{
+	float X = 0.0F;
+	float Y = 0.0F;
+	float Width = 0.0F;
+	float Height = 0.0F;
 
-        bool operator==(const EditorBounds&) const = default;
-    };
+	bool operator==(const EditorBounds&) const = default;
+};
 
-    struct EditorAnnotation
-    {
-        ModuleId Module;
-        std::string Text;
-        std::optional<std::string> Description;
-        EditorBounds Bounds;
-        bool DescriptionCollapsed = false;
+struct EditorAnnotation
+{
+	ModuleId Module;
+	std::string Text;
+	std::optional<std::string> Description;
+	EditorBounds Bounds;
+	bool DescriptionCollapsed = false;
 
-        bool operator==(const EditorAnnotation&) const = default;
-    };
+	bool operator==(const EditorAnnotation&) const = default;
+};
 
-    struct EditorGroupMetadata
-    {
-        ModuleId Module;
-        std::string Label;
-        std::optional<std::string> Description;
-        EditorBounds Bounds;
-        std::vector<NodeId> Nodes;
-        bool DescriptionCollapsed = false;
+struct EditorGroupMetadata
+{
+	ModuleId Module;
+	std::string Label;
+	std::optional<std::string> Description;
+	EditorBounds Bounds;
+	std::vector<NodeId> Nodes;
+	bool DescriptionCollapsed = false;
 
-        bool operator==(const EditorGroupMetadata&) const = default;
-    };
+	bool operator==(const EditorGroupMetadata&) const = default;
+};
 
-    enum class EConnectionValidationError
-    {
-        None,
-        MissingModule,
-        MissingSourceNode,
-        MissingDestinationNode,
-        MissingSourceComponentDefinition,
-        MissingDestinationComponentDefinition,
-        MissingSourcePort,
-        MissingDestinationPort,
-        SourcePortIsNotOutput,
-        DestinationPortIsNotInput,
-        IncompatibleSignalKinds,
-        DuplicateConnection,
-        InputAlreadyConnected,
-        InvalidAttenuation,
-        ConnectionIdsExhausted
-    };
+enum class EConnectionValidationError
+{
+	None,
+	MissingModule,
+	MissingSourceNode,
+	MissingDestinationNode,
+	MissingSourceComponentDefinition,
+	MissingDestinationComponentDefinition,
+	MissingSourcePort,
+	MissingDestinationPort,
+	SourcePortIsNotOutput,
+	DestinationPortIsNotInput,
+	IncompatibleSignalKinds,
+	DuplicateConnection,
+	InputAlreadyConnected,
+	InvalidAttenuation,
+	ConnectionIdsExhausted
+};
 
-    [[nodiscard]] std::string_view ConnectionValidationMessage(EConnectionValidationError error) noexcept;
+[[nodiscard]] std::string_view ConnectionValidationMessage(EConnectionValidationError error) noexcept;
 
-    struct ConnectionCreationResult
-    {
-        std::optional<ConnectionId> Id;
-        EConnectionValidationError Error = EConnectionValidationError::None;
+struct ConnectionCreationResult
+{
+	std::optional<ConnectionId> Id;
+	EConnectionValidationError Error = EConnectionValidationError::None;
 
-        [[nodiscard]] bool Succeeded() const noexcept;
-    };
+	[[nodiscard]] bool Succeeded() const noexcept;
+};
 
-    enum class EDocumentUpdateError
-    {
-        None,
-        MissingModule,
-        MissingNode,
-        MissingConnection,
-        MissingComponentDefinition,
-        MissingProperty,
-        InvalidPropertyValue,
-        InvalidAttenuation,
-        DuplicateConnection
-    };
+enum class EDocumentUpdateError
+{
+	None,
+	MissingModule,
+	MissingNode,
+	MissingConnection,
+	MissingComponentDefinition,
+	MissingProperty,
+	InvalidPropertyValue,
+	InvalidAttenuation,
+	DuplicateConnection
+};
 
-    [[nodiscard]] std::string_view DocumentUpdateMessage(EDocumentUpdateError error) noexcept;
+[[nodiscard]] std::string_view DocumentUpdateMessage(EDocumentUpdateError error) noexcept;
 
-    class CircuitEditorMetadata final
-    {
-    public:
-        using ModuleNodePositions = std::map<NodeId, NodePosition>;
-        using PositionTable = std::map<ModuleId, ModuleNodePositions>;
-        using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
-        using GroupTable = std::map<GroupId, EditorGroupMetadata>;
+class CircuitEditorMetadata final
+{
+  public:
+	using ModuleNodePositions = std::map<NodeId, NodePosition>;
+	using PositionTable = std::map<ModuleId, ModuleNodePositions>;
+	using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
+	using GroupTable = std::map<GroupId, EditorGroupMetadata>;
 
-        void SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
-        [[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
-        [[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
-        [[nodiscard]] const PositionTable& NodePositions() const noexcept;
-        void RemoveNodeFromGroups(ModuleId moduleId, NodeId nodeId);
-        void RemoveModule(ModuleId moduleId);
-        [[nodiscard]] bool AddAnnotation(AnnotationId id, EditorAnnotation annotation);
-        [[nodiscard]] const EditorAnnotation* FindAnnotation(AnnotationId id) const noexcept;
-        [[nodiscard]] bool SetAnnotation(AnnotationId id, EditorAnnotation annotation);
-        [[nodiscard]] bool RemoveAnnotation(AnnotationId id);
-        [[nodiscard]] const AnnotationTable& Annotations() const noexcept;
-        [[nodiscard]] bool AddGroup(GroupId id, EditorGroupMetadata group);
-        [[nodiscard]] const EditorGroupMetadata* FindGroup(GroupId id) const noexcept;
-        [[nodiscard]] bool SetGroup(GroupId id, EditorGroupMetadata group);
-        [[nodiscard]] bool RemoveGroup(GroupId id);
-        [[nodiscard]] const GroupTable& Groups() const noexcept;
-        bool operator==(const CircuitEditorMetadata&) const = default;
+	void SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+	[[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
+	[[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
+	[[nodiscard]] const PositionTable& NodePositions() const noexcept;
+	void RemoveNodeFromGroups(ModuleId moduleId, NodeId nodeId);
+	void RemoveModule(ModuleId moduleId);
+	[[nodiscard]] bool AddAnnotation(AnnotationId id, EditorAnnotation annotation);
+	[[nodiscard]] const EditorAnnotation* FindAnnotation(AnnotationId id) const noexcept;
+	[[nodiscard]] bool SetAnnotation(AnnotationId id, EditorAnnotation annotation);
+	[[nodiscard]] bool RemoveAnnotation(AnnotationId id);
+	[[nodiscard]] const AnnotationTable& Annotations() const noexcept;
+	[[nodiscard]] bool AddGroup(GroupId id, EditorGroupMetadata group);
+	[[nodiscard]] const EditorGroupMetadata* FindGroup(GroupId id) const noexcept;
+	[[nodiscard]] bool SetGroup(GroupId id, EditorGroupMetadata group);
+	[[nodiscard]] bool RemoveGroup(GroupId id);
+	[[nodiscard]] const GroupTable& Groups() const noexcept;
+	bool operator==(const CircuitEditorMetadata&) const = default;
 
-    private:
-        PositionTable NodePositions_;
-        AnnotationTable Annotations_;
-        GroupTable Groups_;
-    };
+  private:
+	PositionTable NodePositions_;
+	AnnotationTable Annotations_;
+	GroupTable Groups_;
+};
 
-    class CircuitDocument final
-    {
-    public:
-        using ModuleTable = std::map<ModuleId, ModuleDefinition>;
+class CircuitDocument final
+{
+  public:
+	using ModuleTable = std::map<ModuleId, ModuleDefinition>;
 
-        CircuitDocument(std::string name, DocumentFormatMetadata format, ModuleId rootModuleId);
+	CircuitDocument(std::string name, DocumentFormatMetadata format, ModuleId rootModuleId);
 
-        [[nodiscard]] const std::string& Name() const noexcept;
-        [[nodiscard]] const DocumentFormatMetadata& Format() const noexcept;
-        [[nodiscard]] ModuleId RootModuleId() const noexcept;
+	[[nodiscard]] const std::string& Name() const noexcept;
+	[[nodiscard]] const DocumentFormatMetadata& Format() const noexcept;
+	[[nodiscard]] ModuleId RootModuleId() const noexcept;
 
-        [[nodiscard]] bool AddModule(ModuleId id, ModuleDefinition definition);
-        [[nodiscard]] const ModuleDefinition* FindModule(ModuleId id) const noexcept;
-        [[nodiscard]] bool RemoveModule(ModuleId id);
-        [[nodiscard]] bool RemoveModuleAndInstances(ModuleId id);
-        [[nodiscard]] bool CanReplaceModuleInstances(ModuleId id, ModuleId replacementId) const;
-        [[nodiscard]] bool ReplaceModuleInstancesAndRemove(ModuleId id, ModuleId replacementId);
-        [[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
-        [[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
-        [[nodiscard]] bool SetModuleInterface(ModuleId id, std::vector<PortKey> inputs,
-            std::vector<PortKey> outputs);
-        [[nodiscard]] const ModuleTable& Modules() const noexcept;
+	[[nodiscard]] bool AddModule(ModuleId id, ModuleDefinition definition);
+	[[nodiscard]] const ModuleDefinition* FindModule(ModuleId id) const noexcept;
+	[[nodiscard]] bool RemoveModule(ModuleId id);
+	[[nodiscard]] bool RemoveModuleAndInstances(ModuleId id);
+	[[nodiscard]] bool CanReplaceModuleInstances(ModuleId id, ModuleId replacementId) const;
+	[[nodiscard]] bool ReplaceModuleInstancesAndRemove(ModuleId id, ModuleId replacementId);
+	[[nodiscard]] std::size_t ModuleInstanceCount(ModuleId id) const noexcept;
+	[[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
+	[[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
+	[[nodiscard]] bool SetModuleInterface(ModuleId id, std::vector<PortKey> inputs, std::vector<PortKey> outputs);
+	[[nodiscard]] const ModuleTable& Modules() const noexcept;
 
-        [[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId,
-            std::string displayLabel, ComponentPropertyValues propertyValues, NodePosition position,
-            std::optional<ModuleId> referencedModuleId = std::nullopt);
-        [[nodiscard]] EConnectionValidationError ValidateConnection(ModuleId moduleId, NodeId sourceNodeId,
-            const PortKey& sourcePortKey, NodeId destinationNodeId, const PortKey& destinationPortKey,
-            int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
-        [[nodiscard]] ConnectionCreationResult CreateConnection(ModuleId moduleId, NodeId sourceNodeId,
-            PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey, int attenuation,
-            const ComponentRegistry& componentRegistry);
-        [[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
-        [[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
-        [[nodiscard]] EDocumentUpdateError SetNodeDisplayLabel(ModuleId moduleId, NodeId nodeId,
-            std::string displayLabel, const ComponentRegistry& componentRegistry);
-        [[nodiscard]] EDocumentUpdateError SetNodeProperty(ModuleId moduleId, NodeId nodeId,
-            std::string_view propertyKey, PropertyValue value, const ComponentRegistry& componentRegistry);
-        [[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId,
-            ConnectionId connectionId, int attenuation);
-        [[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
-        [[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId,
-            std::string text, std::optional<std::string> description, EditorBounds bounds);
-        [[nodiscard]] std::optional<GroupId> CreateGroup(ModuleId moduleId, std::string label,
-            std::optional<std::string> description, EditorBounds bounds, std::vector<NodeId> nodeIds);
-        [[nodiscard]] bool UpdateAnnotation(AnnotationId annotationId, EditorAnnotation annotation);
-        [[nodiscard]] bool UpdateGroup(GroupId groupId, EditorGroupMetadata group);
-        [[nodiscard]] bool SetAnnotationBounds(AnnotationId annotationId, EditorBounds bounds);
-        [[nodiscard]] bool SetGroupBounds(GroupId groupId, EditorBounds bounds, bool moveContents);
-        [[nodiscard]] bool RemoveAnnotation(AnnotationId annotationId);
-        [[nodiscard]] bool RemoveGroup(GroupId groupId);
-        [[nodiscard]] ModuleExtractionAnalysis AnalyzeModuleSelection(ModuleId ownerModuleId,
-            std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry) const;
-        [[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(ModuleId ownerModuleId,
-            std::span<const NodeId> selectedNodeIds, ModuleExtractionConfiguration configuration,
-            const ComponentRegistry& componentRegistry);
+	[[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
+	                                               NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt);
+	[[nodiscard]] EConnectionValidationError ValidateConnection(ModuleId moduleId, NodeId sourceNodeId, const PortKey& sourcePortKey, NodeId destinationNodeId,
+	                                                            const PortKey& destinationPortKey, int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
+	[[nodiscard]] ConnectionCreationResult CreateConnection(ModuleId moduleId, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey,
+	                                                        int attenuation, const ComponentRegistry& componentRegistry);
+	[[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
+	[[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
+	[[nodiscard]] EDocumentUpdateError SetNodeDisplayLabel(ModuleId moduleId, NodeId nodeId, std::string displayLabel, const ComponentRegistry& componentRegistry);
+	[[nodiscard]] EDocumentUpdateError SetNodeProperty(ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
+	                                                   const ComponentRegistry& componentRegistry);
+	[[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
+	[[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+	[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
+	[[nodiscard]] std::optional<GroupId> CreateGroup(ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,
+	                                                 std::vector<NodeId> nodeIds);
+	[[nodiscard]] bool UpdateAnnotation(AnnotationId annotationId, EditorAnnotation annotation);
+	[[nodiscard]] bool UpdateGroup(GroupId groupId, EditorGroupMetadata group);
+	[[nodiscard]] bool SetAnnotationBounds(AnnotationId annotationId, EditorBounds bounds);
+	[[nodiscard]] bool SetGroupBounds(GroupId groupId, EditorBounds bounds, bool moveContents);
+	[[nodiscard]] bool RemoveAnnotation(AnnotationId annotationId);
+	[[nodiscard]] bool RemoveGroup(GroupId groupId);
+	[[nodiscard]] ModuleExtractionAnalysis AnalyzeModuleSelection(ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
+	                                                              const ComponentRegistry& componentRegistry) const;
+	[[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds, ModuleExtractionConfiguration configuration,
+	                                                               const ComponentRegistry& componentRegistry);
 
-        [[nodiscard]] bool IsDirty() const noexcept;
-        void MarkClean() noexcept;
-        [[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
+	[[nodiscard]] bool IsDirty() const noexcept;
+	void MarkClean() noexcept;
+	[[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
 
-        [[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
-        [[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
+	[[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
+	[[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
 
-    private:
-        std::string Name_;
-        DocumentFormatMetadata Format_;
-        ModuleId RootModuleId_;
-        ModuleTable Modules_;
-        CircuitEditorMetadata EditorMetadata_;
-        std::uint64_t NextNodeIdValue_ = 1;
-        std::uint64_t NextConnectionIdValue_ = 1;
-        bool NodeIdsExhausted_ = false;
-        bool ConnectionIdsExhausted_ = false;
-        bool Dirty_ = false;
-    };
+  private:
+	std::string Name_;
+	DocumentFormatMetadata Format_;
+	ModuleId RootModuleId_;
+	ModuleTable Modules_;
+	CircuitEditorMetadata EditorMetadata_;
+	std::uint64_t NextNodeIdValue_ = 1;
+	std::uint64_t NextConnectionIdValue_ = 1;
+	bool NodeIdsExhausted_ = false;
+	bool ConnectionIdsExhausted_ = false;
+	bool Dirty_ = false;
+};
 }

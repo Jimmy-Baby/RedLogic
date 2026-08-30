@@ -1,14 +1,20 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorDocumentFactory.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
 
 namespace RedLogic
 {
-    [[nodiscard]] CircuitDocument CreateNewCircuitDocument();
-    [[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
-    [[nodiscard]] CircuitDocument CreateProbeExampleDocument();
-    [[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
-    [[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
-    [[nodiscard]] CircuitDocument CreateSequentialLogicLibraryExampleDocument();
-    [[nodiscard]] CircuitDocument CreateFourBitSynchronousCounterExampleDocument();
+[[nodiscard]] CircuitDocument CreateNewCircuitDocument();
+[[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
+[[nodiscard]] CircuitDocument CreateProbeExampleDocument();
+[[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
+[[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
+[[nodiscard]] CircuitDocument CreateSequentialLogicLibraryExampleDocument();
+[[nodiscard]] CircuitDocument CreateFourBitSynchronousCounterExampleDocument();
 }

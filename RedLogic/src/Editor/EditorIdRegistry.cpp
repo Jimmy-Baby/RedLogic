@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorIdRegistry.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorIdRegistry.h"
 
 #include <limits>
@@ -5,184 +11,160 @@
 
 namespace RedLogic
 {
-    void EditorIdRegistry::Reset() noexcept
-    {
-        NodeIds_.clear();
-        NodeContentIds_.clear();
-        ConnectionIds_.clear();
-        AnnotationIds_.clear();
-        GroupIds_.clear();
-        PortIds_.clear();
-        NextId_ = 1;
-    }
+void EditorIdRegistry::Reset() noexcept
+{
+	NodeIds_.clear();
+	NodeContentIds_.clear();
+	ConnectionIds_.clear();
+	AnnotationIds_.clear();
+	GroupIds_.clear();
+	PortIds_.clear();
+	NextId_ = 1;
+}
 
-    bool EditorIdRegistry::ContainsNode(const NodeId nodeId) const noexcept
-    {
-        return NodeIds_.contains(nodeId);
-    }
+bool EditorIdRegistry::ContainsNode(const NodeId nodeId) const noexcept
+{
+	return NodeIds_.contains(nodeId);
+}
 
-    int EditorIdRegistry::NodeIdFor(const NodeId nodeId)
-    {
-        const auto iterator = NodeIds_.find(nodeId);
+int EditorIdRegistry::NodeIdFor(const NodeId nodeId)
+{
+	const auto iterator = NodeIds_.find(nodeId);
 
-        if (iterator != NodeIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != NodeIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        NodeIds_.try_emplace(nodeId, editorId);
+	const int editorId = AllocateId();
+	NodeIds_.try_emplace(nodeId, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    int EditorIdRegistry::NodeContentIdFor(const NodeId nodeId)
-    {
-        const auto iterator = NodeContentIds_.find(nodeId);
+int EditorIdRegistry::NodeContentIdFor(const NodeId nodeId)
+{
+	const auto iterator = NodeContentIds_.find(nodeId);
 
-        if (iterator != NodeContentIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != NodeContentIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        NodeContentIds_.try_emplace(nodeId, editorId);
+	const int editorId = AllocateId();
+	NodeContentIds_.try_emplace(nodeId, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    int EditorIdRegistry::ConnectionIdFor(const ConnectionId connectionId)
-    {
-        const auto iterator = ConnectionIds_.find(connectionId);
+int EditorIdRegistry::ConnectionIdFor(const ConnectionId connectionId)
+{
+	const auto iterator = ConnectionIds_.find(connectionId);
 
-        if (iterator != ConnectionIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != ConnectionIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        ConnectionIds_.try_emplace(connectionId, editorId);
+	const int editorId = AllocateId();
+	ConnectionIds_.try_emplace(connectionId, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    int EditorIdRegistry::AnnotationIdFor(const AnnotationId annotationId)
-    {
-        const auto iterator = AnnotationIds_.find(annotationId);
+int EditorIdRegistry::AnnotationIdFor(const AnnotationId annotationId)
+{
+	const auto iterator = AnnotationIds_.find(annotationId);
 
-        if (iterator != AnnotationIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != AnnotationIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        AnnotationIds_.try_emplace(annotationId, editorId);
+	const int editorId = AllocateId();
+	AnnotationIds_.try_emplace(annotationId, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    int EditorIdRegistry::GroupIdFor(const GroupId groupId)
-    {
-        const auto iterator = GroupIds_.find(groupId);
+int EditorIdRegistry::GroupIdFor(const GroupId groupId)
+{
+	const auto iterator = GroupIds_.find(groupId);
 
-        if (iterator != GroupIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != GroupIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        GroupIds_.try_emplace(groupId, editorId);
+	const int editorId = AllocateId();
+	GroupIds_.try_emplace(groupId, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    int EditorIdRegistry::PortIdFor(const EditorPortEndpoint& endpoint)
-    {
-        const auto iterator = PortIds_.find(endpoint);
+int EditorIdRegistry::PortIdFor(const EditorPortEndpoint& endpoint)
+{
+	const auto iterator = PortIds_.find(endpoint);
 
-        if (iterator != PortIds_.end())
-        {
-            return iterator->second;
-        }
+	if (iterator != PortIds_.end())
+		return iterator->second;
 
-        const int editorId = AllocateId();
-        PortIds_.try_emplace(endpoint, editorId);
+	const int editorId = AllocateId();
+	PortIds_.try_emplace(endpoint, editorId);
 
-        return editorId;
-    }
+	return editorId;
+}
 
-    std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept
-    {
-        for (const auto& [nodeId, mappedEditorId] : NodeIds_)
-        {
-            if (mappedEditorId == editorNodeId)
-            {
-                return nodeId;
-            }
-        }
+std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept
+{
+	for (const auto& [nodeId, mappedEditorId] : NodeIds_)
+	{
+		if (mappedEditorId == editorNodeId)
+			return nodeId;
+	}
 
-        return std::nullopt;
-    }
+	return std::nullopt;
+}
 
-    std::optional<ConnectionId> EditorIdRegistry::FindConnectionId(const int editorConnectionId) const noexcept
-    {
-        for (const auto& [connectionId, mappedEditorId] : ConnectionIds_)
-        {
-            if (mappedEditorId == editorConnectionId)
-            {
-                return connectionId;
-            }
-        }
+std::optional<ConnectionId> EditorIdRegistry::FindConnectionId(const int editorConnectionId) const noexcept
+{
+	for (const auto& [connectionId, mappedEditorId] : ConnectionIds_)
+	{
+		if (mappedEditorId == editorConnectionId)
+			return connectionId;
+	}
 
-        return std::nullopt;
-    }
+	return std::nullopt;
+}
 
-    std::optional<AnnotationId> EditorIdRegistry::FindAnnotationId(const int editorNodeId) const noexcept
-    {
-        for (const auto& [annotationId, mappedEditorId] : AnnotationIds_)
-        {
-            if (mappedEditorId == editorNodeId)
-            {
-                return annotationId;
-            }
-        }
+std::optional<AnnotationId> EditorIdRegistry::FindAnnotationId(const int editorNodeId) const noexcept
+{
+	for (const auto& [annotationId, mappedEditorId] : AnnotationIds_)
+	{
+		if (mappedEditorId == editorNodeId)
+			return annotationId;
+	}
 
-        return std::nullopt;
-    }
+	return std::nullopt;
+}
 
-    std::optional<GroupId> EditorIdRegistry::FindGroupId(const int editorNodeId) const noexcept
-    {
-        for (const auto& [groupId, mappedEditorId] : GroupIds_)
-        {
-            if (mappedEditorId == editorNodeId)
-            {
-                return groupId;
-            }
-        }
+std::optional<GroupId> EditorIdRegistry::FindGroupId(const int editorNodeId) const noexcept
+{
+	for (const auto& [groupId, mappedEditorId] : GroupIds_)
+	{
+		if (mappedEditorId == editorNodeId)
+			return groupId;
+	}
 
-        return std::nullopt;
-    }
+	return std::nullopt;
+}
 
-    std::optional<EditorPortEndpoint> EditorIdRegistry::FindPortEndpoint(const int editorPortId) const noexcept
-    {
-        for (const auto& [endpoint, mappedEditorId] : PortIds_)
-        {
-            if (mappedEditorId == editorPortId)
-            {
-                return endpoint;
-            }
-        }
+std::optional<EditorPortEndpoint> EditorIdRegistry::FindPortEndpoint(const int editorPortId) const noexcept
+{
+	for (const auto& [endpoint, mappedEditorId] : PortIds_)
+	{
+		if (mappedEditorId == editorPortId)
+			return endpoint;
+	}
 
-        return std::nullopt;
-    }
+	return std::nullopt;
+}
 
-    int EditorIdRegistry::AllocateId()
-    {
-        if (NextId_ == std::numeric_limits<int>::max())
-        {
-            throw std::overflow_error("ImNodes editor ID space exhausted");
-        }
+int EditorIdRegistry::AllocateId()
+{
+	if (NextId_ == std::numeric_limits<int>::max())
+		throw std::overflow_error("ImNodes editor ID space exhausted");
 
-        return NextId_++;
-    }
+	return NextId_++;
+}
 }

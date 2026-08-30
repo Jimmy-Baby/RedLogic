@@ -235,6 +235,30 @@ This applies to:
 - `break`
 - `continue`
 
+## Lambda argument values
+
+Separate lambda arguments from function calls when they are NOT the last argument:
+
+```cpp
+const auto lambda = []()
+{
+	// Do stuff
+};
+
+FunctionCall(lambda, 10.0f);
+```
+
+And include lambda arguments when they ARE the last argument, with the scope and arguments on the same line as the rest of the function call:
+
+```cpp
+const auto lambda = ;
+
+FunctionCall(10.0f, []()
+{
+	// Do stuff
+});
+```
+
 ## Comments
 
 Comments should explain:

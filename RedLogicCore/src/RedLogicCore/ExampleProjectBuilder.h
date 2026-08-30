@@ -11,7 +11,8 @@ namespace RedLogic
         Probe,
         VisualShowcase,
         LogicLibrary,
-        SequentialLogicLibrary
+        SequentialLogicLibrary,
+        FourBitSynchronousCounter
     };
 
     class ExampleProjectBuilder final
@@ -24,6 +25,7 @@ namespace RedLogic
         [[nodiscard]] CircuitDocument BuildVisualShowcase() const;
         [[nodiscard]] CircuitDocument BuildLogicLibrary() const;
         [[nodiscard]] CircuitDocument BuildSequentialLogicLibrary() const;
+        [[nodiscard]] CircuitDocument BuildFourBitSynchronousCounter() const;
 
     private:
         const ComponentRegistry& ComponentRegistry_;

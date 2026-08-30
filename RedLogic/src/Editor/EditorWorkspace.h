@@ -56,6 +56,7 @@ namespace RedLogic
             OpenVisualShowcase,
             OpenLogicLibraryExample,
             OpenSequentialLogicLibraryExample,
+            OpenFourBitSynchronousCounterExample,
             Exit
         };
 
@@ -63,6 +64,7 @@ namespace RedLogic
         void RenderModuleNavigation(float width, float height);
         void RenderModuleDeletionModal();
         void RenderFileModals();
+        void RenderWelcomeModal();
         void RequestFileAction(EPendingFileAction action,
             std::filesystem::path path = {});
         void ExecuteFileAction(EPendingFileAction action,
@@ -122,6 +124,7 @@ namespace RedLogic
         bool OpenUnsavedModal_ = false;
         bool OpenErrorModal_ = false;
         bool OpenModuleDeletionModal_ = false;
+        bool OpenWelcomeOnNextFrame_ = true;
         bool ShouldClose_ = false;
         bool AttributeFlagPushed_ = false;
     };

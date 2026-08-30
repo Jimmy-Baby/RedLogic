@@ -89,4 +89,9 @@ namespace RedLogic
     {
         return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildSequentialLogicLibrary();
     }
+
+    CircuitDocument CreateFourBitSynchronousCounterExampleDocument()
+    {
+        return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildFourBitSynchronousCounter();
+    }
 }

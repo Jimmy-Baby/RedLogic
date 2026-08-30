@@ -58,6 +58,8 @@ bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
 bool SequentialDFlipFlopEdgeTest();
 bool SequentialTFlipFlopToggleResetTest();
+bool FourBitSynchronousCounterExampleDocumentTest();
+bool FourBitSynchronousCounterMilestoneTest();
 bool ModuleNavigationHistoryTest();
 bool ModuleComponentDefinitionRefreshTest();
 bool ConnectionDirectionValidationTest();
@@ -188,6 +190,10 @@ int main()
             SequentialDFlipFlopEdgeTest },
         TestHarness::TestCase { "Sequential T flip-flop toggle/reset sequence",
             SequentialTFlipFlopToggleResetTest },
+        TestHarness::TestCase { "4-bit synchronous counter example document",
+            FourBitSynchronousCounterExampleDocumentTest },
+        TestHarness::TestCase { "4-bit synchronous counter milestone sequence",
+            FourBitSynchronousCounterMilestoneTest },
         TestHarness::TestCase { "Module navigation history", ModuleNavigationHistoryTest },
         TestHarness::TestCase { "Module component definition refresh",
             ModuleComponentDefinitionRefreshTest },

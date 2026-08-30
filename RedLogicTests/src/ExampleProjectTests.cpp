@@ -6,6 +6,7 @@
 #include "RedLogicCore/Simulator.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -249,6 +250,91 @@ namespace
                     || b.Y + b.Height + KMinimumGap <= a.Y;
 
                 if (!separated)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    [[nodiscard]] bool OrganizationLayoutHasClearance(const RedLogic::CircuitDocument& document,
+        const RedLogic::ModuleId moduleId)
+    {
+        const RedLogic::ModuleDefinition* const module = document.FindModule(moduleId);
+
+        if (module == nullptr || !OrganizationBoundsAreSeparated(document, moduleId))
+        {
+            return false;
+        }
+
+        constexpr float KGroupEdgeClearance = 45.0F;
+        constexpr float KMinimumAnchorSeparationX = 160.0F;
+        constexpr float KMinimumAnchorSeparationY = 130.0F;
+        std::vector<RedLogic::NodePosition> positions;
+
+        for (const auto& [nodeId, node] : module->Graph.Nodes())
+        {
+            static_cast<void>(node);
+            const RedLogic::NodePosition* const position = document.EditorMetadata().FindNodePosition(
+                moduleId, nodeId);
+
+            if (position == nullptr)
+            {
+                return false;
+            }
+
+            positions.push_back(*position);
+
+            for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+            {
+                static_cast<void>(groupId);
+
+                if (group.Module != moduleId)
+                {
+                    continue;
+                }
+
+                bool isMember = false;
+
+                for (const RedLogic::NodeId member : group.Nodes)
+                {
+                    isMember |= member == nodeId;
+                }
+
+                const bool anchorInside = position->X >= group.Bounds.X
+                    && position->X <= group.Bounds.X + group.Bounds.Width
+                    && position->Y >= group.Bounds.Y
+                    && position->Y <= group.Bounds.Y + group.Bounds.Height;
+
+                if (isMember)
+                {
+                    const bool hasClearance = position->X >= group.Bounds.X + KGroupEdgeClearance
+                        && position->X <= group.Bounds.X + group.Bounds.Width - KGroupEdgeClearance
+                        && position->Y >= group.Bounds.Y + KGroupEdgeClearance
+                        && position->Y <= group.Bounds.Y + group.Bounds.Height - KGroupEdgeClearance;
+
+                    if (!hasClearance)
+                    {
+                        return false;
+                    }
+                }
+                else if (anchorInside)
+                {
+                    return false;
+                }
+            }
+        }
+
+        for (std::size_t first = 0; first < positions.size(); ++first)
+        {
+            for (std::size_t second = first + 1; second < positions.size(); ++second)
+            {
+                const float deltaX = std::abs(positions[first].X - positions[second].X);
+                const float deltaY = std::abs(positions[first].Y - positions[second].Y);
+
+                if (deltaX < KMinimumAnchorSeparationX && deltaY < KMinimumAnchorSeparationY)
                 {
                     return false;
                 }
@@ -624,4 +710,144 @@ bool SequentialTFlipFlopToggleResetTest()
 
     return SetInput(*simulator, "RESET", true) && Advance(*simulator, KSequentialSettleTicks)
         && OutputIs(*simulator, "Q", false) && OutputIs(*simulator, "QB", true);
+}
+
+bool FourBitSynchronousCounterExampleDocumentTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).Build(
+        RedLogic::EBuiltInExampleProject::FourBitSynchronousCounter);
+    const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+    RedLogic::ModuleId dFlipFlopModuleId;
+    RedLogic::ModuleId nextStateModuleId;
+    RedLogic::ModuleId and3ModuleId;
+
+    if (!errors.empty() || document.IsDirty() || document.Name() != "4-bit Synchronous Counter"
+        || root == nullptr || FindModuleByName(document, "Rising-edge D Flip-Flop", dFlipFlopModuleId) == nullptr
+        || FindModuleByName(document, "4-Bit Counter Next-State Logic", nextStateModuleId) == nullptr
+        || FindModuleByName(document, "AND3", and3ModuleId) == nullptr
+        || !OrganizationLayoutHasClearance(document, document.RootModuleId())
+        || !OrganizationLayoutHasClearance(document, nextStateModuleId)
+        || !OrganizationLayoutHasClearance(document, and3ModuleId))
+    {
+        return false;
+    }
+
+    std::size_t clockCount = 0;
+    std::size_t resetCount = 0;
+    std::size_t flipFlopCount = 0;
+    std::size_t nextStateCount = 0;
+    std::size_t lampCount = 0;
+    std::size_t displayCount = 0;
+    std::size_t probeCount = 0;
+
+    for (const auto& [nodeId, node] : root->Graph.Nodes())
+    {
+        static_cast<void>(nodeId);
+        const std::string_view type = node.TypeId().Value();
+        clockCount += type == "redlogic.clock" ? 1U : 0U;
+        resetCount += type == "redlogic.button" ? 1U : 0U;
+        lampCount += type == "redlogic.lamp" ? 1U : 0U;
+        displayCount += type == "redlogic.hex-display-4" ? 1U : 0U;
+        probeCount += type == "redlogic.probe" ? 1U : 0U;
+        flipFlopCount += node.ReferencedModuleId() == dFlipFlopModuleId ? 1U : 0U;
+        nextStateCount += node.ReferencedModuleId() == nextStateModuleId ? 1U : 0U;
+
+        if (type == "redlogic.clock")
+        {
+            const auto high = node.PropertyValues().find("highLength");
+            const auto low = node.PropertyValues().find("lowLength");
+
+            if (high == node.PropertyValues().end() || low == node.PropertyValues().end()
+                || !high->second.Is<std::int64_t>() || !low->second.Is<std::int64_t>()
+                || high->second.Get<std::int64_t>() != 11 || low->second.Get<std::int64_t>() != 11)
+            {
+                return false;
+            }
+        }
+    }
+
+    const RedLogic::ModuleDefinition* const nextState = document.FindModule(nextStateModuleId);
+
+    if (nextState == nullptr
+        || nextState->Inputs != std::vector { RedLogic::PortKey("Q0"), RedLogic::PortKey("Q1"),
+            RedLogic::PortKey("Q2"), RedLogic::PortKey("Q3") }
+        || nextState->Outputs != std::vector { RedLogic::PortKey("D0"), RedLogic::PortKey("D1"),
+            RedLogic::PortKey("D2"), RedLogic::PortKey("D3") })
+    {
+        return false;
+    }
+
+    return clockCount == 1 && resetCount == 1 && flipFlopCount == 4 && nextStateCount == 1
+        && lampCount == 4 && displayCount == 1 && probeCount >= 6;
+}
+
+bool FourBitSynchronousCounterMilestoneTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry)
+        .BuildFourBitSynchronousCounter();
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+    RedLogic::NodeId reset;
+    RedLogic::NodeId display;
+
+    if (root == nullptr)
+    {
+        return false;
+    }
+
+    for (const auto& [nodeId, node] : root->Graph.Nodes())
+    {
+        if (node.TypeId().Value() == "redlogic.button")
+        {
+            reset = nodeId;
+        }
+        else if (node.TypeId().Value() == "redlogic.hex-display-4")
+        {
+            display = nodeId;
+        }
+    }
+
+    RedLogic::CircuitCompiler compiler(registry);
+
+    if (reset.Value() == 0 || display.Value() == 0
+        || !RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler))
+    {
+        return false;
+    }
+
+    RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+    if (!compilation.Succeeded())
+    {
+        return false;
+    }
+
+    RedLogic::Simulator simulator(compilation.TakeCircuit());
+    const auto run = [&]()
+    {
+        if (!simulator.Reset().Succeeded()
+            || !simulator.ApplyUserAction(reset, RedLogic::EComponentUserAction::Press).Succeeded()
+            || !simulator.AdvanceTicks(6).Succeeded()
+            || simulator.ComponentDisplayValue(display) != 0)
+        {
+            return false;
+        }
+
+        for (int edge = 1; edge <= 16; ++edge)
+        {
+            const std::uint64_t ticksToStableSample = edge == 1 ? 16U : 22U;
+
+            if (!simulator.AdvanceTicks(ticksToStableSample).Succeeded()
+                || simulator.ComponentDisplayValue(display) != (edge & 0xF))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    return run() && run();
 }

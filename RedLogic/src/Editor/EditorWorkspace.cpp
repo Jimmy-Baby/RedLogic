@@ -331,6 +331,7 @@ namespace RedLogic
 
         RenderFileModals();
         RenderModuleDeletionModal();
+        RenderWelcomeModal();
 
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
         {
@@ -713,6 +714,13 @@ namespace RedLogic
 
             if (ImGui::BeginMenu("Open Example"))
             {
+                if (ImGui::MenuItem("4-bit Synchronous Counter"))
+                {
+                    RequestFileAction(EPendingFileAction::OpenFourBitSynchronousCounterExample);
+                }
+
+                ImGui::Separator();
+
                 if (ImGui::MenuItem("Probe"))
                 {
                     RequestFileAction(EPendingFileAction::OpenProbeExample);
@@ -942,6 +950,43 @@ namespace RedLogic
         }
     }
 
+    void EditorWorkspace::RenderWelcomeModal()
+    {
+        if (OpenWelcomeOnNextFrame_)
+        {
+            ImGui::OpenPopup("Welcome to RedLogic");
+            OpenWelcomeOnNextFrame_ = false;
+        }
+
+        ImGui::SetNextWindowSize(ImVec2(590.0F, 0.0F), ImGuiCond_Appearing);
+
+        if (!ImGui::BeginPopupModal("Welcome to RedLogic", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            return;
+        }
+
+        ImGui::TextUnformatted("Built-in milestone example");
+        ImGui::Separator();
+        ImGui::PushTextWrapPos(550.0F);
+        ImGui::TextWrapped("Explore a complete synchronous 4-bit counter with inspectable next-state logic, four reusable D flip-flops, waveform probes, lamps, and hexadecimal output.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        if (ImGui::Button("Open 4-bit Synchronous Counter", ImVec2(360.0F, 0.0F)))
+        {
+            ImGui::CloseCurrentPopup();
+            RequestFileAction(EPendingFileAction::OpenFourBitSynchronousCounterExample);
+        }
+
+        if (ImGui::Button("Continue with First Circuit", ImVec2(240.0F, 0.0F)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
     void EditorWorkspace::RequestFileAction(const EPendingFileAction action,
         std::filesystem::path path)
     {
@@ -990,6 +1035,11 @@ namespace RedLogic
             ProjectPath_.reset();
             ClearEditorDiagnostics();
             ReplaceDocument(CreateSequentialLogicLibraryExampleDocument());
+            break;
+        case EPendingFileAction::OpenFourBitSynchronousCounterExample:
+            ProjectPath_.reset();
+            ClearEditorDiagnostics();
+            ReplaceDocument(CreateFourBitSynchronousCounterExampleDocument());
             break;
         case EPendingFileAction::Exit:
             ShouldClose_ = true;

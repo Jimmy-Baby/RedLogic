@@ -54,6 +54,7 @@ namespace RedLogic
             OpenRecent,
             OpenProbeExample,
             OpenVisualShowcase,
+            OpenLogicLibraryExample,
             Exit
         };
 

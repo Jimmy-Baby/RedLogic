@@ -46,6 +46,13 @@ bool NewCircuitDocumentTest();
 bool ProbeExampleDocumentTest();
 bool RecentProjectsOrderingTest();
 bool VisualShowcaseDocumentTest();
+bool LogicLibraryExampleDocumentTest();
+bool LogicLibraryNotTruthTableTest();
+bool LogicLibraryNor2TruthTableTest();
+bool LogicLibraryOr2TruthTableTest();
+bool LogicLibraryNand2TruthTableTest();
+bool LogicLibraryAnd2TruthTableTest();
+bool LogicLibraryXor2TruthTableTest();
 bool ModuleNavigationHistoryTest();
 bool ModuleComponentDefinitionRefreshTest();
 bool ConnectionDirectionValidationTest();
@@ -161,6 +168,13 @@ int main()
         TestHarness::TestCase { "Probe example document", ProbeExampleDocumentTest },
         TestHarness::TestCase { "Recent-project ordering", RecentProjectsOrderingTest },
         TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
+        TestHarness::TestCase { "Logic Library example document", LogicLibraryExampleDocumentTest },
+        TestHarness::TestCase { "Logic Library NOT truth table", LogicLibraryNotTruthTableTest },
+        TestHarness::TestCase { "Logic Library NOR2 truth table", LogicLibraryNor2TruthTableTest },
+        TestHarness::TestCase { "Logic Library OR2 truth table", LogicLibraryOr2TruthTableTest },
+        TestHarness::TestCase { "Logic Library NAND2 truth table", LogicLibraryNand2TruthTableTest },
+        TestHarness::TestCase { "Logic Library AND2 truth table", LogicLibraryAnd2TruthTableTest },
+        TestHarness::TestCase { "Logic Library XOR2 truth table", LogicLibraryXor2TruthTableTest },
         TestHarness::TestCase { "Module navigation history", ModuleNavigationHistoryTest },
         TestHarness::TestCase { "Module component definition refresh",
             ModuleComponentDefinitionRefreshTest },

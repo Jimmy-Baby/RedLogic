@@ -711,14 +711,24 @@ namespace RedLogic
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Open probe example"))
+            if (ImGui::BeginMenu("Open Example"))
             {
-                RequestFileAction(EPendingFileAction::OpenProbeExample);
-            }
+                if (ImGui::MenuItem("Probe"))
+                {
+                    RequestFileAction(EPendingFileAction::OpenProbeExample);
+                }
 
-            if (ImGui::MenuItem("Open visual showcase"))
-            {
-                RequestFileAction(EPendingFileAction::OpenVisualShowcase);
+                if (ImGui::MenuItem("Visual Showcase"))
+                {
+                    RequestFileAction(EPendingFileAction::OpenVisualShowcase);
+                }
+
+                if (ImGui::MenuItem("Logic Library"))
+                {
+                    RequestFileAction(EPendingFileAction::OpenLogicLibraryExample);
+                }
+
+                ImGui::EndMenu();
             }
 
             ImGui::Separator();
@@ -965,6 +975,11 @@ namespace RedLogic
             ProjectPath_.reset();
             ClearEditorDiagnostics();
             ReplaceDocument(CreateVisualShowcaseDocument());
+            break;
+        case EPendingFileAction::OpenLogicLibraryExample:
+            ProjectPath_.reset();
+            ClearEditorDiagnostics();
+            ReplaceDocument(CreateLogicLibraryExampleDocument());
             break;
         case EPendingFileAction::Exit:
             ShouldClose_ = true;

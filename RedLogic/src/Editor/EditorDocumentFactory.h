@@ -8,4 +8,5 @@ namespace RedLogic
     [[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
     [[nodiscard]] CircuitDocument CreateProbeExampleDocument();
     [[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
+    [[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
 }

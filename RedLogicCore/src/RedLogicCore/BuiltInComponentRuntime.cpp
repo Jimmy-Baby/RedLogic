@@ -242,7 +242,7 @@ namespace RedLogic
                     return;
                 }
 
-                static_cast<void>(context.ScheduleLatestEventAfter(2, 0, target));
+                static_cast<void>(context.ScheduleLatestEventAfter(KRedstoneTorchDelayTicks, 0, target));
             }
 
             void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event) override

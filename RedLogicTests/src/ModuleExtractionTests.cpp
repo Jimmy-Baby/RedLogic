@@ -113,6 +113,29 @@ bool ModuleExtractionBoundaryTransformationTest()
     RedLogic::CircuitDocument document = MakeBoundaryFixture();
     const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
     const std::array selectedNodes { KBranchA, KBranchB };
+    RedLogic::CircuitCompiler compiler(registry);
+    const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+    const RedLogic::CircuitCompileResult compiledWithoutOrganization = compiler.Compile(document);
+    static_cast<void>(document.EditorMetadata().AddAnnotation(RedLogic::AnnotationId(7),
+        { KRootModuleId, "Routing note", std::optional<std::string>("Moves with extracted circuitry"),
+            { 350.0F, 130.0F, 100.0F, 40.0F }, true }));
+    static_cast<void>(document.EditorMetadata().AddGroup(RedLogic::GroupId(8),
+        { KRootModuleId, "Router", std::optional<std::string>("Complete selected group"),
+            { 260.0F, 60.0F, 300.0F, 300.0F }, { KBranchA, KBranchB }, false }));
+    static_cast<void>(document.EditorMetadata().AddGroup(RedLogic::GroupId(9),
+        { KRootModuleId, "Mixed", std::nullopt,
+            { -40.0F, 60.0F, 400.0F, 180.0F }, { KSourceA, KBranchA }, false }));
+    const RedLogic::CircuitCompileResult compiledWithOrganization = compiler.Compile(document);
+
+    if (!runtimesRegistered || !compiledWithoutOrganization.Succeeded()
+        || !compiledWithOrganization.Succeeded()
+        || compiledWithoutOrganization.Circuit()->ComponentCount()
+            != compiledWithOrganization.Circuit()->ComponentCount()
+        || compiledWithoutOrganization.Circuit()->ConnectionCount()
+            != compiledWithOrganization.Circuit()->ConnectionCount())
+    {
+        return false;
+    }
     const RedLogic::ModuleExtractionAnalysis analysis = document.AnalyzeModuleSelection(
         KRootModuleId, selectedNodes, registry);
     const std::array reversedSelection { KBranchB, KBranchA };
@@ -196,17 +219,40 @@ bool ModuleExtractionBoundaryTransformationTest()
         *result.Module, KBranchB);
     const RedLogic::NodePosition* const instancePosition = document.EditorMetadata().FindNodePosition(
         KRootModuleId, *result.InstanceNode);
+    const RedLogic::EditorAnnotation* const movedAnnotation = document.EditorMetadata().FindAnnotation(
+        RedLogic::AnnotationId(7));
+    const RedLogic::EditorGroupMetadata* const movedGroup = document.EditorMetadata().FindGroup(
+        RedLogic::GroupId(8));
+    const RedLogic::EditorGroupMetadata* const remainingMixedGroup = document.EditorMetadata().FindGroup(
+        RedLogic::GroupId(9));
+    const RedLogic::EditorGroupMetadata* splitMixedGroup = nullptr;
+
+    for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+    {
+        if (groupId != RedLogic::GroupId(9) && group.Label == "Mixed" && group.Module == *result.Module)
+        {
+            splitMixedGroup = &group;
+        }
+    }
 
     if (movedBranchA == nullptr || movedBranchA->DisplayLabel() != "Branch"
         || branchAPosition == nullptr || *branchAPosition != RedLogic::NodePosition { 240.0F, 0.0F }
         || branchBPosition == nullptr || *branchBPosition != RedLogic::NodePosition { 440.0F, 200.0F }
-        || instancePosition == nullptr || *instancePosition != RedLogic::NodePosition { 400.0F, 200.0F })
+        || instancePosition == nullptr || *instancePosition != RedLogic::NodePosition { 400.0F, 200.0F }
+        || movedAnnotation == nullptr || movedAnnotation->Module != *result.Module
+        || movedAnnotation->Text != "Routing note" || !movedAnnotation->DescriptionCollapsed
+        || movedAnnotation->Bounds != RedLogic::EditorBounds { 290.0F, 30.0F, 100.0F, 40.0F }
+        || movedGroup == nullptr || movedGroup->Module != *result.Module
+        || movedGroup->Nodes != std::vector<RedLogic::NodeId> { KBranchA, KBranchB }
+        || movedGroup->Bounds != RedLogic::EditorBounds { 200.0F, -40.0F, 300.0F, 300.0F }
+        || remainingMixedGroup == nullptr
+        || remainingMixedGroup->Nodes != std::vector<RedLogic::NodeId> { KSourceA }
+        || splitMixedGroup == nullptr
+        || splitMixedGroup->Nodes != std::vector<RedLogic::NodeId> { KBranchA })
     {
         return false;
     }
 
-    RedLogic::CircuitCompiler compiler(registry);
-    const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
     const RedLogic::DocumentJsonSaveResult serialization = RedLogic::SerializeRedLogicDocument(
         document, registry);
 

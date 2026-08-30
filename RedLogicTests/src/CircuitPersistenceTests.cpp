@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -68,10 +69,12 @@ namespace
         document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(101), { 300.0F, 40.0F });
         document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(102), { 150.0F, 180.0F });
         static_cast<void>(document.EditorMetadata().AddAnnotation(AnnotationId(7),
-            { ModuleId(10), "Power path", { 0.0F, -50.0F, 420.0F, 40.0F } }));
+            { ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"),
+                { 0.0F, -50.0F, 420.0F, 40.0F }, true }));
         static_cast<void>(document.EditorMetadata().AddGroup(GroupId(8),
-            { ModuleId(10), "Output stage", { 80.0F, 0.0F, 300.0F, 260.0F },
-                { NodeId(100), NodeId(101), NodeId(102) } }));
+            { ModuleId(10), "Output stage", std::optional<std::string>("Power and output nodes"),
+                { 80.0F, 0.0F, 300.0F, 260.0F },
+                { NodeId(100), NodeId(101), NodeId(102) }, false }));
         document.MarkClean();
 
         return document;
@@ -110,6 +113,8 @@ bool CircuitPersistenceRoundTripTest()
         && saved.Json->find("\"attenuation\": 4") != std::string::npos
         && saved.Json->find("\"annotations\"") != std::string::npos
         && saved.Json->find("\"groups\"") != std::string::npos
+        && saved.Json->find("\"descriptionCollapsed\": true") != std::string::npos
+        && saved.Json->find("Primary power routing") != std::string::npos
         && saved.Json->find("currentTick") == std::string::npos
         && saved.Json->find("eventQueue") == std::string::npos;
 }

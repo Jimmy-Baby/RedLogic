@@ -216,7 +216,7 @@ namespace RedLogic
 
     void Application::Initialize()
     {
-#if defined(_WIN32)
+#ifdef _WIN32
         SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
         SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
 #endif
@@ -240,7 +240,7 @@ namespace RedLogic
 
         for (const GlContextConfiguration& contextConfiguration : KRenderConfiguration.GlContexts)
         {
-            const int preferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
+            constexpr int preferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
 
             if (TryCreateGraphicsContext(contextConfiguration, preferredMultisampleSamples, Window_, GlContext_, graphicsContextError))
             {
@@ -283,7 +283,7 @@ namespace RedLogic
             glEnable(GL_MULTISAMPLE);
         }
 
-        const int swapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
+        constexpr int swapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
         const int swapIntervalResult = SDL_GL_SetSwapInterval(swapInterval);
 
         if (swapIntervalResult != 0)
@@ -312,7 +312,7 @@ namespace RedLogic
         ImFontConfig fontConfiguration;
         fontConfiguration.SizePixels = KRenderConfiguration.DefaultFontSize * uiScale;
 
-        ImGuiIO& io = ImGui::GetIO();
+        const ImGuiIO& io = ImGui::GetIO();
         io.Fonts->AddFontDefault(&fontConfiguration);
 
         ProjectPlatformServices_ = CreateProjectPlatformServices(Window_);

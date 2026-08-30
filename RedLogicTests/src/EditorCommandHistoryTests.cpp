@@ -4,6 +4,7 @@
 #include <array>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -276,4 +277,81 @@ bool EditorCommandMoveAndRevisionTest()
     history.Reset(replacement, false);
 
     return history.IsDirty();
+}
+
+bool EditorCommandOrganizationHistoryTest()
+{
+    RedLogic::CircuitDocument document = RedLogic::CreateStartupCircuitDocument();
+    RedLogic::EditorCommandHistory history;
+    history.Reset(document);
+    const std::optional<StartupNodes> nodes = FindStartupNodes(document);
+
+    if (!nodes.has_value())
+    {
+        return false;
+    }
+
+    const std::optional<RedLogic::AnnotationId> annotationId = history.AddAnnotation(document,
+        document.RootModuleId(), "Timing", std::optional<std::string>("A deliberately long note"),
+        { 20.0F, 20.0F, 280.0F, 140.0F });
+    const std::vector groupedNodes { nodes->Lever, nodes->Lamp };
+    const std::optional<RedLogic::GroupId> groupId = history.AddGroup(document,
+        document.RootModuleId(), "Control path", std::nullopt,
+        { 40.0F, 40.0F, 540.0F, 220.0F }, groupedNodes);
+
+    if (!annotationId.has_value() || !groupId.has_value() || history.EntryCount() != 2)
+    {
+        return false;
+    }
+
+    const RedLogic::NodePosition originalLever = *document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), nodes->Lever);
+    const RedLogic::NodePosition originalLamp = *document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), nodes->Lamp);
+
+    if (!history.ChangeGroupBounds(document, *groupId,
+        { 70.0F, 60.0F, 540.0F, 220.0F }, true, true))
+    {
+        return false;
+    }
+
+    const RedLogic::NodePosition movedLever = *document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), nodes->Lever);
+    const RedLogic::NodePosition movedLamp = *document.EditorMetadata().FindNodePosition(
+        document.RootModuleId(), nodes->Lamp);
+
+    if (movedLever != RedLogic::NodePosition { originalLever.X + 30.0F, originalLever.Y + 20.0F }
+        || movedLamp != RedLogic::NodePosition { originalLamp.X + 30.0F, originalLamp.Y + 20.0F }
+        || !history.Undo(document)
+        || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != originalLever
+        || !history.Redo(document))
+    {
+        return false;
+    }
+
+    RedLogic::EditorAnnotation changed = *document.EditorMetadata().FindAnnotation(*annotationId);
+    changed.Text = "Clock timing";
+    changed.DescriptionCollapsed = true;
+
+    if (!history.ChangeAnnotation(document, *annotationId, std::move(changed))
+        || document.EditorMetadata().FindAnnotation(*annotationId)->Text != "Clock timing"
+        || !document.EditorMetadata().FindAnnotation(*annotationId)->DescriptionCollapsed)
+    {
+        return false;
+    }
+
+    const std::array annotationIds { *annotationId };
+    const std::array groupIds { *groupId };
+    const std::array<RedLogic::NodeId, 0> noNodes {};
+    const std::array<RedLogic::ConnectionId, 0> noConnections {};
+
+    if (!history.DeleteItems(document, document.RootModuleId(), noNodes, noConnections,
+        annotationIds, groupIds) || document.EditorMetadata().FindAnnotation(*annotationId) != nullptr
+        || document.EditorMetadata().FindGroup(*groupId) != nullptr || !history.Undo(document))
+    {
+        return false;
+    }
+
+    return document.EditorMetadata().FindAnnotation(*annotationId) != nullptr
+        && document.EditorMetadata().FindGroup(*groupId) != nullptr;
 }

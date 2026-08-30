@@ -111,7 +111,8 @@ namespace RedLogic
     }
 
     bool EditorCommandHistory::DeleteItems(CircuitDocument& document, const ModuleId moduleId,
-        const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds)
+        const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
+        const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds)
     {
         CircuitDocument before = document;
         bool changed = false;
@@ -126,9 +127,21 @@ namespace RedLogic
             changed |= document.RemoveNode(moduleId, nodeId);
         }
 
+        for (const AnnotationId annotationId : annotationIds)
+        {
+            changed |= document.RemoveAnnotation(annotationId);
+        }
+
+        for (const GroupId groupId : groupIds)
+        {
+            changed |= document.RemoveGroup(groupId);
+        }
+
         if (changed)
         {
-            const std::string name = !nodeIds.empty()
+            const std::string name = !annotationIds.empty() || !groupIds.empty()
+                ? "Delete graph organization"
+                : !nodeIds.empty()
                 ? nodeIds.size() == 1 ? "Delete component" : "Delete components"
                 : connectionIds.size() == 1 ? "Delete connection" : "Delete connections";
             Record(name, std::move(before), document);
@@ -303,6 +316,98 @@ namespace RedLogic
         return changed;
     }
 
+    std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(CircuitDocument& document,
+        const ModuleId moduleId, std::string text, std::optional<std::string> description,
+        const EditorBounds bounds)
+    {
+        CircuitDocument before = document;
+        const std::optional<AnnotationId> id = document.CreateAnnotation(moduleId, std::move(text),
+            std::move(description), bounds);
+
+        if (id.has_value())
+        {
+            Record("Add text annotation", std::move(before), document);
+        }
+
+        return id;
+    }
+
+    std::optional<GroupId> EditorCommandHistory::AddGroup(CircuitDocument& document,
+        const ModuleId moduleId, std::string label, std::optional<std::string> description,
+        const EditorBounds bounds, std::vector<NodeId> nodeIds)
+    {
+        CircuitDocument before = document;
+        const std::optional<GroupId> id = document.CreateGroup(moduleId, std::move(label),
+            std::move(description), bounds, std::move(nodeIds));
+
+        if (id.has_value())
+        {
+            Record("Add group frame", std::move(before), document);
+        }
+
+        return id;
+    }
+
+    bool EditorCommandHistory::ChangeAnnotation(CircuitDocument& document,
+        const AnnotationId annotationId, EditorAnnotation annotation, const bool coalesce)
+    {
+        CircuitDocument before = document;
+        const bool changed = document.UpdateAnnotation(annotationId, std::move(annotation));
+
+        if (changed)
+        {
+            Record("Edit text annotation", std::move(before), document,
+                coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
+        }
+
+        return changed;
+    }
+
+    bool EditorCommandHistory::ChangeGroup(CircuitDocument& document, const GroupId groupId,
+        EditorGroupMetadata group, const bool coalesce)
+    {
+        CircuitDocument before = document;
+        const bool changed = document.UpdateGroup(groupId, std::move(group));
+
+        if (changed)
+        {
+            Record("Edit group frame", std::move(before), document,
+                coalesce ? GroupCoalescingKey(groupId) : std::string());
+        }
+
+        return changed;
+    }
+
+    bool EditorCommandHistory::MoveAnnotation(CircuitDocument& document,
+        const AnnotationId annotationId, const EditorBounds bounds, const bool coalesce)
+    {
+        CircuitDocument before = document;
+        const bool changed = document.SetAnnotationBounds(annotationId, bounds);
+
+        if (changed)
+        {
+            Record("Move text annotation", std::move(before), document,
+                coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
+        }
+
+        return changed;
+    }
+
+    bool EditorCommandHistory::ChangeGroupBounds(CircuitDocument& document, const GroupId groupId,
+        const EditorBounds bounds, const bool moveContents, const bool coalesce)
+    {
+        CircuitDocument before = document;
+        const bool changed = document.SetGroupBounds(groupId, bounds, moveContents);
+
+        if (changed)
+        {
+            Record(moveContents ? "Move group frame" : "Resize group frame", std::move(before), document,
+                coalesce ? GroupCoalescingKey(groupId) : std::string());
+        }
+
+        return changed;
+    }
+
     ModuleExtractionResult EditorCommandHistory::CreateModuleFromSelection(CircuitDocument& document,
         const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
         ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry)
@@ -389,5 +494,15 @@ namespace RedLogic
     std::string EditorCommandHistory::MoveCoalescingKey(const ModuleId moduleId) const
     {
         return "move:" + std::to_string(moduleId.Value());
+    }
+
+    std::string EditorCommandHistory::AnnotationCoalescingKey(const AnnotationId annotationId) const
+    {
+        return "annotation:" + std::to_string(annotationId.Value());
+    }
+
+    std::string EditorCommandHistory::GroupCoalescingKey(const GroupId groupId) const
+    {
+        return "group:" + std::to_string(groupId.Value());
     }
 }

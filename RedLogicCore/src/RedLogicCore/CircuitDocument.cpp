@@ -210,6 +210,36 @@ namespace RedLogic
             return ModuleId(candidate);
         }
 
+        template<typename Id, typename Table>
+        std::optional<Id> NextAvailableEditorId(const Table& table)
+        {
+            std::uint64_t candidate = 1;
+
+            for (const auto& [id, value] : table)
+            {
+                static_cast<void>(value);
+
+                if (id.Value() < candidate)
+                {
+                    continue;
+                }
+
+                if (id.Value() > candidate)
+                {
+                    return Id(candidate);
+                }
+
+                if (candidate == std::numeric_limits<std::uint64_t>::max())
+                {
+                    return std::nullopt;
+                }
+
+                ++candidate;
+            }
+
+            return Id(candidate);
+        }
+
         ModuleExtractionAnalysis BuildModuleExtractionAnalysis(const CircuitDocument& document,
             const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
             const ComponentRegistry& componentRegistry, ModuleSelectionBoundary* const boundary)
@@ -614,6 +644,32 @@ namespace RedLogic
         return Annotations_.try_emplace(id, std::move(annotation)).second;
     }
 
+    const EditorAnnotation* CircuitEditorMetadata::FindAnnotation(const AnnotationId id) const noexcept
+    {
+        const auto iterator = Annotations_.find(id);
+
+        return iterator == Annotations_.end() ? nullptr : &iterator->second;
+    }
+
+    bool CircuitEditorMetadata::SetAnnotation(const AnnotationId id, EditorAnnotation annotation)
+    {
+        const auto iterator = Annotations_.find(id);
+
+        if (iterator == Annotations_.end() || iterator->second == annotation)
+        {
+            return false;
+        }
+
+        iterator->second = std::move(annotation);
+
+        return true;
+    }
+
+    bool CircuitEditorMetadata::RemoveAnnotation(const AnnotationId id)
+    {
+        return Annotations_.erase(id) != 0;
+    }
+
     const CircuitEditorMetadata::AnnotationTable& CircuitEditorMetadata::Annotations() const noexcept
     {
         return Annotations_;
@@ -629,6 +685,39 @@ namespace RedLogic
         }
 
         return Groups_.try_emplace(id, std::move(group)).second;
+    }
+
+    const EditorGroupMetadata* CircuitEditorMetadata::FindGroup(const GroupId id) const noexcept
+    {
+        const auto iterator = Groups_.find(id);
+
+        return iterator == Groups_.end() ? nullptr : &iterator->second;
+    }
+
+    bool CircuitEditorMetadata::SetGroup(const GroupId id, EditorGroupMetadata group)
+    {
+        std::ranges::sort(group.Nodes);
+
+        if (std::ranges::adjacent_find(group.Nodes) != group.Nodes.end())
+        {
+            return false;
+        }
+
+        const auto iterator = Groups_.find(id);
+
+        if (iterator == Groups_.end() || iterator->second == group)
+        {
+            return false;
+        }
+
+        iterator->second = std::move(group);
+
+        return true;
+    }
+
+    bool CircuitEditorMetadata::RemoveGroup(const GroupId id)
+    {
+        return Groups_.erase(id) != 0;
     }
 
     const CircuitEditorMetadata::GroupTable& CircuitEditorMetadata::Groups() const noexcept
@@ -1424,6 +1513,157 @@ namespace RedLogic
         return true;
     }
 
+    std::optional<AnnotationId> CircuitDocument::CreateAnnotation(const ModuleId moduleId,
+        std::string text, std::optional<std::string> description, const EditorBounds bounds)
+    {
+        if (!Modules_.contains(moduleId))
+        {
+            return std::nullopt;
+        }
+
+        const std::optional<AnnotationId> id = NextAvailableEditorId<AnnotationId>(
+            EditorMetadata_.Annotations());
+
+        if (!id.has_value() || !EditorMetadata_.AddAnnotation(*id,
+            { moduleId, std::move(text), std::move(description), bounds, false }))
+        {
+            return std::nullopt;
+        }
+
+        Dirty_ = true;
+
+        return id;
+    }
+
+    std::optional<GroupId> CircuitDocument::CreateGroup(const ModuleId moduleId, std::string label,
+        std::optional<std::string> description, const EditorBounds bounds, std::vector<NodeId> nodeIds)
+    {
+        const ModuleDefinition* const module = FindModule(moduleId);
+
+        if (module == nullptr || std::ranges::any_of(nodeIds, [module](const NodeId nodeId)
+            {
+                return module->Graph.FindNode(nodeId) == nullptr;
+            }))
+        {
+            return std::nullopt;
+        }
+
+        const std::optional<GroupId> id = NextAvailableEditorId<GroupId>(EditorMetadata_.Groups());
+
+        if (!id.has_value() || !EditorMetadata_.AddGroup(*id,
+            { moduleId, std::move(label), std::move(description), bounds, std::move(nodeIds), false }))
+        {
+            return std::nullopt;
+        }
+
+        Dirty_ = true;
+
+        return id;
+    }
+
+    bool CircuitDocument::UpdateAnnotation(const AnnotationId annotationId, EditorAnnotation annotation)
+    {
+        if (!Modules_.contains(annotation.Module)
+            || !EditorMetadata_.SetAnnotation(annotationId, std::move(annotation)))
+        {
+            return false;
+        }
+
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::UpdateGroup(const GroupId groupId, EditorGroupMetadata group)
+    {
+        const ModuleDefinition* const module = FindModule(group.Module);
+
+        if (module == nullptr || std::ranges::any_of(group.Nodes, [module](const NodeId nodeId)
+            {
+                return module->Graph.FindNode(nodeId) == nullptr;
+            }) || !EditorMetadata_.SetGroup(groupId, std::move(group)))
+        {
+            return false;
+        }
+
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::SetAnnotationBounds(const AnnotationId annotationId, const EditorBounds bounds)
+    {
+        const EditorAnnotation* const existing = EditorMetadata_.FindAnnotation(annotationId);
+
+        if (existing == nullptr)
+        {
+            return false;
+        }
+
+        EditorAnnotation changed = *existing;
+        changed.Bounds = bounds;
+
+        return UpdateAnnotation(annotationId, std::move(changed));
+    }
+
+    bool CircuitDocument::SetGroupBounds(const GroupId groupId, const EditorBounds bounds,
+        const bool moveContents)
+    {
+        const EditorGroupMetadata* const existing = EditorMetadata_.FindGroup(groupId);
+
+        if (existing == nullptr || existing->Bounds == bounds)
+        {
+            return false;
+        }
+
+        EditorGroupMetadata changed = *existing;
+        const float deltaX = bounds.X - changed.Bounds.X;
+        const float deltaY = bounds.Y - changed.Bounds.Y;
+        changed.Bounds = bounds;
+
+        if (!EditorMetadata_.SetGroup(groupId, std::move(changed)))
+        {
+            return false;
+        }
+
+        if (moveContents && (deltaX != 0.0F || deltaY != 0.0F))
+        {
+            const EditorGroupMetadata* const movedGroup = EditorMetadata_.FindGroup(groupId);
+
+            for (const NodeId nodeId : movedGroup->Nodes)
+            {
+                const NodePosition* const position = EditorMetadata_.FindNodePosition(
+                    movedGroup->Module, nodeId);
+                const NodePosition movedPosition
+                {
+                    (position == nullptr ? 0.0F : position->X) + deltaX,
+                    (position == nullptr ? 0.0F : position->Y) + deltaY
+                };
+                EditorMetadata_.SetNodePosition(movedGroup->Module, nodeId, movedPosition);
+            }
+        }
+
+        Dirty_ = true;
+
+        return true;
+    }
+
+    bool CircuitDocument::RemoveAnnotation(const AnnotationId annotationId)
+    {
+        const bool changed = EditorMetadata_.RemoveAnnotation(annotationId);
+        Dirty_ = Dirty_ || changed;
+
+        return changed;
+    }
+
+    bool CircuitDocument::RemoveGroup(const GroupId groupId)
+    {
+        const bool changed = EditorMetadata_.RemoveGroup(groupId);
+        Dirty_ = Dirty_ || changed;
+
+        return changed;
+    }
+
     ModuleExtractionAnalysis CircuitDocument::AnalyzeModuleSelection(const ModuleId ownerModuleId,
         const std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry) const
     {
@@ -1546,6 +1786,42 @@ namespace RedLogic
                 "The new module definition could not be added to the document.");
         }
 
+        std::vector<std::pair<AnnotationId, EditorAnnotation>> extractedAnnotations;
+
+        for (const auto& [annotationId, annotation] : EditorMetadata_.Annotations())
+        {
+            const float centerX = annotation.Bounds.X + (annotation.Bounds.Width * 0.5F);
+            const float centerY = annotation.Bounds.Y + (annotation.Bounds.Height * 0.5F);
+
+            if (annotation.Module == ownerModuleId && centerX >= boundary.MinimumX
+                && centerX <= boundary.MaximumX && centerY >= boundary.MinimumY
+                && centerY <= boundary.MaximumY)
+            {
+                extractedAnnotations.emplace_back(annotationId, annotation);
+            }
+        }
+
+        std::vector<std::pair<GroupId, EditorGroupMetadata>> extractedGroups;
+
+        for (const auto& [groupId, group] : EditorMetadata_.Groups())
+        {
+            if (group.Module != ownerModuleId)
+            {
+                continue;
+            }
+
+            EditorGroupMetadata extractedGroup = group;
+            std::erase_if(extractedGroup.Nodes, [&boundary](const NodeId nodeId)
+            {
+                return !boundary.SelectedNodes.contains(nodeId);
+            });
+
+            if (!extractedGroup.Nodes.empty())
+            {
+                extractedGroups.emplace_back(groupId, std::move(extractedGroup));
+            }
+        }
+
         for (const NodeId nodeId : boundary.SelectedNodes)
         {
             if (!candidate.RemoveNode(ownerModuleId, nodeId))
@@ -1561,6 +1837,60 @@ namespace RedLogic
                 (originalPosition == nullptr ? 0.0F : originalPosition->Y) - boundary.MinimumY
             };
             candidate.EditorMetadata_.SetNodePosition(*moduleId, nodeId, normalizedPosition);
+        }
+
+        for (auto& [annotationId, annotation] : extractedAnnotations)
+        {
+            static_cast<void>(candidate.EditorMetadata_.RemoveAnnotation(annotationId));
+            annotation.Module = *moduleId;
+            annotation.Bounds.X = annotation.Bounds.X - boundary.MinimumX + 240.0F;
+            annotation.Bounds.Y -= boundary.MinimumY;
+
+            if (!candidate.EditorMetadata_.AddAnnotation(annotationId, std::move(annotation)))
+            {
+                return failure(EModuleExtractionError::TransformationFailed,
+                    "A text annotation could not be moved into the module definition.");
+            }
+        }
+
+        for (auto& [originalGroupId, group] : extractedGroups)
+        {
+            const EditorGroupMetadata* const originalGroup = EditorMetadata_.FindGroup(originalGroupId);
+            GroupId destinationGroupId = originalGroupId;
+
+            if (originalGroup == nullptr)
+            {
+                return failure(EModuleExtractionError::TransformationFailed,
+                    "A group frame changed while creating the module definition.");
+            }
+
+            if (group.Nodes.size() == originalGroup->Nodes.size())
+            {
+                static_cast<void>(candidate.EditorMetadata_.RemoveGroup(originalGroupId));
+            }
+            else
+            {
+                const std::optional<GroupId> splitGroupId = NextAvailableEditorId<GroupId>(
+                    candidate.EditorMetadata_.Groups());
+
+                if (!splitGroupId.has_value())
+                {
+                    return failure(EModuleExtractionError::TransformationFailed,
+                        "No stable group IDs remain for the extracted group frame.");
+                }
+
+                destinationGroupId = *splitGroupId;
+            }
+
+            group.Module = *moduleId;
+            group.Bounds.X = group.Bounds.X - boundary.MinimumX + 240.0F;
+            group.Bounds.Y -= boundary.MinimumY;
+
+            if (!candidate.EditorMetadata_.AddGroup(destinationGroupId, std::move(group)))
+            {
+                return failure(EModuleExtractionError::TransformationFailed,
+                    "A group frame could not be copied into the module definition.");
+            }
         }
 
         ComponentPropertyValues instanceProperties;

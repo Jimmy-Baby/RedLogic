@@ -2786,6 +2786,16 @@ namespace IMNODES_NAMESPACE
 		node.Draggable = draggable;
 	}
 
+	void SetNodeDepthToBackground(const int node_id)
+	{
+		ImNodesEditorContext& editor = EditorContextGet();
+		const int node_idx = ObjectPoolFindOrCreateIndex(editor.Nodes, node_id);
+		const int* const current = editor.NodeDepthOrder.find(node_idx);
+		IM_ASSERT(current != editor.NodeDepthOrder.end());
+		editor.NodeDepthOrder.erase(current);
+		editor.NodeDepthOrder.insert(editor.NodeDepthOrder.begin(), node_idx);
+	}
+
 	ImVec2 GetNodeScreenSpacePos(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();

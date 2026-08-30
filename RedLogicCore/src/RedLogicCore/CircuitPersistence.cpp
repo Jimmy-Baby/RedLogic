@@ -102,7 +102,9 @@ namespace RedLogic::PersistenceDetail
         std::uint64_t id = 0;
         std::uint64_t moduleId = 0;
         std::string text;
+        std::optional<std::string> description;
         BoundsDto bounds;
+        bool descriptionCollapsed = false;
     };
 
     struct GroupDto
@@ -110,8 +112,10 @@ namespace RedLogic::PersistenceDetail
         std::uint64_t id = 0;
         std::uint64_t moduleId = 0;
         std::string label;
+        std::optional<std::string> description;
         BoundsDto bounds;
         std::vector<std::uint64_t> nodeIds;
+        bool descriptionCollapsed = false;
     };
 
     struct EditorDto
@@ -390,7 +394,8 @@ namespace RedLogic::PersistenceDetail
         for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
         {
             dto.editor.annotations.push_back(
-                { annotationId.Value(), annotation.Module.Value(), annotation.Text, ToDto(annotation.Bounds) });
+                { annotationId.Value(), annotation.Module.Value(), annotation.Text, annotation.Description,
+                    ToDto(annotation.Bounds), annotation.DescriptionCollapsed });
         }
 
         for (const auto& [groupId, group] : document.EditorMetadata().Groups())
@@ -399,7 +404,9 @@ namespace RedLogic::PersistenceDetail
             groupDto.id = groupId.Value();
             groupDto.moduleId = group.Module.Value();
             groupDto.label = group.Label;
+            groupDto.description = group.Description;
             groupDto.bounds = ToDto(group.Bounds);
+            groupDto.descriptionCollapsed = group.DescriptionCollapsed;
 
             for (const NodeId nodeId : group.Nodes)
             {
@@ -896,7 +903,8 @@ namespace RedLogic::PersistenceDetail
             }
 
             if (!document.EditorMetadata().AddAnnotation(AnnotationId(annotation.id),
-                { ModuleId(annotation.moduleId), annotation.text, bounds }))
+                { ModuleId(annotation.moduleId), annotation.text, annotation.description, bounds,
+                    annotation.descriptionCollapsed }))
             {
                 AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id",
                     "Duplicate annotation ID " + std::to_string(annotation.id));
@@ -934,7 +942,9 @@ namespace RedLogic::PersistenceDetail
             EditorGroupMetadata group;
             group.Module = ModuleId(groupDto.moduleId);
             group.Label = groupDto.label;
+            group.Description = groupDto.description;
             group.Bounds = bounds;
+            group.DescriptionCollapsed = groupDto.descriptionCollapsed;
 
             for (std::size_t nodeIndex = 0; nodeIndex < groupDto.nodeIds.size(); ++nodeIndex)
             {

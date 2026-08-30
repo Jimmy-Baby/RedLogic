@@ -26,6 +26,11 @@ namespace RedLogic
         void BeginPlacement(ComponentTypeId typeId);
         void BeginModulePlacement(ModuleId moduleId);
         void RequestCreateModuleFromSelection() noexcept;
+        void RequestCreateTextAnnotation() noexcept;
+        void RequestGroupSelection() noexcept;
+        void RequestFitAll() noexcept;
+        void RequestFitSelection() noexcept;
+        void RequestCenterOnNode() noexcept;
         void OnActiveModuleChanged() noexcept;
         void OnDocumentStateRestored(bool frameRoot = false) noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
@@ -52,7 +57,21 @@ namespace RedLogic
         void ShowConnectionError(std::string_view reason);
         void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
         void RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+            EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
+        void CreateTextAnnotation(CircuitDocument& document, EditorCommandHistory& commandHistory,
+            NodePosition position);
+        void GroupSelectedNodes(CircuitDocument& document, EditorCommandHistory& commandHistory,
+            EditorIdRegistry& editorIds);
+        void RenderOrganizationObjects(CircuitDocument& document, EditorCommandHistory& commandHistory,
+            EditorIdRegistry& editorIds);
+        void HandleOrganizationInteractions(CircuitDocument& document,
+            EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, const ImVec2& canvasSize);
+        void RenderOrganizationEditModal(CircuitDocument& document,
             EditorCommandHistory& commandHistory);
+        void FrameAll(const CircuitDocument& document, EditorIdRegistry& editorIds,
+            const ImVec2& canvasSize);
+        void FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
+        void CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
         void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum,
             const ImVec2& canvasMaximum) const;
         void RenderNode(const ComponentInstance& component, const ComponentDefinition& definition,
@@ -91,11 +110,27 @@ namespace RedLogic
             std::vector<std::string> Outputs;
         };
 
+        struct OrganizationEdit final
+        {
+            std::optional<AnnotationId> Annotation;
+            std::optional<GroupId> Group;
+            std::string Title;
+            std::string Description;
+            bool DescriptionCollapsed = false;
+        };
+
         std::optional<ComponentTypeId> PlacementTypeId_;
         std::optional<ModuleId> PlacementModuleId_;
         std::optional<ModuleId> OpenModuleRequest_;
         std::optional<NodePosition> ContextMenuPosition_;
         std::optional<NodeId> PendingSelectionNode_;
+        std::optional<int> PendingOrganizationSelection_;
+        std::optional<AnnotationId> PendingOrganizationAnnotation_;
+        std::optional<GroupId> PendingOrganizationGroup_;
+        std::optional<OrganizationEdit> OrganizationEdit_;
+        std::optional<std::pair<GroupId, EditorBounds>> PendingGroupResize_;
+        std::optional<AnnotationId> PendingAnnotationCollapse_;
+        std::optional<GroupId> PendingGroupCollapse_;
         std::optional<PendingModuleCreation> PendingModuleCreation_;
         std::string ConnectionFeedback_;
         std::string ModuleCreationError_;
@@ -108,11 +143,19 @@ namespace RedLogic
         std::vector<int> SelectedLinkIdsScratch_;
         std::vector<NodeId> NodeIdsScratch_;
         std::vector<ConnectionId> ConnectionIdsScratch_;
+        std::vector<AnnotationId> AnnotationIdsScratch_;
+        std::vector<GroupId> GroupIdsScratch_;
         std::vector<int> ModuleNodeIdsScratch_;
         std::uint64_t PresentationRevision_ = 0;
         bool ForcePositionReload_ = false;
         bool FrameRootOnNextRender_ = false;
         bool CreateModuleRequested_ = false;
+        bool CreateTextAnnotationRequested_ = false;
+        bool GroupSelectionRequested_ = false;
         bool OpenModuleCreationModal_ = false;
+        bool OpenOrganizationEditModal_ = false;
+        bool FitAllRequested_ = false;
+        bool FitSelectionRequested_ = false;
+        bool CenterOnNodeRequested_ = false;
     };
 }

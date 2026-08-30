@@ -206,7 +206,9 @@ namespace RedLogic
     {
         ModuleId Module;
         std::string Text;
+        std::optional<std::string> Description;
         EditorBounds Bounds;
+        bool DescriptionCollapsed = false;
 
         bool operator==(const EditorAnnotation&) const = default;
     };
@@ -215,8 +217,10 @@ namespace RedLogic
     {
         ModuleId Module;
         std::string Label;
+        std::optional<std::string> Description;
         EditorBounds Bounds;
         std::vector<NodeId> Nodes;
+        bool DescriptionCollapsed = false;
 
         bool operator==(const EditorGroupMetadata&) const = default;
     };
@@ -280,8 +284,14 @@ namespace RedLogic
         void RemoveNodeFromGroups(ModuleId moduleId, NodeId nodeId);
         void RemoveModule(ModuleId moduleId);
         [[nodiscard]] bool AddAnnotation(AnnotationId id, EditorAnnotation annotation);
+        [[nodiscard]] const EditorAnnotation* FindAnnotation(AnnotationId id) const noexcept;
+        [[nodiscard]] bool SetAnnotation(AnnotationId id, EditorAnnotation annotation);
+        [[nodiscard]] bool RemoveAnnotation(AnnotationId id);
         [[nodiscard]] const AnnotationTable& Annotations() const noexcept;
         [[nodiscard]] bool AddGroup(GroupId id, EditorGroupMetadata group);
+        [[nodiscard]] const EditorGroupMetadata* FindGroup(GroupId id) const noexcept;
+        [[nodiscard]] bool SetGroup(GroupId id, EditorGroupMetadata group);
+        [[nodiscard]] bool RemoveGroup(GroupId id);
         [[nodiscard]] const GroupTable& Groups() const noexcept;
         bool operator==(const CircuitEditorMetadata&) const = default;
 
@@ -332,6 +342,16 @@ namespace RedLogic
         [[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId,
             ConnectionId connectionId, int attenuation);
         [[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+        [[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId,
+            std::string text, std::optional<std::string> description, EditorBounds bounds);
+        [[nodiscard]] std::optional<GroupId> CreateGroup(ModuleId moduleId, std::string label,
+            std::optional<std::string> description, EditorBounds bounds, std::vector<NodeId> nodeIds);
+        [[nodiscard]] bool UpdateAnnotation(AnnotationId annotationId, EditorAnnotation annotation);
+        [[nodiscard]] bool UpdateGroup(GroupId groupId, EditorGroupMetadata group);
+        [[nodiscard]] bool SetAnnotationBounds(AnnotationId annotationId, EditorBounds bounds);
+        [[nodiscard]] bool SetGroupBounds(GroupId groupId, EditorBounds bounds, bool moveContents);
+        [[nodiscard]] bool RemoveAnnotation(AnnotationId annotationId);
+        [[nodiscard]] bool RemoveGroup(GroupId groupId);
         [[nodiscard]] ModuleExtractionAnalysis AnalyzeModuleSelection(ModuleId ownerModuleId,
             std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry) const;
         [[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(ModuleId ownerModuleId,

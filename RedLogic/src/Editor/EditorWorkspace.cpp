@@ -752,6 +752,17 @@ namespace RedLogic
             }
 
             ImGui::Separator();
+            if (ImGui::MenuItem("Add Text Annotation"))
+            {
+                NodeCanvas_.RequestCreateTextAnnotation();
+            }
+
+            if (ImGui::MenuItem("Group Selection"))
+            {
+                NodeCanvas_.RequestGroupSelection();
+            }
+
+            ImGui::Separator();
             if (ImGui::MenuItem("Create Module from Selection..."))
             {
                 NodeCanvas_.RequestCreateModuleFromSelection();
@@ -780,8 +791,20 @@ namespace RedLogic
             }
 
             ImGui::Separator();
-            ImGui::MenuItem("Frame all", "Home");
-            ImGui::MenuItem("Reset zoom");
+            if (ImGui::MenuItem("Fit All", "Home"))
+            {
+                NodeCanvas_.RequestFitAll();
+            }
+
+            if (ImGui::MenuItem("Fit Selection", "F"))
+            {
+                NodeCanvas_.RequestFitSelection();
+            }
+
+            if (ImGui::MenuItem("Center on Node"))
+            {
+                NodeCanvas_.RequestCenterOnNode();
+            }
             ImGui::EndMenu();
         }
 
@@ -1096,6 +1119,20 @@ namespace RedLogic
         if (io.KeyAlt && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_RightArrow))
         {
             ApplyNavigationChange(ModuleNavigation_.GoForward());
+
+            return;
+        }
+
+        if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F))
+        {
+            NodeCanvas_.RequestFitSelection();
+
+            return;
+        }
+
+        if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Home))
+        {
+            NodeCanvas_.RequestFitAll();
 
             return;
         }

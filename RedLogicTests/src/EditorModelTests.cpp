@@ -26,15 +26,21 @@ bool EditorIdRegistryMappingTest()
     };
     const int inputId = registry.PortIdFor(input);
     const int outputId = registry.PortIdFor(output);
+    const int annotationId = registry.AnnotationIdFor(RedLogic::AnnotationId(1));
+    const int groupId = registry.GroupIdFor(RedLogic::GroupId(1));
 
     return connectionId != nodeId && nodeId != nodeContentId && inputId != outputId
+        && annotationId != groupId && annotationId != nodeId && groupId != nodeId
         && registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId
         && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId
         && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId
         && registry.FindNodeId(nodeId) == RedLogic::NodeId(1)
         && registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1)
+        && registry.FindAnnotationId(annotationId) == RedLogic::AnnotationId(1)
+        && registry.FindGroupId(groupId) == RedLogic::GroupId(1)
         && registry.FindPortEndpoint(inputId) == input && registry.FindPortEndpoint(outputId) == output
         && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value()
+        && !registry.FindAnnotationId(9999).has_value() && !registry.FindGroupId(9999).has_value()
         && !registry.FindPortEndpoint(9999).has_value();
 }
 

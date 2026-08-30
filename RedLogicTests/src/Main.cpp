@@ -59,6 +59,7 @@ bool ConnectionRemovalMutationTest();
 bool EditorCommandTopologyHistoryTest();
 bool EditorCommandPropertyHistoryTest();
 bool EditorCommandMoveAndRevisionTest();
+bool EditorCommandOrganizationHistoryTest();
 bool ModuleExtractionBoundaryTransformationTest();
 bool ModuleExtractionRejectionTest();
 bool ModuleExtractionCommandHistoryTest();
@@ -171,6 +172,7 @@ int main()
         TestHarness::TestCase { "Editor command topology history", EditorCommandTopologyHistoryTest },
         TestHarness::TestCase { "Editor command property history", EditorCommandPropertyHistoryTest },
         TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest },
+        TestHarness::TestCase { "Editor graph organization history", EditorCommandOrganizationHistoryTest },
         TestHarness::TestCase { "Module extraction boundary transformation",
             ModuleExtractionBoundaryTransformationTest },
         TestHarness::TestCase { "Module extraction rejection", ModuleExtractionRejectionTest },

@@ -10,6 +10,8 @@ namespace RedLogic
         NodeIds_.clear();
         NodeContentIds_.clear();
         ConnectionIds_.clear();
+        AnnotationIds_.clear();
+        GroupIds_.clear();
         PortIds_.clear();
         NextId_ = 1;
     }
@@ -64,6 +66,36 @@ namespace RedLogic
         return editorId;
     }
 
+    int EditorIdRegistry::AnnotationIdFor(const AnnotationId annotationId)
+    {
+        const auto iterator = AnnotationIds_.find(annotationId);
+
+        if (iterator != AnnotationIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        AnnotationIds_.try_emplace(annotationId, editorId);
+
+        return editorId;
+    }
+
+    int EditorIdRegistry::GroupIdFor(const GroupId groupId)
+    {
+        const auto iterator = GroupIds_.find(groupId);
+
+        if (iterator != GroupIds_.end())
+        {
+            return iterator->second;
+        }
+
+        const int editorId = AllocateId();
+        GroupIds_.try_emplace(groupId, editorId);
+
+        return editorId;
+    }
+
     int EditorIdRegistry::PortIdFor(const EditorPortEndpoint& endpoint)
     {
         const auto iterator = PortIds_.find(endpoint);
@@ -99,6 +131,32 @@ namespace RedLogic
             if (mappedEditorId == editorConnectionId)
             {
                 return connectionId;
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<AnnotationId> EditorIdRegistry::FindAnnotationId(const int editorNodeId) const noexcept
+    {
+        for (const auto& [annotationId, mappedEditorId] : AnnotationIds_)
+        {
+            if (mappedEditorId == editorNodeId)
+            {
+                return annotationId;
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<GroupId> EditorIdRegistry::FindGroupId(const int editorNodeId) const noexcept
+    {
+        for (const auto& [groupId, mappedEditorId] : GroupIds_)
+        {
+            if (mappedEditorId == editorNodeId)
+            {
+                return groupId;
             }
         }
 

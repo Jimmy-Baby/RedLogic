@@ -31,6 +31,11 @@ namespace
     constexpr double KConnectionFeedbackDurationSeconds = 4.0;
     constexpr double KPulseDurationSeconds = 0.58;
     constexpr float KLeverAngleRadians = 0.82f;
+    constexpr float KDefaultAnnotationWidth = 280.0f;
+    constexpr float KDefaultAnnotationHeight = 140.0f;
+    constexpr float KMinimumGroupWidth = 180.0f;
+    constexpr float KMinimumGroupHeight = 120.0f;
+    constexpr float KGroupPadding = 40.0f;
 
     float SmoothTowards(const float current, const float target, const float deltaSeconds,
         const float responsiveness)
@@ -506,6 +511,31 @@ namespace RedLogic
         CreateModuleRequested_ = true;
     }
 
+    void NodeCanvas::RequestCreateTextAnnotation() noexcept
+    {
+        CreateTextAnnotationRequested_ = true;
+    }
+
+    void NodeCanvas::RequestGroupSelection() noexcept
+    {
+        GroupSelectionRequested_ = true;
+    }
+
+    void NodeCanvas::RequestFitAll() noexcept
+    {
+        FitAllRequested_ = true;
+    }
+
+    void NodeCanvas::RequestFitSelection() noexcept
+    {
+        FitSelectionRequested_ = true;
+    }
+
+    void NodeCanvas::RequestCenterOnNode() noexcept
+    {
+        CenterOnNodeRequested_ = true;
+    }
+
     void NodeCanvas::OnActiveModuleChanged() noexcept
     {
         OnDocumentStateRestored(true);
@@ -518,10 +548,20 @@ namespace RedLogic
         OpenModuleRequest_.reset();
         ContextMenuPosition_.reset();
         PendingSelectionNode_.reset();
+        PendingOrganizationSelection_.reset();
+        PendingOrganizationAnnotation_.reset();
+        PendingOrganizationGroup_.reset();
+        OrganizationEdit_.reset();
+        PendingGroupResize_.reset();
+        PendingAnnotationCollapse_.reset();
+        PendingGroupCollapse_.reset();
         PendingModuleCreation_.reset();
         ModuleCreationError_.clear();
         CreateModuleRequested_ = false;
+        CreateTextAnnotationRequested_ = false;
+        GroupSelectionRequested_ = false;
         OpenModuleCreationModal_ = false;
+        OpenOrganizationEditModal_ = false;
         NodePresentationStates_.clear();
         ConnectionPresentationStates_.clear();
         ForcePositionReload_ = true;
@@ -570,43 +610,12 @@ namespace RedLogic
         ActiveModuleId_ = activeModuleId;
         const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
 
-        if (FrameRootOnNextRender_)
-        {
-            ImVec2 panning(32.0F, 32.0F);
-
-            if (module != nullptr && !module->Graph.Nodes().empty())
-            {
-                float minimumX = std::numeric_limits<float>::max();
-                float minimumY = std::numeric_limits<float>::max();
-                float maximumX = std::numeric_limits<float>::lowest();
-                float maximumY = std::numeric_limits<float>::lowest();
-
-                for (const auto& [nodeId, component] : module->Graph.Nodes())
-                {
-                    static_cast<void>(component);
-                    const NodePosition* const position = document.EditorMetadata().FindNodePosition(
-                        ActiveModuleId_, nodeId);
-                    const float x = position == nullptr ? 0.0F : position->X;
-                    const float y = position == nullptr ? 0.0F : position->Y;
-                    minimumX = std::min(minimumX, x);
-                    minimumY = std::min(minimumY, y);
-                    maximumX = std::max(maximumX, x);
-                    maximumY = std::max(maximumY, y);
-                }
-
-                constexpr float estimatedNodeWidth = 180.0F;
-                constexpr float estimatedNodeHeight = 110.0F;
-                const float centerX = (minimumX + maximumX + estimatedNodeWidth) * 0.5F;
-                const float centerY = (minimumY + maximumY + estimatedNodeHeight) * 0.5F;
-                panning = ImVec2((size.x * 0.5F) - centerX, (size.y * 0.5F) - centerY);
-            }
-
-            ImNodes::EditorContextResetPanning(panning);
-            FrameRootOnNextRender_ = false;
-        }
+        FitAllRequested_ = FitAllRequested_ || FrameRootOnNextRender_;
+        FrameRootOnNextRender_ = false;
 
         ImNodes::BeginNodeEditor();
         ModuleNodeIdsScratch_.clear();
+        RenderOrganizationObjects(document, commandHistory, editorIds);
 
         if (module != nullptr)
         {
@@ -716,8 +725,56 @@ namespace RedLogic
             }
         }
 
+        ImNodes::MiniMap(0.14F, ImNodesMiniMapLocation_BottomRight);
         ImNodes::EndNodeEditor();
         ForcePositionReload_ = false;
+
+        HandleOrganizationInteractions(document, commandHistory, editorIds, size);
+
+        if (CreateTextAnnotationRequested_)
+        {
+            const ImVec2 panning = ImNodes::EditorContextGetPanning();
+            CreateTextAnnotation(document, commandHistory,
+                { (size.x * 0.5F) - panning.x - (KDefaultAnnotationWidth * 0.5F),
+                    (size.y * 0.5F) - panning.y - (KDefaultAnnotationHeight * 0.5F) });
+            CreateTextAnnotationRequested_ = false;
+        }
+
+        if (GroupSelectionRequested_)
+        {
+            GroupSelectedNodes(document, commandHistory, editorIds);
+            GroupSelectionRequested_ = false;
+        }
+
+        if (!ImGui::GetIO().WantTextInput && ImNodes::IsEditorHovered()
+            && ImGui::IsKeyPressed(ImGuiKey_F))
+        {
+            FitSelectionRequested_ = true;
+        }
+
+        else if (!ImGui::GetIO().WantTextInput && ImNodes::IsEditorHovered()
+            && ImGui::IsKeyPressed(ImGuiKey_Home))
+        {
+            FitAllRequested_ = true;
+        }
+
+        if (FitAllRequested_)
+        {
+            FrameAll(document, editorIds, size);
+            FitAllRequested_ = false;
+        }
+
+        if (FitSelectionRequested_)
+        {
+            FrameSelection(editorIds, size);
+            FitSelectionRequested_ = false;
+        }
+
+        if (CenterOnNodeRequested_)
+        {
+            CenterOnSelectedNode(editorIds, size);
+            CenterOnNodeRequested_ = false;
+        }
 
         if (CreateModuleRequested_)
         {
@@ -871,6 +928,14 @@ namespace RedLogic
             PendingSelectionNode_.reset();
         }
 
+        if (PendingOrganizationSelection_.has_value())
+        {
+            ImNodes::ClearNodeSelection();
+            ImNodes::ClearLinkSelection();
+            ImNodes::SelectNode(*PendingOrganizationSelection_);
+            PendingOrganizationSelection_.reset();
+        }
+
         if (ImGui::IsKeyPressed(ImGuiKey_Escape))
         {
             PlacementTypeId_.reset();
@@ -899,7 +964,7 @@ namespace RedLogic
             ImGui::OpenPopup("CanvasCreationMenu");
         }
 
-        RenderCreationMenu(document, componentRegistry, commandHistory);
+        RenderCreationMenu(document, componentRegistry, commandHistory, editorIds);
 
         if (PlacementTypeId_.has_value())
         {
@@ -962,6 +1027,7 @@ namespace RedLogic
 
         RenderConnectionFeedback(canvasMinimum, canvasMaximum);
         RenderModuleCreationModal(document, componentRegistry, commandHistory);
+        RenderOrganizationEditModal(document, commandHistory);
 
         ImGui::EndChild();
     }
@@ -1032,6 +1098,8 @@ namespace RedLogic
         }
 
         NodeIdsScratch_.clear();
+        AnnotationIdsScratch_.clear();
+        GroupIdsScratch_.clear();
         NodeIdsScratch_.reserve(SelectedNodeIdsScratch_.size());
 
         for (const int editorNodeId : SelectedNodeIdsScratch_)
@@ -1042,10 +1110,24 @@ namespace RedLogic
             {
                 NodeIdsScratch_.push_back(*nodeId);
             }
+
+            const std::optional<AnnotationId> annotationId = editorIds.FindAnnotationId(editorNodeId);
+
+            if (annotationId.has_value())
+            {
+                AnnotationIdsScratch_.push_back(*annotationId);
+            }
+
+            const std::optional<GroupId> groupId = editorIds.FindGroupId(editorNodeId);
+
+            if (groupId.has_value())
+            {
+                GroupIdsScratch_.push_back(*groupId);
+            }
         }
 
         static_cast<void>(commandHistory.DeleteItems(document, ActiveModuleId_, NodeIdsScratch_,
-            ConnectionIdsScratch_));
+            ConnectionIdsScratch_, AnnotationIdsScratch_, GroupIdsScratch_));
     }
 
     void NodeCanvas::PrepareModuleCreation(CircuitDocument& document,
@@ -1480,15 +1562,538 @@ namespace RedLogic
         }
     }
 
-    void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+    void NodeCanvas::RenderOrganizationObjects(CircuitDocument& document,
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
+    {
+        static_cast<void>(commandHistory);
+        const EditorColors& colors = EditorTheme::Colors();
+        const EditorMetrics& metrics = EditorTheme::Metrics();
+
+        const auto renderObject = [&](const int editorNodeId, const std::string& title,
+            const std::optional<std::string>& description, const bool descriptionCollapsed,
+            const EditorBounds& bounds, const bool isGroup, const std::uint64_t stableId)
+        {
+            ImNodes::SetNodeGridSpacePos(editorNodeId, ImVec2(bounds.X, bounds.Y));
+            ImNodes::PushColorStyle(ImNodesCol_NodeBackground, EditorTheme::Color(WithAlpha(
+                isGroup ? colors.Panel : colors.PanelRaised, isGroup ? 0.28F : 0.88F)));
+            ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundHovered, EditorTheme::Color(WithAlpha(
+                colors.SelectionHovered, isGroup ? 0.34F : 0.92F)));
+            ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundSelected, EditorTheme::Color(WithAlpha(
+                colors.Selection, isGroup ? 0.40F : 0.94F)));
+            ImNodes::PushColorStyle(ImNodesCol_NodeOutline, EditorTheme::Color(
+                isGroup ? colors.BorderStrong : colors.SelectionHovered));
+            ImNodes::PushColorStyle(ImNodesCol_TitleBar, EditorTheme::Color(WithAlpha(
+                isGroup ? colors.PanelRaised : colors.NodeTitle, isGroup ? 0.72F : 0.96F)));
+            ImNodes::PushColorStyle(ImNodesCol_TitleBarHovered, EditorTheme::Color(colors.NodeTitleHovered));
+            ImNodes::PushColorStyle(ImNodesCol_TitleBarSelected, EditorTheme::Color(colors.NodeTitleSelected));
+            ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0F, 8.0F));
+            ImNodes::PushStyleVar(ImNodesStyleVar_NodeCornerRounding, isGroup ? 8.0F : metrics.FrameRadius);
+            ImNodes::PushStyleVar(ImNodesStyleVar_NodeBorderThickness, isGroup ? 1.5F : 1.0F);
+            ImNodes::BeginNode(editorNodeId);
+            ImNodes::SetNodeDraggable(editorNodeId, true);
+
+            if (isGroup)
+            {
+                ImNodes::SetNodeDepthToBackground(editorNodeId);
+            }
+
+            ImGui::PushID(editorNodeId);
+            ImNodes::BeginNodeTitleBar();
+            ImGui::TextUnformatted(title.empty() ? (isGroup ? "Untitled group" : "Note") : title.c_str());
+
+            if (description.has_value() && description->size() > 80)
+            {
+                ImGui::SameLine();
+
+                if (ImGui::SmallButton(descriptionCollapsed ? "+" : "-"))
+                {
+                    if (isGroup)
+                    {
+                        PendingGroupCollapse_ = GroupId(stableId);
+                    }
+                    else
+                    {
+                        PendingAnnotationCollapse_ = AnnotationId(stableId);
+                    }
+                }
+
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::SetTooltip(descriptionCollapsed ? "Show description" : "Hide description");
+                }
+            }
+
+            ImNodes::EndNodeTitleBar();
+            ImNodes::BeginStaticAttribute(editorNodeId);
+            const float contentWidth = std::max(bounds.Width - 16.0F,
+                isGroup ? KMinimumGroupWidth - 16.0F : 140.0F);
+            const float contentHeight = std::max(bounds.Height - 48.0F,
+                isGroup ? KMinimumGroupHeight - 48.0F : 48.0F);
+            const ImVec2 contentMinimum = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(contentWidth, contentHeight));
+            const ImVec2 contentEnd = ImGui::GetCursorScreenPos();
+
+            if (description.has_value() && !description->empty() && !descriptionCollapsed)
+            {
+                ImDrawList* const drawList = ImGui::GetWindowDrawList();
+                drawList->PushClipRect(contentMinimum,
+                    ImVec2(contentMinimum.x + contentWidth, contentMinimum.y + contentHeight), true);
+                drawList->AddText(nullptr, 0.0F, contentMinimum,
+                    EditorTheme::Color(colors.TextSecondary), description->c_str(), nullptr,
+                    contentWidth - 4.0F);
+                drawList->PopClipRect();
+            }
+
+            if (isGroup)
+            {
+                constexpr float handleSize = 16.0F;
+                const ImVec2 handleMinimum(contentMinimum.x + contentWidth - handleSize,
+                    contentMinimum.y + contentHeight - handleSize);
+                ImGui::SetCursorScreenPos(handleMinimum);
+                ImGui::InvisibleButton("##ResizeGroup", ImVec2(handleSize, handleSize));
+                const bool resizeHovered = ImGui::IsItemHovered();
+                const bool resizing = ImGui::IsItemActive();
+                ImDrawList* const drawList = ImGui::GetWindowDrawList();
+                const ImU32 handleColor = EditorTheme::Color(resizeHovered || resizing
+                    ? colors.SelectionActive : colors.TextDisabled);
+                drawList->AddLine(ImVec2(handleMinimum.x + 4.0F, handleMinimum.y + handleSize - 2.0F),
+                    ImVec2(handleMinimum.x + handleSize - 2.0F, handleMinimum.y + 4.0F), handleColor, 1.5F);
+                drawList->AddLine(ImVec2(handleMinimum.x + 9.0F, handleMinimum.y + handleSize - 2.0F),
+                    ImVec2(handleMinimum.x + handleSize - 2.0F, handleMinimum.y + 9.0F), handleColor, 1.5F);
+
+                if (resizing)
+                {
+                    const ImVec2 delta = ImGui::GetIO().MouseDelta;
+                    PendingGroupResize_ = std::pair(GroupId(stableId), EditorBounds
+                    {
+                        bounds.X,
+                        bounds.Y,
+                        std::max(bounds.Width + delta.x, KMinimumGroupWidth),
+                        std::max(bounds.Height + delta.y, KMinimumGroupHeight)
+                    });
+                    ImNodes::SetNodeDraggable(editorNodeId, false);
+                }
+
+                ImGui::SetCursorScreenPos(contentEnd);
+            }
+
+            ImNodes::EndStaticAttribute();
+            ImGui::PopID();
+            ImNodes::EndNode();
+            ImNodes::PopStyleVar(3);
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+            ImNodes::PopColorStyle();
+        };
+
+        for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+        {
+            if (group.Module != ActiveModuleId_)
+            {
+                continue;
+            }
+
+            const int editorNodeId = editorIds.GroupIdFor(groupId);
+            renderObject(editorNodeId, group.Label, group.Description, group.DescriptionCollapsed,
+                group.Bounds, true, groupId.Value());
+
+            if (PendingOrganizationGroup_ == groupId)
+            {
+                PendingOrganizationSelection_ = editorNodeId;
+                PendingOrganizationGroup_.reset();
+            }
+        }
+
+        for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+        {
+            if (annotation.Module != ActiveModuleId_)
+            {
+                continue;
+            }
+
+            const int editorNodeId = editorIds.AnnotationIdFor(annotationId);
+            renderObject(editorNodeId, annotation.Text, annotation.Description,
+                annotation.DescriptionCollapsed, annotation.Bounds, false, annotationId.Value());
+
+            if (PendingOrganizationAnnotation_ == annotationId)
+            {
+                PendingOrganizationSelection_ = editorNodeId;
+                PendingOrganizationAnnotation_.reset();
+            }
+        }
+    }
+
+    void NodeCanvas::HandleOrganizationInteractions(CircuitDocument& document,
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, const ImVec2& canvasSize)
+    {
+        static_cast<void>(canvasSize);
+
+        if (PendingGroupResize_.has_value())
+        {
+            static_cast<void>(commandHistory.ChangeGroupBounds(document, PendingGroupResize_->first,
+                PendingGroupResize_->second, false, true));
+            PendingGroupResize_.reset();
+        }
+
+        if (PendingAnnotationCollapse_.has_value())
+        {
+            const EditorAnnotation* const annotation = document.EditorMetadata().FindAnnotation(
+                *PendingAnnotationCollapse_);
+
+            if (annotation != nullptr)
+            {
+                EditorAnnotation changed = *annotation;
+                changed.DescriptionCollapsed = !changed.DescriptionCollapsed;
+                static_cast<void>(commandHistory.ChangeAnnotation(document,
+                    *PendingAnnotationCollapse_, std::move(changed)));
+            }
+
+            PendingAnnotationCollapse_.reset();
+        }
+
+        if (PendingGroupCollapse_.has_value())
+        {
+            const EditorGroupMetadata* const group = document.EditorMetadata().FindGroup(*PendingGroupCollapse_);
+
+            if (group != nullptr)
+            {
+                EditorGroupMetadata changed = *group;
+                changed.DescriptionCollapsed = !changed.DescriptionCollapsed;
+                static_cast<void>(commandHistory.ChangeGroup(document, *PendingGroupCollapse_,
+                    std::move(changed)));
+            }
+
+            PendingGroupCollapse_.reset();
+        }
+
+        for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+        {
+            if (annotation.Module != ActiveModuleId_)
+            {
+                continue;
+            }
+
+            const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.AnnotationIdFor(annotationId));
+
+            if (position.x != annotation.Bounds.X || position.y != annotation.Bounds.Y)
+            {
+                EditorBounds bounds = annotation.Bounds;
+                bounds.X = position.x;
+                bounds.Y = position.y;
+                static_cast<void>(commandHistory.MoveAnnotation(document, annotationId, bounds, true));
+            }
+        }
+
+        for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+        {
+            if (group.Module != ActiveModuleId_)
+            {
+                continue;
+            }
+
+            const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.GroupIdFor(groupId));
+
+            if (position.x == group.Bounds.X && position.y == group.Bounds.Y)
+            {
+                continue;
+            }
+
+            EditorBounds bounds = group.Bounds;
+            bounds.X = position.x;
+            bounds.Y = position.y;
+
+            if (commandHistory.ChangeGroupBounds(document, groupId, bounds, true, true))
+            {
+                const EditorGroupMetadata* const movedGroup = document.EditorMetadata().FindGroup(groupId);
+
+                for (const NodeId nodeId : movedGroup->Nodes)
+                {
+                    const NodePosition* const nodePosition = document.EditorMetadata().FindNodePosition(
+                        ActiveModuleId_, nodeId);
+
+                    if (nodePosition != nullptr)
+                    {
+                        ImNodes::SetNodeGridSpacePos(editorIds.NodeIdFor(nodeId),
+                            ImVec2(nodePosition->X, nodePosition->Y));
+                    }
+                }
+            }
+
+        }
+
+        int hoveredEditorNodeId = 0;
+
+        if (!ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)
+            || !ImNodes::IsNodeHovered(&hoveredEditorNodeId))
+        {
+            return;
+        }
+
+        const std::optional<AnnotationId> annotationId = editorIds.FindAnnotationId(hoveredEditorNodeId);
+        const std::optional<GroupId> groupId = editorIds.FindGroupId(hoveredEditorNodeId);
+
+        if (annotationId.has_value())
+        {
+            const EditorAnnotation* const annotation = document.EditorMetadata().FindAnnotation(*annotationId);
+
+            if (annotation != nullptr)
+            {
+                OrganizationEdit_ = OrganizationEdit { annotationId, std::nullopt, annotation->Text,
+                    annotation->Description.value_or(std::string()), annotation->DescriptionCollapsed };
+                OpenOrganizationEditModal_ = true;
+            }
+        }
+        else if (groupId.has_value())
+        {
+            const EditorGroupMetadata* const group = document.EditorMetadata().FindGroup(*groupId);
+
+            if (group != nullptr)
+            {
+                OrganizationEdit_ = OrganizationEdit { std::nullopt, groupId, group->Label,
+                    group->Description.value_or(std::string()), group->DescriptionCollapsed };
+                OpenOrganizationEditModal_ = true;
+            }
+        }
+    }
+
+    void NodeCanvas::RenderOrganizationEditModal(CircuitDocument& document,
         EditorCommandHistory& commandHistory)
+    {
+        if (OpenOrganizationEditModal_)
+        {
+            ImGui::OpenPopup("Edit graph organization");
+            OpenOrganizationEditModal_ = false;
+        }
+
+        if (!ImGui::BeginPopupModal("Edit graph organization", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            return;
+        }
+
+        if (!OrganizationEdit_.has_value())
+        {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+
+            return;
+        }
+
+        ImGui::SetNextItemWidth(360.0F);
+        ImGui::InputText("Title", &OrganizationEdit_->Title);
+        ImGui::SetNextItemWidth(360.0F);
+        ImGui::InputTextMultiline("Description", &OrganizationEdit_->Description, ImVec2(360.0F, 120.0F));
+        ImGui::Checkbox("Collapse long description", &OrganizationEdit_->DescriptionCollapsed);
+        const bool save = ImGui::Button("Save");
+        ImGui::SameLine();
+        const bool cancel = ImGui::Button("Cancel");
+
+        if (save)
+        {
+            const std::optional<std::string> description = OrganizationEdit_->Description.empty()
+                ? std::nullopt : std::optional<std::string>(OrganizationEdit_->Description);
+
+            if (OrganizationEdit_->Annotation.has_value())
+            {
+                const EditorAnnotation* const existing = document.EditorMetadata().FindAnnotation(
+                    *OrganizationEdit_->Annotation);
+
+                if (existing != nullptr)
+                {
+                    EditorAnnotation changed = *existing;
+                    changed.Text = OrganizationEdit_->Title;
+                    changed.Description = description;
+                    changed.DescriptionCollapsed = OrganizationEdit_->DescriptionCollapsed;
+                    static_cast<void>(commandHistory.ChangeAnnotation(document,
+                        *OrganizationEdit_->Annotation, std::move(changed)));
+                }
+            }
+            else if (OrganizationEdit_->Group.has_value())
+            {
+                const EditorGroupMetadata* const existing = document.EditorMetadata().FindGroup(
+                    *OrganizationEdit_->Group);
+
+                if (existing != nullptr)
+                {
+                    EditorGroupMetadata changed = *existing;
+                    changed.Label = OrganizationEdit_->Title;
+                    changed.Description = description;
+                    changed.DescriptionCollapsed = OrganizationEdit_->DescriptionCollapsed;
+                    static_cast<void>(commandHistory.ChangeGroup(document,
+                        *OrganizationEdit_->Group, std::move(changed)));
+                }
+            }
+
+            OrganizationEdit_.reset();
+            ImGui::CloseCurrentPopup();
+        }
+        else if (cancel)
+        {
+            OrganizationEdit_.reset();
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    void NodeCanvas::FrameAll(const CircuitDocument& document, EditorIdRegistry& editorIds,
+        const ImVec2& canvasSize)
+    {
+        std::vector<int> editorNodeIds;
+        const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
+
+        if (module != nullptr)
+        {
+            editorNodeIds.reserve(module->Graph.Nodes().size());
+
+            for (const auto& [nodeId, component] : module->Graph.Nodes())
+            {
+                static_cast<void>(component);
+                editorNodeIds.push_back(editorIds.NodeIdFor(nodeId));
+            }
+        }
+
+        for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+        {
+            if (annotation.Module == ActiveModuleId_)
+            {
+                editorNodeIds.push_back(editorIds.AnnotationIdFor(annotationId));
+            }
+        }
+
+        for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+        {
+            if (group.Module == ActiveModuleId_)
+            {
+                editorNodeIds.push_back(editorIds.GroupIdFor(groupId));
+            }
+        }
+
+        if (editorNodeIds.empty())
+        {
+            ImNodes::EditorContextResetPanning(ImVec2(32.0F, 32.0F));
+
+            return;
+        }
+
+        float minimumX = std::numeric_limits<float>::max();
+        float minimumY = std::numeric_limits<float>::max();
+        float maximumX = std::numeric_limits<float>::lowest();
+        float maximumY = std::numeric_limits<float>::lowest();
+
+        for (const int editorNodeId : editorNodeIds)
+        {
+            const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+            const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+            minimumX = std::min(minimumX, position.x);
+            minimumY = std::min(minimumY, position.y);
+            maximumX = std::max(maximumX, position.x + dimensions.x);
+            maximumY = std::max(maximumY, position.y + dimensions.y);
+        }
+
+        ImNodes::EditorContextResetPanning(ImVec2((canvasSize.x - (minimumX + maximumX)) * 0.5F,
+            (canvasSize.y - (minimumY + maximumY)) * 0.5F));
+    }
+
+    void NodeCanvas::FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize)
+    {
+        static_cast<void>(editorIds);
+        SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+
+        if (SelectedNodeIdsScratch_.empty())
+        {
+            return;
+        }
+
+        ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+        float minimumX = std::numeric_limits<float>::max();
+        float minimumY = std::numeric_limits<float>::max();
+        float maximumX = std::numeric_limits<float>::lowest();
+        float maximumY = std::numeric_limits<float>::lowest();
+
+        for (const int editorNodeId : SelectedNodeIdsScratch_)
+        {
+            const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+            const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+            minimumX = std::min(minimumX, position.x);
+            minimumY = std::min(minimumY, position.y);
+            maximumX = std::max(maximumX, position.x + dimensions.x);
+            maximumY = std::max(maximumY, position.y + dimensions.y);
+        }
+
+        ImNodes::EditorContextResetPanning(ImVec2((canvasSize.x - (minimumX + maximumX)) * 0.5F,
+            (canvasSize.y - (minimumY + maximumY)) * 0.5F));
+    }
+
+    void NodeCanvas::CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize)
+    {
+        SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+
+        if (SelectedNodeIdsScratch_.empty())
+        {
+            return;
+        }
+
+        ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+
+        for (const int editorNodeId : SelectedNodeIdsScratch_)
+        {
+            if (editorIds.FindNodeId(editorNodeId).has_value())
+            {
+                const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+                const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+                ImNodes::EditorContextResetPanning(ImVec2(
+                    (canvasSize.x * 0.5F) - position.x - (dimensions.x * 0.5F),
+                    (canvasSize.y * 0.5F) - position.y - (dimensions.y * 0.5F)));
+
+                return;
+            }
+        }
+    }
+
+    void NodeCanvas::RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
     {
         if (!ImGui::BeginPopup("CanvasCreationMenu"))
         {
             return;
         }
 
-        ImGui::TextDisabled("Create component");
+        ImGui::TextDisabled("Create");
+        ImGui::Separator();
+
+        if (ImGui::MenuItem("Text annotation") && ContextMenuPosition_.has_value())
+        {
+            CreateTextAnnotation(document, commandHistory, *ContextMenuPosition_);
+        }
+
+        SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+        NodeIdsScratch_.clear();
+
+        if (!SelectedNodeIdsScratch_.empty())
+        {
+            ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+
+            for (const int editorNodeId : SelectedNodeIdsScratch_)
+            {
+                const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+
+                if (nodeId.has_value())
+                {
+                    NodeIdsScratch_.push_back(*nodeId);
+                }
+            }
+        }
+
+        if (ImGui::MenuItem("Group selected nodes", nullptr, false, !NodeIdsScratch_.empty()))
+        {
+            GroupSelectedNodes(document, commandHistory, editorIds);
+        }
+
         ImGui::Separator();
 
         std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
@@ -1570,6 +2175,68 @@ namespace RedLogic
         }
 
         ImGui::EndPopup();
+    }
+
+    void NodeCanvas::CreateTextAnnotation(CircuitDocument& document,
+        EditorCommandHistory& commandHistory, const NodePosition position)
+    {
+        const EditorBounds bounds { position.X, position.Y,
+            KDefaultAnnotationWidth, KDefaultAnnotationHeight };
+        PendingOrganizationAnnotation_ = commandHistory.AddAnnotation(document, ActiveModuleId_,
+            "Note", std::nullopt, bounds);
+    }
+
+    void NodeCanvas::GroupSelectedNodes(CircuitDocument& document,
+        EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
+    {
+        SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+        NodeIdsScratch_.clear();
+
+        if (!SelectedNodeIdsScratch_.empty())
+        {
+            ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+
+            for (const int editorNodeId : SelectedNodeIdsScratch_)
+            {
+                const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+
+                if (nodeId.has_value())
+                {
+                    NodeIdsScratch_.push_back(*nodeId);
+                }
+            }
+        }
+
+        if (NodeIdsScratch_.empty())
+        {
+            return;
+        }
+
+        float minimumX = std::numeric_limits<float>::max();
+        float minimumY = std::numeric_limits<float>::max();
+        float maximumX = std::numeric_limits<float>::lowest();
+        float maximumY = std::numeric_limits<float>::lowest();
+
+        for (const NodeId nodeId : NodeIdsScratch_)
+        {
+            const int editorNodeId = editorIds.NodeIdFor(nodeId);
+            const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+            const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+            minimumX = std::min(minimumX, position.x);
+            minimumY = std::min(minimumY, position.y);
+            maximumX = std::max(maximumX, position.x + dimensions.x);
+            maximumY = std::max(maximumY, position.y + dimensions.y);
+        }
+
+        const EditorBounds bounds
+        {
+            minimumX - KGroupPadding,
+            minimumY - KGroupPadding,
+            std::max((maximumX - minimumX) + (KGroupPadding * 2.0F), KMinimumGroupWidth),
+            std::max((maximumY - minimumY) + (KGroupPadding * 2.0F), KMinimumGroupHeight)
+        };
+        PendingOrganizationGroup_ = commandHistory.AddGroup(document, ActiveModuleId_,
+            "Group", std::nullopt, bounds, NodeIdsScratch_);
     }
 
     void NodeCanvas::RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum,

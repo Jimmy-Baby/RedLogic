@@ -333,6 +333,8 @@ IMNODES_NAMESPACE
 
 	// Enable or disable the ability to click and drag a specific node.
 	void SetNodeDraggable(int node_id, const bool draggable);
+	// Keep a node at the back of the node depth stack. RedLogic uses this for editor-only group frames.
+	void SetNodeDepthToBackground(int node_id);
 
 	// The node's position can be expressed in three coordinate systems:
 	// * screen space coordinates, -- the origin is the upper left corner of the window.

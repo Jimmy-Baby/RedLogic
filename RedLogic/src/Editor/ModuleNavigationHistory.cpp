@@ -10,89 +10,99 @@
 
 namespace RedLogic
 {
-void ModuleNavigationHistory::Reset(const ModuleId rootModuleId)
-{
-	Entries_.assign(1, {rootModuleId});
-	Cursor_ = 0;
-}
+	void ModuleNavigationHistory::Reset(const ModuleId rootModuleId)
+	{
+		Entries_.assign(1, NavigationEntry{ { rootModuleId }, {} });
+		Cursor_ = 0;
+	}
 
-ModuleId ModuleNavigationHistory::ActiveModuleId() const noexcept
-{
-	return Entries_.empty() || Entries_[Cursor_].empty() ? ModuleId() : Entries_[Cursor_].back();
-}
+	ModuleId ModuleNavigationHistory::ActiveModuleId() const noexcept
+	{
+		return Entries_.empty() || Entries_[Cursor_].Modules.empty() ? ModuleId() : Entries_[Cursor_].Modules.back();
+	}
 
-std::span<const ModuleId> ModuleNavigationHistory::Breadcrumbs() const noexcept
-{
-	return Entries_.empty() ? std::span<const ModuleId>() : std::span(Entries_[Cursor_]);
-}
+	const RuntimePath& ModuleNavigationHistory::ActiveRuntimePath() const noexcept
+	{
+		static const RuntimePath emptyPath;
 
-bool ModuleNavigationHistory::CanGoBack() const noexcept
-{
-	return Cursor_ != 0;
-}
+		return Entries_.empty() ? emptyPath : Entries_[Cursor_].Runtime;
+	}
 
-bool ModuleNavigationHistory::CanGoForward() const noexcept
-{
-	return !Entries_.empty() && Cursor_ + 1 < Entries_.size();
-}
+	std::span<const ModuleId> ModuleNavigationHistory::Breadcrumbs() const noexcept
+	{
+		return Entries_.empty() ? std::span<const ModuleId>() : std::span(Entries_[Cursor_].Modules);
+	}
 
-bool ModuleNavigationHistory::Open(const ModuleId moduleId)
-{
-	if (Entries_.empty() || moduleId.Value() == 0)
-		return false;
+	bool ModuleNavigationHistory::CanGoBack() const noexcept
+	{
+		return Cursor_ != 0;
+	}
 
-	std::vector<ModuleId> path = Entries_[Cursor_];
-	path.push_back(moduleId);
+	bool ModuleNavigationHistory::CanGoForward() const noexcept
+	{
+		return !Entries_.empty() && Cursor_ + 1 < Entries_.size();
+	}
 
-	return Commit(std::move(path));
-}
+	bool ModuleNavigationHistory::Open(const ModuleId moduleId, const NodeId instanceNodeId)
+	{
+		if (Entries_.empty() || moduleId.Value() == 0 || instanceNodeId.Value() == 0)
+			return false;
 
-bool ModuleNavigationHistory::GoToAncestor(const std::size_t breadcrumbIndex)
-{
-	if (Entries_.empty() || breadcrumbIndex >= Entries_[Cursor_].size() || breadcrumbIndex + 1 == Entries_[Cursor_].size())
-		return false;
+		NavigationEntry entry = Entries_[Cursor_];
+		entry.Modules.push_back(moduleId);
+		entry.Runtime.Nodes.push_back(instanceNodeId);
 
-	std::vector path(Entries_[Cursor_].begin(), Entries_[Cursor_].begin() + static_cast<std::ptrdiff_t>(breadcrumbIndex + 1));
+		return Commit(std::move(entry));
+	}
 
-	return Commit(std::move(path));
-}
+	bool ModuleNavigationHistory::GoToAncestor(const std::size_t breadcrumbIndex)
+	{
+		if (Entries_.empty() || breadcrumbIndex >= Entries_[Cursor_].Modules.size() || breadcrumbIndex + 1 == Entries_[Cursor_].Modules.size())
+			return false;
 
-bool ModuleNavigationHistory::ReturnToRoot()
-{
-	return GoToAncestor(0);
-}
+		NavigationEntry entry = Entries_[Cursor_];
+		entry.Modules.resize(breadcrumbIndex + 1);
+		entry.Runtime.Nodes.resize(breadcrumbIndex);
 
-bool ModuleNavigationHistory::GoBack() noexcept
-{
-	if (!CanGoBack())
-		return false;
+		return Commit(std::move(entry));
+	}
 
-	--Cursor_;
+	bool ModuleNavigationHistory::ReturnToRoot()
+	{
+		return GoToAncestor(0);
+	}
 
-	return true;
-}
+	bool ModuleNavigationHistory::GoBack() noexcept
+	{
+		if (!CanGoBack())
+			return false;
 
-bool ModuleNavigationHistory::GoForward() noexcept
-{
-	if (!CanGoForward())
-		return false;
+		--Cursor_;
 
-	++Cursor_;
+		return true;
+	}
 
-	return true;
-}
+	bool ModuleNavigationHistory::GoForward() noexcept
+	{
+		if (!CanGoForward())
+			return false;
 
-bool ModuleNavigationHistory::Commit(std::vector<ModuleId> path)
-{
-	if (path.empty() || (!Entries_.empty() && Entries_[Cursor_] == path))
-		return false;
+		++Cursor_;
 
-	if (!Entries_.empty() && Cursor_ + 1 < Entries_.size())
-		Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_ + 1), Entries_.end());
+		return true;
+	}
 
-	Entries_.push_back(std::move(path));
-	Cursor_ = Entries_.size() - 1;
+	bool ModuleNavigationHistory::Commit(NavigationEntry entry)
+	{
+		if (entry.Modules.empty() || entry.Runtime.Nodes.size() + 1 != entry.Modules.size() || (!Entries_.empty() && Entries_[Cursor_] == entry))
+			return false;
 
-	return true;
-}
+		if (!Entries_.empty() && Cursor_ + 1 < Entries_.size())
+			Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_ + 1), Entries_.end());
+
+		Entries_.push_back(std::move(entry));
+		Cursor_ = Entries_.size() - 1;
+
+		return true;
+	}
 }

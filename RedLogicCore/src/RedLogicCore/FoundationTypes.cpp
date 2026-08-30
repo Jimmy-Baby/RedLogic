@@ -13,115 +13,124 @@
 
 namespace RedLogic
 {
-ComponentTypeId::ComponentTypeId(const std::string_view value) : Value_(value) {}
+	ComponentTypeId::ComponentTypeId(const std::string_view value)
+		: Value_(value) {}
 
-const std::string& ComponentTypeId::Value() const noexcept
-{
-	return Value_;
-}
+	const std::string& ComponentTypeId::Value() const noexcept
+	{
+		return Value_;
+	}
 
-PortKey::PortKey(const std::string_view value) : Value_(value) {}
+	PortKey::PortKey(const std::string_view value)
+		: Value_(value) {}
 
-const std::string& PortKey::Value() const noexcept
-{
-	return Value_;
-}
+	const std::string& PortKey::Value() const noexcept
+	{
+		return Value_;
+	}
 
-SignalStrength::SignalStrength(const int value)
-{
-	if (value < KMinimum || value > KMaximum)
-		throw std::out_of_range("Signal strength must be between 0 and 15");
+	SignalStrength::SignalStrength(const int value)
+	{
+		if (value < KMinimum || value > KMaximum)
+			throw std::out_of_range("Signal strength must be between 0 and 15");
 
-	Value_ = static_cast<std::uint8_t>(value);
-}
+		Value_ = static_cast<std::uint8_t>(value);
+	}
 
-SignalStrength SignalStrength::Clamp(const int value) noexcept
-{
-	const int clampedValue = std::clamp(value, KMinimum, KMaximum);
+	SignalStrength SignalStrength::Clamp(const int value) noexcept
+	{
+		const int clampedValue = std::clamp(value, KMinimum, KMaximum);
 
-	return SignalStrength(static_cast<std::uint8_t>(clampedValue), UncheckedTag{});
-}
+		return SignalStrength(static_cast<std::uint8_t>(clampedValue), UncheckedTag{});
+	}
 
-bool SignalStrength::IsPowered() const noexcept
-{
-	return Value_ > 0;
-}
+	bool SignalStrength::IsPowered() const noexcept
+	{
+		return Value_ > 0;
+	}
 
-std::uint8_t SignalStrength::Value() const noexcept
-{
-	return Value_;
-}
+	std::uint8_t SignalStrength::Value() const noexcept
+	{
+		return Value_;
+	}
 
-SignalStrength SignalStrength::AttenuatedBy(const unsigned int attenuation) const noexcept
-{
-	if (attenuation >= Value_)
-		return SignalStrength(0, UncheckedTag{});
+	SignalStrength SignalStrength::AttenuatedBy(const unsigned int attenuation) const noexcept
+	{
+		if (attenuation >= Value_)
+			return SignalStrength(0, UncheckedTag{});
 
-	return SignalStrength(static_cast<std::uint8_t>(Value_ - attenuation), UncheckedTag{});
-}
+		return SignalStrength(static_cast<std::uint8_t>(Value_ - attenuation), UncheckedTag{});
+	}
 
-PropertyEnumValue::PropertyEnumValue(const std::string_view value) : Value_(value) {}
+	PropertyEnumValue::PropertyEnumValue(const std::string_view value)
+		: Value_(value) {}
 
-const std::string& PropertyEnumValue::Value() const noexcept
-{
-	return Value_;
-}
+	const std::string& PropertyEnumValue::Value() const noexcept
+	{
+		return Value_;
+	}
 
-PropertyValue::PropertyValue(const bool value) noexcept : Value_(value) {}
+	PropertyValue::PropertyValue(const bool value) noexcept
+		: Value_(value) {}
 
-PropertyValue::PropertyValue(const char* const value) : Value_(std::string(value)) {}
+	PropertyValue::PropertyValue(const char* const value)
+		: Value_(std::string(value)) {}
 
-PropertyValue::PropertyValue(const std::string_view value) : Value_(std::string(value)) {}
+	PropertyValue::PropertyValue(const std::string_view value)
+		: Value_(std::string(value)) {}
 
-PropertyValue::PropertyValue(PropertyEnumValue value) : Value_(std::move(value)) {}
+	PropertyValue::PropertyValue(PropertyEnumValue value)
+		: Value_(std::move(value)) {}
 
-const PropertyValue::Variant& PropertyValue::Storage() const noexcept
-{
-	return Value_;
-}
+	const PropertyValue::Variant& PropertyValue::Storage() const noexcept
+	{
+		return Value_;
+	}
 
-IdAllocator::IdAllocator(const std::uint64_t firstValue) noexcept
-    : Nodes_{firstValue, false}, Connections_{firstValue, false}, Modules_{firstValue, false}, Annotations_{firstValue, false}, Groups_{firstValue, false}
-{
-}
+	IdAllocator::IdAllocator(const std::uint64_t firstValue) noexcept
+		: Nodes_{ firstValue, false },
+		  Connections_{ firstValue, false },
+		  Modules_{ firstValue, false },
+		  Annotations_{ firstValue, false },
+		  Groups_{ firstValue, false } {}
 
-NodeId IdAllocator::NextNodeId()
-{
-	return NodeId(Next(Nodes_));
-}
+	NodeId IdAllocator::NextNodeId()
+	{
+		return NodeId(Next(Nodes_));
+	}
 
-ConnectionId IdAllocator::NextConnectionId()
-{
-	return ConnectionId(Next(Connections_));
-}
+	ConnectionId IdAllocator::NextConnectionId()
+	{
+		return ConnectionId(Next(Connections_));
+	}
 
-ModuleId IdAllocator::NextModuleId()
-{
-	return ModuleId(Next(Modules_));
-}
+	ModuleId IdAllocator::NextModuleId()
+	{
+		return ModuleId(Next(Modules_));
+	}
 
-AnnotationId IdAllocator::NextAnnotationId()
-{
-	return AnnotationId(Next(Annotations_));
-}
+	AnnotationId IdAllocator::NextAnnotationId()
+	{
+		return AnnotationId(Next(Annotations_));
+	}
 
-GroupId IdAllocator::NextGroupId()
-{
-	return GroupId(Next(Groups_));
-}
+	GroupId IdAllocator::NextGroupId()
+	{
+		return GroupId(Next(Groups_));
+	}
 
-std::uint64_t IdAllocator::Next(Sequence& sequence)
-{
-	if (sequence.Exhausted)
-		throw std::overflow_error("ID sequence exhausted");
+	std::uint64_t IdAllocator::Next(Sequence& sequence)
+	{
+		if (sequence.Exhausted)
+			throw std::overflow_error("ID sequence exhausted");
 
-	const std::uint64_t value = sequence.Next;
+		const std::uint64_t value = sequence.Next;
 
-	if (sequence.Next == std::numeric_limits<std::uint64_t>::max())
-		sequence.Exhausted = true;
-	else
-		++sequence.Next;
+		if (sequence.Next == std::numeric_limits<std::uint64_t>::max())
+			sequence.Exhausted = true;
+		else
+			++sequence.Next;
 
-	return value;
-}
+		return value;
+	}
 }

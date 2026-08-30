@@ -10,11 +10,11 @@
 
 namespace RedLogic
 {
-[[nodiscard]] CircuitDocument CreateNewCircuitDocument();
-[[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
-[[nodiscard]] CircuitDocument CreateProbeExampleDocument();
-[[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
-[[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
-[[nodiscard]] CircuitDocument CreateSequentialLogicLibraryExampleDocument();
-[[nodiscard]] CircuitDocument CreateFourBitSynchronousCounterExampleDocument();
+	[[nodiscard]] CircuitDocument CreateNewCircuitDocument();
+	[[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
+	[[nodiscard]] CircuitDocument CreateProbeExampleDocument();
+	[[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
+	[[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
+	[[nodiscard]] CircuitDocument CreateSequentialLogicLibraryExampleDocument();
+	[[nodiscard]] CircuitDocument CreateFourBitSynchronousCounterExampleDocument();
 }

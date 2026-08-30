@@ -20,66 +20,68 @@
 
 namespace
 {
-bool ContainsError(const std::vector<RedLogic::PersistenceError>& errors, const std::string_view text)
-{
-	for (const RedLogic::PersistenceError& error : errors)
+	bool ContainsError(const std::vector<RedLogic::PersistenceError>& errors, const std::string_view text)
 	{
-		if (error.ToString().find(text) != std::string::npos)
-			return true;
+		for (const RedLogic::PersistenceError& error : errors)
+		{
+			if (error.ToString().find(text) != std::string::npos)
+				return true;
+		}
+
+		return false;
 	}
 
-	return false;
-}
+	RedLogic::CircuitDocument MakeRoundTripDocument()
+	{
+		using namespace RedLogic;
+		CircuitDocument document("Persistence Round Trip", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(10));
+		ModuleDefinition root;
+		root.Name = "root";
+		root.Inputs = { PortKey("enable") };
+		root.Outputs = { PortKey("powered") };
 
-RedLogic::CircuitDocument MakeRoundTripDocument()
-{
-	using namespace RedLogic;
-	CircuitDocument document("Persistence Round Trip", {std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion}, ModuleId(10));
-	ModuleDefinition root;
-	root.Name = "root";
-	root.Inputs = {PortKey("enable")};
-	root.Outputs = {PortKey("powered")};
+		ComponentPropertyValues constantProperties;
+		constantProperties.try_emplace("strength", PropertyValue(12));
+		constantProperties.try_emplace("label", PropertyValue("Power Source"));
+		ComponentPropertyValues unknownProperties;
+		unknownProperties.try_emplace("enabled", PropertyValue(true));
+		unknownProperties.try_emplace("gain", PropertyValue(1.25));
+		unknownProperties.try_emplace("mode", PropertyValue(PropertyEnumValue("future")));
+		unknownProperties.try_emplace("notes", PropertyValue("Inspect me"));
 
-	ComponentPropertyValues constantProperties;
-	constantProperties.try_emplace("strength", PropertyValue(12));
-	constantProperties.try_emplace("label", PropertyValue("Power Source"));
-	ComponentPropertyValues unknownProperties;
-	unknownProperties.try_emplace("enabled", PropertyValue(true));
-	unknownProperties.try_emplace("gain", PropertyValue(1.25));
-	unknownProperties.try_emplace("mode", PropertyValue(PropertyEnumValue("future")));
-	unknownProperties.try_emplace("notes", PropertyValue("Inspect me"));
+		const bool rootBuilt = root.Graph.AddNode(ComponentInstance(NodeId(100), ComponentTypeId("redlogic.constant"), "Source", std::move(constantProperties))) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(101), ComponentTypeId("redlogic.lamp"), "Lamp")) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(102), ComponentTypeId("future.quantum-gate"), "Unknown Gate", std::move(unknownProperties), ModuleId(20),
+			                                     UnknownComponentPlaceholder{ ComponentTypeId("future.quantum-gate") })) &&
+			root.Graph.AddConnection(Connection(ConnectionId(1000), NodeId(100), PortKey("output"), NodeId(101), PortKey("input"), 4));
 
-	const bool rootBuilt = root.Graph.AddNode(ComponentInstance(NodeId(100), ComponentTypeId("redlogic.constant"), "Source", std::move(constantProperties))) &&
-	                       root.Graph.AddNode(ComponentInstance(NodeId(101), ComponentTypeId("redlogic.lamp"), "Lamp")) &&
-	                       root.Graph.AddNode(ComponentInstance(NodeId(102), ComponentTypeId("future.quantum-gate"), "Unknown Gate", std::move(unknownProperties), ModuleId(20),
-	                                                            UnknownComponentPlaceholder{ComponentTypeId("future.quantum-gate")})) &&
-	                       root.Graph.AddConnection(Connection(ConnectionId(1000), NodeId(100), PortKey("output"), NodeId(101), PortKey("input"), 4));
+		ModuleDefinition child;
+		child.Name = "child";
+		child.Inputs = { PortKey("input") };
+		child.Outputs = { PortKey("output") };
+		const bool modulesAdded = rootBuilt && document.AddModule(ModuleId(10), std::move(root)) && document.AddModule(ModuleId(20), std::move(child));
 
-	ModuleDefinition child;
-	child.Name = "child";
-	child.Inputs = {PortKey("input")};
-	child.Outputs = {PortKey("output")};
-	const bool modulesAdded = rootBuilt && document.AddModule(ModuleId(10), std::move(root)) && document.AddModule(ModuleId(20), std::move(child));
+		if (!modulesAdded)
+			return document;
 
-	if (!modulesAdded)
+		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(100), { 10.5F, -20.25F });
+		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(101), { 300.0F, 40.0F });
+		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(102), { 150.0F, 180.0F });
+		static_cast<void>(
+			document.EditorMetadata().AddAnnotation(AnnotationId(7),
+			                                        { ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"), { 0.0F, -50.0F, 420.0F, 40.0F }, true }));
+		static_cast<void>(document.EditorMetadata().AddGroup(GroupId(8), {
+			                                                     ModuleId(10),
+			                                                     "Output stage",
+			                                                     std::optional<std::string>("Power and output nodes"),
+			                                                     { 80.0F, 0.0F, 300.0F, 260.0F },
+			                                                     { NodeId(100), NodeId(101), NodeId(102) },
+			                                                     false
+		                                                     }));
+		document.MarkClean();
+
 		return document;
-
-	document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(100), {10.5F, -20.25F});
-	document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(101), {300.0F, 40.0F});
-	document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(102), {150.0F, 180.0F});
-	static_cast<void>(
-	    document.EditorMetadata().AddAnnotation(AnnotationId(7),
-	                                            {ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"), {0.0F, -50.0F, 420.0F, 40.0F}, true}));
-	static_cast<void>(document.EditorMetadata().AddGroup(GroupId(8), {ModuleId(10),
-	                                                                  "Output stage",
-	                                                                  std::optional<std::string>("Power and output nodes"),
-	                                                                  {80.0F, 0.0F, 300.0F, 260.0F},
-	                                                                  {NodeId(100), NodeId(101), NodeId(102)},
-	                                                                  false}));
-	document.MarkClean();
-
-	return document;
-}
+	}
 }
 
 bool CircuitPersistenceRoundTripTest()
@@ -101,10 +103,10 @@ bool CircuitPersistenceRoundTripTest()
 	const RedLogic::DocumentJsonSaveResult savedAgain = RedLogic::SerializeRedLogicDocument(*loaded.Document, registry);
 
 	return unknown != nullptr && unknown->IsUnknownPlaceholder() && unknown->UnknownPlaceholder()->OriginalTypeId.Value() == "future.quantum-gate" && savedAgain.Succeeded() &&
-	       *savedAgain.Json == *saved.Json && saved.Json->find("\"unknownComponent\"") != std::string::npos && saved.Json->find("\"attenuation\": 4") != std::string::npos &&
-	       saved.Json->find("\"annotations\"") != std::string::npos && saved.Json->find("\"groups\"") != std::string::npos &&
-	       saved.Json->find("\"descriptionCollapsed\": true") != std::string::npos && saved.Json->find("Primary power routing") != std::string::npos &&
-	       saved.Json->find("currentTick") == std::string::npos && saved.Json->find("eventQueue") == std::string::npos;
+		*savedAgain.Json == *saved.Json && saved.Json->find("\"unknownComponent\"") != std::string::npos && saved.Json->find("\"attenuation\": 4") != std::string::npos &&
+		saved.Json->find("\"annotations\"") != std::string::npos && saved.Json->find("\"groups\"") != std::string::npos &&
+		saved.Json->find("\"descriptionCollapsed\": true") != std::string::npos && saved.Json->find("Primary power routing") != std::string::npos &&
+		saved.Json->find("currentTick") == std::string::npos && saved.Json->find("eventQueue") == std::string::npos;
 }
 
 bool CircuitPersistenceFileRoundTripTest()
@@ -130,7 +132,7 @@ bool CircuitPersistenceAtomicReplacementTest()
 		original << "original destination contents";
 	}
 
-	const RedLogic::CircuitDocument invalid("Invalid", {std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion}, RedLogic::ModuleId(999));
+	const RedLogic::CircuitDocument invalid("Invalid", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(999));
 	const RedLogic::DocumentFileSaveResult rejected = RedLogic::SaveRedLogicDocument(path, invalid, registry);
 	std::ifstream preservedStream(path, std::ios::binary);
 	const std::string preserved((std::istreambuf_iterator(preservedStream)), std::istreambuf_iterator<char>());
@@ -141,7 +143,7 @@ bool CircuitPersistenceAtomicReplacementTest()
 	static_cast<void>(std::filesystem::remove(path, removeError));
 
 	return !rejected.Succeeded() && preserved == "original destination contents" && saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) &&
-	       !removeError;
+		!removeError;
 }
 
 bool CircuitPersistenceMalformedJsonTest()
@@ -158,7 +160,7 @@ bool CircuitPersistenceMalformedJsonTest()
 	const RedLogic::DocumentLoadResult missing = RedLogic::DeserializeRedLogicDocument(missingField, registry);
 
 	return !syntax.Succeeded() && syntax.Errors.front().Code == RedLogic::EPersistenceErrorCode::JsonSyntax && !syntax.Errors.front().ToString().empty() && !missing.Succeeded() &&
-	       ContainsError(missing.Errors, "missing_key");
+		ContainsError(missing.Errors, "missing_key");
 }
 
 bool CircuitPersistenceMalformedFileTest()
@@ -179,7 +181,7 @@ bool CircuitPersistenceMalformedFileTest()
 	const RedLogic::DocumentLoadResult missing = RedLogic::LoadRedLogicDocument(missingPath, registry);
 
 	return !malformed.Succeeded() && !malformed.Errors.empty() && malformed.Errors.front().Code == RedLogic::EPersistenceErrorCode::JsonSyntax && !missing.Succeeded() &&
-	       !missing.Errors.empty() && missing.Errors.front().Code == RedLogic::EPersistenceErrorCode::InputOutput && !removeError;
+		!missing.Errors.empty() && missing.Errors.front().Code == RedLogic::EPersistenceErrorCode::InputOutput && !removeError;
 }
 
 bool CircuitPersistenceDuplicateIdTest()
@@ -211,7 +213,7 @@ bool CircuitPersistenceDuplicateIdTest()
 	const RedLogic::DocumentLoadResult loaded = RedLogic::DeserializeRedLogicDocument(json, registry);
 
 	return !loaded.Succeeded() && ContainsError(loaded.Errors, "Duplicate node ID 10") && ContainsError(loaded.Errors, "Duplicate connection ID 20") &&
-	       ContainsError(loaded.Errors, "Duplicate module ID 1");
+		ContainsError(loaded.Errors, "Duplicate module ID 1");
 }
 
 bool CircuitPersistenceInvalidEndpointTest()
@@ -280,9 +282,9 @@ bool CircuitPersistenceUnknownComponentTest()
 	const RedLogic::CircuitCompileResult compilation = compiler.Compile(*loaded.Document);
 
 	return node != nullptr && node->IsUnknownPlaceholder() && node->PropertyValues().at("mode").Is<RedLogic::PropertyEnumValue>() && saved.Succeeded() &&
-	       saved.Json->find("\"unknownComponent\"") != std::string::npos && saved.Json->find("\"originalType\": \"future.component\"") != std::string::npos &&
-	       reloaded.Succeeded() && reloaded.Document->HasSameContents(*loaded.Document) && runtimesRegistered && !compilation.Succeeded() &&
-	       compilation.Error() == RedLogic::ECircuitCompileError::MissingComponentDefinition;
+		saved.Json->find("\"unknownComponent\"") != std::string::npos && saved.Json->find("\"originalType\": \"future.component\"") != std::string::npos &&
+		reloaded.Succeeded() && reloaded.Document->HasSameContents(*loaded.Document) && runtimesRegistered && !compilation.Succeeded() &&
+		compilation.Error() == RedLogic::ECircuitCompileError::MissingComponentDefinition;
 }
 
 bool CircuitPersistenceUnsupportedVersionTest()

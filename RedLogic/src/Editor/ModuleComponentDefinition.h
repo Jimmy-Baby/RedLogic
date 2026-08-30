@@ -11,5 +11,5 @@
 
 namespace RedLogic
 {
-[[nodiscard]] ComponentDefinition MakeModuleComponentDefinition(const ModuleDefinition& module, const ComponentRegistry& componentRegistry);
+	[[nodiscard]] ComponentDefinition MakeModuleComponentDefinition(const ModuleDefinition& module, const ComponentRegistry& componentRegistry);
 }

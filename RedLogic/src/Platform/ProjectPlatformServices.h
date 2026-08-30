@@ -17,41 +17,41 @@ struct SDL_Window;
 
 namespace RedLogic
 {
-enum class EFileDialogStatus
-{
-	Selected,
-	Cancelled,
-	Failed
-};
-
-struct FileDialogResult final
-{
-	EFileDialogStatus Status = EFileDialogStatus::Cancelled;
-	std::filesystem::path Path;
-	std::string Error;
-};
-
-struct PlatformOperationResult final
-{
-	std::string Error;
-
-	[[nodiscard]] bool Succeeded() const noexcept
+	enum class EFileDialogStatus
 	{
-		return Error.empty();
-	}
-};
+		Selected,
+		Cancelled,
+		Failed
+	};
 
-class ProjectPlatformServices
-{
-  public:
-	virtual ~ProjectPlatformServices() = default;
+	struct FileDialogResult final
+	{
+		EFileDialogStatus Status = EFileDialogStatus::Cancelled;
+		std::filesystem::path Path;
+		std::string Error;
+	};
 
-	[[nodiscard]] virtual FileDialogResult ChooseProjectToOpen() = 0;
-	[[nodiscard]] virtual FileDialogResult ChooseProjectToSave(const std::filesystem::path& suggestedFileName) = 0;
-	[[nodiscard]] virtual PlatformOperationResult WriteFileAtomically(const std::filesystem::path& destination, std::string_view contents) = 0;
-	[[nodiscard]] virtual PlatformOperationResult LoadRecentProjects(std::vector<std::filesystem::path>& paths) = 0;
-	[[nodiscard]] virtual PlatformOperationResult StoreRecentProjects(std::span<const std::filesystem::path> paths) = 0;
-};
+	struct PlatformOperationResult final
+	{
+		std::string Error;
 
-[[nodiscard]] std::unique_ptr<ProjectPlatformServices> CreateProjectPlatformServices(SDL_Window* window);
+		[[nodiscard]] bool Succeeded() const noexcept
+		{
+			return Error.empty();
+		}
+	};
+
+	class ProjectPlatformServices
+	{
+	public:
+		virtual ~ProjectPlatformServices() = default;
+
+		[[nodiscard]] virtual FileDialogResult ChooseProjectToOpen() = 0;
+		[[nodiscard]] virtual FileDialogResult ChooseProjectToSave(const std::filesystem::path& suggestedFileName) = 0;
+		[[nodiscard]] virtual PlatformOperationResult WriteFileAtomically(const std::filesystem::path& destination, std::string_view contents) = 0;
+		[[nodiscard]] virtual PlatformOperationResult LoadRecentProjects(std::vector<std::filesystem::path>& paths) = 0;
+		[[nodiscard]] virtual PlatformOperationResult StoreRecentProjects(std::span<const std::filesystem::path> paths) = 0;
+	};
+
+	[[nodiscard]] std::unique_ptr<ProjectPlatformServices> CreateProjectPlatformServices(SDL_Window* window);
 }

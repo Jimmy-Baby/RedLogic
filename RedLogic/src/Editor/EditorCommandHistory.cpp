@@ -13,445 +13,462 @@
 
 namespace RedLogic
 {
-void EditorCommandHistory::Reset(CircuitDocument& document, const bool documentIsSaved)
-{
-	Entries_.clear();
-	Cursor_ = 0;
-	CurrentRevision_ = 0;
-	NextRevision_ = 1;
-	ActiveCoalescingKey_.clear();
-
-	if (documentIsSaved)
+	void EditorCommandHistory::Reset(CircuitDocument& document, const bool documentIsSaved)
 	{
+		Entries_.clear();
+		Cursor_ = 0;
+		CurrentRevision_ = 0;
+		NextRevision_ = 1;
+		ActiveCoalescingKey_.clear();
+
+		if (documentIsSaved)
+		{
+			SavedRevision_ = CurrentRevision_;
+			document.MarkClean();
+		}
+		else
+		{
+			SavedRevision_.reset();
+		}
+	}
+
+	void EditorCommandHistory::MarkSaved(CircuitDocument& document) noexcept
+	{
+		EndCoalescing();
 		SavedRevision_ = CurrentRevision_;
 		document.MarkClean();
 	}
-	else
+
+	bool EditorCommandHistory::CanUndo() const noexcept
 	{
-		SavedRevision_.reset();
+		return Cursor_ != 0;
 	}
-}
 
-void EditorCommandHistory::MarkSaved(CircuitDocument& document) noexcept
-{
-	EndCoalescing();
-	SavedRevision_ = CurrentRevision_;
-	document.MarkClean();
-}
+	bool EditorCommandHistory::CanRedo() const noexcept
+	{
+		return Cursor_ < Entries_.size();
+	}
 
-bool EditorCommandHistory::CanUndo() const noexcept
-{
-	return Cursor_ != 0;
-}
+	std::optional<std::string_view> EditorCommandHistory::UndoName() const noexcept
+	{
+		return CanUndo() ? std::optional<std::string_view>(Entries_[Cursor_ - 1].Name) : std::nullopt;
+	}
 
-bool EditorCommandHistory::CanRedo() const noexcept
-{
-	return Cursor_ < Entries_.size();
-}
+	std::optional<std::string_view> EditorCommandHistory::RedoName() const noexcept
+	{
+		return CanRedo() ? std::optional<std::string_view>(Entries_[Cursor_].Name) : std::nullopt;
+	}
 
-std::optional<std::string_view> EditorCommandHistory::UndoName() const noexcept
-{
-	return CanUndo() ? std::optional<std::string_view>(Entries_[Cursor_ - 1].Name) : std::nullopt;
-}
+	bool EditorCommandHistory::Undo(CircuitDocument& document)
+	{
+		if (!CanUndo())
+			return false;
 
-std::optional<std::string_view> EditorCommandHistory::RedoName() const noexcept
-{
-	return CanRedo() ? std::optional<std::string_view>(Entries_[Cursor_].Name) : std::nullopt;
-}
+		EndCoalescing();
+		const Entry& entry = Entries_[Cursor_ - 1];
+		document = entry.Before;
+		CurrentRevision_ = entry.BeforeRevision;
+		--Cursor_;
 
-bool EditorCommandHistory::Undo(CircuitDocument& document)
-{
-	if (!CanUndo())
-		return false;
+		return true;
+	}
 
-	EndCoalescing();
-	const Entry& entry = Entries_[Cursor_ - 1];
-	document = entry.Before;
-	CurrentRevision_ = entry.BeforeRevision;
-	--Cursor_;
+	bool EditorCommandHistory::Redo(CircuitDocument& document)
+	{
+		if (!CanRedo())
+			return false;
 
-	return true;
-}
+		EndCoalescing();
+		const Entry& entry = Entries_[Cursor_];
+		document = entry.After;
+		CurrentRevision_ = entry.AfterRevision;
+		++Cursor_;
 
-bool EditorCommandHistory::Redo(CircuitDocument& document)
-{
-	if (!CanRedo())
-		return false;
+		return true;
+	}
 
-	EndCoalescing();
-	const Entry& entry = Entries_[Cursor_];
-	document = entry.After;
-	CurrentRevision_ = entry.AfterRevision;
-	++Cursor_;
+	bool EditorCommandHistory::IsDirty() const noexcept
+	{
+		return !SavedRevision_.has_value() || CurrentRevision_ != *SavedRevision_;
+	}
 
-	return true;
-}
+	std::size_t EditorCommandHistory::EntryCount() const noexcept
+	{
+		return Entries_.size();
+	}
 
-bool EditorCommandHistory::IsDirty() const noexcept
-{
-	return !SavedRevision_.has_value() || CurrentRevision_ != *SavedRevision_;
-}
+	std::optional<NodeId> EditorCommandHistory::AddComponent(
+		CircuitDocument& document, const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,
+		ComponentPropertyValues propertyValues, const NodePosition position, const std::optional<ModuleId> referencedModuleId
+	)
+	{
+		CircuitDocument before = document;
+		const std::optional<NodeId> nodeId = document.CreateNode(moduleId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), position, referencedModuleId);
 
-std::size_t EditorCommandHistory::EntryCount() const noexcept
-{
-	return Entries_.size();
-}
+		if (nodeId.has_value())
+			Record("Add component", std::move(before), document);
 
-std::optional<NodeId> EditorCommandHistory::AddComponent(CircuitDocument& document, const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,
-                                                         ComponentPropertyValues propertyValues, const NodePosition position, const std::optional<ModuleId> referencedModuleId)
-{
-	CircuitDocument before = document;
-	const std::optional<NodeId> nodeId = document.CreateNode(moduleId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), position, referencedModuleId);
+		return nodeId;
+	}
 
-	if (nodeId.has_value())
-		Record("Add component", std::move(before), document);
+	DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(
+		CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds,
+		const NodePosition offset, const ComponentRegistry& componentRegistry
+	)
+	{
+		DuplicateComponentsResult result;
+		const ModuleDefinition* const module = document.FindModule(moduleId);
 
-	return nodeId;
-}
+		if (module == nullptr || nodeIds.empty())
+			return result;
 
-DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds,
-                                                                    const NodePosition offset, const ComponentRegistry& componentRegistry)
-{
-	DuplicateComponentsResult result;
-	const ModuleDefinition* const module = document.FindModule(moduleId);
+		CircuitDocument before = document;
+		std::map<NodeId, NodeId> duplicates;
 
-	if (module == nullptr || nodeIds.empty())
+		for (const NodeId nodeId : nodeIds)
+		{
+			const ComponentInstance* const component = module->Graph.FindNode(nodeId);
+			const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+
+			if (component == nullptr)
+				continue;
+
+			const NodePosition duplicatePosition{ (position == nullptr ? 0.0F : position->X) + offset.X, (position == nullptr ? 0.0F : position->Y) + offset.Y };
+			const std::optional<NodeId> duplicateId =
+				document.CreateNode(moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId());
+
+			if (duplicateId.has_value())
+			{
+				duplicates.emplace(nodeId, *duplicateId);
+				result.Nodes.push_back(*duplicateId);
+			}
+		}
+
+		for (const auto& [connectionId, connection] : module->Graph.Connections())
+		{
+			static_cast<void>(connectionId);
+			const auto source = duplicates.find(connection.SourceNodeId());
+			const auto destination = duplicates.find(connection.DestinationNodeId());
+
+			if (source == duplicates.end() || destination == duplicates.end())
+				continue;
+
+			const ConnectionCreationResult created = document.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second,
+			                                                                   connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
+
+			if (created.Succeeded())
+				result.Connections.push_back(*created.Id);
+		}
+
+		if (result.Succeeded())
+			Record(result.Nodes.size() == 1 ? "Duplicate component" : "Duplicate components", std::move(before), document);
+
 		return result;
+	}
 
-	CircuitDocument before = document;
-	std::map<NodeId, NodeId> duplicates;
-
-	for (const NodeId nodeId : nodeIds)
+	bool EditorCommandHistory::DeleteItems(
+		CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
+		const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds
+	)
 	{
-		const ComponentInstance* const component = module->Graph.FindNode(nodeId);
-		const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+		CircuitDocument before = document;
+		bool changed = false;
 
-		if (component == nullptr)
-			continue;
+		for (const ConnectionId connectionId : connectionIds)
+			changed |= document.RemoveConnection(moduleId, connectionId);
 
-		const NodePosition duplicatePosition{(position == nullptr ? 0.0F : position->X) + offset.X, (position == nullptr ? 0.0F : position->Y) + offset.Y};
-		const std::optional<NodeId> duplicateId =
-		    document.CreateNode(moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId());
+		for (const NodeId nodeId : nodeIds)
+			changed |= document.RemoveNode(moduleId, nodeId);
 
-		if (duplicateId.has_value())
+		for (const AnnotationId annotationId : annotationIds)
+			changed |= document.RemoveAnnotation(annotationId);
+
+		for (const GroupId groupId : groupIds)
+			changed |= document.RemoveGroup(groupId);
+
+		if (changed)
 		{
-			duplicates.emplace(nodeId, *duplicateId);
-			result.Nodes.push_back(*duplicateId);
-		}
-	}
-
-	for (const auto& [connectionId, connection] : module->Graph.Connections())
-	{
-		static_cast<void>(connectionId);
-		const auto source = duplicates.find(connection.SourceNodeId());
-		const auto destination = duplicates.find(connection.DestinationNodeId());
-
-		if (source == duplicates.end() || destination == duplicates.end())
-			continue;
-
-		const ConnectionCreationResult created = document.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second,
-		                                                                   connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
-
-		if (created.Succeeded())
-			result.Connections.push_back(*created.Id);
-	}
-
-	if (result.Succeeded())
-		Record(result.Nodes.size() == 1 ? "Duplicate component" : "Duplicate components", std::move(before), document);
-
-	return result;
-}
-
-bool EditorCommandHistory::DeleteItems(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
-                                       const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds)
-{
-	CircuitDocument before = document;
-	bool changed = false;
-
-	for (const ConnectionId connectionId : connectionIds)
-		changed |= document.RemoveConnection(moduleId, connectionId);
-
-	for (const NodeId nodeId : nodeIds)
-		changed |= document.RemoveNode(moduleId, nodeId);
-
-	for (const AnnotationId annotationId : annotationIds)
-		changed |= document.RemoveAnnotation(annotationId);
-
-	for (const GroupId groupId : groupIds)
-		changed |= document.RemoveGroup(groupId);
-
-	if (changed)
-	{
-		const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization"
-		                         : !nodeIds.empty()                          ? nodeIds.size() == 1 ? "Delete component" : "Delete components"
-		                         : connectionIds.size() == 1                 ? "Delete connection"
-		                                                                     : "Delete connections";
-		Record(name, std::move(before), document);
-	}
-
-	return changed;
-}
-
-bool EditorCommandHistory::DeleteModule(CircuitDocument& document, const ModuleId moduleId, const bool deleteInstances)
-{
-	CircuitDocument before = document;
-	const bool changed = deleteInstances ? document.RemoveModuleAndInstances(moduleId) : document.RemoveModule(moduleId);
-
-	if (changed)
-		Record(deleteInstances ? "Delete module and instances" : "Delete module", std::move(before), document);
-
-	return changed;
-}
-
-bool EditorCommandHistory::ReplaceModuleAndDelete(CircuitDocument& document, const ModuleId moduleId, const ModuleId replacementModuleId)
-{
-	CircuitDocument before = document;
-	const bool changed = document.ReplaceModuleInstancesAndRemove(moduleId, replacementModuleId);
-
-	if (changed)
-		Record("Replace and delete module", std::move(before), document);
-
-	return changed;
-}
-
-ConnectionCreationResult EditorCommandHistory::CreateConnection(CircuitDocument& document, const ModuleId moduleId, const NodeId sourceNodeId, PortKey sourcePortKey,
-                                                                const NodeId destinationNodeId, PortKey destinationPortKey, const int attenuation,
-                                                                const ComponentRegistry& componentRegistry)
-{
-	CircuitDocument before = document;
-	const ConnectionCreationResult result =
-	    document.CreateConnection(moduleId, sourceNodeId, std::move(sourcePortKey), destinationNodeId, std::move(destinationPortKey), attenuation, componentRegistry);
-
-	if (result.Succeeded())
-		Record("Create connection", std::move(before), document);
-
-	return result;
-}
-
-bool EditorCommandHistory::DeleteConnection(CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId)
-{
-	CircuitDocument before = document;
-	const bool changed = document.RemoveConnection(moduleId, connectionId);
-
-	if (changed)
-		Record("Delete connection", std::move(before), document);
-
-	return changed;
-}
-
-EDocumentUpdateError EditorCommandHistory::ChangeComponentProperty(CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey,
-                                                                   PropertyValue value, const ComponentRegistry& componentRegistry, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const EDocumentUpdateError error = document.SetNodeProperty(moduleId, nodeId, propertyKey, std::move(value), componentRegistry);
-
-	if (error != EDocumentUpdateError::None)
-		return error;
-
-	const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
-	const ModuleDefinition* const afterModule = document.FindModule(moduleId);
-	const ComponentInstance* const beforeNode = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindNode(nodeId);
-	const ComponentInstance* const afterNode = afterModule == nullptr ? nullptr : afterModule->Graph.FindNode(nodeId);
-	const bool changed =
-	    beforeNode != nullptr && afterNode != nullptr && (beforeNode->PropertyValues() != afterNode->PropertyValues() || beforeNode->DisplayLabel() != afterNode->DisplayLabel());
-
-	if (changed)
-		Record("Change component property", std::move(before), document, coalesce ? PropertyCoalescingKey(moduleId, nodeId, propertyKey) : std::string());
-
-	return error;
-}
-
-EDocumentUpdateError EditorCommandHistory::ChangeComponentLabel(CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, std::string displayLabel,
-                                                                const ComponentRegistry& componentRegistry, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const EDocumentUpdateError error = document.SetNodeDisplayLabel(moduleId, nodeId, std::move(displayLabel), componentRegistry);
-
-	if (error != EDocumentUpdateError::None)
-		return error;
-
-	const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
-	const ModuleDefinition* const afterModule = document.FindModule(moduleId);
-	const ComponentInstance* const beforeNode = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindNode(nodeId);
-	const ComponentInstance* const afterNode = afterModule == nullptr ? nullptr : afterModule->Graph.FindNode(nodeId);
-	const bool changed =
-	    beforeNode != nullptr && afterNode != nullptr && (beforeNode->DisplayLabel() != afterNode->DisplayLabel() || beforeNode->PropertyValues() != afterNode->PropertyValues());
-
-	if (changed)
-		Record("Change component label", std::move(before), document, coalesce ? PropertyCoalescingKey(moduleId, nodeId, "label") : std::string());
-
-	return error;
-}
-
-EDocumentUpdateError EditorCommandHistory::ChangeConnectionAttenuation(CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId, const int attenuation,
-                                                                       const bool coalesce)
-{
-	CircuitDocument before = document;
-	const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
-	const Connection* const beforeConnection = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindConnection(connectionId);
-	const EDocumentUpdateError error = document.SetConnectionAttenuation(moduleId, connectionId, attenuation);
-
-	if (error == EDocumentUpdateError::None && beforeConnection != nullptr && beforeConnection->Attenuation() != attenuation)
-		Record("Change connection attenuation", std::move(before), document, coalesce ? ConnectionCoalescingKey(moduleId, connectionId) : std::string());
-
-	return error;
-}
-
-bool EditorCommandHistory::MoveNodes(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeMove> moves, const bool coalesce)
-{
-	CircuitDocument before = document;
-	bool changed = false;
-
-	for (const NodeMove& move : moves)
-		changed |= document.SetNodePosition(moduleId, move.Id, move.Position);
-
-	if (changed)
-		Record(moves.size() == 1 ? "Move component" : "Move components", std::move(before), document, coalesce ? MoveCoalescingKey(moduleId) : std::string());
-
-	return changed;
-}
-
-std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(CircuitDocument& document, const ModuleId moduleId, std::string text, std::optional<std::string> description,
-                                                                const EditorBounds bounds)
-{
-	CircuitDocument before = document;
-	const std::optional<AnnotationId> id = document.CreateAnnotation(moduleId, std::move(text), std::move(description), bounds);
-
-	if (id.has_value())
-		Record("Add text annotation", std::move(before), document);
-
-	return id;
-}
-
-std::optional<GroupId> EditorCommandHistory::AddGroup(CircuitDocument& document, const ModuleId moduleId, std::string label, std::optional<std::string> description,
-                                                      const EditorBounds bounds, std::vector<NodeId> nodeIds)
-{
-	CircuitDocument before = document;
-	const std::optional<GroupId> id = document.CreateGroup(moduleId, std::move(label), std::move(description), bounds, std::move(nodeIds));
-
-	if (id.has_value())
-		Record("Add group frame", std::move(before), document);
-
-	return id;
-}
-
-bool EditorCommandHistory::ChangeAnnotation(CircuitDocument& document, const AnnotationId annotationId, EditorAnnotation annotation, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const bool changed = document.UpdateAnnotation(annotationId, std::move(annotation));
-
-	if (changed)
-		Record("Edit text annotation", std::move(before), document, coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
-
-	return changed;
-}
-
-bool EditorCommandHistory::ChangeGroup(CircuitDocument& document, const GroupId groupId, EditorGroupMetadata group, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const bool changed = document.UpdateGroup(groupId, std::move(group));
-
-	if (changed)
-		Record("Edit group frame", std::move(before), document, coalesce ? GroupCoalescingKey(groupId) : std::string());
-
-	return changed;
-}
-
-bool EditorCommandHistory::MoveAnnotation(CircuitDocument& document, const AnnotationId annotationId, const EditorBounds bounds, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const bool changed = document.SetAnnotationBounds(annotationId, bounds);
-
-	if (changed)
-		Record("Move text annotation", std::move(before), document, coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
-
-	return changed;
-}
-
-bool EditorCommandHistory::ChangeGroupBounds(CircuitDocument& document, const GroupId groupId, const EditorBounds bounds, const bool moveContents, const bool coalesce)
-{
-	CircuitDocument before = document;
-	const bool changed = document.SetGroupBounds(groupId, bounds, moveContents);
-
-	if (changed)
-		Record(moveContents ? "Move group frame" : "Resize group frame", std::move(before), document, coalesce ? GroupCoalescingKey(groupId) : std::string());
-
-	return changed;
-}
-
-ModuleExtractionResult EditorCommandHistory::CreateModuleFromSelection(CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
-                                                                       ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry)
-{
-	CircuitDocument before = document;
-	ModuleExtractionResult result = document.CreateModuleFromSelection(ownerModuleId, selectedNodeIds, std::move(configuration), componentRegistry);
-
-	if (result.Succeeded())
-		Record("Create module from selection", std::move(before), document);
-
-	return result;
-}
-
-void EditorCommandHistory::EndCoalescing() noexcept
-{
-	ActiveCoalescingKey_.clear();
-}
-
-void EditorCommandHistory::Record(std::string name, CircuitDocument before, const CircuitDocument& after, std::string coalescingKey)
-{
-	const bool extendActiveCommand =
-	    !coalescingKey.empty() && ActiveCoalescingKey_ == coalescingKey && Cursor_ == Entries_.size() && Cursor_ != 0 && Entries_[Cursor_ - 1].CoalescingKey == coalescingKey;
-
-	if (extendActiveCommand)
-	{
-		Entries_[Cursor_ - 1].Name = std::move(name);
-		Entries_[Cursor_ - 1].After = after;
-
-		if (Entries_[Cursor_ - 1].Before.HasSameContents(after))
-		{
-			CurrentRevision_ = Entries_[Cursor_ - 1].BeforeRevision;
-			Entries_.pop_back();
-			--Cursor_;
-			ActiveCoalescingKey_.clear();
+			const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization" : !nodeIds.empty() ? nodeIds.size() == 1 ? "Delete component" : "Delete components" : connectionIds.size() == 1 ? "Delete connection" : "Delete connections";
+			Record(name, std::move(before), document);
 		}
 
-		return;
+		return changed;
 	}
 
-	if (Cursor_ < Entries_.size())
-		Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_), Entries_.end());
+	bool EditorCommandHistory::DeleteModule(CircuitDocument& document, const ModuleId moduleId, const bool deleteInstances)
+	{
+		CircuitDocument before = document;
+		const bool changed = deleteInstances ? document.RemoveModuleAndInstances(moduleId) : document.RemoveModule(moduleId);
 
-	if (NextRevision_ == std::numeric_limits<std::uint64_t>::max())
-		throw std::overflow_error("Editor command revision space exhausted");
+		if (changed)
+			Record(deleteInstances ? "Delete module and instances" : "Delete module", std::move(before), document);
 
-	const std::uint64_t afterRevision = NextRevision_++;
-	Entries_.push_back(Entry{std::move(name), std::move(before), after, CurrentRevision_, afterRevision, coalescingKey});
-	Cursor_ = Entries_.size();
-	CurrentRevision_ = afterRevision;
-	ActiveCoalescingKey_ = std::move(coalescingKey);
-}
+		return changed;
+	}
 
-std::string EditorCommandHistory::PropertyCoalescingKey(const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey)
-{
-	return "property:" + std::to_string(moduleId.Value()) + ":" + std::to_string(nodeId.Value()) + ":" + std::string(propertyKey);
-}
+	bool EditorCommandHistory::ReplaceModuleAndDelete(CircuitDocument& document, const ModuleId moduleId, const ModuleId replacementModuleId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.ReplaceModuleInstancesAndRemove(moduleId, replacementModuleId);
 
-std::string EditorCommandHistory::ConnectionCoalescingKey(const ModuleId moduleId, const ConnectionId connectionId)
-{
-	return "attenuation:" + std::to_string(moduleId.Value()) + ":" + std::to_string(connectionId.Value());
-}
+		if (changed)
+			Record("Replace and delete module", std::move(before), document);
 
-std::string EditorCommandHistory::MoveCoalescingKey(const ModuleId moduleId)
-{
-	return "move:" + std::to_string(moduleId.Value());
-}
+		return changed;
+	}
 
-std::string EditorCommandHistory::AnnotationCoalescingKey(const AnnotationId annotationId)
-{
-	return "annotation:" + std::to_string(annotationId.Value());
-}
+	ConnectionCreationResult EditorCommandHistory::CreateConnection(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId sourceNodeId, PortKey sourcePortKey,
+		const NodeId destinationNodeId, PortKey destinationPortKey, const int attenuation,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		const ConnectionCreationResult result =
+			document.CreateConnection(moduleId, sourceNodeId, std::move(sourcePortKey), destinationNodeId, std::move(destinationPortKey), attenuation, componentRegistry);
 
-std::string EditorCommandHistory::GroupCoalescingKey(const GroupId groupId)
-{
-	return "group:" + std::to_string(groupId.Value());
-}
+		if (result.Succeeded())
+			Record("Create connection", std::move(before), document);
+
+		return result;
+	}
+
+	bool EditorCommandHistory::DeleteConnection(CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.RemoveConnection(moduleId, connectionId);
+
+		if (changed)
+			Record("Delete connection", std::move(before), document);
+
+		return changed;
+	}
+
+	EDocumentUpdateError EditorCommandHistory::ChangeComponentProperty(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey,
+		PropertyValue value, const ComponentRegistry& componentRegistry, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		const EDocumentUpdateError error = document.SetNodeProperty(moduleId, nodeId, propertyKey, std::move(value), componentRegistry);
+
+		if (error != EDocumentUpdateError::None)
+			return error;
+
+		const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
+		const ModuleDefinition* const afterModule = document.FindModule(moduleId);
+		const ComponentInstance* const beforeNode = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindNode(nodeId);
+		const ComponentInstance* const afterNode = afterModule == nullptr ? nullptr : afterModule->Graph.FindNode(nodeId);
+		const bool changed =
+			beforeNode != nullptr && afterNode != nullptr && (beforeNode->PropertyValues() != afterNode->PropertyValues() || beforeNode->DisplayLabel() != afterNode->DisplayLabel());
+
+		if (changed)
+			Record("Change component property", std::move(before), document, coalesce ? PropertyCoalescingKey(moduleId, nodeId, propertyKey) : std::string());
+
+		return error;
+	}
+
+	EDocumentUpdateError EditorCommandHistory::ChangeComponentLabel(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, std::string displayLabel,
+		const ComponentRegistry& componentRegistry, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		const EDocumentUpdateError error = document.SetNodeDisplayLabel(moduleId, nodeId, std::move(displayLabel), componentRegistry);
+
+		if (error != EDocumentUpdateError::None)
+			return error;
+
+		const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
+		const ModuleDefinition* const afterModule = document.FindModule(moduleId);
+		const ComponentInstance* const beforeNode = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindNode(nodeId);
+		const ComponentInstance* const afterNode = afterModule == nullptr ? nullptr : afterModule->Graph.FindNode(nodeId);
+		const bool changed =
+			beforeNode != nullptr && afterNode != nullptr && (beforeNode->DisplayLabel() != afterNode->DisplayLabel() || beforeNode->PropertyValues() != afterNode->PropertyValues());
+
+		if (changed)
+			Record("Change component label", std::move(before), document, coalesce ? PropertyCoalescingKey(moduleId, nodeId, "label") : std::string());
+
+		return error;
+	}
+
+	EDocumentUpdateError EditorCommandHistory::ChangeConnectionAttenuation(
+		CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId, const int attenuation,
+		const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
+		const Connection* const beforeConnection = beforeModule == nullptr ? nullptr : beforeModule->Graph.FindConnection(connectionId);
+		const EDocumentUpdateError error = document.SetConnectionAttenuation(moduleId, connectionId, attenuation);
+
+		if (error == EDocumentUpdateError::None && beforeConnection != nullptr && beforeConnection->Attenuation() != attenuation)
+			Record("Change connection attenuation", std::move(before), document, coalesce ? ConnectionCoalescingKey(moduleId, connectionId) : std::string());
+
+		return error;
+	}
+
+	bool EditorCommandHistory::MoveNodes(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeMove> moves, const bool coalesce)
+	{
+		CircuitDocument before = document;
+		bool changed = false;
+
+		for (const NodeMove& move : moves)
+			changed |= document.SetNodePosition(moduleId, move.Id, move.Position);
+
+		if (changed)
+			Record(moves.size() == 1 ? "Move component" : "Move components", std::move(before), document, coalesce ? MoveCoalescingKey(moduleId) : std::string());
+
+		return changed;
+	}
+
+	std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(
+		CircuitDocument& document, const ModuleId moduleId, std::string text, std::optional<std::string> description,
+		const EditorBounds bounds
+	)
+	{
+		CircuitDocument before = document;
+		const std::optional<AnnotationId> id = document.CreateAnnotation(moduleId, std::move(text), std::move(description), bounds);
+
+		if (id.has_value())
+			Record("Add text annotation", std::move(before), document);
+
+		return id;
+	}
+
+	std::optional<GroupId> EditorCommandHistory::AddGroup(
+		CircuitDocument& document, const ModuleId moduleId, std::string label, std::optional<std::string> description,
+		const EditorBounds bounds, std::vector<NodeId> nodeIds
+	)
+	{
+		CircuitDocument before = document;
+		const std::optional<GroupId> id = document.CreateGroup(moduleId, std::move(label), std::move(description), bounds, std::move(nodeIds));
+
+		if (id.has_value())
+			Record("Add group frame", std::move(before), document);
+
+		return id;
+	}
+
+	bool EditorCommandHistory::ChangeAnnotation(CircuitDocument& document, const AnnotationId annotationId, EditorAnnotation annotation, const bool coalesce)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.UpdateAnnotation(annotationId, std::move(annotation));
+
+		if (changed)
+			Record("Edit text annotation", std::move(before), document, coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::ChangeGroup(CircuitDocument& document, const GroupId groupId, EditorGroupMetadata group, const bool coalesce)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.UpdateGroup(groupId, std::move(group));
+
+		if (changed)
+			Record("Edit group frame", std::move(before), document, coalesce ? GroupCoalescingKey(groupId) : std::string());
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::MoveAnnotation(CircuitDocument& document, const AnnotationId annotationId, const EditorBounds bounds, const bool coalesce)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.SetAnnotationBounds(annotationId, bounds);
+
+		if (changed)
+			Record("Move text annotation", std::move(before), document, coalesce ? AnnotationCoalescingKey(annotationId) : std::string());
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::ChangeGroupBounds(CircuitDocument& document, const GroupId groupId, const EditorBounds bounds, const bool moveContents, const bool coalesce)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.SetGroupBounds(groupId, bounds, moveContents);
+
+		if (changed)
+			Record(moveContents ? "Move group frame" : "Resize group frame", std::move(before), document, coalesce ? GroupCoalescingKey(groupId) : std::string());
+
+		return changed;
+	}
+
+	ModuleExtractionResult EditorCommandHistory::CreateModuleFromSelection(
+		CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
+		ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		ModuleExtractionResult result = document.CreateModuleFromSelection(ownerModuleId, selectedNodeIds, std::move(configuration), componentRegistry);
+
+		if (result.Succeeded())
+			Record("Create module from selection", std::move(before), document);
+
+		return result;
+	}
+
+	void EditorCommandHistory::EndCoalescing() noexcept
+	{
+		ActiveCoalescingKey_.clear();
+	}
+
+	void EditorCommandHistory::Record(std::string name, CircuitDocument before, const CircuitDocument& after, std::string coalescingKey)
+	{
+		const bool extendActiveCommand =
+			!coalescingKey.empty() && ActiveCoalescingKey_ == coalescingKey && Cursor_ == Entries_.size() && Cursor_ != 0 && Entries_[Cursor_ - 1].CoalescingKey == coalescingKey;
+
+		if (extendActiveCommand)
+		{
+			Entries_[Cursor_ - 1].Name = std::move(name);
+			Entries_[Cursor_ - 1].After = after;
+
+			if (Entries_[Cursor_ - 1].Before.HasSameContents(after))
+			{
+				CurrentRevision_ = Entries_[Cursor_ - 1].BeforeRevision;
+				Entries_.pop_back();
+				--Cursor_;
+				ActiveCoalescingKey_.clear();
+			}
+
+			return;
+		}
+
+		if (Cursor_ < Entries_.size())
+			Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_), Entries_.end());
+
+		if (NextRevision_ == std::numeric_limits<std::uint64_t>::max())
+			throw std::overflow_error("Editor command revision space exhausted");
+
+		const std::uint64_t afterRevision = NextRevision_++;
+		Entries_.push_back(Entry{ std::move(name), std::move(before), after, CurrentRevision_, afterRevision, coalescingKey });
+		Cursor_ = Entries_.size();
+		CurrentRevision_ = afterRevision;
+		ActiveCoalescingKey_ = std::move(coalescingKey);
+	}
+
+	std::string EditorCommandHistory::PropertyCoalescingKey(const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey)
+	{
+		return "property:" + std::to_string(moduleId.Value()) + ":" + std::to_string(nodeId.Value()) + ":" + std::string(propertyKey);
+	}
+
+	std::string EditorCommandHistory::ConnectionCoalescingKey(const ModuleId moduleId, const ConnectionId connectionId)
+	{
+		return "attenuation:" + std::to_string(moduleId.Value()) + ":" + std::to_string(connectionId.Value());
+	}
+
+	std::string EditorCommandHistory::MoveCoalescingKey(const ModuleId moduleId)
+	{
+		return "move:" + std::to_string(moduleId.Value());
+	}
+
+	std::string EditorCommandHistory::AnnotationCoalescingKey(const AnnotationId annotationId)
+	{
+		return "annotation:" + std::to_string(annotationId.Value());
+	}
+
+	std::string EditorCommandHistory::GroupCoalescingKey(const GroupId groupId)
+	{
+		return "group:" + std::to_string(groupId.Value());
+	}
 }

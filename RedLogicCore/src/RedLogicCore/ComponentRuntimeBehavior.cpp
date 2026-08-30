@@ -29,4 +29,9 @@ namespace RedLogic
     {
         return std::nullopt;
     }
+
+    bool IComponentRuntimeBehavior::IsPassiveSignalProbe() const noexcept
+    {
+        return false;
+    }
 }

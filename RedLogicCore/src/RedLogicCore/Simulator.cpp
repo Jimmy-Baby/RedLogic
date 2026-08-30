@@ -15,9 +15,9 @@ namespace RedLogic
     }
 
     Simulator::Simulator(CompiledCircuit circuit, const std::size_t maximumWorkPerTick,
-        const std::size_t maximumQueuedEvents)
+        const std::size_t maximumQueuedEvents, const std::size_t maximumProbeHistoryRecords)
         : Circuit_(std::move(circuit)), MaximumWorkPerTick_(maximumWorkPerTick),
-        MaximumQueuedEvents_(maximumQueuedEvents)
+        MaximumQueuedEvents_(maximumQueuedEvents), MaximumProbeHistoryRecords_(maximumProbeHistoryRecords)
     {
         if (MaximumWorkPerTick_ == 0)
         {
@@ -27,6 +27,11 @@ namespace RedLogic
         if (MaximumQueuedEvents_ == 0)
         {
             throw std::invalid_argument("Simulation event queue limit must be greater than zero");
+        }
+
+        if (MaximumProbeHistoryRecords_ == 0)
+        {
+            throw std::invalid_argument("Probe history limit must be greater than zero");
         }
 
         InputSignals_.assign(Circuit_.Inputs_.size(), SignalStrength(0));
@@ -41,6 +46,12 @@ namespace RedLogic
         for (const CompiledCircuit::Component& component : Circuit_.Components_)
         {
             EventGenerations_.emplace_back(component.EventChannelCount, 0);
+
+            if (component.Behavior->IsPassiveSignalProbe())
+            {
+                ProbePaths_.push_back(component.Path);
+                ProbeHistories_.try_emplace(component.Path);
+            }
         }
     }
 
@@ -59,6 +70,12 @@ namespace RedLogic
         std::fill(OutputSignals_.begin(), OutputSignals_.end(), SignalStrength(0));
         std::fill(ComponentDirty_.begin(), ComponentDirty_.end(), false);
 
+        for (auto& [path, history] : ProbeHistories_)
+        {
+            static_cast<void>(path);
+            history.clear();
+        }
+
         for (std::vector<EventGeneration>& generations : EventGenerations_)
         {
             std::fill(generations.begin(), generations.end(), 0);
@@ -72,7 +89,14 @@ namespace RedLogic
 
         for (RuntimeComponentIndex component = 0; component < Circuit_.Components_.size(); ++component)
         {
-            MarkComponentDirty(component);
+            if (Circuit_.Components_[component].Behavior->IsPassiveSignalProbe())
+            {
+                RecordProbeInput(component, SignalStrength(0));
+            }
+            else
+            {
+                MarkComponentDirty(component);
+            }
         }
 
         return SettleCurrentTick();
@@ -140,6 +164,11 @@ namespace RedLogic
     std::size_t Simulator::MaximumQueuedEvents() const noexcept
     {
         return MaximumQueuedEvents_;
+    }
+
+    std::size_t Simulator::MaximumProbeHistoryRecords() const noexcept
+    {
+        return MaximumProbeHistoryRecords_;
     }
 
     std::size_t Simulator::PendingEventCount() const noexcept
@@ -410,6 +439,58 @@ namespace RedLogic
         ResolveInput(runtimeConnection.DestinationInput);
 
         return SettleCurrentTick();
+    }
+
+    std::span<const RuntimePath> Simulator::ProbePaths() const noexcept
+    {
+        return ProbePaths_;
+    }
+
+    std::span<const SignalChangeRecord> Simulator::ProbeHistory(const NodeId nodeId) const noexcept
+    {
+        const auto component = Circuit_.ComponentLookup_.find(nodeId);
+
+        if (component == Circuit_.ComponentLookup_.end())
+        {
+            return {};
+        }
+
+        return ProbeHistory(Circuit_.Components_[component->second].Path);
+    }
+
+    std::span<const SignalChangeRecord> Simulator::ProbeHistory(const RuntimePath& path) const noexcept
+    {
+        const auto history = ProbeHistories_.find(path);
+
+        return history == ProbeHistories_.end()
+            ? std::span<const SignalChangeRecord>() : std::span<const SignalChangeRecord>(history->second);
+    }
+
+    void Simulator::ClearProbeHistory()
+    {
+        for (const RuntimePath& path : ProbePaths_)
+        {
+            static_cast<void>(ClearProbeHistory(path));
+        }
+    }
+
+    bool Simulator::ClearProbeHistory(const RuntimePath& path)
+    {
+        const auto history = ProbeHistories_.find(path);
+        const auto component = Circuit_.PathComponentLookup_.find(path);
+
+        if (history == ProbeHistories_.end() || component == Circuit_.PathComponentLookup_.end())
+        {
+            return false;
+        }
+
+        history->second.clear();
+        const CompiledCircuit::Component& runtimeComponent = Circuit_.Components_[component->second];
+        const SignalStrength currentValue = runtimeComponent.InputCount == 0 ? SignalStrength(0)
+            : InputSignals_[runtimeComponent.FirstInput];
+        RecordProbeInput(component->second, currentValue);
+
+        return true;
     }
 
     std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId,
@@ -897,7 +978,41 @@ namespace RedLogic
         }
 
         InputSignals_[input] = resolved;
-        MarkComponentDirty(Circuit_.Inputs_[input].Component);
+        const RuntimeComponentIndex component = Circuit_.Inputs_[input].Component;
+
+        if (Circuit_.Components_[component].Behavior->IsPassiveSignalProbe())
+        {
+            RecordProbeInput(component, resolved);
+
+            return;
+        }
+
+        MarkComponentDirty(component);
+    }
+
+    void Simulator::RecordProbeInput(const RuntimeComponentIndex component, const SignalStrength value)
+    {
+        const RuntimePath& path = Circuit_.Components_[component].Path;
+        const auto historyIterator = ProbeHistories_.find(path);
+
+        if (historyIterator == ProbeHistories_.end())
+        {
+            return;
+        }
+
+        std::vector<SignalChangeRecord>& history = historyIterator->second;
+
+        if (!history.empty() && history.back().Value == value)
+        {
+            return;
+        }
+
+        if (history.size() == MaximumProbeHistoryRecords_)
+        {
+            history.erase(history.begin());
+        }
+
+        history.push_back({ CurrentTick_, value });
     }
 
     bool Simulator::IsCurrent(const SimulationEvent& event) const noexcept

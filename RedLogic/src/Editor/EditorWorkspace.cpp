@@ -317,7 +317,8 @@ namespace RedLogic
             EditorDiagnostics_, Simulator_.get());
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + diagnosticsWidth, workspaceOrigin.y + upperHeight
             + metrics.SplitterThickness));
-        SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight));
+        SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight), Document_,
+            Simulator_.get());
         ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
         const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
         const std::string_view moduleName = activeModule == nullptr ? "missing module" : activeModule->Name;
@@ -710,6 +711,11 @@ namespace RedLogic
 
             ImGui::Separator();
 
+            if (ImGui::MenuItem("Open probe example"))
+            {
+                RequestFileAction(EPendingFileAction::OpenProbeExample);
+            }
+
             if (ImGui::MenuItem("Open visual showcase"))
             {
                 RequestFileAction(EPendingFileAction::OpenVisualShowcase);
@@ -746,6 +752,11 @@ namespace RedLogic
             }
 
             ImGui::Separator();
+            if (ImGui::MenuItem("Create Module from Selection..."))
+            {
+                NodeCanvas_.RequestCreateModuleFromSelection();
+            }
+
             deleteRequested = ImGui::MenuItem("Delete", "Del");
             ImGui::EndMenu();
         }
@@ -921,6 +932,11 @@ namespace RedLogic
             break;
         case EPendingFileAction::OpenRecent:
             OpenProject(path);
+            break;
+        case EPendingFileAction::OpenProbeExample:
+            ProjectPath_.reset();
+            ClearEditorDiagnostics();
+            ReplaceDocument(CreateProbeExampleDocument());
             break;
         case EPendingFileAction::OpenVisualShowcase:
             ProjectPath_.reset();

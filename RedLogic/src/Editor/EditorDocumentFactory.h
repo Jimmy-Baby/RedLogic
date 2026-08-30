@@ -6,5 +6,6 @@ namespace RedLogic
 {
     [[nodiscard]] CircuitDocument CreateNewCircuitDocument();
     [[nodiscard]] CircuitDocument CreateStartupCircuitDocument();
+    [[nodiscard]] CircuitDocument CreateProbeExampleDocument();
     [[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
 }

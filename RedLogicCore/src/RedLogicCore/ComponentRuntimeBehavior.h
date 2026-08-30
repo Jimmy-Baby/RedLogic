@@ -65,6 +65,7 @@ namespace RedLogic
             EComponentUserAction action);
         [[nodiscard]] virtual std::optional<bool> PoweredState() const noexcept;
         [[nodiscard]] virtual std::optional<PendingTransitionState> PendingTransition() const noexcept;
+        [[nodiscard]] virtual bool IsPassiveSignalProbe() const noexcept;
     };
 
     using ComponentRuntimeBehaviorFactory = std::function<std::unique_ptr<IComponentRuntimeBehavior>(

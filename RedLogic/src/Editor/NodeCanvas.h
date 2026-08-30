@@ -25,6 +25,7 @@ namespace RedLogic
     public:
         void BeginPlacement(ComponentTypeId typeId);
         void BeginModulePlacement(ModuleId moduleId);
+        void RequestCreateModuleFromSelection() noexcept;
         void OnActiveModuleChanged() noexcept;
         void OnDocumentStateRestored(bool frameRoot = false) noexcept;
         void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document,
@@ -42,6 +43,10 @@ namespace RedLogic
             const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory);
         void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory,
             EditorIdRegistry& editorIds);
+        void PrepareModuleCreation(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+            const EditorIdRegistry& editorIds);
+        void RenderModuleCreationModal(CircuitDocument& document, const ComponentRegistry& componentRegistry,
+            EditorCommandHistory& commandHistory);
         void HandleConnectionInteraction(CircuitDocument& document, const ComponentRegistry& componentRegistry,
             EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
         void ShowConnectionError(std::string_view reason);
@@ -78,12 +83,22 @@ namespace RedLogic
             bool Initialized = false;
         };
 
+        struct PendingModuleCreation final
+        {
+            std::vector<NodeId> Nodes;
+            std::string Name;
+            std::vector<std::string> Inputs;
+            std::vector<std::string> Outputs;
+        };
+
         std::optional<ComponentTypeId> PlacementTypeId_;
         std::optional<ModuleId> PlacementModuleId_;
         std::optional<ModuleId> OpenModuleRequest_;
         std::optional<NodePosition> ContextMenuPosition_;
         std::optional<NodeId> PendingSelectionNode_;
+        std::optional<PendingModuleCreation> PendingModuleCreation_;
         std::string ConnectionFeedback_;
+        std::string ModuleCreationError_;
         double ConnectionFeedbackExpiresAt_ = 0.0;
         ModuleId ActiveModuleId_;
         std::map<NodeId, NodePresentationState> NodePresentationStates_;
@@ -97,5 +112,7 @@ namespace RedLogic
         std::uint64_t PresentationRevision_ = 0;
         bool ForcePositionReload_ = false;
         bool FrameRootOnNextRender_ = false;
+        bool CreateModuleRequested_ = false;
+        bool OpenModuleCreationModal_ = false;
     };
 }

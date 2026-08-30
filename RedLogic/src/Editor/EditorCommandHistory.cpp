@@ -303,6 +303,22 @@ namespace RedLogic
         return changed;
     }
 
+    ModuleExtractionResult EditorCommandHistory::CreateModuleFromSelection(CircuitDocument& document,
+        const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
+        ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry)
+    {
+        CircuitDocument before = document;
+        ModuleExtractionResult result = document.CreateModuleFromSelection(ownerModuleId,
+            selectedNodeIds, std::move(configuration), componentRegistry);
+
+        if (result.Succeeded())
+        {
+            Record("Create module from selection", std::move(before), document);
+        }
+
+        return result;
+    }
+
     void EditorCommandHistory::EndCoalescing() noexcept
     {
         ActiveCoalescingKey_.clear();

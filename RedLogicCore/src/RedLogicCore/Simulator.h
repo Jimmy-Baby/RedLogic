@@ -7,7 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace RedLogic
@@ -43,15 +45,25 @@ namespace RedLogic
         [[nodiscard]] bool Succeeded() const noexcept;
     };
 
+    struct SignalChangeRecord final
+    {
+        SimulationTick Tick;
+        SignalStrength Value { 0 };
+
+        auto operator<=>(const SignalChangeRecord&) const = default;
+    };
+
     class Simulator final
     {
     public:
         static constexpr std::size_t KDefaultMaximumWorkPerTick = 100'000;
         static constexpr std::size_t KDefaultMaximumQueuedEvents = 100'000;
+        static constexpr std::size_t KDefaultMaximumProbeHistoryRecords = 4'096;
 
         explicit Simulator(CompiledCircuit circuit,
             std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick,
-            std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents);
+            std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents,
+            std::size_t maximumProbeHistoryRecords = KDefaultMaximumProbeHistoryRecords);
 
         [[nodiscard]] SimulationResult Reset();
         [[nodiscard]] SimulationResult AdvanceOneTick();
@@ -60,6 +72,7 @@ namespace RedLogic
         [[nodiscard]] ESimulationStatus Status() const noexcept;
         [[nodiscard]] std::size_t MaximumWorkPerTick() const noexcept;
         [[nodiscard]] std::size_t MaximumQueuedEvents() const noexcept;
+        [[nodiscard]] std::size_t MaximumProbeHistoryRecords() const noexcept;
         [[nodiscard]] std::size_t PendingEventCount() const noexcept;
         [[nodiscard]] SimulationMetrics Metrics() const noexcept;
         [[nodiscard]] const SimulationDiagnostics& Diagnostics() const noexcept;
@@ -85,6 +98,12 @@ namespace RedLogic
         [[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
         [[nodiscard]] SimulationResult SetConnectionAttenuation(const RuntimeConnectionPath& path,
             int attenuation);
+
+        [[nodiscard]] std::span<const RuntimePath> ProbePaths() const noexcept;
+        [[nodiscard]] std::span<const SignalChangeRecord> ProbeHistory(NodeId nodeId) const noexcept;
+        [[nodiscard]] std::span<const SignalChangeRecord> ProbeHistory(const RuntimePath& path) const noexcept;
+        void ClearProbeHistory();
+        [[nodiscard]] bool ClearProbeHistory(const RuntimePath& path);
 
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
         [[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(const RuntimePath& path,
@@ -115,6 +134,7 @@ namespace RedLogic
         void ReportFailure(ESimulationStatus status, SimulationDiagnostic diagnostic);
         void MarkComponentDirty(RuntimeComponentIndex component);
         void ResolveInput(CompiledCircuit::RuntimePortIndex input);
+        void RecordProbeInput(RuntimeComponentIndex component, SignalStrength value);
         [[nodiscard]] bool IsCurrent(const SimulationEvent& event) const noexcept;
         [[nodiscard]] bool IsValidEventTarget(const SimulationEvent& event) const noexcept;
         [[nodiscard]] SimulationResult Result(ESimulationStatus status) const noexcept;
@@ -142,9 +162,12 @@ namespace RedLogic
         ESimulationStatus Status_ = ESimulationStatus::Stable;
         std::size_t MaximumWorkPerTick_ = KDefaultMaximumWorkPerTick;
         std::size_t MaximumQueuedEvents_ = KDefaultMaximumQueuedEvents;
+        std::size_t MaximumProbeHistoryRecords_ = KDefaultMaximumProbeHistoryRecords;
         std::size_t WorkPerformed_ = 0;
         std::size_t ProcessedEventCount_ = 0;
         std::optional<NodeId> LastChangedNode_;
         SimulationDiagnostics Diagnostics_;
+        std::vector<RuntimePath> ProbePaths_;
+        std::map<RuntimePath, std::vector<SignalChangeRecord>> ProbeHistories_;
     };
 }

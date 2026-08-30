@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <ImNodes.h>
 
 namespace
@@ -500,6 +501,11 @@ namespace RedLogic
         PlacementModuleId_ = moduleId;
     }
 
+    void NodeCanvas::RequestCreateModuleFromSelection() noexcept
+    {
+        CreateModuleRequested_ = true;
+    }
+
     void NodeCanvas::OnActiveModuleChanged() noexcept
     {
         OnDocumentStateRestored(true);
@@ -512,6 +518,10 @@ namespace RedLogic
         OpenModuleRequest_.reset();
         ContextMenuPosition_.reset();
         PendingSelectionNode_.reset();
+        PendingModuleCreation_.reset();
+        ModuleCreationError_.clear();
+        CreateModuleRequested_ = false;
+        OpenModuleCreationModal_ = false;
         NodePresentationStates_.clear();
         ConnectionPresentationStates_.clear();
         ForcePositionReload_ = true;
@@ -708,6 +718,12 @@ namespace RedLogic
 
         ImNodes::EndNodeEditor();
         ForcePositionReload_ = false;
+
+        if (CreateModuleRequested_)
+        {
+            CreateModuleRequested_ = false;
+            PrepareModuleCreation(document, componentRegistry, editorIds);
+        }
 
         const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
         const ImVec2 canvasMaximum = ImGui::GetItemRectMax();
@@ -945,6 +961,7 @@ namespace RedLogic
         }
 
         RenderConnectionFeedback(canvasMinimum, canvasMaximum);
+        RenderModuleCreationModal(document, componentRegistry, commandHistory);
 
         ImGui::EndChild();
     }
@@ -1029,6 +1046,178 @@ namespace RedLogic
 
         static_cast<void>(commandHistory.DeleteItems(document, ActiveModuleId_, NodeIdsScratch_,
             ConnectionIdsScratch_));
+    }
+
+    void NodeCanvas::PrepareModuleCreation(CircuitDocument& document,
+        const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds)
+    {
+        const int selectedNodeCount = ImNodes::NumSelectedNodes();
+        SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(selectedNodeCount));
+
+        if (!SelectedNodeIdsScratch_.empty())
+        {
+            ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+        }
+
+        NodeIdsScratch_.clear();
+        NodeIdsScratch_.reserve(SelectedNodeIdsScratch_.size());
+
+        for (const int editorNodeId : SelectedNodeIdsScratch_)
+        {
+            const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+
+            if (nodeId.has_value())
+            {
+                NodeIdsScratch_.push_back(*nodeId);
+            }
+        }
+
+        const ModuleExtractionAnalysis analysis = document.AnalyzeModuleSelection(ActiveModuleId_,
+            NodeIdsScratch_, componentRegistry);
+
+        if (!analysis.Succeeded())
+        {
+            ShowConnectionError(analysis.Explanation);
+
+            return;
+        }
+
+        PendingModuleCreation pending;
+        pending.Nodes = NodeIdsScratch_;
+        pending.Name = analysis.Preview->SuggestedName;
+        pending.Inputs.reserve(analysis.Preview->SuggestedInputs.size());
+        pending.Outputs.reserve(analysis.Preview->SuggestedOutputs.size());
+
+        for (const PortKey& port : analysis.Preview->SuggestedInputs)
+        {
+            pending.Inputs.push_back(port.Value());
+        }
+
+        for (const PortKey& port : analysis.Preview->SuggestedOutputs)
+        {
+            pending.Outputs.push_back(port.Value());
+        }
+
+        PendingModuleCreation_ = std::move(pending);
+        ModuleCreationError_.clear();
+        OpenModuleCreationModal_ = true;
+    }
+
+    void NodeCanvas::RenderModuleCreationModal(CircuitDocument& document,
+        const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory)
+    {
+        if (OpenModuleCreationModal_)
+        {
+            ImGui::OpenPopup("Create Module from Selection");
+            OpenModuleCreationModal_ = false;
+        }
+
+        if (!ImGui::BeginPopupModal("Create Module from Selection", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            return;
+        }
+
+        if (!PendingModuleCreation_.has_value())
+        {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+
+            return;
+        }
+
+        PendingModuleCreation& pending = *PendingModuleCreation_;
+        ImGui::TextWrapped("Create one shared module definition and replace the selected circuitry with an instance.");
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(360.0F);
+        ImGui::InputText("Module name", &pending.Name);
+
+        if (!pending.Inputs.empty())
+        {
+            ImGui::SeparatorText("Inputs");
+
+            for (std::size_t index = 0; index < pending.Inputs.size(); ++index)
+            {
+                ImGui::PushID(static_cast<int>(index));
+                ImGui::SetNextItemWidth(360.0F);
+                ImGui::InputText("##InputName", &pending.Inputs[index]);
+                ImGui::SameLine();
+                ImGui::TextDisabled("Input %zu", index + 1);
+                ImGui::PopID();
+            }
+        }
+
+        if (!pending.Outputs.empty())
+        {
+            ImGui::SeparatorText("Outputs");
+
+            for (std::size_t index = 0; index < pending.Outputs.size(); ++index)
+            {
+                ImGui::PushID(static_cast<int>(pending.Inputs.size() + index));
+                ImGui::SetNextItemWidth(360.0F);
+                ImGui::InputText("##OutputName", &pending.Outputs[index]);
+                ImGui::SameLine();
+                ImGui::TextDisabled("Output %zu", index + 1);
+                ImGui::PopID();
+            }
+        }
+
+        if (!ModuleCreationError_.empty())
+        {
+            ImGui::Spacing();
+            ImGui::TextColored(EditorTheme::Colors().Error, "%s", ModuleCreationError_.c_str());
+        }
+
+        ImGui::Spacing();
+
+        if (ImGui::Button("Create", ImVec2(100.0F, 0.0F)))
+        {
+            ModuleExtractionConfiguration configuration;
+            configuration.Name = pending.Name;
+            configuration.Inputs.reserve(pending.Inputs.size());
+            configuration.Outputs.reserve(pending.Outputs.size());
+
+            for (const std::string& input : pending.Inputs)
+            {
+                configuration.Inputs.emplace_back(input);
+            }
+
+            for (const std::string& output : pending.Outputs)
+            {
+                configuration.Outputs.emplace_back(output);
+            }
+
+            const ModuleExtractionResult result = commandHistory.CreateModuleFromSelection(document,
+                ActiveModuleId_, pending.Nodes, std::move(configuration), componentRegistry);
+
+            if (result.Succeeded())
+            {
+                ImNodes::ClearNodeSelection();
+                ImNodes::ClearLinkSelection();
+                PendingSelectionNode_ = result.InstanceNode;
+                PendingModuleCreation_.reset();
+                ModuleCreationError_.clear();
+                NodePresentationStates_.clear();
+                ConnectionPresentationStates_.clear();
+                ForcePositionReload_ = true;
+                ImGui::CloseCurrentPopup();
+            }
+            else
+            {
+                ModuleCreationError_ = result.Explanation;
+            }
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+        {
+            PendingModuleCreation_.reset();
+            ModuleCreationError_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
     }
 
     void NodeCanvas::HandleConnectionInteraction(CircuitDocument& document,

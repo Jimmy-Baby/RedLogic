@@ -57,6 +57,9 @@ namespace RedLogic
             ModuleId moduleId, ConnectionId connectionId, int attenuation, bool coalesce = false);
         [[nodiscard]] bool MoveNodes(CircuitDocument& document, ModuleId moduleId,
             std::span<const NodeMove> moves, bool coalesce = false);
+        [[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(CircuitDocument& document,
+            ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
+            ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry);
 
         void EndCoalescing() noexcept;
 

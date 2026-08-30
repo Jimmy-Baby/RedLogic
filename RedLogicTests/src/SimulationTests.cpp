@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -282,7 +283,8 @@ namespace
         return signal && signal->Value() == expected;
     }
 
-    std::unique_ptr<RedLogic::Simulator> CompileBuiltInCircuit(RedLogic::CircuitDocument& document)
+    std::unique_ptr<RedLogic::Simulator> CompileBuiltInCircuit(RedLogic::CircuitDocument& document,
+        const std::size_t probeHistoryLimit = RedLogic::Simulator::KDefaultMaximumProbeHistoryRecords)
     {
         static const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
         RedLogic::CircuitCompiler compiler(registry);
@@ -299,7 +301,9 @@ namespace
             return nullptr;
         }
 
-        return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit());
+        return std::make_unique<RedLogic::Simulator>(compilation.TakeCircuit(),
+            RedLogic::Simulator::KDefaultMaximumWorkPerTick,
+            RedLogic::Simulator::KDefaultMaximumQueuedEvents, probeHistoryLimit);
     }
 
     std::unique_ptr<RedLogic::Simulator> CompileTorchCircuit(const bool firstSourceInitialState,
@@ -439,6 +443,118 @@ bool SimulationBuiltInConstantSourceTest()
     }
 
     return true;
+}
+
+bool SimulationBuiltInProbeTransitionTimingTest()
+{
+    constexpr RedLogic::NodeId KClockId { 1 };
+    constexpr RedLogic::NodeId KProbeId { 2 };
+    RedLogic::CircuitDocument document("Probe timing", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Probe timing";
+    RedLogic::ComponentPropertyValues clockProperties;
+    clockProperties.try_emplace("highLength", RedLogic::PropertyValue(std::int64_t(2)));
+    clockProperties.try_emplace("lowLength", RedLogic::PropertyValue(std::int64_t(3)));
+    clockProperties.try_emplace("initialPhase",
+        RedLogic::PropertyValue(RedLogic::PropertyEnumValue("low")));
+    bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KClockId,
+        RedLogic::ComponentTypeId("redlogic.clock"), "Clock", std::move(clockProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KProbeId,
+        RedLogic::ComponentTypeId("redlogic.probe"), "Probe"));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KClockId,
+        RedLogic::PortKey("output"), KProbeId, RedLogic::PortKey("input"), 0));
+    ready &= document.AddModule(KModuleId, std::move(module));
+    std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || simulator->ProbePaths().size() != 1)
+    {
+        return false;
+    }
+
+    std::span<const RedLogic::SignalChangeRecord> history = simulator->ProbeHistory(KProbeId);
+
+    if (history.size() != 1 || history[0] != RedLogic::SignalChangeRecord {
+        RedLogic::SimulationTick(0), RedLogic::SignalStrength(0) })
+    {
+        return false;
+    }
+
+    if (!simulator->AdvanceTicks(2).Succeeded() || simulator->ProbeHistory(KProbeId).size() != 1
+        || !simulator->AdvanceOneTick().Succeeded())
+    {
+        return false;
+    }
+
+    history = simulator->ProbeHistory(KProbeId);
+
+    if (history.size() != 2 || history[1] != RedLogic::SignalChangeRecord {
+        RedLogic::SimulationTick(3), RedLogic::SignalStrength(15) })
+    {
+        return false;
+    }
+
+    if (!simulator->AdvanceTicks(2).Succeeded())
+    {
+        return false;
+    }
+
+    history = simulator->ProbeHistory(KProbeId);
+
+    return history.size() == 3 && history[2] == RedLogic::SignalChangeRecord {
+        RedLogic::SimulationTick(5), RedLogic::SignalStrength(0) };
+}
+
+bool SimulationBuiltInProbeBoundedStrengthHistoryTest()
+{
+    constexpr RedLogic::NodeId KLeverId { 1 };
+    constexpr RedLogic::NodeId KProbeId { 2 };
+    constexpr std::size_t KHistoryLimit = 3;
+    RedLogic::CircuitDocument document("Probe strength", { "redlogic.circuit", 1 }, KModuleId);
+    RedLogic::ModuleDefinition module;
+    module.Name = "Probe strength";
+    RedLogic::ComponentPropertyValues leverProperties;
+    leverProperties.try_emplace("initialState", RedLogic::PropertyValue(false));
+    bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KLeverId,
+        RedLogic::ComponentTypeId("redlogic.lever"), "Lever", std::move(leverProperties)));
+    ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KProbeId,
+        RedLogic::ComponentTypeId("redlogic.probe"), "Probe"));
+    ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KLeverId,
+        RedLogic::PortKey("output"), KProbeId, RedLogic::PortKey("input"), 4));
+    ready &= document.AddModule(KModuleId, std::move(module));
+    std::unique_ptr<RedLogic::Simulator> simulator = ready
+        ? CompileBuiltInCircuit(document, KHistoryLimit) : nullptr;
+
+    if (simulator == nullptr || !simulator->Reset().Succeeded()
+        || simulator->MaximumProbeHistoryRecords() != KHistoryLimit
+        || !simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        || !simulator->AdvanceOneTick().Succeeded()
+        || !simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded()
+        || !simulator->AdvanceOneTick().Succeeded()
+        || !simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+    {
+        return false;
+    }
+
+    std::span<const RedLogic::SignalChangeRecord> history = simulator->ProbeHistory(KProbeId);
+
+    if (history.size() != KHistoryLimit
+        || history[0] != RedLogic::SignalChangeRecord {
+            RedLogic::SimulationTick(0), RedLogic::SignalStrength(11) }
+        || history[1] != RedLogic::SignalChangeRecord {
+            RedLogic::SimulationTick(1), RedLogic::SignalStrength(0) }
+        || history[2] != RedLogic::SignalChangeRecord {
+            RedLogic::SimulationTick(2), RedLogic::SignalStrength(11) }
+        || simulator->OutputSignal(KProbeId, RedLogic::PortKey("output")).has_value())
+    {
+        return false;
+    }
+
+    simulator->ClearProbeHistory();
+    history = simulator->ProbeHistory(KProbeId);
+
+    return history.size() == 1 && history[0] == RedLogic::SignalChangeRecord {
+        RedLogic::SimulationTick(2), RedLogic::SignalStrength(11) };
 }
 
 bool SimulationBuiltInLeverToLampTest()

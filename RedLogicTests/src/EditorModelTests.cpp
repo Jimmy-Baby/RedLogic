@@ -95,6 +95,36 @@ bool NewCircuitDocumentTest()
         && root->Graph.Nodes().empty() && root->Graph.Connections().empty() && !document.IsDirty();
 }
 
+bool ProbeExampleDocumentTest()
+{
+    const RedLogic::CircuitDocument document = RedLogic::CreateProbeExampleDocument();
+    const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+
+    if (root == nullptr || root->Graph.Nodes().size() != 2 || root->Graph.Connections().size() != 1)
+    {
+        return false;
+    }
+
+    const RedLogic::ComponentInstance* probe = nullptr;
+
+    for (const auto& [nodeId, component] : root->Graph.Nodes())
+    {
+        static_cast<void>(nodeId);
+
+        if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.probe"))
+        {
+            probe = &component;
+        }
+    }
+
+    const RedLogic::Connection& connection = root->Graph.Connections().begin()->second;
+
+    return !document.IsDirty() && document.Name() == "Probe Example" && probe != nullptr
+        && probe->PropertyValues().at("label") == RedLogic::PropertyValue("Clock signal")
+        && connection.DestinationNodeId() == probe->Id()
+        && connection.DestinationPortKey() == RedLogic::PortKey("input");
+}
+
 bool RecentProjectsOrderingTest()
 {
     RedLogic::RecentProjects recent(3);

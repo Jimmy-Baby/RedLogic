@@ -38,9 +38,11 @@ bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
 bool ComponentRegistryLookupTest();
 bool ComponentRegistryJunctionContractTest();
+bool ComponentRegistryProbeContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
+bool ProbeExampleDocumentTest();
 bool RecentProjectsOrderingTest();
 bool VisualShowcaseDocumentTest();
 bool ModuleNavigationHistoryTest();
@@ -57,6 +59,9 @@ bool ConnectionRemovalMutationTest();
 bool EditorCommandTopologyHistoryTest();
 bool EditorCommandPropertyHistoryTest();
 bool EditorCommandMoveAndRevisionTest();
+bool ModuleExtractionBoundaryTransformationTest();
+bool ModuleExtractionRejectionTest();
+bool ModuleExtractionCommandHistoryTest();
 bool SimulationImmediatePropagationTest();
 bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
@@ -77,6 +82,8 @@ bool SimulationNestedModuleTest();
 bool SimulationModuleInterfaceChangeDetectionTest();
 bool SimulationRecursiveModuleDefinitionTest();
 bool SimulationBuiltInConstantSourceTest();
+bool SimulationBuiltInProbeTransitionTimingTest();
+bool SimulationBuiltInProbeBoundedStrengthHistoryTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
 bool SimulationBuiltInButtonPulseLengthTest();
@@ -142,9 +149,11 @@ int main()
         TestHarness::TestCase { "Component property defaults", ComponentRegistryPropertyDefaultTest },
         TestHarness::TestCase { "Component registry lookup", ComponentRegistryLookupTest },
         TestHarness::TestCase { "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
+        TestHarness::TestCase { "Probe registry contract", ComponentRegistryProbeContractTest },
         TestHarness::TestCase { "Editor ID registry mapping", EditorIdRegistryMappingTest },
         TestHarness::TestCase { "Startup circuit document", StartupCircuitDocumentTest },
         TestHarness::TestCase { "New circuit document", NewCircuitDocumentTest },
+        TestHarness::TestCase { "Probe example document", ProbeExampleDocumentTest },
         TestHarness::TestCase { "Recent-project ordering", RecentProjectsOrderingTest },
         TestHarness::TestCase { "Visual showcase document", VisualShowcaseDocumentTest },
         TestHarness::TestCase { "Module navigation history", ModuleNavigationHistoryTest },
@@ -162,7 +171,15 @@ int main()
         TestHarness::TestCase { "Editor command topology history", EditorCommandTopologyHistoryTest },
         TestHarness::TestCase { "Editor command property history", EditorCommandPropertyHistoryTest },
         TestHarness::TestCase { "Editor command movement and revisions", EditorCommandMoveAndRevisionTest },
+        TestHarness::TestCase { "Module extraction boundary transformation",
+            ModuleExtractionBoundaryTransformationTest },
+        TestHarness::TestCase { "Module extraction rejection", ModuleExtractionRejectionTest },
+        TestHarness::TestCase { "Module extraction command history", ModuleExtractionCommandHistoryTest },
         TestHarness::TestCase { "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
+        TestHarness::TestCase { "Built-in probe transition timing",
+            SimulationBuiltInProbeTransitionTimingTest },
+        TestHarness::TestCase { "Built-in probe bounded strength history",
+            SimulationBuiltInProbeBoundedStrengthHistoryTest },
         TestHarness::TestCase { "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
         TestHarness::TestCase { "Built-in button runtime", SimulationBuiltInButtonTest },
         TestHarness::TestCase { "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },

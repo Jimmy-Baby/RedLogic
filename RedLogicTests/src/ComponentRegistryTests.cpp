@@ -209,3 +209,19 @@ bool ComponentRegistryJunctionContractTest()
         && junction->Outputs.front().SignalKind == RedLogic::ESignalKind::Redstone
         && junction->Visual.NodeStyle == RedLogic::EComponentNodeStyle::Junction;
 }
+
+bool ComponentRegistryProbeContractTest()
+{
+    const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+    const RedLogic::ComponentDefinition* const probe = registry.Find(
+        RedLogic::ComponentTypeId("redlogic.probe"));
+    const RedLogic::PropertyDefinition* const label = probe == nullptr ? nullptr : FindProperty(*probe, "label");
+
+    return probe != nullptr && probe->Inputs.size() == 1
+        && probe->Inputs.front().Key == RedLogic::PortKey("input")
+        && probe->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone
+        && probe->Outputs.empty() && label != nullptr
+        && label->Schema.ValueType == RedLogic::EPropertyValueType::String
+        && label->DefaultValue == RedLogic::PropertyValue("Probe")
+        && probe->Runtime.BehaviorKey == "redlogic.probe";
+}

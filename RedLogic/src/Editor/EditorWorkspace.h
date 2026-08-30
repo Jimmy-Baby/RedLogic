@@ -52,6 +52,7 @@ namespace RedLogic
             NewProject,
             OpenDialog,
             OpenRecent,
+            OpenProbeExample,
             OpenVisualShowcase,
             Exit
         };

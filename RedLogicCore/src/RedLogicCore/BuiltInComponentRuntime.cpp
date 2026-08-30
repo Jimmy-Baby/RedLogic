@@ -283,6 +283,19 @@ namespace RedLogic
             bool IsLit_ = false;
         };
 
+        class ProbeRuntimeBehavior final : public IComponentRuntimeBehavior
+        {
+        public:
+            void Evaluate(ComponentRuntimeContext&) override
+            {
+            }
+
+            bool IsPassiveSignalProbe() const noexcept override
+            {
+                return true;
+            }
+        };
+
         class JunctionRuntimeBehavior final : public IComponentRuntimeBehavior
         {
         public:
@@ -486,8 +499,13 @@ namespace RedLogic
             {
                 return std::make_unique<LampRuntimeBehavior>();
             });
+        const bool probeRegistered = compiler.RegisterBehavior("redlogic.probe", 1,
+            [](const ComponentInstance&, const ComponentDefinition&)
+            {
+                return std::make_unique<ProbeRuntimeBehavior>();
+            });
 
         return constantRegistered && leverRegistered && buttonRegistered && clockRegistered && torchRegistered
-            && repeaterRegistered && junctionRegistered && lampRegistered;
+            && repeaterRegistered && junctionRegistered && lampRegistered && probeRegistered;
     }
 }

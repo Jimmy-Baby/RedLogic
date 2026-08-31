@@ -1,5 +1,5 @@
 // =============================================
-// RedLogic - RedLogicTests
+// RedLogic - RedLogic
 // File: EditorDocumentFactory.h
 // Author: jimbab
 // ----------------------------------------------------------------------------

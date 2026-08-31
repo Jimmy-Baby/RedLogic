@@ -1,5 +1,5 @@
 // =============================================
-// RedLogic - RedLogicTests
+// RedLogic - RedLogic
 // File: EditorIdRegistry.cpp
 // Author: jimbab
 // ----------------------------------------------------------------------------

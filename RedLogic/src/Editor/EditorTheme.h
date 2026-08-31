@@ -111,6 +111,7 @@ namespace RedLogic
 		static const EditorColors& Colors();
 		static const EditorMetrics& Metrics();
 		static ImVec4 SignalColor(int strength);
+		static ImVec4 WithAlpha(const ImVec4& color, float alpha);
 		static ImU32 Color(const ImVec4& color);
 	};
 }

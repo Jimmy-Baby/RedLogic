@@ -1,5 +1,5 @@
 // =============================================
-// RedLogic - RedLogicTests
+// RedLogic - RedLogic
 // File: RecentProjects.h
 // Author: jimbab
 // ----------------------------------------------------------------------------

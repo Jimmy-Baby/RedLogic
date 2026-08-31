@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <string_view>
+
 #include <imgui.h>
 
 namespace RedLogic
@@ -36,6 +38,7 @@ namespace RedLogic
 	public:
 		static void Icon(ImDrawList& drawList, EEditorIcon icon, const ImVec2& minimum, const ImVec2& maximum, ImU32 color, ImU32 accent);
 		static bool IconButton(const char* identifier, EEditorIcon icon, const char* tooltip, bool selected = false, bool enabled = true);
+		static void TruncatedText(std::string_view text, float width);
 		[[nodiscard]] static EEditorIcon ComponentIcon(const ComponentDefinition& definition);
 	};
 }

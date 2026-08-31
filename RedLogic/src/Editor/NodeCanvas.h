@@ -6,16 +6,15 @@
 
 #pragma once
 
+#include "Editor/ConnectionRenderer.h"
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorIdRegistry.h"
+#include "Editor/NodeRenderer.h"
 #include "RedLogicCore/CircuitDocument.h"
-#include "RedLogicCore/CompiledCircuit.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/SimulationDiagnostics.h"
 
-#include <array>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -87,31 +86,6 @@ namespace RedLogic
 		void FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
 		void CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
 		static void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
-		void RenderNode(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, Simulator* simulator);
-		[[nodiscard]] const RuntimePath& RuntimePathFor(NodeId nodeId);
-		static void RenderUnknownNode(const ComponentInstance& component, EditorIdRegistry& editorIds);
-		void RenderConnectionPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void RenderConnectionTooltip(const CircuitGraph& graph, const EditorIdRegistry& editorIds, const Simulator* simulator);
-		void RenderSelectionBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const EditorIdRegistry& editorIds);
-		void RenderModuleBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void PrunePresentationState(const CircuitGraph& graph);
-
-		struct NodePresentationState final
-		{
-			float DisplayedStrength = 0.0f;
-			float LeverAngle = 0.0f;
-			float ButtonDepression = 0.0f;
-			std::array<float, 7> HexSegmentBrightness = {};
-			bool Initialized = false;
-		};
-
-		struct ConnectionPresentationState final
-		{
-			int DeliveredStrength = 0;
-			int PulseStrength = 0;
-			double PulseStartedAt = -1.0;
-			bool Initialized = false;
-		};
 
 		struct PendingModuleCreation final
 		{
@@ -149,10 +123,8 @@ namespace RedLogic
 		double ConnectionFeedbackExpiresAt_ = 0.0;
 		bool ConnectionFeedbackIsError_ = false;
 		ModuleId ActiveModuleId_;
-		RuntimePath ActiveRuntimePath_;
-		std::map<NodeId, RuntimePath> RuntimePaths_;
-		std::map<NodeId, NodePresentationState> NodePresentationStates_;
-		std::map<ConnectionId, ConnectionPresentationState> ConnectionPresentationStates_;
+		NodeRenderer NodeRenderer_;
+		ConnectionRenderer ConnectionRenderer_;
 		std::vector<NodeMove> NodeMovesScratch_;
 		std::vector<int> SelectedNodeIdsScratch_;
 		std::vector<int> SelectedLinkIdsScratch_;
@@ -162,7 +134,6 @@ namespace RedLogic
 		std::vector<AnnotationId> AnnotationIdsScratch_;
 		std::vector<GroupId> GroupIdsScratch_;
 		std::vector<int> ModuleNodeIdsScratch_;
-		std::uint64_t PresentationRevision_ = 0;
 		bool ForcePositionReload_ = false;
 		bool FrameRootOnNextRender_ = false;
 		bool CreateModuleRequested_ = false;

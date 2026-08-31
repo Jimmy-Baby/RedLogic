@@ -10,6 +10,7 @@
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 namespace
@@ -165,6 +166,42 @@ namespace
 
 namespace RedLogic
 {
+	void EditorDraw::TruncatedText(const std::string_view text, const float width)
+	{
+		const float safeWidth = std::max(width, 1.0F);
+		const bool truncated = ImGui::CalcTextSize(text.data(), text.data() + text.size()).x > safeWidth;
+		std::string display;
+
+		if (truncated)
+		{
+			constexpr std::string_view ellipsis = "...";
+			display.assign(text);
+
+			while (!display.empty() && ImGui::CalcTextSize(display.c_str()).x + ImGui::CalcTextSize(ellipsis.data()).x > safeWidth)
+			{
+				std::size_t characterStart = display.size() - 1;
+
+				while (characterStart > 0 && (static_cast<unsigned char>(display[characterStart]) & 0xC0U) == 0x80U)
+					--characterStart;
+
+				display.erase(characterStart);
+			}
+
+			display.append(ellipsis);
+		}
+
+		ImGui::Dummy(ImVec2(safeWidth, ImGui::GetTextLineHeight()));
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+
+		if (truncated)
+			drawList->AddText(ImGui::GetItemRectMin(), ImGui::GetColorU32(ImGuiCol_Text), display.c_str());
+		else
+			drawList->AddText(ImGui::GetItemRectMin(), ImGui::GetColorU32(ImGuiCol_Text), text.data(), text.data() + text.size());
+
+		if (truncated && ImGui::IsItemHovered())
+			ImGui::SetTooltip("%.*s", static_cast<int>(text.size()), text.data());
+	}
+
 	EEditorIcon EditorDraw::ComponentIcon(const ComponentDefinition& definition)
 	{
 		const std::string_view iconKey = definition.Visual.IconKey;

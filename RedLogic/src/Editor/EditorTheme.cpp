@@ -306,6 +306,11 @@ namespace RedLogic
 		return Lerp(KColors.SignalMedium, KColors.SignalHigh, static_cast<float>(clampedStrength - 7) / 8.0f);
 	}
 
+	ImVec4 EditorTheme::WithAlpha(const ImVec4& color, const float alpha)
+	{
+		return ImVec4(color.x, color.y, color.z, alpha);
+	}
+
 	ImU32 EditorTheme::Color(const ImVec4& color)
 	{
 		return ImGui::ColorConvertFloat4ToU32(color);

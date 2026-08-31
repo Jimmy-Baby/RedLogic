@@ -1,0 +1,62 @@
+// =============================================
+// RedLogic - RedLogic
+// File: NodeRenderer.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
+#pragma once
+
+#include "RedLogicCore/CompiledCircuit.h"
+#include "RedLogicCore/FoundationTypes.h"
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+struct ImVec2;
+
+namespace RedLogic
+{
+	class CircuitGraph;
+	class ComponentInstance;
+	class EditorIdRegistry;
+	class Simulator;
+	struct ComponentDefinition;
+	struct PortDefinition;
+
+	// Owns component-node presentation while NodeCanvas retains canvas sequencing and interaction.
+	class NodeRenderer final
+	{
+	public:
+		void Synchronize(const RuntimePath& activeRuntimePath, std::uint64_t presentationRevision);
+		void Reset() noexcept;
+		void Render(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, Simulator* simulator);
+		static void RenderUnknown(const ComponentInstance& component, EditorIdRegistry& editorIds);
+		void RenderSelectionBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const EditorIdRegistry& editorIds);
+		static void RenderModuleBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const std::vector<int>& moduleNodeIds);
+		void PrunePresentationState(const CircuitGraph& graph);
+
+	private:
+		struct PresentationState final
+		{
+			float DisplayedStrength = 0.0f;
+			float LeverAngle = 0.0f;
+			float ButtonDepression = 0.0f;
+			std::array<float, 7> HexSegmentBrightness = {};
+			bool Initialized = false;
+		};
+
+		// Port rows are a focused seam for grouped-port presentation without changing node ownership.
+		void RenderPorts(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath) const;
+		static void RenderInputPort(const ComponentInstance& component, const PortDefinition& input, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth);
+		static void RenderOutputPort(const ComponentInstance& component, const PortDefinition& output, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth);
+		[[nodiscard]] const RuntimePath& RuntimePathFor(NodeId nodeId);
+
+		RuntimePath ActiveRuntimePath_;
+		std::map<NodeId, RuntimePath> RuntimePaths_;
+		std::map<NodeId, PresentationState> PresentationStates_;
+		std::vector<int> SelectedNodeIdsScratch_;
+		std::uint64_t PresentationRevision_ = 0;
+	};
+}

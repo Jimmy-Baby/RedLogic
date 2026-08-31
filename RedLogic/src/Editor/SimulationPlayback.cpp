@@ -1,5 +1,5 @@
 // =============================================
-// RedLogic - RedLogicTests
+// RedLogic - RedLogic
 // File: SimulationPlayback.cpp
 // Author: jimbab
 // ----------------------------------------------------------------------------

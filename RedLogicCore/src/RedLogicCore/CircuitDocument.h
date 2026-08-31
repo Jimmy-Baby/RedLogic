@@ -13,7 +13,6 @@
 #include <functional>
 #include <map>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +20,7 @@
 namespace RedLogic
 {
 	class ComponentRegistry;
+	class ModuleAuthoring;
 
 	struct DocumentFormatMetadata
 	{
@@ -144,59 +144,6 @@ namespace RedLogic
 		float Y = 0.0F;
 
 		bool operator==(const NodePosition&) const = default;
-	};
-
-	enum class EModuleExtractionError
-	{
-		None,
-		MissingOwnerModule,
-		EmptySelection,
-		DuplicateSelectedNode,
-		MissingSelectedNode,
-		ModuleInterfaceNodeSelected,
-		InvalidModuleName,
-		PortConfigurationChanged,
-		InvalidPortName,
-		DuplicatePortName,
-		ModuleIdsExhausted,
-		NodeIdsExhausted,
-		ConnectionIdsExhausted,
-		InvalidBoundaryConnection,
-		TransformationFailed
-	};
-
-	struct ModuleExtractionPreview
-	{
-		std::string SuggestedName;
-		std::vector<PortKey> SuggestedInputs;
-		std::vector<PortKey> SuggestedOutputs;
-		NodePosition InstancePosition;
-	};
-
-	struct ModuleExtractionAnalysis
-	{
-		std::optional<ModuleExtractionPreview> Preview;
-		EModuleExtractionError Error = EModuleExtractionError::None;
-		std::string Explanation;
-
-		[[nodiscard]] bool Succeeded() const noexcept;
-	};
-
-	struct ModuleExtractionConfiguration
-	{
-		std::string Name;
-		std::vector<PortKey> Inputs;
-		std::vector<PortKey> Outputs;
-	};
-
-	struct ModuleExtractionResult
-	{
-		std::optional<ModuleId> Module;
-		std::optional<NodeId> InstanceNode;
-		EModuleExtractionError Error = EModuleExtractionError::None;
-		std::string Explanation;
-
-		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
 	struct EditorBounds
@@ -363,15 +310,6 @@ namespace RedLogic
 		[[nodiscard]] bool SetGroupBounds(GroupId groupId, EditorBounds bounds, bool moveContents);
 		[[nodiscard]] bool RemoveAnnotation(AnnotationId annotationId);
 		[[nodiscard]] bool RemoveGroup(GroupId groupId);
-		[[nodiscard]] ModuleExtractionAnalysis AnalyzeModuleSelection(
-			ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
-			const ComponentRegistry& componentRegistry
-		) const;
-		[[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(
-			ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds, ModuleExtractionConfiguration configuration,
-			const ComponentRegistry& componentRegistry
-		);
-
 		[[nodiscard]] bool IsDirty() const noexcept;
 		void MarkClean() noexcept;
 		[[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
@@ -380,6 +318,11 @@ namespace RedLogic
 		[[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
 
 	private:
+		friend class ModuleAuthoring;
+
+		// Atomic transformations use this narrow path to preserve an existing stable connection ID.
+		[[nodiscard]] bool AddConnection(ModuleId moduleId, Connection connection);
+
 		std::string Name_;
 		DocumentFormatMetadata Format_;
 		ModuleId RootModuleId_;

@@ -8,6 +8,7 @@
 
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/ModuleAuthoring.h"
 
 #include <cstdint>
 #include <optional>

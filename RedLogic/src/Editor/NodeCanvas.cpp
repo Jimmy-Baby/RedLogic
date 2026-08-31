@@ -9,6 +9,7 @@
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
 #include "Editor/ModuleComponentDefinition.h"
+#include "RedLogicCore/ModuleAuthoring.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -692,7 +693,7 @@ namespace RedLogic
 				NodeIdsScratch_.push_back(*nodeId);
 		}
 
-		const ModuleExtractionAnalysis analysis = document.AnalyzeModuleSelection(ActiveModuleId_, NodeIdsScratch_, componentRegistry);
+		const ModuleExtractionAnalysis analysis = ModuleAuthoring::AnalyzeModuleSelection(document, ActiveModuleId_, NodeIdsScratch_, componentRegistry);
 
 		if (!analysis.Succeeded())
 		{

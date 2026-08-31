@@ -400,7 +400,7 @@ namespace RedLogic
 	)
 	{
 		CircuitDocument before = document;
-		ModuleExtractionResult result = document.CreateModuleFromSelection(ownerModuleId, selectedNodeIds, std::move(configuration), componentRegistry);
+		ModuleExtractionResult result = ModuleAuthoring::CreateModuleFromSelection(document, ownerModuleId, selectedNodeIds, std::move(configuration), componentRegistry);
 
 		if (result.Succeeded())
 			Record("Create module from selection", std::move(before), document);

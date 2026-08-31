@@ -10,6 +10,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/ModuleAuthoring.h"
 
 #include <array>
 #include <optional>
@@ -118,16 +119,17 @@ bool ModuleExtractionBoundaryTransformationTest()
 		compiledWithoutOrganization.Circuit()->ComponentCount() != compiledWithOrganization.Circuit()->ComponentCount() ||
 		compiledWithoutOrganization.Circuit()->ConnectionCount() != compiledWithOrganization.Circuit()->ConnectionCount())
 		return false;
-	const RedLogic::ModuleExtractionAnalysis analysis = document.AnalyzeModuleSelection(KRootModuleId, selectedNodes, registry);
+	const RedLogic::ModuleExtractionAnalysis analysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(document, KRootModuleId, selectedNodes, registry);
 	const std::array reversedSelection{ KBranchB, KBranchA };
-	const RedLogic::ModuleExtractionAnalysis reversedAnalysis = document.AnalyzeModuleSelection(KRootModuleId, reversedSelection, registry);
+	const RedLogic::ModuleExtractionAnalysis reversedAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(document, KRootModuleId, reversedSelection, registry);
 
-	if (!analysis.Succeeded() || !reversedAnalysis.Succeeded() || analysis.Preview->SuggestedInputs != std::vector{ RedLogic::PortKey("Source"), RedLogic::PortKey("Source 2") } ||
+	if (!analysis.Succeeded() || !reversedAnalysis.Succeeded() || analysis.Preview->SuggestedName != "Module" ||
+		analysis.Preview->SuggestedInputs != std::vector{ RedLogic::PortKey("Source"), RedLogic::PortKey("Source 2") } ||
 		analysis.Preview->SuggestedOutputs != std::vector{ RedLogic::PortKey("Branch"), RedLogic::PortKey("Branch 2") } ||
 		reversedAnalysis.Preview->SuggestedInputs != analysis.Preview->SuggestedInputs || reversedAnalysis.Preview->SuggestedOutputs != analysis.Preview->SuggestedOutputs)
 		return false;
 
-	const RedLogic::ModuleExtractionResult result = document.CreateModuleFromSelection(KRootModuleId, selectedNodes, MakeConfiguration(), registry);
+	const RedLogic::ModuleExtractionResult result = RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, selectedNodes, MakeConfiguration(), registry);
 	const RedLogic::ModuleDefinition* const root = document.FindModule(KRootModuleId);
 	const RedLogic::ModuleDefinition* const extracted = result.Module.has_value() ? document.FindModule(*result.Module) : nullptr;
 
@@ -187,8 +189,9 @@ bool ModuleExtractionBoundaryTransformationTest()
 		return false;
 
 	const RedLogic::DocumentJsonSaveResult serialization = RedLogic::SerializeRedLogicDocument(document, registry);
+	const RedLogic::DocumentLoadResult loaded = serialization.Succeeded() ? RedLogic::DeserializeRedLogicDocument(*serialization.Json, registry) : RedLogic::DocumentLoadResult{};
 
-	return runtimesRegistered && compiler.Compile(document).Succeeded() && serialization.Succeeded();
+	return runtimesRegistered && compiler.Compile(document).Succeeded() && serialization.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(document);
 }
 
 bool ModuleExtractionRejectionTest()
@@ -199,9 +202,21 @@ bool ModuleExtractionRejectionTest()
 	const RedLogic::CircuitDocument before = document;
 	RedLogic::ModuleExtractionConfiguration invalidConfiguration = MakeConfiguration();
 	invalidConfiguration.Outputs[1] = RedLogic::PortKey("Primary");
-	const RedLogic::ModuleExtractionResult duplicatePortResult = document.CreateModuleFromSelection(KRootModuleId, selectedNodes, std::move(invalidConfiguration), registry);
+	const RedLogic::ModuleExtractionResult duplicatePortResult =
+		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, selectedNodes, std::move(invalidConfiguration), registry);
 
 	if (duplicatePortResult.Error != RedLogic::EModuleExtractionError::DuplicatePortName || duplicatePortResult.Explanation.empty() || !document.HasSameContents(before))
+		return false;
+
+	const std::array duplicateSelection{ KBranchA, KBranchA };
+	const RedLogic::ModuleExtractionResult duplicateSelectionResult =
+		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, duplicateSelection, MakeConfiguration(), registry);
+	const std::array missingSelection{ KBranchA, RedLogic::NodeId(999) };
+	const RedLogic::ModuleExtractionResult missingSelectionResult =
+		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, missingSelection, MakeConfiguration(), registry);
+
+	if (duplicateSelectionResult.Error != RedLogic::EModuleExtractionError::DuplicateSelectedNode || duplicateSelectionResult.Explanation.empty() ||
+		missingSelectionResult.Error != RedLogic::EModuleExtractionError::MissingSelectedNode || missingSelectionResult.Explanation.empty() || !document.HasSameContents(before))
 		return false;
 
 	RedLogic::ModuleDefinition interfaceModule;
@@ -211,9 +226,9 @@ bool ModuleExtractionRejectionTest()
 	RedLogic::CircuitDocument interfaceDocument("Interface", { "redlogic.circuit", 1 }, KRootModuleId);
 	static_cast<void>(interfaceDocument.AddModule(KRootModuleId, std::move(interfaceModule)));
 	const std::array interfaceSelection{ RedLogic::NodeId(20) };
-	const RedLogic::ModuleExtractionAnalysis interfaceAnalysis = interfaceDocument.AnalyzeModuleSelection(KRootModuleId, interfaceSelection, registry);
+	const RedLogic::ModuleExtractionAnalysis interfaceAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(interfaceDocument, KRootModuleId, interfaceSelection, registry);
 	const std::array<RedLogic::NodeId, 0> emptySelection{};
-	const RedLogic::ModuleExtractionAnalysis emptyAnalysis = interfaceDocument.AnalyzeModuleSelection(KRootModuleId, emptySelection, registry);
+	const RedLogic::ModuleExtractionAnalysis emptyAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(interfaceDocument, KRootModuleId, emptySelection, registry);
 
 	return interfaceAnalysis.Error == RedLogic::EModuleExtractionError::ModuleInterfaceNodeSelected && !interfaceAnalysis.Explanation.empty() &&
 		emptyAnalysis.Error == RedLogic::EModuleExtractionError::EmptySelection && !emptyAnalysis.Explanation.empty();

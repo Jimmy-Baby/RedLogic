@@ -206,12 +206,13 @@ bool ModuleComponentDefinitionRefreshTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	RedLogic::ModuleDefinition module;
 	module.Name = "Adder";
-	module.Inputs = { RedLogic::PortKey("left"), RedLogic::PortKey("right") };
-	module.Outputs = { RedLogic::PortKey("sum") };
+	module.Interface =
+		RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("sum") });
 	const RedLogic::ComponentDefinition first = RedLogic::MakeModuleComponentDefinition(module, registry);
 	module.Name = "Wide Adder";
-	module.Inputs.push_back(RedLogic::PortKey("carry"));
-	module.Outputs = { RedLogic::PortKey("sum"), RedLogic::PortKey("carryOut") };
+	module.Interface =
+		RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("left"), RedLogic::PortKey("right"), RedLogic::PortKey("carry") },
+		                                        { RedLogic::PortKey("sum"), RedLogic::PortKey("carryOut") });
 	const RedLogic::ComponentDefinition refreshed = RedLogic::MakeModuleComponentDefinition(module, registry);
 
 	return first.DisplayName == "Adder" && first.Inputs.size() == 2 && first.Outputs.size() == 1 && refreshed.DisplayName == "Wide Adder" && refreshed.Inputs.size() == 3 &&

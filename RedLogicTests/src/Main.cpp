@@ -6,7 +6,12 @@
 
 #include "TestHarness.h"
 
+#include "RedLogicCore/CircuitPersistence.h"
+#include "RedLogicCore/ComponentRegistry.h"
+
 #include <array>
+#include <filesystem>
+#include <iostream>
 
 bool SignalStrengthRangeTest();
 bool SignalStrengthAttenuationTest();
@@ -39,6 +44,11 @@ bool CircuitPersistenceDuplicateIdTest();
 bool CircuitPersistenceInvalidEndpointTest();
 bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
+bool CircuitPersistenceVersion1MigrationTest();
+bool CircuitPersistenceVersion2InterfaceRoundTripTest();
+bool ModuleDisplayNamePreservesStableConnectionsTest();
+bool ModuleInterfaceBindingValidationTest();
+bool CircuitPersistenceVersion1AmbiguousMigrationTest();
 bool ComponentRegistryUniqueTypeIdTest();
 bool ComponentRegistryUniquePortKeyTest();
 bool ComponentRegistryPropertyDefaultTest();
@@ -135,8 +145,27 @@ bool SimulationBuiltInRepeaterCancellationTest();
 bool SimulationBuiltInRepeaterPoweredInputReplacementTest();
 bool SimulationPlaybackTimingTest();
 
-int main()
+int main(const int argumentCount, char* argumentValues[])
 {
+	if (argumentCount == 2)
+	{
+		const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+		const RedLogic::DocumentLoadResult loaded = RedLogic::LoadRedLogicDocument(std::filesystem::path(argumentValues[1]), registry);
+
+		if (!loaded.Succeeded())
+		{
+			for (const RedLogic::PersistenceError& error : loaded.Errors)
+				std::cerr << error.ToString() << '\n';
+
+			return 1;
+		}
+
+		std::cout << "Opened '" << loaded.Document->Name() << "' as in-memory format version " << loaded.Document->Format().Version << " with " << loaded.Document->Modules().size()
+			<< " module(s).\n";
+
+		return 0;
+	}
+
 	constexpr std::array tests{
 		TestHarness::TestCase{ "Signal strength range handling", SignalStrengthRangeTest },
 		TestHarness::TestCase{ "Signal strength attenuation", SignalStrengthAttenuationTest },
@@ -169,6 +198,11 @@ int main()
 		TestHarness::TestCase{ "Circuit persistence invalid endpoints", CircuitPersistenceInvalidEndpointTest },
 		TestHarness::TestCase{ "Circuit persistence unknown components", CircuitPersistenceUnknownComponentTest },
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
+		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
+		TestHarness::TestCase{ "Circuit persistence version 2 interface round trip", CircuitPersistenceVersion2InterfaceRoundTripTest },
+		TestHarness::TestCase{ "Module display rename preserves stable connections", ModuleDisplayNamePreservesStableConnectionsTest },
+		TestHarness::TestCase{ "Module boundary binding validation", ModuleInterfaceBindingValidationTest },
+		TestHarness::TestCase{ "Circuit persistence version 1 ambiguous migration", CircuitPersistenceVersion1AmbiguousMigrationTest },
 		TestHarness::TestCase{ "Component registry unique type IDs", ComponentRegistryUniqueTypeIdTest },
 		TestHarness::TestCase{ "Component definition unique port keys", ComponentRegistryUniquePortKeyTest },
 		TestHarness::TestCase{ "Component property defaults", ComponentRegistryPropertyDefaultTest },

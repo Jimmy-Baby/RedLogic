@@ -16,6 +16,18 @@
 
 namespace RedLogic
 {
+	enum class EConnectionMultiplicity
+	{
+		Single,
+		Multiple
+	};
+
+	enum class ESignalKind
+	{
+		Redstone,
+		Boolean
+	};
+
 	namespace Detail
 	{
 		template <typename Tag>

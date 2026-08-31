@@ -134,8 +134,8 @@ namespace RedLogic
 				continue;
 
 			const NodePosition duplicatePosition{ (position == nullptr ? 0.0F : position->X) + offset.X, (position == nullptr ? 0.0F : position->Y) + offset.Y };
-			const std::optional<NodeId> duplicateId =
-				document.CreateNode(moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId());
+			const std::optional<NodeId> duplicateId = document.CreateNode(
+				moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId(), component->BoundaryBinding());
 
 			if (duplicateId.has_value())
 			{

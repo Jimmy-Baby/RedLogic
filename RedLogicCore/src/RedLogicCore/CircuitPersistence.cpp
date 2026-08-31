@@ -47,6 +47,11 @@ namespace RedLogic::PersistenceDetail
 		std::string originalType;
 	};
 
+	struct BoundaryBindingDto
+	{
+		std::vector<std::string> portKeys;
+	};
+
 	struct NodeDto
 	{
 		std::uint64_t id = 0;
@@ -55,6 +60,7 @@ namespace RedLogic::PersistenceDetail
 		std::vector<PropertyDto> properties;
 		std::optional<std::uint64_t> referencedModuleId;
 		std::optional<UnknownComponentDto> unknownComponent;
+		std::optional<BoundaryBindingDto> boundaryBinding;
 	};
 
 	struct EndpointDto
@@ -71,10 +77,21 @@ namespace RedLogic::PersistenceDetail
 		int attenuation = 0;
 	};
 
+	struct ModulePortDto
+	{
+		std::string key;
+		std::string displayName;
+		std::string description;
+		std::string direction;
+		std::string signalKind;
+		std::string multiplicity;
+	};
+
 	struct ModuleInterfaceDto
 	{
-		std::vector<std::string> inputs;
-		std::vector<std::string> outputs;
+		std::optional<std::vector<std::string>> inputs;
+		std::optional<std::vector<std::string>> outputs;
+		std::optional<std::vector<ModulePortDto>> ports;
 	};
 
 	struct ModuleDto
@@ -210,6 +227,54 @@ namespace RedLogic::PersistenceDetail
 		return iterator == definition.Properties.end() ? nullptr : &*iterator;
 	}
 
+	std::string_view DirectionName(const EModulePortDirection direction) noexcept
+	{
+		return direction == EModulePortDirection::Input ? "input" : "output";
+	}
+
+	std::string_view SignalKindName(const ESignalKind signalKind) noexcept
+	{
+		return signalKind == ESignalKind::Redstone ? "redstone" : "boolean";
+	}
+
+	std::string_view MultiplicityName(const EConnectionMultiplicity multiplicity) noexcept
+	{
+		return multiplicity == EConnectionMultiplicity::Single ? "single" : "multiple";
+	}
+
+	std::optional<EModulePortDirection> ParseDirection(const std::string_view value) noexcept
+	{
+		if (value == "input")
+			return EModulePortDirection::Input;
+
+		if (value == "output")
+			return EModulePortDirection::Output;
+
+		return std::nullopt;
+	}
+
+	std::optional<ESignalKind> ParseSignalKind(const std::string_view value) noexcept
+	{
+		if (value == "redstone")
+			return ESignalKind::Redstone;
+
+		if (value == "boolean")
+			return ESignalKind::Boolean;
+
+		return std::nullopt;
+	}
+
+	std::optional<EConnectionMultiplicity> ParseMultiplicity(const std::string_view value) noexcept
+	{
+		if (value == "single")
+			return EConnectionMultiplicity::Single;
+
+		if (value == "multiple")
+			return EConnectionMultiplicity::Multiple;
+
+		return std::nullopt;
+	}
+
 	PropertyDto ToDto(const std::string& key, const PropertyValue& value)
 	{
 		PropertyDto dto;
@@ -313,7 +378,7 @@ namespace RedLogic::PersistenceDetail
 	RedLogicDocumentDto ToDto(const CircuitDocument& document, const ComponentRegistry& componentRegistry)
 	{
 		RedLogicDocumentDto dto;
-		dto.format = { document.Format().Identifier, document.Format().Version };
+		dto.format = { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion };
 		dto.documentMetadata.name = document.Name();
 		dto.rootModuleId = document.RootModuleId().Value();
 
@@ -323,11 +388,14 @@ namespace RedLogic::PersistenceDetail
 			moduleDto.id = moduleId.Value();
 			moduleDto.name = module.Name;
 
-			for (const PortKey& input : module.Inputs)
-				moduleDto.moduleInterface.inputs.push_back(input.Value());
+			moduleDto.moduleInterface.ports.emplace();
 
-			for (const PortKey& output : module.Outputs)
-				moduleDto.moduleInterface.outputs.push_back(output.Value());
+			for (const ModulePortDefinition& port : module.Interface.Ports)
+			{
+				moduleDto.moduleInterface.ports->push_back(
+					{ port.Key.Value(), port.DisplayName, port.Description, std::string(DirectionName(port.Direction)), std::string(SignalKindName(port.SignalKind)),
+					  std::string(MultiplicityName(port.Multiplicity)) });
+			}
 
 			for (const auto& [nodeId, node] : module.Graph.Nodes())
 			{
@@ -344,6 +412,14 @@ namespace RedLogic::PersistenceDetail
 
 				if (node.IsUnknownPlaceholder() || componentRegistry.Find(node.TypeId()) == nullptr)
 					nodeDto.unknownComponent = UnknownComponentDto{ node.TypeId().Value() };
+
+				if (node.BoundaryBinding().has_value())
+				{
+					nodeDto.boundaryBinding.emplace();
+
+					for (const PortKey& portKey : node.BoundaryBinding()->PortKeys)
+						nodeDto.boundaryBinding->portKeys.push_back(portKey.Value());
+				}
 
 				moduleDto.nodes.push_back(std::move(nodeDto));
 			}
@@ -394,23 +470,79 @@ namespace RedLogic::PersistenceDetail
 
 	void ValidateModuleInterface(const ModuleDefinition& module, const std::string& path, std::vector<PersistenceError>& errors)
 	{
-		std::set<std::string, std::less<>> keys;
+		std::map<PortKey, std::size_t> portOrder;
+		std::set<PortKey> boundPorts;
 
-		const auto validatePorts = [&](const std::vector<PortKey>& ports, const std::string_view direction)
+		for (std::size_t index = 0; index < module.Interface.Ports.size(); ++index)
 		{
-			for (std::size_t index = 0; index < ports.size(); ++index)
+			const ModulePortDefinition& port = module.Interface.Ports[index];
+			const std::string portPath = path + ".moduleInterface.ports[" + std::to_string(index) + "]";
+
+			if (port.Key.Value().empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".key", "Module interface port key must not be empty");
+			else if (!portOrder.emplace(port.Key, index).second)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".key", "Duplicate module interface port key '" + port.Key.Value() + "'");
+
+			if (port.DisplayName.empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".displayName", "Module interface display name must not be empty");
+		}
+
+		for (const auto& [nodeId, node] : module.Graph.Nodes())
+		{
+			const bool isInputBoundary = node.TypeId().Value() == "redlogic.module-input";
+			const bool isOutputBoundary = node.TypeId().Value() == "redlogic.module-output";
+			const std::string bindingPath = path + ".nodes[id=" + std::to_string(nodeId.Value()) + "].boundaryBinding";
+
+			if (!isInputBoundary && !isOutputBoundary)
 			{
-				const std::string portPath = path + ".interface." + std::string(direction) + "[" + std::to_string(index) + "]";
+				if (node.BoundaryBinding().has_value())
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, bindingPath, "Only module-input and module-output nodes may have a module boundary binding");
 
-				if (ports[index].Value().empty())
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath, "Module interface port key must not be empty");
-				else if (!keys.insert(ports[index].Value()).second)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath, "Duplicate module interface port key '" + ports[index].Value() + "'");
+				continue;
 			}
-		};
 
-		validatePorts(module.Inputs, "inputs");
-		validatePorts(module.Outputs, "outputs");
+			if (!node.BoundaryBinding().has_value() || node.BoundaryBinding()->PortKeys.empty())
+			{
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, bindingPath, "Module boundary node must bind at least one stable port key");
+
+				continue;
+			}
+
+			const EModulePortDirection requiredDirection = isInputBoundary ? EModulePortDirection::Input : EModulePortDirection::Output;
+			std::optional<std::size_t> previousOrder;
+
+			for (std::size_t lane = 0; lane < node.BoundaryBinding()->PortKeys.size(); ++lane)
+			{
+				const PortKey& portKey = node.BoundaryBinding()->PortKeys[lane];
+				const std::string lanePath = bindingPath + ".portKeys[" + std::to_string(lane) + "]";
+				const ModulePortDefinition* const port = module.Interface.FindPort(portKey);
+				const auto order = portOrder.find(portKey);
+
+				if (port == nullptr)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Boundary binding references missing module port '" + portKey.Value() + "'");
+
+					continue;
+				}
+
+				if (port->Direction != requiredDirection)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Boundary node direction does not match module port '" + portKey.Value() + "'");
+
+				if (!boundPorts.insert(portKey).second)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Module port '" + portKey.Value() + "' appears in more than one boundary binding");
+
+				if (previousOrder.has_value() && order->second <= *previousOrder)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Boundary binding does not preserve declared module port lane order");
+
+				previousOrder = order->second;
+			}
+		}
+
+		for (const ModulePortDefinition& port : module.Interface.Ports)
+		{
+			if (!boundPorts.contains(port.Key))
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".moduleInterface", "Module port '" + port.Key.Value() + "' has no boundary binding");
+		}
 	}
 
 	void ValidateProperties(const ComponentInstance& node, const ComponentDefinition* const definition, const std::string& path, std::vector<PersistenceError>& errors)
@@ -483,6 +615,8 @@ namespace RedLogic::PersistenceDetail
 
 			const PortDefinition* sourcePort = nullptr;
 			const PortDefinition* destinationPort = nullptr;
+			const ModulePortDefinition* sourceModuleDefinition = nullptr;
+			const ModulePortDefinition* destinationModuleDefinition = nullptr;
 			bool sourceModulePort = false;
 			bool destinationModulePort = false;
 			const ComponentDefinition* const sourceDefinition = componentRegistry.Find(source->TypeId());
@@ -491,7 +625,8 @@ namespace RedLogic::PersistenceDetail
 			if (source->ReferencedModuleId().has_value())
 			{
 				const ModuleDefinition* const referenced = document.FindModule(*source->ReferencedModuleId());
-				sourceModulePort = referenced != nullptr && std::ranges::find(referenced->Outputs, connection.SourcePortKey()) != referenced->Outputs.end();
+				sourceModuleDefinition = referenced == nullptr ? nullptr : referenced->Interface.FindPort(connection.SourcePortKey(), EModulePortDirection::Output);
+				sourceModulePort = sourceModuleDefinition != nullptr;
 
 				if (!sourceModulePort)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port",
@@ -499,9 +634,24 @@ namespace RedLogic::PersistenceDetail
 			}
 			else if (sourceDefinition != nullptr)
 			{
-				sourcePort = FindPort(sourceDefinition->Outputs, connection.SourcePortKey());
+				const ModuleBoundaryBinding* const boundaryBinding =
+					source->TypeId().Value() == "redlogic.module-input" && source->BoundaryBinding().has_value() ? &*source->BoundaryBinding() : nullptr;
+				const bool matchesBoundaryPort = boundaryBinding != nullptr &&
+					((boundaryBinding->PortKeys.size() == 1 && connection.SourcePortKey() == PortKey("output")) ||
+					 std::ranges::find(boundaryBinding->PortKeys, connection.SourcePortKey()) != boundaryBinding->PortKeys.end());
 
-				if (sourcePort == nullptr)
+				if (matchesBoundaryPort)
+				{
+					const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : connection.SourcePortKey();
+					sourceModuleDefinition = module.Interface.FindPort(boundKey, EModulePortDirection::Input);
+					sourceModulePort = sourceModuleDefinition != nullptr;
+				}
+				else
+				{
+					sourcePort = FindPort(sourceDefinition->Outputs, connection.SourcePortKey());
+				}
+
+				if (sourcePort == nullptr && !sourceModulePort)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port",
 					         "Port '" + connection.SourcePortKey().Value() + "' is not an output of component type '" + source->TypeId().Value() + "'");
 			}
@@ -509,7 +659,8 @@ namespace RedLogic::PersistenceDetail
 			if (destination->ReferencedModuleId().has_value())
 			{
 				const ModuleDefinition* const referenced = document.FindModule(*destination->ReferencedModuleId());
-				destinationModulePort = referenced != nullptr && std::ranges::find(referenced->Inputs, connection.DestinationPortKey()) != referenced->Inputs.end();
+				destinationModuleDefinition = referenced == nullptr ? nullptr : referenced->Interface.FindPort(connection.DestinationPortKey(), EModulePortDirection::Input);
+				destinationModulePort = destinationModuleDefinition != nullptr;
 
 				if (!destinationModulePort)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port",
@@ -518,14 +669,36 @@ namespace RedLogic::PersistenceDetail
 			}
 			else if (destinationDefinition != nullptr)
 			{
-				destinationPort = FindPort(destinationDefinition->Inputs, connection.DestinationPortKey());
+				const ModuleBoundaryBinding* const boundaryBinding =
+					destination->TypeId().Value() == "redlogic.module-output" && destination->BoundaryBinding().has_value() ? &*destination->BoundaryBinding() : nullptr;
+				const bool matchesBoundaryPort = boundaryBinding != nullptr &&
+					((boundaryBinding->PortKeys.size() == 1 && connection.DestinationPortKey() == PortKey("input")) ||
+					 std::ranges::find(boundaryBinding->PortKeys, connection.DestinationPortKey()) != boundaryBinding->PortKeys.end());
 
-				if (destinationPort == nullptr)
+				if (matchesBoundaryPort)
+				{
+					const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : connection.DestinationPortKey();
+					destinationModuleDefinition = module.Interface.FindPort(boundKey, EModulePortDirection::Output);
+					destinationModulePort = destinationModuleDefinition != nullptr;
+				}
+				else
+				{
+					destinationPort = FindPort(destinationDefinition->Inputs, connection.DestinationPortKey());
+				}
+
+				if (destinationPort == nullptr && !destinationModulePort)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port",
 					         "Port '" + connection.DestinationPortKey().Value() + "' is not an input of component type '" + destination->TypeId().Value() + "'");
 			}
 
-			if (sourcePort != nullptr && destinationPort != nullptr && sourcePort->SignalKind != destinationPort->SignalKind)
+			const std::optional<ESignalKind> sourceSignalKind =
+				sourcePort != nullptr ? std::optional(sourcePort->SignalKind) :
+				sourceModuleDefinition != nullptr ? std::optional(sourceModuleDefinition->SignalKind) : std::nullopt;
+			const std::optional<ESignalKind> destinationSignalKind =
+				destinationPort != nullptr ? std::optional(destinationPort->SignalKind) :
+				destinationModuleDefinition != nullptr ? std::optional(destinationModuleDefinition->SignalKind) : std::nullopt;
+
+			if (sourceSignalKind.has_value() && destinationSignalKind.has_value() && sourceSignalKind != destinationSignalKind)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath, "Connection endpoint signal kinds are incompatible");
 
 			if (destinationPort != nullptr || destinationModulePort)
@@ -533,9 +706,109 @@ namespace RedLogic::PersistenceDetail
 				const EndpointKey destinationKey{ connection.DestinationNodeId(), connection.DestinationPortKey() };
 				const std::size_t incomingCount = ++incomingCounts[destinationKey];
 
-				if (incomingCount > 1 && (destinationModulePort || destinationPort->Multiplicity == EConnectionMultiplicity::Single))
+				const EConnectionMultiplicity multiplicity =
+					destinationModuleDefinition != nullptr ? destinationModuleDefinition->Multiplicity : destinationPort->Multiplicity;
+
+				if (incomingCount > 1 && multiplicity == EConnectionMultiplicity::Single)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination", "Component input accepts only one incoming connection");
 			}
+		}
+	}
+
+	const std::string& LegacyBoundaryLabel(const NodeDto& node)
+	{
+		for (const PropertyDto& property : node.properties)
+		{
+			if (property.key != "label" || property.type != "string")
+				continue;
+
+			const std::string* const value = property.value.get_if<std::string>();
+
+			if (value != nullptr)
+				return *value;
+		}
+
+		return node.label;
+	}
+
+	void MigrateLegacyBoundaryDirection(
+		const ModuleDto& moduleDto, const ModuleInterfaceDefinition& moduleInterface, const EModulePortDirection direction, const std::string_view nodeType,
+		const std::string& modulePath, std::map<std::uint64_t, ModuleBoundaryBinding>& bindings, std::vector<PersistenceError>& errors
+	)
+	{
+		std::vector<const ModulePortDefinition*> ports;
+		std::vector<const NodeDto*> nodes;
+
+		for (const ModulePortDefinition& port : moduleInterface.Ports)
+		{
+			if (port.Direction == direction)
+				ports.push_back(&port);
+		}
+
+		for (const NodeDto& node : moduleDto.nodes)
+		{
+			if (node.type == nodeType && !node.referencedModuleId.has_value())
+				nodes.push_back(&node);
+		}
+
+		std::ranges::sort(nodes, {}, &NodeDto::id);
+
+		if (nodes.size() != ports.size())
+		{
+			AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
+			         "Version 1 migration cannot bind " + std::to_string(ports.size()) + ' ' + std::string(DirectionName(direction)) + " port(s) to " +
+			         std::to_string(nodes.size()) + " boundary node(s)");
+			return;
+		}
+
+		std::set<std::uint64_t> usedNodes;
+		std::set<PortKey> assignedPorts;
+
+		for (const ModulePortDefinition* const port : ports)
+		{
+			std::vector<const NodeDto*> exactMatches;
+
+			for (const NodeDto* const node : nodes)
+			{
+				if (!usedNodes.contains(node->id) && LegacyBoundaryLabel(*node) == port->Key.Value())
+					exactMatches.push_back(node);
+			}
+
+			if (exactMatches.size() > 1)
+			{
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
+				         "Version 1 migration is ambiguous: multiple boundary nodes have legacy label '" + port->Key.Value() + "'");
+				return;
+			}
+
+			if (exactMatches.size() == 1)
+			{
+				usedNodes.insert(exactMatches.front()->id);
+				assignedPorts.insert(port->Key);
+				bindings.emplace(exactMatches.front()->id, ModuleBoundaryBinding{ { port->Key } });
+			}
+		}
+
+		auto node = nodes.begin();
+
+		for (const ModulePortDefinition* const port : ports)
+		{
+			if (assignedPorts.contains(port->Key))
+				continue;
+
+			while (node != nodes.end() && usedNodes.contains((*node)->id))
+				++node;
+
+			if (node == nodes.end())
+			{
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
+				         "Version 1 migration could not bind legacy port '" + port->Key.Value() + "'");
+				return;
+			}
+
+			usedNodes.insert((*node)->id);
+			bindings.emplace((*node)->id, ModuleBoundaryBinding{ { port->Key } });
+			++node;
 		}
 	}
 
@@ -545,9 +818,10 @@ namespace RedLogic::PersistenceDetail
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier",
 			         "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
 
-		if (dto.format.version != KCurrentRedLogicFormatVersion)
+		if (dto.format.version != 1 && dto.format.version != KCurrentRedLogicFormatVersion)
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version",
-			         "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports version " + std::to_string(KCurrentRedLogicFormatVersion));
+			         "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 and " +
+			         std::to_string(KCurrentRedLogicFormatVersion));
 
 		if (dto.documentMetadata.name.empty())
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.documentMetadata.name", "Document name must not be empty");
@@ -555,7 +829,7 @@ namespace RedLogic::PersistenceDetail
 		if (dto.rootModuleId == 0)
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.rootModuleId", "Root module ID must be greater than zero");
 
-		CircuitDocument document(dto.documentMetadata.name, { dto.format.identifier, dto.format.version }, ModuleId(dto.rootModuleId));
+		CircuitDocument document(dto.documentMetadata.name, { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(dto.rootModuleId));
 		std::set<std::uint64_t> moduleIds;
 		std::set<std::uint64_t> nodeIds;
 		std::set<std::uint64_t> connectionIds;
@@ -580,12 +854,64 @@ namespace RedLogic::PersistenceDetail
 
 			ModuleDefinition module;
 			module.Name = moduleDto.name;
+			std::map<std::uint64_t, ModuleBoundaryBinding> migratedBindings;
 
-			for (const std::string& input : moduleDto.moduleInterface.inputs)
-				module.Inputs.emplace_back(input);
+			if (dto.format.version == 1)
+			{
+				if (!moduleDto.moduleInterface.inputs.has_value() || !moduleDto.moduleInterface.outputs.has_value())
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
+					         "Version 1 module interface must contain input and output key arrays");
+				}
+				else
+				{
+					for (const std::string& input : *moduleDto.moduleInterface.inputs)
+					{
+						module.Interface.Ports.push_back(
+							{ PortKey(input), input, "Migrated module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
+					}
 
-			for (const std::string& output : moduleDto.moduleInterface.outputs)
-				module.Outputs.emplace_back(output);
+					for (const std::string& output : *moduleDto.moduleInterface.outputs)
+					{
+						module.Interface.Ports.push_back(
+							{ PortKey(output), output, "Migrated module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
+					}
+
+					MigrateLegacyBoundaryDirection(moduleDto, module.Interface, EModulePortDirection::Input, "redlogic.module-input", modulePath, migratedBindings, errors);
+					MigrateLegacyBoundaryDirection(moduleDto, module.Interface, EModulePortDirection::Output, "redlogic.module-output", modulePath, migratedBindings, errors);
+				}
+			}
+			else if (!moduleDto.moduleInterface.ports.has_value())
+			{
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.ports", "Version 2 module interface must contain ordered port definitions");
+			}
+			else
+			{
+				for (std::size_t portIndex = 0; portIndex < moduleDto.moduleInterface.ports->size(); ++portIndex)
+				{
+					const ModulePortDto& portDto = (*moduleDto.moduleInterface.ports)[portIndex];
+					const std::string portPath = modulePath + ".moduleInterface.ports[" + std::to_string(portIndex) + "]";
+					const std::optional<EModulePortDirection> direction = ParseDirection(portDto.direction);
+					const std::optional<ESignalKind> signalKind = ParseSignalKind(portDto.signalKind);
+					const std::optional<EConnectionMultiplicity> multiplicity = ParseMultiplicity(portDto.multiplicity);
+
+					if (!direction.has_value())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".direction", "Unsupported module port direction '" + portDto.direction + "'");
+
+					if (!signalKind.has_value())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".signalKind", "Unsupported module port signal kind '" + portDto.signalKind + "'");
+
+					if (!multiplicity.has_value())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".multiplicity",
+						         "Unsupported module port connection multiplicity '" + portDto.multiplicity + "'");
+
+					if (direction.has_value() && signalKind.has_value() && multiplicity.has_value())
+					{
+						module.Interface.Ports.push_back(
+							{ PortKey(portDto.key), portDto.displayName, portDto.description, *direction, *signalKind, *multiplicity });
+					}
+				}
+			}
 
 			for (std::size_t nodeIndex = 0; nodeIndex < moduleDto.nodes.size(); ++nodeIndex)
 			{
@@ -633,8 +959,25 @@ namespace RedLogic::PersistenceDetail
 					placeholder = UnknownComponentPlaceholder{ typeId };
 
 				const std::optional<ModuleId> referencedModuleId = nodeDto.referencedModuleId.has_value() ? std::optional(ModuleId(*nodeDto.referencedModuleId)) : std::nullopt;
-				const bool added =
-					module.Graph.AddNode(ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder)));
+				std::optional<ModuleBoundaryBinding> boundaryBinding;
+
+				if (dto.format.version == 1)
+				{
+					const auto migrated = migratedBindings.find(nodeDto.id);
+
+					if (migrated != migratedBindings.end())
+						boundaryBinding = migrated->second;
+				}
+				else if (nodeDto.boundaryBinding.has_value())
+				{
+					boundaryBinding.emplace();
+
+					for (const std::string& portKey : nodeDto.boundaryBinding->portKeys)
+						boundaryBinding->PortKeys.emplace_back(portKey);
+				}
+
+				const bool added = module.Graph.AddNode(
+					ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder), std::move(boundaryBinding)));
 
 				if (!added)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".id", "Duplicate node ID " + std::to_string(nodeDto.id) + " in module");

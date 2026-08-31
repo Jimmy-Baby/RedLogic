@@ -37,20 +37,27 @@ namespace RedLogic
 			return iterator == definition.Properties.end() ? nullptr : &*iterator;
 		}
 
-		bool HasValidModuleInterface(const std::vector<PortKey>& inputs, const std::vector<PortKey>& outputs)
+		bool HasValidModuleInterface(const ModuleInterfaceDefinition& moduleInterface)
 		{
 			std::vector<PortKey> keys;
-			keys.reserve(inputs.size() + outputs.size());
-			keys.insert(keys.end(), inputs.begin(), inputs.end());
-			keys.insert(keys.end(), outputs.begin(), outputs.end());
+			keys.reserve(moduleInterface.Ports.size());
+
+			for (const ModulePortDefinition& port : moduleInterface.Ports)
+			{
+				if (port.Key.Value().empty() || port.DisplayName.empty() || port.Description.empty())
+					return false;
+
+				keys.push_back(port.Key);
+			}
+
 			std::ranges::sort(keys);
 
 			return std::ranges::adjacent_find(keys) == keys.end();
 		}
 
-		bool ContainsPort(const std::vector<PortKey>& ports, const PortKey& key)
+		bool ContainsPort(const ModuleInterfaceDefinition& moduleInterface, const PortKey& key, const EModulePortDirection direction)
 		{
-			return std::ranges::find(ports, key) != ports.end();
+			return moduleInterface.FindPort(key, direction) != nullptr;
 		}
 
 		template <typename Id, typename Table>
@@ -79,16 +86,87 @@ namespace RedLogic
 
 	}
 
+	const ModulePortDefinition* ModuleInterfaceDefinition::FindPort(const PortKey& key) const noexcept
+	{
+		const auto iterator = std::ranges::find_if(Ports, [&key](const ModulePortDefinition& port)
+		{
+			return port.Key == key;
+		});
+
+		return iterator == Ports.end() ? nullptr : &*iterator;
+	}
+
+	const ModulePortDefinition* ModuleInterfaceDefinition::FindPort(const PortKey& key, const EModulePortDirection direction) const noexcept
+	{
+		const ModulePortDefinition* const port = FindPort(key);
+
+		return port != nullptr && port->Direction == direction ? port : nullptr;
+	}
+
+	std::size_t ModuleInterfaceDefinition::PortCount(const EModulePortDirection direction) const noexcept
+	{
+		return static_cast<std::size_t>(std::ranges::count_if(Ports, [direction](const ModulePortDefinition& port)
+		{
+			return port.Direction == direction;
+		}));
+	}
+
+	ModulePortDefinition MakeModulePortDefinition(PortKey key, const EModulePortDirection direction, std::string displayName, std::string description)
+	{
+		const bool input = direction == EModulePortDirection::Input;
+
+		if (displayName.empty())
+			displayName = key.Value();
+
+		if (description.empty())
+			description = input ? "Module input." : "Module output.";
+
+		return {
+			std::move(key), std::move(displayName), std::move(description), direction, ESignalKind::Redstone,
+			input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
+		};
+	}
+
+	ModuleInterfaceDefinition MakeModuleInterfaceDefinition(std::vector<PortKey> inputs, std::vector<PortKey> outputs)
+	{
+		ModuleInterfaceDefinition moduleInterface;
+		moduleInterface.Ports.reserve(inputs.size() + outputs.size());
+
+		for (PortKey& input : inputs)
+			moduleInterface.Ports.push_back(MakeModulePortDefinition(std::move(input), EModulePortDirection::Input));
+
+		for (PortKey& output : outputs)
+			moduleInterface.Ports.push_back(MakeModulePortDefinition(std::move(output), EModulePortDirection::Output));
+
+		return moduleInterface;
+	}
+
+	std::vector<PortKey> ModulePortKeys(const ModuleInterfaceDefinition& moduleInterface, const EModulePortDirection direction)
+	{
+		std::vector<PortKey> keys;
+		keys.reserve(moduleInterface.PortCount(direction));
+
+		for (const ModulePortDefinition& port : moduleInterface.Ports)
+		{
+			if (port.Direction == direction)
+				keys.push_back(port.Key);
+		}
+
+		return keys;
+	}
+
 	ComponentInstance::ComponentInstance(
 		const NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-		const std::optional<ModuleId> referencedModuleId, std::optional<UnknownComponentPlaceholder> unknownPlaceholder
+		const std::optional<ModuleId> referencedModuleId, std::optional<UnknownComponentPlaceholder> unknownPlaceholder,
+		std::optional<ModuleBoundaryBinding> boundaryBinding
 	)
 		: Id_(id),
 		  TypeId_(std::move(typeId)),
 		  DisplayLabel_(std::move(displayLabel)),
 		  PropertyValues_(std::move(propertyValues)),
 		  ReferencedModuleId_(referencedModuleId),
-		  UnknownPlaceholder_(std::move(unknownPlaceholder)) {}
+		  UnknownPlaceholder_(std::move(unknownPlaceholder)),
+		  BoundaryBinding_(std::move(boundaryBinding)) {}
 
 	NodeId ComponentInstance::Id() const noexcept
 	{
@@ -118,6 +196,11 @@ namespace RedLogic
 	const std::optional<UnknownComponentPlaceholder>& ComponentInstance::UnknownPlaceholder() const noexcept
 	{
 		return UnknownPlaceholder_;
+	}
+
+	const std::optional<ModuleBoundaryBinding>& ComponentInstance::BoundaryBinding() const noexcept
+	{
+		return BoundaryBinding_;
 	}
 
 	bool ComponentInstance::IsUnknownPlaceholder() const noexcept
@@ -589,10 +672,10 @@ namespace RedLogic
 			{
 				static_cast<void>(connectionId);
 
-				if (connection.SourceNodeId() == instance.InstanceNode && !ContainsPort(replacement->Outputs, connection.SourcePortKey()))
+				if (connection.SourceNodeId() == instance.InstanceNode && !ContainsPort(replacement->Interface, connection.SourcePortKey(), EModulePortDirection::Output))
 					return false;
 
-				if (connection.DestinationNodeId() == instance.InstanceNode && !ContainsPort(replacement->Inputs, connection.DestinationPortKey()))
+				if (connection.DestinationNodeId() == instance.InstanceNode && !ContainsPort(replacement->Interface, connection.DestinationPortKey(), EModulePortDirection::Input))
 					return false;
 			}
 		}
@@ -665,15 +748,14 @@ namespace RedLogic
 		return true;
 	}
 
-	bool CircuitDocument::SetModuleInterface(const ModuleId id, std::vector<PortKey> inputs, std::vector<PortKey> outputs)
+	bool CircuitDocument::SetModuleInterface(const ModuleId id, ModuleInterfaceDefinition moduleInterface)
 	{
 		const auto module = Modules_.find(id);
 
-		if (module == Modules_.end() || !HasValidModuleInterface(inputs, outputs) || (module->second.Inputs == inputs && module->second.Outputs == outputs))
+		if (module == Modules_.end() || !HasValidModuleInterface(moduleInterface) || module->second.Interface == moduleInterface)
 			return false;
 
-		module->second.Inputs = std::move(inputs);
-		module->second.Outputs = std::move(outputs);
+		module->second.Interface = std::move(moduleInterface);
 
 		for (auto& [ownerModuleId, owner] : Modules_)
 		{
@@ -684,14 +766,37 @@ namespace RedLogic
 				              const Connection& connection = entry.second;
 				              const ComponentInstance* const source = owner.Graph.FindNode(connection.SourceNodeId());
 				              const ComponentInstance* const destination = owner.Graph.FindNode(connection.DestinationNodeId());
-				              const bool missingOutput = source != nullptr && source->ReferencedModuleId() == id && !ContainsPort(module->second.Outputs, connection.SourcePortKey());
+				              const bool missingOutput = source != nullptr && source->ReferencedModuleId() == id &&
+					              !ContainsPort(module->second.Interface, connection.SourcePortKey(), EModulePortDirection::Output);
 				              const bool missingInput =
-					              destination != nullptr && destination->ReferencedModuleId() == id && !ContainsPort(module->second.Inputs, connection.DestinationPortKey());
+					              destination != nullptr && destination->ReferencedModuleId() == id &&
+					              !ContainsPort(module->second.Interface, connection.DestinationPortKey(), EModulePortDirection::Input);
 
 				              return missingOutput || missingInput;
 			              });
 		}
 
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetModulePortDisplayName(const ModuleId id, const PortKey& portKey, std::string displayName)
+	{
+		const auto module = Modules_.find(id);
+
+		if (module == Modules_.end() || displayName.empty())
+			return false;
+
+		const auto port = std::ranges::find_if(module->second.Interface.Ports, [&portKey](const ModulePortDefinition& candidate)
+		{
+			return candidate.Key == portKey;
+		});
+
+		if (port == module->second.Interface.Ports.end() || port->DisplayName == displayName)
+			return false;
+
+		port->DisplayName = std::move(displayName);
 		Dirty_ = true;
 
 		return true;
@@ -704,7 +809,7 @@ namespace RedLogic
 
 	std::optional<NodeId> CircuitDocument::CreateNode(
 		const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-		const NodePosition position, const std::optional<ModuleId> referencedModuleId
+		const NodePosition position, const std::optional<ModuleId> referencedModuleId, std::optional<ModuleBoundaryBinding> boundaryBinding
 	)
 	{
 		const auto moduleIterator = Modules_.find(moduleId);
@@ -719,7 +824,8 @@ namespace RedLogic
 		else
 			++NextNodeIdValue_;
 
-		const bool added = moduleIterator->second.Graph.AddNode(ComponentInstance(nodeId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), referencedModuleId));
+		const bool added = moduleIterator->second.Graph.AddNode(
+			ComponentInstance(nodeId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), referencedModuleId, std::nullopt, std::move(boundaryBinding)));
 
 		if (!added)
 			throw std::logic_error("Circuit document node allocator produced a duplicate ID");
@@ -762,22 +868,49 @@ namespace RedLogic
 			if (referenced == nullptr)
 				return EConnectionValidationError::MissingSourceComponentDefinition;
 
-			if (std::ranges::find(referenced->Outputs, sourcePortKey) == referenced->Outputs.end())
-				return std::ranges::find(referenced->Inputs, sourcePortKey) == referenced->Inputs.end() ? EConnectionValidationError::MissingSourcePort : EConnectionValidationError::SourcePortIsNotOutput;
+			const ModulePortDefinition* const sourcePort = referenced->Interface.FindPort(sourcePortKey);
+
+			if (sourcePort == nullptr)
+				return EConnectionValidationError::MissingSourcePort;
+
+			if (sourcePort->Direction != EModulePortDirection::Output)
+				return EConnectionValidationError::SourcePortIsNotOutput;
+
+			sourceSignalKind = sourcePort->SignalKind;
 		}
 		else
 		{
-			const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
+			const bool isModuleInput = sourceNode->TypeId().Value() == "redlogic.module-input";
+			const ModuleBoundaryBinding* const boundaryBinding =
+				isModuleInput && sourceNode->BoundaryBinding().has_value() ? &*sourceNode->BoundaryBinding() : nullptr;
+			const bool matchesBoundaryPort = boundaryBinding != nullptr &&
+				((boundaryBinding->PortKeys.size() == 1 && sourcePortKey == PortKey("output")) ||
+				 std::ranges::find(boundaryBinding->PortKeys, sourcePortKey) != boundaryBinding->PortKeys.end());
 
-			if (sourceDefinition == nullptr)
-				return EConnectionValidationError::MissingSourceComponentDefinition;
+			if (boundaryBinding != nullptr && matchesBoundaryPort)
+			{
+				const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : sourcePortKey;
+				const ModulePortDefinition* const sourcePort = moduleIterator->second.Interface.FindPort(boundKey, EModulePortDirection::Input);
 
-			const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
+				if (sourcePort == nullptr)
+					return EConnectionValidationError::MissingSourcePort;
 
-			if (sourcePort == nullptr)
-				return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr ? EConnectionValidationError::MissingSourcePort : EConnectionValidationError::SourcePortIsNotOutput;
+				sourceSignalKind = sourcePort->SignalKind;
+			}
+			else
+			{
+				const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
 
-			sourceSignalKind = sourcePort->SignalKind;
+				if (sourceDefinition == nullptr)
+					return EConnectionValidationError::MissingSourceComponentDefinition;
+
+				const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
+
+				if (sourcePort == nullptr)
+					return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr ? EConnectionValidationError::MissingSourcePort : EConnectionValidationError::SourcePortIsNotOutput;
+
+				sourceSignalKind = sourcePort->SignalKind;
+			}
 		}
 
 		if (destinationNode->ReferencedModuleId().has_value())
@@ -787,23 +920,52 @@ namespace RedLogic
 			if (referenced == nullptr)
 				return EConnectionValidationError::MissingDestinationComponentDefinition;
 
-			if (std::ranges::find(referenced->Inputs, destinationPortKey) == referenced->Inputs.end())
-				return std::ranges::find(referenced->Outputs, destinationPortKey) == referenced->Outputs.end() ? EConnectionValidationError::MissingDestinationPort : EConnectionValidationError::DestinationPortIsNotInput;
-		}
-		else
-		{
-			const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destinationNode->TypeId());
-
-			if (destinationDefinition == nullptr)
-				return EConnectionValidationError::MissingDestinationComponentDefinition;
-
-			const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
+			const ModulePortDefinition* const destinationPort = referenced->Interface.FindPort(destinationPortKey);
 
 			if (destinationPort == nullptr)
-				return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr ? EConnectionValidationError::MissingDestinationPort : EConnectionValidationError::DestinationPortIsNotInput;
+				return EConnectionValidationError::MissingDestinationPort;
+
+			if (destinationPort->Direction != EModulePortDirection::Input)
+				return EConnectionValidationError::DestinationPortIsNotInput;
 
 			destinationSignalKind = destinationPort->SignalKind;
 			destinationMultiplicity = destinationPort->Multiplicity;
+		}
+		else
+		{
+			const bool isModuleOutput = destinationNode->TypeId().Value() == "redlogic.module-output";
+			const ModuleBoundaryBinding* const boundaryBinding =
+				isModuleOutput && destinationNode->BoundaryBinding().has_value() ? &*destinationNode->BoundaryBinding() : nullptr;
+			const bool matchesBoundaryPort = boundaryBinding != nullptr &&
+				((boundaryBinding->PortKeys.size() == 1 && destinationPortKey == PortKey("input")) ||
+				 std::ranges::find(boundaryBinding->PortKeys, destinationPortKey) != boundaryBinding->PortKeys.end());
+
+			if (boundaryBinding != nullptr && matchesBoundaryPort)
+			{
+				const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : destinationPortKey;
+				const ModulePortDefinition* const destinationPort = moduleIterator->second.Interface.FindPort(boundKey, EModulePortDirection::Output);
+
+				if (destinationPort == nullptr)
+					return EConnectionValidationError::MissingDestinationPort;
+
+				destinationSignalKind = destinationPort->SignalKind;
+				destinationMultiplicity = destinationPort->Multiplicity;
+			}
+			else
+			{
+				const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destinationNode->TypeId());
+
+				if (destinationDefinition == nullptr)
+					return EConnectionValidationError::MissingDestinationComponentDefinition;
+
+				const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
+
+				if (destinationPort == nullptr)
+					return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr ? EConnectionValidationError::MissingDestinationPort : EConnectionValidationError::DestinationPortIsNotInput;
+
+				destinationSignalKind = destinationPort->SignalKind;
+				destinationMultiplicity = destinationPort->Multiplicity;
+			}
 		}
 
 		if (sourceSignalKind != destinationSignalKind)

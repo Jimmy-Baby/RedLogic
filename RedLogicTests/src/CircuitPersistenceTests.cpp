@@ -6,6 +6,7 @@
 
 #include "RedLogicCore/CircuitPersistence.h"
 
+#include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -37,8 +38,7 @@ namespace
 		CircuitDocument document("Persistence Round Trip", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(10));
 		ModuleDefinition root;
 		root.Name = "root";
-		root.Inputs = { PortKey("enable") };
-		root.Outputs = { PortKey("powered") };
+		root.Interface = MakeModuleInterfaceDefinition({ PortKey("enable") }, { PortKey("powered") });
 
 		ComponentPropertyValues constantProperties;
 		constantProperties.try_emplace("strength", PropertyValue(12));
@@ -53,12 +53,19 @@ namespace
 			root.Graph.AddNode(ComponentInstance(NodeId(101), ComponentTypeId("redlogic.lamp"), "Lamp")) &&
 			root.Graph.AddNode(ComponentInstance(NodeId(102), ComponentTypeId("future.quantum-gate"), "Unknown Gate", std::move(unknownProperties), ModuleId(20),
 			                                     UnknownComponentPlaceholder{ ComponentTypeId("future.quantum-gate") })) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(103), ComponentTypeId("redlogic.module-input"), "Enable", {}, std::nullopt, std::nullopt,
+			                                     ModuleBoundaryBinding{ { PortKey("enable") } })) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(104), ComponentTypeId("redlogic.module-output"), "Powered", {}, std::nullopt, std::nullopt,
+			                                     ModuleBoundaryBinding{ { PortKey("powered") } })) &&
 			root.Graph.AddConnection(Connection(ConnectionId(1000), NodeId(100), PortKey("output"), NodeId(101), PortKey("input"), 4));
 
 		ModuleDefinition child;
 		child.Name = "child";
-		child.Inputs = { PortKey("input") };
-		child.Outputs = { PortKey("output") };
+		child.Interface = MakeModuleInterfaceDefinition({ PortKey("input") }, { PortKey("output") });
+		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(200), ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt,
+		                                                      ModuleBoundaryBinding{ { PortKey("input") } })));
+		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(201), ComponentTypeId("redlogic.module-output"), "Output", {}, std::nullopt, std::nullopt,
+		                                                      ModuleBoundaryBinding{ { PortKey("output") } })));
 		const bool modulesAdded = rootBuilt && document.AddModule(ModuleId(10), std::move(root)) && document.AddModule(ModuleId(20), std::move(child));
 
 		if (!modulesAdded)
@@ -302,4 +309,146 @@ bool CircuitPersistenceUnsupportedVersionTest()
 	const RedLogic::DocumentLoadResult loaded = RedLogic::DeserializeRedLogicDocument(json, registry);
 
 	return !loaded.Succeeded() && ContainsError(loaded.Errors, "Unsupported .redlogic format version 999");
+}
+
+bool CircuitPersistenceVersion1MigrationTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const std::filesystem::path fixture = std::filesystem::current_path() / "RedLogicTests" / "Fixtures" / "Version1NestedModule.redlogic";
+	const RedLogic::DocumentLoadResult loaded = RedLogic::LoadRedLogicDocument(fixture, registry);
+
+	if (!loaded.Succeeded() || loaded.Document->Format().Version != RedLogic::KCurrentRedLogicFormatVersion)
+		return false;
+
+	const RedLogic::ModuleDefinition* const child = loaded.Document->FindModule(RedLogic::ModuleId(2));
+	const RedLogic::ComponentInstance* const input = child == nullptr ? nullptr : child->Graph.FindNode(RedLogic::NodeId(10));
+	const RedLogic::ComponentInstance* const output = child == nullptr ? nullptr : child->Graph.FindNode(RedLogic::NodeId(12));
+	RedLogic::CircuitCompiler compiler(registry);
+	const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+
+	return child != nullptr && child->Interface.Ports.size() == 2 && child->Interface.Ports[0].Key == RedLogic::PortKey("legacyInput") &&
+		child->Interface.Ports[0].DisplayName == "legacyInput" && child->Interface.Ports[1].Key == RedLogic::PortKey("legacyOutput") &&
+		input != nullptr && input->BoundaryBinding() == RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("legacyInput") } } && output != nullptr &&
+		output->BoundaryBinding() == RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("legacyOutput") } } && runtimesRegistered && compiler.Compile(*loaded.Document).Succeeded();
+}
+
+bool CircuitPersistenceVersion2InterfaceRoundTripTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const std::filesystem::path fixture = std::filesystem::current_path() / "RedLogicTests" / "Fixtures" / "Version1NestedModule.redlogic";
+	const RedLogic::DocumentLoadResult migrated = RedLogic::LoadRedLogicDocument(fixture, registry);
+	const RedLogic::DocumentJsonSaveResult saved =
+		migrated.Succeeded() ? RedLogic::SerializeRedLogicDocument(*migrated.Document, registry) : RedLogic::DocumentJsonSaveResult{};
+	const RedLogic::DocumentLoadResult reloaded =
+		saved.Succeeded() ? RedLogic::DeserializeRedLogicDocument(*saved.Json, registry) : RedLogic::DocumentLoadResult{};
+
+	return migrated.Succeeded() && saved.Succeeded() && saved.Json->find("\"version\": 2") != std::string::npos &&
+		saved.Json->find("\"ports\"") != std::string::npos && saved.Json->find("\"boundaryBinding\"") != std::string::npos &&
+		saved.Json->find("\"inputs\"") == std::string::npos && reloaded.Succeeded() && reloaded.Document->HasSameContents(*migrated.Document);
+}
+
+bool ModuleDisplayNamePreservesStableConnectionsTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const std::filesystem::path fixture = std::filesystem::current_path() / "RedLogicTests" / "Fixtures" / "Version1NestedModule.redlogic";
+	RedLogic::DocumentLoadResult loaded = RedLogic::LoadRedLogicDocument(fixture, registry);
+
+	if (!loaded.Succeeded() || !loaded.Document->SetModulePortDisplayName(RedLogic::ModuleId(2), RedLogic::PortKey("legacyInput"), "Renamed input"))
+		return false;
+
+	const RedLogic::ModuleDefinition* const root = loaded.Document->FindModule(RedLogic::ModuleId(1));
+	const RedLogic::ModuleDefinition* const child = loaded.Document->FindModule(RedLogic::ModuleId(2));
+	const RedLogic::Connection* const connection = root == nullptr ? nullptr : root->Graph.FindConnection(RedLogic::ConnectionId(1));
+	const RedLogic::ComponentDefinition instanceDefinition = RedLogic::MakeModuleComponentDefinition(*child, registry);
+	RedLogic::CircuitCompiler compiler(registry);
+	const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+
+	return connection != nullptr && connection->DestinationPortKey() == RedLogic::PortKey("legacyInput") &&
+		child->Interface.FindPort(RedLogic::PortKey("legacyInput"))->DisplayName == "Renamed input" && instanceDefinition.Inputs.front().Key == RedLogic::PortKey("legacyInput") &&
+		instanceDefinition.Inputs.front().DisplayName == "Renamed input" && runtimesRegistered && compiler.Compile(*loaded.Document).Succeeded();
+}
+
+bool ModuleInterfaceBindingValidationTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
+
+	const auto makeDocument = [](ModuleDefinition module)
+	{
+		CircuitDocument document("Interface validation", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(1));
+		static_cast<void>(document.AddModule(ModuleId(1), std::move(module)));
+
+		return document;
+	};
+	const auto makeBoundary = [](const std::uint64_t id, const std::string_view type, std::vector<PortKey> keys)
+	{
+		return ComponentInstance(NodeId(id), ComponentTypeId(type), "Boundary", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ std::move(keys) });
+	};
+
+	ModuleDefinition duplicateKeys;
+	duplicateKeys.Name = "Duplicate keys";
+	duplicateKeys.Interface.Ports = {
+		MakeModulePortDefinition(PortKey("same"), EModulePortDirection::Input),
+		MakeModulePortDefinition(PortKey("same"), EModulePortDirection::Output)
+	};
+	static_cast<void>(duplicateKeys.Graph.AddNode(makeBoundary(1, "redlogic.module-input", { PortKey("same") })));
+	static_cast<void>(duplicateKeys.Graph.AddNode(makeBoundary(2, "redlogic.module-output", { PortKey("same") })));
+	const std::vector<PersistenceError> duplicateKeyErrors = ValidateRedLogicDocument(makeDocument(std::move(duplicateKeys)), registry);
+
+	ModuleDefinition missingBinding;
+	missingBinding.Name = "Missing binding";
+	missingBinding.Interface = MakeModuleInterfaceDefinition({ PortKey("input") }, {});
+	const std::vector<PersistenceError> missingBindingErrors = ValidateRedLogicDocument(makeDocument(std::move(missingBinding)), registry);
+
+	ModuleDefinition duplicateBinding;
+	duplicateBinding.Name = "Duplicate binding";
+	duplicateBinding.Interface = MakeModuleInterfaceDefinition({ PortKey("input") }, {});
+	static_cast<void>(duplicateBinding.Graph.AddNode(makeBoundary(3, "redlogic.module-input", { PortKey("input") })));
+	static_cast<void>(duplicateBinding.Graph.AddNode(makeBoundary(4, "redlogic.module-input", { PortKey("input") })));
+	const std::vector<PersistenceError> duplicateBindingErrors = ValidateRedLogicDocument(makeDocument(std::move(duplicateBinding)), registry);
+
+	ModuleDefinition wrongDirection;
+	wrongDirection.Name = "Wrong direction";
+	wrongDirection.Interface = MakeModuleInterfaceDefinition({ PortKey("input") }, {});
+	static_cast<void>(wrongDirection.Graph.AddNode(makeBoundary(5, "redlogic.module-output", { PortKey("input") })));
+	const std::vector<PersistenceError> wrongDirectionErrors = ValidateRedLogicDocument(makeDocument(std::move(wrongDirection)), registry);
+
+	ModuleDefinition wrongOrder;
+	wrongOrder.Name = "Wrong order";
+	wrongOrder.Interface = MakeModuleInterfaceDefinition({ PortKey("lane0"), PortKey("lane1") }, {});
+	static_cast<void>(wrongOrder.Graph.AddNode(makeBoundary(6, "redlogic.module-input", { PortKey("lane1"), PortKey("lane0") })));
+	const std::vector<PersistenceError> wrongOrderErrors = ValidateRedLogicDocument(makeDocument(std::move(wrongOrder)), registry);
+
+	ModuleDefinition validBusBinding;
+	validBusBinding.Name = "Valid bus binding";
+	validBusBinding.Interface = MakeModuleInterfaceDefinition({ PortKey("lane0"), PortKey("lane1") }, {});
+	static_cast<void>(validBusBinding.Graph.AddNode(makeBoundary(7, "redlogic.module-input", { PortKey("lane0"), PortKey("lane1") })));
+	const CircuitDocument validDocument = makeDocument(std::move(validBusBinding));
+	const std::vector<PersistenceError> validErrors = ValidateRedLogicDocument(validDocument, registry);
+	CircuitCompiler compiler(registry);
+	const bool runtimesRegistered = RegisterBuiltInComponentRuntimeBehaviors(compiler);
+
+	return ContainsError(duplicateKeyErrors, "Duplicate module interface port key") && ContainsError(missingBindingErrors, "has no boundary binding") &&
+		ContainsError(duplicateBindingErrors, "more than one boundary binding") && ContainsError(wrongDirectionErrors, "direction does not match") &&
+		ContainsError(wrongOrderErrors, "does not preserve declared module port lane order") && validErrors.empty() && runtimesRegistered && compiler.Compile(validDocument).Succeeded();
+}
+
+bool CircuitPersistenceVersion1AmbiguousMigrationTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const std::string json = R"(
+	{
+        "format":{"identifier":"redlogic.circuit","version":1},
+        "documentMetadata":{"name":"Ambiguous legacy interface"},
+        "rootModuleId":1,
+        "modules":[{"id":1,"name":"root","moduleInterface":{"inputs":["left","right"],"outputs":[]},
+            "nodes":[
+                {"id":10,"type":"redlogic.module-input","label":"left","properties":[]},
+                {"id":11,"type":"redlogic.module-input","label":"left","properties":[]}
+            ],"connections":[]}],
+        "editor":{"nodePositions":[],"annotations":[],"groups":[]}
+    })";
+	const RedLogic::DocumentLoadResult loaded = RedLogic::DeserializeRedLogicDocument(json, registry);
+
+	return !loaded.Succeeded() && ContainsError(loaded.Errors, "Version 1 migration is ambiguous");
 }

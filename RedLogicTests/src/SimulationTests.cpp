@@ -1566,12 +1566,20 @@ bool SimulationModulePortMappingTest()
 	RedLogic::CircuitDocument document("Module port mapping", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition child;
 	child.Name = "Two channels";
-	child.Inputs = { RedLogic::PortKey("left"), RedLogic::PortKey("right") };
-	child.Outputs = { RedLogic::PortKey("leftOut"), RedLogic::PortKey("rightOut") };
-	bool ready = child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "right"));
-	ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(21), RedLogic::ComponentTypeId("redlogic.module-input"), "left"));
-	ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(22), RedLogic::ComponentTypeId("redlogic.module-output"), "rightOut"));
-	ready &= child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(23), RedLogic::ComponentTypeId("redlogic.module-output"), "leftOut"));
+	child.Interface = RedLogic::MakeModuleInterfaceDefinition(
+		{ RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("leftOut"), RedLogic::PortKey("rightOut") });
+	bool ready = child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "right", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("right") } }));
+	ready &= child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(21), RedLogic::ComponentTypeId("redlogic.module-input"), "left", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("left") } }));
+	ready &= child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(22), RedLogic::ComponentTypeId("redlogic.module-output"), "rightOut", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("rightOut") } }));
+	ready &= child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(23), RedLogic::ComponentTypeId("redlogic.module-output"), "leftOut", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("leftOut") } }));
 	ready &= child.Graph.AddConnection(
 		RedLogic::Connection(RedLogic::ConnectionId(100), RedLogic::NodeId(21), RedLogic::PortKey("output"), RedLogic::NodeId(23), RedLogic::PortKey("input"), 0));
 	ready &= child.Graph.AddConnection(
@@ -1618,11 +1626,12 @@ bool SimulationModuleInstancesHaveIndependentStateTest()
 	RedLogic::CircuitDocument document("Two NOT instances", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition notModule;
 	notModule.Name = "NOT";
-	notModule.Inputs = { RedLogic::PortKey("in") };
-	notModule.Outputs = { RedLogic::PortKey("out") };
-	bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+	notModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+	bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in", {}, std::nullopt, std::nullopt,
+	                                                                  RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("in") } }));
 	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KTorch, RedLogic::ComponentTypeId("redlogic.torch"), "NOT"));
-	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KModuleOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out", {}, std::nullopt, std::nullopt,
+	                                                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("out") } }));
 	ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), KModuleInput, RedLogic::PortKey("output"), KTorch, RedLogic::PortKey("input"), 0));
 	ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), KTorch, RedLogic::PortKey("output"), KModuleOutput, RedLogic::PortKey("input"), 0));
 
@@ -1702,21 +1711,23 @@ bool SimulationNestedModuleTest()
 	RedLogic::CircuitDocument document("Nested module", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition notModule;
 	notModule.Name = "NOT";
-	notModule.Inputs = { RedLogic::PortKey("in") };
-	notModule.Outputs = { RedLogic::PortKey("out") };
-	bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+	notModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+	bool ready = notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in", {}, std::nullopt, std::nullopt,
+	                                                                 RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("in") } }));
 	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KTorch, RedLogic::ComponentTypeId("redlogic.torch"), "NOT"));
-	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+	ready &= notModule.Graph.AddNode(RedLogic::ComponentInstance(KNotOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out", {}, std::nullopt, std::nullopt,
+	                                                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("out") } }));
 	ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), KNotInput, RedLogic::PortKey("output"), KTorch, RedLogic::PortKey("input"), 0));
 	ready &= notModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), KTorch, RedLogic::PortKey("output"), KNotOutput, RedLogic::PortKey("input"), 0));
 
 	RedLogic::ModuleDefinition wrapper;
 	wrapper.Name = "Wrapper";
-	wrapper.Inputs = { RedLogic::PortKey("in") };
-	wrapper.Outputs = { RedLogic::PortKey("out") };
-	ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
+	wrapper.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+	ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in", {}, std::nullopt, std::nullopt,
+	                                                         RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("in") } }));
 	ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KNestedInstance, RedLogic::ComponentTypeId("redlogic.module-instance"), "Nested NOT", {}, KNotModuleId));
-	ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+	ready &= wrapper.Graph.AddNode(RedLogic::ComponentInstance(KWrapperOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out", {}, std::nullopt, std::nullopt,
+	                                                         RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("out") } }));
 	ready &=
 		wrapper.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(200), KWrapperInput, RedLogic::PortKey("output"), KNestedInstance, RedLogic::PortKey("in"), 0));
 	ready &=
@@ -1724,10 +1735,11 @@ bool SimulationNestedModuleTest()
 
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
-	root.Inputs = { RedLogic::PortKey("in") };
-	root.Outputs = { RedLogic::PortKey("out") };
-	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in"));
-	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out"));
+	root.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootInput, RedLogic::ComponentTypeId("redlogic.module-input"), "in", {}, std::nullopt, std::nullopt,
+	                                                      RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("in") } }));
+	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootOutput, RedLogic::ComponentTypeId("redlogic.module-output"), "out", {}, std::nullopt, std::nullopt,
+	                                                      RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("out") } }));
 	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KRootInstance, RedLogic::ComponentTypeId("redlogic.module-instance"), "Wrapper", {}, KWrapperModuleId));
 	ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KRootInput, RedLogic::PortKey("output"), KRootInstance, RedLogic::PortKey("in"), 0));
 	ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KRootInstance, RedLogic::PortKey("out"), KRootOutput, RedLogic::PortKey("input"), 0));
@@ -1759,8 +1771,10 @@ bool SimulationModuleInterfaceChangeDetectionTest()
 	RedLogic::CircuitDocument document("Changed interface", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition child;
 	child.Name = "Child";
-	child.Inputs = { RedLogic::PortKey("renamed") };
-	bool ready = child.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "renamed"));
+	child.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("renamed") }, {});
+	bool ready = child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "renamed", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("renamed") } }));
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
 	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSource, RedLogic::ComponentTypeId("redlogic.constant"), "Source"));

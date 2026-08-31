@@ -30,14 +30,51 @@ namespace RedLogic
 		definition.Description = "Shared module definition. Double-click an instance to open it.";
 		definition.Inputs.clear();
 		definition.Outputs.clear();
-		definition.Inputs.reserve(module.Inputs.size());
-		definition.Outputs.reserve(module.Outputs.size());
+		definition.Inputs.reserve(module.Interface.PortCount(EModulePortDirection::Input));
+		definition.Outputs.reserve(module.Interface.PortCount(EModulePortDirection::Output));
 
-		for (const PortKey& input : module.Inputs)
-			definition.Inputs.push_back({ input, input.Value(), "Shared module input.", EConnectionMultiplicity::Single, ESignalKind::Redstone });
+		for (const ModulePortDefinition& port : module.Interface.Ports)
+		{
+			PortDefinition definitionPort{ port.Key, port.DisplayName, port.Description, port.Multiplicity, port.SignalKind };
 
-		for (const PortKey& output : module.Outputs)
-			definition.Outputs.push_back({ output, output.Value(), "Shared module output.", EConnectionMultiplicity::Multiple, ESignalKind::Redstone });
+			if (port.Direction == EModulePortDirection::Input)
+				definition.Inputs.push_back(std::move(definitionPort));
+			else
+				definition.Outputs.push_back(std::move(definitionPort));
+		}
+
+		return definition;
+	}
+
+	ComponentDefinition MakeModuleBoundaryComponentDefinition(
+		const ComponentInstance& component, const ModuleDefinition& ownerModule, const ComponentRegistry& componentRegistry
+	)
+	{
+		const ComponentDefinition* const registered = componentRegistry.Find(component.TypeId());
+		ComponentDefinition definition = registered == nullptr ? ComponentDefinition{} : *registered;
+		const bool inputBoundary = component.TypeId().Value() == "redlogic.module-input";
+		definition.Inputs.clear();
+		definition.Outputs.clear();
+
+		if (!component.BoundaryBinding().has_value())
+			return definition;
+
+		for (const PortKey& portKey : component.BoundaryBinding()->PortKeys)
+		{
+			const ModulePortDefinition* const port = ownerModule.Interface.FindPort(portKey);
+
+			if (port == nullptr)
+				continue;
+
+			const bool singleLane = component.BoundaryBinding()->PortKeys.size() == 1;
+			const PortKey endpointKey = singleLane ? PortKey(inputBoundary ? "output" : "input") : port->Key;
+			PortDefinition definitionPort{ endpointKey, port->DisplayName, port->Description, port->Multiplicity, port->SignalKind };
+
+			if (inputBoundary)
+				definition.Outputs.push_back(std::move(definitionPort));
+			else
+				definition.Inputs.push_back(std::move(definitionPort));
+		}
 
 		return definition;
 	}

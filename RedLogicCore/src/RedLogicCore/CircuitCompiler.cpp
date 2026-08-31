@@ -41,10 +41,23 @@ namespace RedLogic
 		class ModuleBoundaryBehavior final : public IComponentRuntimeBehavior
 		{
 		public:
+			explicit ModuleBoundaryBehavior(const std::size_t laneCount) noexcept
+				: LaneCount_(laneCount) {}
+
 			void Evaluate(ComponentRuntimeContext& context) override
 			{
-				context.SetOutput(0, context.Input(0));
+				for (std::size_t lane = 0; lane < LaneCount_; ++lane)
+					context.SetOutput(lane, context.Input(lane));
 			}
+
+		private:
+			std::size_t LaneCount_ = 0;
+		};
+
+		struct ModuleBoundaryLane final
+		{
+			NodeId Node;
+			std::size_t Lane = 0;
 		};
 
 		struct ModuleInterfacePorts final
@@ -60,16 +73,6 @@ namespace RedLogic
 			path.Nodes.push_back(nodeId);
 
 			return path;
-		}
-
-		[[nodiscard]] const std::string* InterfaceLabel(const ComponentInstance& instance)
-		{
-			const auto label = instance.PropertyValues().find("label");
-
-			if (label != instance.PropertyValues().end() && label->second.Is<std::string>())
-				return &label->second.Get<std::string>();
-
-			return &instance.DisplayLabel();
 		}
 
 		[[nodiscard]] std::optional<ModuleCycle> FindRecursiveModuleDefinition(const CircuitDocument& document, const ModuleId rootModuleId)
@@ -267,73 +270,82 @@ namespace RedLogic
 		};
 
 		const auto bindInterfaceNodes = [&](
-			const ModuleDefinition& module, const ModuleId currentModuleId, const std::vector<PortKey>& declaredPorts, const std::string_view nodeType,
+			const ModuleDefinition& module, const ModuleId currentModuleId, const EModulePortDirection portDirection, const std::string_view nodeType,
 			const std::string_view direction
-		) -> std::optional<std::map<PortKey, NodeId>>
+		) -> std::optional<std::map<PortKey, ModuleBoundaryLane>>
 		{
-			std::set<PortKey> uniquePorts;
+			std::vector<const ModulePortDefinition*> declaredPorts;
+			std::map<PortKey, std::size_t> declaredOrder;
 
-			for (const PortKey& port : declaredPorts)
+			for (const ModulePortDefinition& port : module.Interface.Ports)
 			{
-				if (port.Value().empty() || !uniquePorts.insert(port).second)
-				{
-					fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module interface",
-					     "Module " + std::to_string(currentModuleId.Value()) + " has an empty or duplicate " + std::string(direction) + " port key '" + port.Value() + "'.",
-					     currentModuleId);
-					return std::nullopt;
-				}
+				if (port.Direction != portDirection)
+					continue;
+
+				declaredOrder.emplace(port.Key, declaredPorts.size());
+				declaredPorts.push_back(&port);
 			}
 
-			std::vector<const ComponentInstance*> nodes;
+			std::map<PortKey, ModuleBoundaryLane> bindings;
 
 			for (const auto& [nodeId, instance] : module.Graph.Nodes())
 			{
-				static_cast<void>(nodeId);
+				if (instance.ReferencedModuleId().has_value() || instance.TypeId().Value() != nodeType)
+					continue;
 
-				if (!instance.ReferencedModuleId().has_value() && instance.TypeId().Value() == nodeType)
-					nodes.push_back(&instance);
-			}
-
-			if (nodes.size() != declaredPorts.size())
-			{
-				fail(ECircuitCompileError::InvalidModuleInterface, "Module interface boundary mismatch",
-				     "Module " + std::to_string(currentModuleId.Value()) + " declares " + std::to_string(declaredPorts.size()) + ' ' + std::string(direction) +
-				     " port(s), but its graph contains " + std::to_string(nodes.size()) + ' ' + std::string(nodeType) + " boundary node(s).",
-				     currentModuleId);
-				return std::nullopt;
-			}
-
-			std::map<PortKey, NodeId> bindings;
-			std::set<NodeId> usedNodes;
-
-			for (const PortKey& port : declaredPorts)
-			{
-				const auto exact =
-					std::ranges::find_if(nodes, [&](const ComponentInstance* const node)
-					{
-						return !usedNodes.contains(node->Id()) && *InterfaceLabel(*node) == port.Value();
-					});
-				const ComponentInstance* selected = exact == nodes.end() ? nullptr : *exact;
-
-				if (selected == nullptr)
+				if (!instance.BoundaryBinding().has_value() || instance.BoundaryBinding()->PortKeys.empty())
 				{
-					const auto unused = std::ranges::find_if(nodes, [&](const ComponentInstance* const node)
-					{
-						return !usedNodes.contains(node->Id());
-					});
-					selected = unused == nodes.end() ? nullptr : *unused;
-				}
-
-				if (selected == nullptr)
-				{
-					fail(ECircuitCompileError::InvalidModuleInterface, "Module interface mapping failed",
-					     "Module " + std::to_string(currentModuleId.Value()) + " cannot map declared " + std::string(direction) + " port '" + port.Value() + "' to a boundary node.",
-					     currentModuleId);
+					fail(ECircuitCompileError::InvalidModuleInterface, "Missing module boundary binding",
+					     "Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) +
+					     " has no explicit stable port binding.", currentModuleId, nodeId);
 					return std::nullopt;
 				}
 
-				usedNodes.insert(selected->Id());
-				bindings.emplace(port, selected->Id());
+				std::optional<std::size_t> previousOrder;
+
+				for (std::size_t lane = 0; lane < instance.BoundaryBinding()->PortKeys.size(); ++lane)
+				{
+					const PortKey& portKey = instance.BoundaryBinding()->PortKeys[lane];
+					const auto order = declaredOrder.find(portKey);
+
+					if (order == declaredOrder.end())
+					{
+						const ModulePortDefinition* const existingPort = module.Interface.FindPort(portKey);
+						const std::string reason = existingPort == nullptr ? "references missing port '" : "binds wrong-direction port '";
+						fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary binding",
+						     "Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) + ' ' + reason +
+						     portKey.Value() + "'.", currentModuleId, nodeId);
+						return std::nullopt;
+					}
+
+					if (previousOrder.has_value() && order->second <= *previousOrder)
+					{
+						fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary lane order",
+						     "Module " + std::to_string(currentModuleId.Value()) + " boundary node " + std::to_string(nodeId.Value()) +
+						     " does not preserve declared interface lane order.", currentModuleId, nodeId);
+						return std::nullopt;
+					}
+
+					if (!bindings.emplace(portKey, ModuleBoundaryLane{ nodeId, lane }).second)
+					{
+						fail(ECircuitCompileError::InvalidModuleInterface, "Duplicate module boundary binding",
+						     "Module " + std::to_string(currentModuleId.Value()) + " port '" + portKey.Value() + "' appears in more than one boundary binding.",
+						     currentModuleId, nodeId);
+						return std::nullopt;
+					}
+
+					previousOrder = order->second;
+				}
+			}
+
+			for (const ModulePortDefinition* const port : declaredPorts)
+			{
+				if (!bindings.contains(port->Key))
+				{
+					fail(ECircuitCompileError::InvalidModuleInterface, "Missing module boundary binding",
+					     "Module " + std::to_string(currentModuleId.Value()) + " port '" + port->Key.Value() + "' is not bound to a boundary node.", currentModuleId);
+					return std::nullopt;
+				}
 			}
 
 			return bindings;
@@ -351,8 +363,33 @@ namespace RedLogic
 				return std::nullopt;
 			}
 
-			const auto inputBindings = bindInterfaceNodes(*module, currentModuleId, module->Inputs, KModuleInputType, "input");
-			const auto outputBindings = bindInterfaceNodes(*module, currentModuleId, module->Outputs, KModuleOutputType, "output");
+			std::set<PortKey> uniquePortKeys;
+
+			for (const ModulePortDefinition& port : module->Interface.Ports)
+			{
+				if (port.Key.Value().empty() || !uniquePortKeys.insert(port.Key).second)
+				{
+					fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module interface",
+					     "Module " + std::to_string(currentModuleId.Value()) + " has an empty or duplicate stable port key '" + port.Key.Value() + "'.", currentModuleId);
+					return std::nullopt;
+				}
+			}
+
+			for (const auto& [nodeId, instance] : module->Graph.Nodes())
+			{
+				const bool boundaryNode = instance.TypeId().Value() == KModuleInputType || instance.TypeId().Value() == KModuleOutputType;
+
+				if (instance.BoundaryBinding().has_value() && !boundaryNode)
+				{
+					fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary binding",
+					     "Module " + std::to_string(currentModuleId.Value()) + " non-boundary node " + std::to_string(nodeId.Value()) + " has a module boundary binding.",
+					     currentModuleId, nodeId);
+					return std::nullopt;
+				}
+			}
+
+			const auto inputBindings = bindInterfaceNodes(*module, currentModuleId, EModulePortDirection::Input, KModuleInputType, "input");
+			const auto outputBindings = bindInterfaceNodes(*module, currentModuleId, EModulePortDirection::Output, KModuleOutputType, "output");
 
 			if (!inputBindings.has_value() || !outputBindings.has_value())
 				return std::nullopt;
@@ -411,8 +448,9 @@ namespace RedLogic
 					return std::nullopt;
 				}
 
-				const std::size_t inputCount = isModuleInput || isModuleOutput ? 1 : definition->Inputs.size();
-				const std::size_t outputCount = isModuleInput || isModuleOutput ? 1 : definition->Outputs.size();
+				const std::size_t boundaryLaneCount = instance.BoundaryBinding().has_value() ? instance.BoundaryBinding()->PortKeys.size() : 0;
+				const std::size_t inputCount = isModuleInput || isModuleOutput ? boundaryLaneCount : definition->Inputs.size();
+				const std::size_t outputCount = isModuleInput || isModuleOutput ? boundaryLaneCount : definition->Outputs.size();
 
 				if (!FitsRuntimeIndex(compiled.Components_.size()) || !FitsRuntimeIndex(compiled.Inputs_.size() + inputCount) ||
 					!FitsRuntimeIndex(compiled.Outputs_.size() + outputCount))
@@ -426,7 +464,7 @@ namespace RedLogic
 
 				if (isModuleInput || isModuleOutput)
 				{
-					behavior = std::make_unique<ModuleBoundaryBehavior>();
+					behavior = std::make_unique<ModuleBoundaryBehavior>(boundaryLaneCount);
 				}
 				else
 				{
@@ -471,17 +509,23 @@ namespace RedLogic
 
 				if (isModuleInput || isModuleOutput)
 				{
-					const auto inputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Inputs_.size());
-					const auto outputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Outputs_.size());
-					compiled.Inputs_.push_back({ componentIndex });
-					compiled.Outputs_.push_back({ componentIndex, {} });
-					compiled.PathInputLookup_.emplace(std::make_pair(runtimePath, PortKey("input")), inputIndex);
-					compiled.PathOutputLookup_.emplace(std::make_pair(runtimePath, PortKey("output")), outputIndex);
-
-					if (instancePath.empty())
+					for (std::size_t lane = 0; lane < boundaryLaneCount; ++lane)
 					{
-						compiled.InputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, PortKey("input") }, inputIndex);
-						compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, PortKey("output") }, outputIndex);
+						const auto inputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Inputs_.size());
+						const auto outputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Outputs_.size());
+						const PortKey& boundPort = instance.BoundaryBinding()->PortKeys[lane];
+						const PortKey inputKey = boundaryLaneCount == 1 ? PortKey("input") : boundPort;
+						const PortKey outputKey = boundaryLaneCount == 1 ? PortKey("output") : boundPort;
+						compiled.Inputs_.push_back({ componentIndex });
+						compiled.Outputs_.push_back({ componentIndex, {} });
+						compiled.PathInputLookup_.emplace(std::make_pair(runtimePath, inputKey), inputIndex);
+						compiled.PathOutputLookup_.emplace(std::make_pair(runtimePath, outputKey), outputIndex);
+
+						if (instancePath.empty())
+						{
+							compiled.InputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, inputKey }, inputIndex);
+							compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, outputKey }, outputIndex);
+						}
 					}
 				}
 				else
@@ -555,32 +599,36 @@ namespace RedLogic
 
 			ModuleInterfacePorts interfacePorts;
 
-			for (const auto& [port, nodeId] : *inputBindings)
+			for (const auto& [port, binding] : *inputBindings)
 			{
-				const RuntimePath boundaryPath = AppendNode(instancePath, nodeId);
-				const auto runtimeInput = compiled.PathInputLookup_.find({ boundaryPath, PortKey("input") });
+				const RuntimePath boundaryPath = AppendNode(instancePath, binding.Node);
+				const ComponentInstance* const boundaryNode = module->Graph.FindNode(binding.Node);
+				const PortKey endpointKey = boundaryNode->BoundaryBinding()->PortKeys.size() == 1 ? PortKey("input") : port;
+				const auto runtimeInput = compiled.PathInputLookup_.find({ boundaryPath, endpointKey });
 
 				if (runtimeInput == compiled.PathInputLookup_.end())
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Module input boundary is invalid",
 					     "Declared input port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Input node.",
-					     currentModuleId, nodeId);
+					     currentModuleId, binding.Node);
 					return std::nullopt;
 				}
 
 				interfacePorts.Inputs.emplace(port, runtimeInput->second);
 			}
 
-			for (const auto& [port, nodeId] : *outputBindings)
+			for (const auto& [port, binding] : *outputBindings)
 			{
-				const RuntimePath boundaryPath = AppendNode(instancePath, nodeId);
-				const auto runtimeOutput = compiled.PathOutputLookup_.find({ boundaryPath, PortKey("output") });
+				const RuntimePath boundaryPath = AppendNode(instancePath, binding.Node);
+				const ComponentInstance* const boundaryNode = module->Graph.FindNode(binding.Node);
+				const PortKey endpointKey = boundaryNode->BoundaryBinding()->PortKeys.size() == 1 ? PortKey("output") : port;
+				const auto runtimeOutput = compiled.PathOutputLookup_.find({ boundaryPath, endpointKey });
 
 				if (runtimeOutput == compiled.PathOutputLookup_.end())
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Module output boundary is invalid",
 					     "Declared output port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Output node.",
-					     currentModuleId, nodeId);
+					     currentModuleId, binding.Node);
 					return std::nullopt;
 				}
 

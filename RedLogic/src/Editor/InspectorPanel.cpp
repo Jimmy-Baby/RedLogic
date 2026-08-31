@@ -226,11 +226,11 @@ namespace
 	}
 
 	std::string EndpointName(
-		const RedLogic::CircuitDocument& document, const RedLogic::CircuitGraph& graph, const RedLogic::ComponentRegistry& registry, const RedLogic::NodeId nodeId,
-		const RedLogic::PortKey& portKey, const bool input
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& registry,
+		const RedLogic::NodeId nodeId, const RedLogic::PortKey& portKey, const bool input
 	)
 	{
-		const RedLogic::ComponentInstance* const component = graph.FindNode(nodeId);
+		const RedLogic::ComponentInstance* const component = ownerModule.Graph.FindNode(nodeId);
 		std::optional<RedLogic::ComponentDefinition> moduleDefinition;
 		const RedLogic::ComponentDefinition* definition = component == nullptr ? nullptr : registry.Find(component->TypeId());
 
@@ -243,6 +243,11 @@ namespace
 				moduleDefinition = RedLogic::MakeModuleComponentDefinition(*module, registry);
 				definition = &*moduleDefinition;
 			}
+		}
+		else if (component != nullptr && component->BoundaryBinding().has_value())
+		{
+			moduleDefinition = RedLogic::MakeModuleBoundaryComponentDefinition(*component, ownerModule, registry);
+			definition = &*moduleDefinition;
 		}
 
 		const RedLogic::PortDefinition* const port = definition == nullptr ? nullptr : FindPort(input ? definition->Inputs : definition->Outputs, portKey);
@@ -370,6 +375,11 @@ namespace RedLogic
 							definition = &*moduleDefinition;
 						}
 					}
+					else if (component != nullptr && component->BoundaryBinding().has_value())
+					{
+						moduleDefinition = MakeModuleBoundaryComponentDefinition(*component, *module, componentRegistry);
+						definition = &*moduleDefinition;
+					}
 
 					const std::string typeName = component == nullptr ? "Missing component" : definition == nullptr ? component->TypeId().Value() : definition->DisplayName;
 					++typeCounts[typeName];
@@ -421,6 +431,11 @@ namespace RedLogic
 				moduleDefinition = MakeModuleComponentDefinition(*referenced, componentRegistry);
 				definition = &*moduleDefinition;
 			}
+		}
+		else if (component->BoundaryBinding().has_value())
+		{
+			moduleDefinition = MakeModuleBoundaryComponentDefinition(*component, *module, componentRegistry);
+			definition = &*moduleDefinition;
 		}
 
 		if (definition == nullptr)
@@ -558,11 +573,11 @@ namespace RedLogic
 		ImGui::SeparatorText("Endpoints");
 		ImGui::TextUnformatted("Source");
 		ImGui::PushTextWrapPos();
-		ImGui::TextDisabled("%s", EndpointName(document, module->Graph, componentRegistry, connection->SourceNodeId(), connection->SourcePortKey(), false).c_str());
+		ImGui::TextDisabled("%s", EndpointName(document, *module, componentRegistry, connection->SourceNodeId(), connection->SourcePortKey(), false).c_str());
 		ImGui::PopTextWrapPos();
 		ImGui::TextUnformatted("Destination");
 		ImGui::PushTextWrapPos();
-		ImGui::TextDisabled("%s", EndpointName(document, module->Graph, componentRegistry, connection->DestinationNodeId(), connection->DestinationPortKey(), true).c_str());
+		ImGui::TextDisabled("%s", EndpointName(document, *module, componentRegistry, connection->DestinationNodeId(), connection->DestinationPortKey(), true).c_str());
 		ImGui::PopTextWrapPos();
 
 		ImGui::SeparatorText("Signal");

@@ -49,6 +49,17 @@ namespace RedLogic
 			return iterator == ports.end() ? nullptr : &*iterator;
 		}
 
+		ModulePortDefinition MakeModulePort(PortKey key, const EModulePortDirection direction)
+		{
+			const bool input = direction == EModulePortDirection::Input;
+			const std::string displayName = key.Value();
+
+			return {
+				std::move(key), displayName, input ? "Extracted module input." : "Extracted module output.", direction, ESignalKind::Redstone,
+				input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
+			};
+		}
+
 		ModuleExtractionAnalysis ExtractionFailure(const EModuleExtractionError error, std::string explanation)
 		{
 			ModuleExtractionAnalysis result;
@@ -84,7 +95,7 @@ namespace RedLogic
 				const ModuleDefinition* const module = document.FindModule(*node.ReferencedModuleId());
 
 				if (module != nullptr)
-					portCount = module->Outputs.size();
+					portCount = module->Interface.PortCount(EModulePortDirection::Output);
 			}
 			else
 			{
@@ -369,8 +380,12 @@ namespace RedLogic
 
 		ModuleDefinition extractedModule;
 		extractedModule.Name = configuration.Name;
-		extractedModule.Inputs = configuration.Inputs;
-		extractedModule.Outputs = configuration.Outputs;
+
+		for (const PortKey& input : configuration.Inputs)
+			extractedModule.Interface.Ports.push_back(MakeModulePort(input, EModulePortDirection::Input));
+
+		for (const PortKey& output : configuration.Outputs)
+			extractedModule.Interface.Ports.push_back(MakeModulePort(output, EModulePortDirection::Output));
 
 		for (const NodeId nodeId : boundary.SelectedNodes)
 		{
@@ -501,7 +516,7 @@ namespace RedLogic
 			ComponentPropertyValues properties;
 			properties.try_emplace("label", PropertyValue(port.Value()));
 			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(
-				*moduleId, ComponentTypeId("redlogic.module-input"), port.Value(), std::move(properties), { 0.0F, y }
+				*moduleId, ComponentTypeId("redlogic.module-input"), port.Value(), std::move(properties), { 0.0F, y }, std::nullopt, ModuleBoundaryBinding{ { port } }
 			);
 
 			if (!boundaryNodeId.has_value())
@@ -544,7 +559,7 @@ namespace RedLogic
 			ComponentPropertyValues properties;
 			properties.try_emplace("label", PropertyValue(port.Value()));
 			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(
-				*moduleId, ComponentTypeId("redlogic.module-output"), port.Value(), std::move(properties), { outputX, y }
+				*moduleId, ComponentTypeId("redlogic.module-output"), port.Value(), std::move(properties), { outputX, y }, std::nullopt, ModuleBoundaryBinding{ { port } }
 			);
 
 			if (!boundaryNodeId.has_value())

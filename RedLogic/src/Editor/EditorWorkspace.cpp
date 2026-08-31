@@ -77,7 +77,7 @@ namespace
 		{
 			const RedLogic::ModuleDefinition* const rightModule = right.FindModule(moduleId);
 
-			if (rightModule == nullptr || leftModule.Inputs != rightModule->Inputs || leftModule.Outputs != rightModule->Outputs ||
+			if (rightModule == nullptr || leftModule.Interface != rightModule->Interface ||
 				!HasSameConnectionTopology(leftModule.Graph, rightModule->Graph, compareAttenuation) || leftModule.Graph.Nodes().size() != rightModule->Graph.Nodes().size())
 				return false;
 

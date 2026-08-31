@@ -17,18 +17,6 @@
 
 namespace RedLogic
 {
-	enum class EConnectionMultiplicity
-	{
-		Single,
-		Multiple
-	};
-
-	enum class ESignalKind
-	{
-		Redstone,
-		Boolean
-	};
-
 	struct PortDefinition
 	{
 		PortKey Key;

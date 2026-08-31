@@ -75,8 +75,7 @@ bool CircuitDocumentContentsTest()
 
 	RedLogic::ModuleDefinition rootDefinition;
 	rootDefinition.Name = "Root";
-	rootDefinition.Inputs.emplace_back("clock");
-	rootDefinition.Outputs.emplace_back("value");
+	rootDefinition.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("clock") }, { RedLogic::PortKey("value") });
 	const bool addedNode = rootDefinition.Graph.AddNode(
 		RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("redlogic.module.instance"), "Counter", std::move(properties), RedLogic::ModuleId(2)));
 
@@ -90,8 +89,8 @@ bool CircuitDocumentContentsTest()
 	const RedLogic::ComponentInstance* node = module->Graph.FindNode(RedLogic::NodeId(10));
 
 	return document.Name() == "Counter Document" && document.Format().Identifier == "redlogic.circuit" && document.Format().Version == 1 &&
-		document.RootModuleId() == RedLogic::ModuleId(1) && document.Modules().size() == 1 && module->Name == "Root" && module->Inputs.size() == 1 &&
-		module->Inputs.front().Value() == "clock" && module->Outputs.size() == 1 && module->Outputs.front().Value() == "value" && node != nullptr &&
+		document.RootModuleId() == RedLogic::ModuleId(1) && document.Modules().size() == 1 && module->Name == "Root" && module->Interface.Ports.size() == 2 &&
+		module->Interface.Ports.front().Key.Value() == "clock" && module->Interface.Ports.back().Key.Value() == "value" && node != nullptr &&
 		node->TypeId().Value() == "redlogic.module.instance" && node->DisplayLabel() == "Counter" && node->PropertyValues().at("delay").Get<std::int64_t>() == 2 &&
 		node->ReferencedModuleId() == RedLogic::ModuleId(2);
 }
@@ -264,14 +263,12 @@ bool CircuitDocumentModuleDeletionSafetyTest()
 		RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2), RedLogic::PortKey("input"), 0)));
 	RedLogic::ModuleDefinition target;
 	target.Name = "Target";
-	target.Inputs = { RedLogic::PortKey("in") };
-	target.Outputs = { RedLogic::PortKey("out") };
+	target.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
 	RedLogic::ModuleDefinition replacement = target;
 	replacement.Name = "Replacement";
 	RedLogic::ModuleDefinition incompatible;
 	incompatible.Name = "Incompatible";
-	incompatible.Inputs = { RedLogic::PortKey("other") };
-	incompatible.Outputs = { RedLogic::PortKey("out") };
+	incompatible.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("other") }, { RedLogic::PortKey("out") });
 	RedLogic::CircuitDocument document("Modules", { "redlogic.circuit", 1 }, rootId);
 	const bool ready = document.AddModule(rootId, std::move(root)) && document.AddModule(targetId, std::move(target)) &&
 		document.AddModule(replacementId, std::move(replacement)) && document.AddModule(incompatibleId, std::move(incompatible));
@@ -316,21 +313,23 @@ bool CircuitDocumentModuleInterfaceRefreshTest()
 		RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2), RedLogic::PortKey("input"), 0)));
 	RedLogic::ModuleDefinition child;
 	child.Name = "Child";
-	child.Inputs = { RedLogic::PortKey("in") };
-	child.Outputs = { RedLogic::PortKey("out") };
+	child.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
 	RedLogic::CircuitDocument document("Interface", { "redlogic.circuit", 1 }, rootId);
 	const bool ready = document.AddModule(rootId, std::move(root)) && document.AddModule(childId, std::move(child));
 	document.MarkClean();
-	const bool inputChanged = document.SetModuleInterface(childId, { RedLogic::PortKey("renamed") }, { RedLogic::PortKey("out") });
+	const bool inputChanged =
+		document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("renamed") }, { RedLogic::PortKey("out") }));
 	const RedLogic::ModuleDefinition* const updatedRoot = document.FindModule(rootId);
 
 	if (!ready || !inputChanged || updatedRoot == nullptr || updatedRoot->Graph.Connections().size() != 1 ||
 		updatedRoot->Graph.FindConnection(RedLogic::ConnectionId(2)) == nullptr)
 		return false;
 
-	const bool outputChanged = document.SetModuleInterface(childId, { RedLogic::PortKey("renamed") }, { RedLogic::PortKey("renamedOut") });
+	const bool outputChanged =
+		document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("renamed") }, { RedLogic::PortKey("renamedOut") }));
 	document.MarkClean();
-	const bool duplicateRejected = !document.SetModuleInterface(childId, { RedLogic::PortKey("same") }, { RedLogic::PortKey("same") });
+	const bool duplicateRejected =
+		!document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("same") }, { RedLogic::PortKey("same") }));
 
 	return outputChanged && updatedRoot->Graph.Connections().empty() && duplicateRejected && !document.IsDirty();
 }

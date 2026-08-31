@@ -46,7 +46,8 @@ namespace
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(5), KBranchA, RedLogic::PortKey("output"), KLampA, RedLogic::PortKey("input"), 4)));
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(6), KBranchA, RedLogic::PortKey("output"), KLampB, RedLogic::PortKey("input"), 5)));
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(7), KBranchB, RedLogic::PortKey("output"), KLampC, RedLogic::PortKey("input"), 6)));
-		RedLogic::CircuitDocument document("Extraction", { "redlogic.circuit", 1 }, KRootModuleId);
+		RedLogic::CircuitDocument document(
+			"Extraction", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 		static_cast<void>(document.AddModule(KRootModuleId, std::move(root)));
 		static_cast<void>(document.SetNodePosition(KRootModuleId, KSourceA, { 0.0F, 100.0F }));
 		static_cast<void>(document.SetNodePosition(KRootModuleId, KSourceB, { 0.0F, 300.0F }));
@@ -134,8 +135,12 @@ bool ModuleExtractionBoundaryTransformationTest()
 	const RedLogic::ModuleDefinition* const extracted = result.Module.has_value() ? document.FindModule(*result.Module) : nullptr;
 
 	if (!result.Succeeded() || root == nullptr || extracted == nullptr || root->Graph.Nodes().size() != 6 || root->Graph.Connections().size() != 5 ||
-		extracted->Name != "Signal Router" || extracted->Inputs != std::vector{ RedLogic::PortKey("Primary"), RedLogic::PortKey("Secondary") } ||
-		extracted->Outputs != std::vector{ RedLogic::PortKey("Left Bus"), RedLogic::PortKey("Right Bus") } || extracted->Graph.Nodes().size() != 6 ||
+		extracted->Name != "Signal Router" ||
+		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Input) !=
+			std::vector{ RedLogic::PortKey("Primary"), RedLogic::PortKey("Secondary") } ||
+		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Output) !=
+			std::vector{ RedLogic::PortKey("Left Bus"), RedLogic::PortKey("Right Bus") } ||
+		extracted->Graph.Nodes().size() != 6 ||
 		extracted->Graph.Connections().size() != 6)
 		return false;
 
@@ -221,9 +226,12 @@ bool ModuleExtractionRejectionTest()
 
 	RedLogic::ModuleDefinition interfaceModule;
 	interfaceModule.Name = "Interface";
-	interfaceModule.Inputs = { RedLogic::PortKey("Input") };
-	static_cast<void>(interfaceModule.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input")));
-	RedLogic::CircuitDocument interfaceDocument("Interface", { "redlogic.circuit", 1 }, KRootModuleId);
+	interfaceModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("Input") }, {});
+	static_cast<void>(interfaceModule.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt,
+		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("Input") } })));
+	RedLogic::CircuitDocument interfaceDocument(
+		"Interface", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 	static_cast<void>(interfaceDocument.AddModule(KRootModuleId, std::move(interfaceModule)));
 	const std::array interfaceSelection{ RedLogic::NodeId(20) };
 	const RedLogic::ModuleExtractionAnalysis interfaceAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(interfaceDocument, KRootModuleId, interfaceSelection, registry);

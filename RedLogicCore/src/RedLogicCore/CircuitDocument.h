@@ -32,6 +32,47 @@ namespace RedLogic
 
 	using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
 
+	enum class EModulePortDirection
+	{
+		Input,
+		Output
+	};
+
+	struct ModulePortDefinition
+	{
+		PortKey Key;
+		std::string DisplayName;
+		std::string Description;
+		EModulePortDirection Direction = EModulePortDirection::Input;
+		ESignalKind SignalKind = ESignalKind::Redstone;
+		EConnectionMultiplicity Multiplicity = EConnectionMultiplicity::Single;
+
+		bool operator==(const ModulePortDefinition&) const = default;
+	};
+
+	struct ModuleInterfaceDefinition
+	{
+		std::vector<ModulePortDefinition> Ports;
+
+		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key) const noexcept;
+		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key, EModulePortDirection direction) const noexcept;
+		[[nodiscard]] std::size_t PortCount(EModulePortDirection direction) const noexcept;
+		bool operator==(const ModuleInterfaceDefinition&) const = default;
+	};
+
+	[[nodiscard]] ModulePortDefinition MakeModulePortDefinition(
+		PortKey key, EModulePortDirection direction, std::string displayName = {}, std::string description = {}
+	);
+	[[nodiscard]] ModuleInterfaceDefinition MakeModuleInterfaceDefinition(std::vector<PortKey> inputs, std::vector<PortKey> outputs);
+	[[nodiscard]] std::vector<PortKey> ModulePortKeys(const ModuleInterfaceDefinition& moduleInterface, EModulePortDirection direction);
+
+	struct ModuleBoundaryBinding
+	{
+		std::vector<PortKey> PortKeys;
+
+		bool operator==(const ModuleBoundaryBinding&) const = default;
+	};
+
 	struct UnknownComponentPlaceholder
 	{
 		ComponentTypeId OriginalTypeId;
@@ -44,7 +85,8 @@ namespace RedLogic
 	public:
 		ComponentInstance(
 			NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues = {},
-			std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt
+			std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt,
+			std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
 		);
 
 		[[nodiscard]] NodeId Id() const noexcept;
@@ -53,6 +95,7 @@ namespace RedLogic
 		[[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
 		[[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
 		[[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
+		[[nodiscard]] const std::optional<ModuleBoundaryBinding>& BoundaryBinding() const noexcept;
 		[[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
 		bool operator==(const ComponentInstance&) const = default;
 
@@ -65,6 +108,7 @@ namespace RedLogic
 		ComponentPropertyValues PropertyValues_;
 		std::optional<ModuleId> ReferencedModuleId_;
 		std::optional<UnknownComponentPlaceholder> UnknownPlaceholder_;
+		std::optional<ModuleBoundaryBinding> BoundaryBinding_;
 	};
 
 	class Connection final
@@ -124,8 +168,7 @@ namespace RedLogic
 	{
 		std::string Name;
 		CircuitGraph Graph;
-		std::vector<PortKey> Inputs;
-		std::vector<PortKey> Outputs;
+		ModuleInterfaceDefinition Interface;
 
 		bool operator==(const ModuleDefinition&) const = default;
 	};
@@ -275,12 +318,14 @@ namespace RedLogic
 		[[nodiscard]] std::size_t ModuleInstanceCount(ModuleId id) const noexcept;
 		[[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
 		[[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
-		[[nodiscard]] bool SetModuleInterface(ModuleId id, std::vector<PortKey> inputs, std::vector<PortKey> outputs);
+		[[nodiscard]] bool SetModuleInterface(ModuleId id, ModuleInterfaceDefinition moduleInterface);
+		[[nodiscard]] bool SetModulePortDisplayName(ModuleId id, const PortKey& portKey, std::string displayName);
 		[[nodiscard]] const ModuleTable& Modules() const noexcept;
 
 		[[nodiscard]] std::optional<NodeId> CreateNode(
 			ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-			NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt
+			NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt,
+			std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
 		);
 		[[nodiscard]] EConnectionValidationError ValidateConnection(
 			ModuleId moduleId, NodeId sourceNodeId, const PortKey& sourcePortKey, NodeId destinationNodeId,

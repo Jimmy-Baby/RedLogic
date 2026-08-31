@@ -308,7 +308,8 @@ bool LogicLibraryExampleDocumentTest()
 		for (const std::string_view gateName : gateNames)
 			knownName |= module.Name == gateName;
 
-		if (!knownName || module.Inputs.empty() || module.Outputs != std::vector{ RedLogic::PortKey("Y") })
+		if (!knownName || module.Interface.PortCount(RedLogic::EModulePortDirection::Input) == 0 ||
+			RedLogic::ModulePortKeys(module.Interface, RedLogic::EModulePortDirection::Output) != std::vector{ RedLogic::PortKey("Y") })
 			return false;
 
 		bool hasAnnotation = false;
@@ -465,7 +466,8 @@ bool SequentialLogicLibraryExampleDocumentTest()
 		bool hasAnnotation = false;
 		bool hasProbe = false;
 
-		if (module == nullptr || module->Inputs.empty() || module->Outputs != std::vector{ RedLogic::PortKey("Q"), RedLogic::PortKey("QB") })
+		if (module == nullptr || module->Interface.PortCount(RedLogic::EModulePortDirection::Input) == 0 ||
+			RedLogic::ModulePortKeys(module->Interface, RedLogic::EModulePortDirection::Output) != std::vector{ RedLogic::PortKey("Q"), RedLogic::PortKey("QB") })
 			return false;
 
 		for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
@@ -617,8 +619,11 @@ bool FourBitSynchronousCounterExampleDocumentTest()
 
 	const RedLogic::ModuleDefinition* const nextState = document.FindModule(nextStateModuleId);
 
-	if (nextState == nullptr || nextState->Inputs != std::vector{ RedLogic::PortKey("Q0"), RedLogic::PortKey("Q1"), RedLogic::PortKey("Q2"), RedLogic::PortKey("Q3") } ||
-		nextState->Outputs != std::vector{ RedLogic::PortKey("D0"), RedLogic::PortKey("D1"), RedLogic::PortKey("D2"), RedLogic::PortKey("D3") })
+	if (nextState == nullptr ||
+		RedLogic::ModulePortKeys(nextState->Interface, RedLogic::EModulePortDirection::Input) !=
+			std::vector{ RedLogic::PortKey("Q0"), RedLogic::PortKey("Q1"), RedLogic::PortKey("Q2"), RedLogic::PortKey("Q3") } ||
+		RedLogic::ModulePortKeys(nextState->Interface, RedLogic::EModulePortDirection::Output) !=
+			std::vector{ RedLogic::PortKey("D0"), RedLogic::PortKey("D1"), RedLogic::PortKey("D2"), RedLogic::PortKey("D3") })
 		return false;
 
 	return clockCount == 1 && resetCount == 1 && flipFlopCount == 4 && nextStateCount == 1 && lampCount == 4 && displayCount == 1 && probeCount >= 6;

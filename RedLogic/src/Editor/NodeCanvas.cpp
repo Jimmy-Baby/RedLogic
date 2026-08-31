@@ -211,6 +211,11 @@ namespace RedLogic
 					definition = &*moduleDefinition;
 					ModuleNodeIdsScratch_.push_back(editorNodeId);
 				}
+				else if (component.BoundaryBinding().has_value())
+				{
+					moduleDefinition = MakeModuleBoundaryComponentDefinition(component, *module, componentRegistry);
+					definition = &*moduleDefinition;
+				}
 				const bool affected = diagnostics.AffectsNode(ActiveModuleId_, nodeId);
 
 				if (affected)

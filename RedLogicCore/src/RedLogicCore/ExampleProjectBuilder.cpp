@@ -83,16 +83,27 @@ namespace RedLogic
 
 			void SetInterface(const ModuleId moduleId, std::vector<PortKey> inputs, std::vector<PortKey> outputs)
 			{
-				if (!Document_.SetModuleInterface(moduleId, std::move(inputs), std::move(outputs)))
+				ModuleInterfaceDefinition moduleInterface;
+
+				for (PortKey& input : inputs)
+				moduleInterface.Ports.push_back(
+					{ input, input.Value(), "Example module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
+
+				for (PortKey& output : outputs)
+				moduleInterface.Ports.push_back(
+					{ output, output.Value(), "Example module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
+
+				if (!Document_.SetModuleInterface(moduleId, std::move(moduleInterface)))
 					Fail("Could not set an example module interface");
 			}
 
 			[[nodiscard]] NodeId AddNode(
 				const ModuleId moduleId, const std::string_view typeId, std::string label, const NodePosition position, ComponentPropertyValues properties = {},
-				const std::optional<ModuleId> referencedModuleId = std::nullopt
+				const std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
 			)
 			{
-				const std::optional<NodeId> nodeId = Document_.CreateNode(moduleId, ComponentTypeId(typeId), std::move(label), std::move(properties), position, referencedModuleId);
+				const std::optional<NodeId> nodeId = Document_.CreateNode(
+					moduleId, ComponentTypeId(typeId), std::move(label), std::move(properties), position, referencedModuleId, std::move(boundaryBinding));
 
 				if (!nodeId.has_value())
 					Fail("Could not create an example component");
@@ -107,8 +118,12 @@ namespace RedLogic
 			{
 				ComponentPropertyValues properties;
 				properties.try_emplace("label", PropertyValue(label));
+				std::optional<ModuleBoundaryBinding> boundaryBinding;
 
-				return AddNode(moduleId, typeId, std::string(label), position, std::move(properties), referencedModuleId);
+				if (typeId == KModuleInputType || typeId == KModuleOutputType)
+					boundaryBinding = ModuleBoundaryBinding{ { PortKey(label) } };
+
+				return AddNode(moduleId, typeId, std::string(label), position, std::move(properties), referencedModuleId, std::move(boundaryBinding));
 			}
 
 			void Connect(

@@ -6,10 +6,12 @@
 
 #include "Editor/EditorDocumentFactory.h"
 
+#include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ExampleProjectBuilder.h"
 
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace RedLogic
@@ -28,7 +30,7 @@ namespace RedLogic
 	{
 		IdAllocator idAllocator;
 		const ModuleId rootModuleId = idAllocator.NextModuleId();
-		CircuitDocument document("Untitled", { "redlogic.circuit", 1 }, rootModuleId);
+		CircuitDocument document("Untitled", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, rootModuleId);
 		ModuleDefinition rootModule;
 		rootModule.Name = "root";
 
@@ -47,7 +49,7 @@ namespace RedLogic
 		const NodeId leverNodeId = idAllocator.NextNodeId();
 		const NodeId lampNodeId = idAllocator.NextNodeId();
 		const ConnectionId connectionId = idAllocator.NextConnectionId();
-		CircuitDocument document("First Circuit", { "redlogic.circuit", 1 }, rootModuleId);
+		CircuitDocument document("First Circuit", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, rootModuleId);
 		ModuleDefinition rootModule;
 		rootModule.Name = "root";
 

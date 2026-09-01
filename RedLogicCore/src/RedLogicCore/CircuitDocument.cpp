@@ -426,6 +426,36 @@ namespace RedLogic
 		return NodePositions_;
 	}
 
+	bool CircuitEditorMetadata::SetPortGroupExpanded(
+		const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey, const bool expanded
+	)
+	{
+		const PortGroupExpansion expansion{ moduleId, nodeId, groupKey };
+
+		if (expanded)
+			return PortGroupExpansions_.insert(expansion).second;
+
+		return PortGroupExpansions_.erase(expansion) != 0;
+	}
+
+	bool CircuitEditorMetadata::IsPortGroupExpanded(const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey) const noexcept
+	{
+		return PortGroupExpansions_.contains({ moduleId, nodeId, groupKey });
+	}
+
+	const CircuitEditorMetadata::PortGroupExpansionTable& CircuitEditorMetadata::PortGroupExpansions() const noexcept
+	{
+		return PortGroupExpansions_;
+	}
+
+	void CircuitEditorMetadata::RemovePortGroupExpansions(const ModuleId moduleId, const NodeId nodeId)
+	{
+		std::erase_if(PortGroupExpansions_, [moduleId, nodeId](const PortGroupExpansion& expansion)
+		{
+			return expansion.Module == moduleId && expansion.Node == nodeId;
+		});
+	}
+
 	void CircuitEditorMetadata::RemoveNodeFromGroups(const ModuleId moduleId, const NodeId nodeId)
 	{
 		for (auto& [groupId, group] : Groups_)
@@ -437,9 +467,20 @@ namespace RedLogic
 		}
 	}
 
+	void CircuitEditorMetadata::RemoveNode(const ModuleId moduleId, const NodeId nodeId)
+	{
+		static_cast<void>(RemoveNodePosition(moduleId, nodeId));
+		RemoveNodeFromGroups(moduleId, nodeId);
+		RemovePortGroupExpansions(moduleId, nodeId);
+	}
+
 	void CircuitEditorMetadata::RemoveModule(const ModuleId moduleId)
 	{
 		NodePositions_.erase(moduleId);
+		std::erase_if(PortGroupExpansions_, [moduleId](const PortGroupExpansion& expansion)
+		{
+			return expansion.Module == moduleId;
+		});
 		std::erase_if(Annotations_, [moduleId](const auto& entry)
 		{
 			return entry.second.Module == moduleId;
@@ -737,6 +778,7 @@ namespace RedLogic
 		{
 			CircuitGraph& graph = Modules_.at(instance.OwnerModule).Graph;
 			graph.Nodes_.at(instance.InstanceNode).ReferencedModuleId_ = replacementId;
+			EditorMetadata_.RemovePortGroupExpansions(instance.OwnerModule, instance.InstanceNode);
 		}
 
 		Modules_.erase(id);
@@ -814,6 +856,7 @@ namespace RedLogic
 			return false;
 
 		module->second.Interface = std::move(moduleInterface);
+		PrunePortGroupExpansionsForModuleInterface(id);
 		std::map<PortKey, std::size_t> portOrder;
 
 		for (std::size_t index = 0; index < module->second.Interface.Ports.size(); ++index)
@@ -860,6 +903,47 @@ namespace RedLogic
 		Dirty_ = true;
 
 		return true;
+	}
+
+	void CircuitDocument::PrunePortGroupExpansionsForModuleInterface(const ModuleId moduleId)
+	{
+		const ModuleDefinition* const changedModule = FindModule(moduleId);
+
+		if (changedModule == nullptr)
+			return;
+
+		std::vector<CircuitEditorMetadata::PortGroupExpansion> removedExpansions;
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : EditorMetadata_.PortGroupExpansions())
+		{
+			const ModuleDefinition* const ownerModule = FindModule(expansion.Module);
+			const ComponentInstance* const node = ownerModule == nullptr ? nullptr : ownerModule->Graph.FindNode(expansion.Node);
+			bool affected = false;
+			bool exposed = false;
+
+			if (node != nullptr && node->ReferencedModuleId() == moduleId)
+			{
+				affected = true;
+				exposed = changedModule->Interface.FindPortGroup(expansion.Group) != nullptr;
+			}
+			else if (node != nullptr && expansion.Module == moduleId && node->BoundaryBinding().has_value())
+			{
+				affected = true;
+				const PortGroupDefinition* const group = changedModule->Interface.FindPortGroup(expansion.Group);
+				exposed = group != nullptr && std::ranges::any_of(node->BoundaryBinding()->PortKeys, [&group](const PortKey& lane)
+				{
+					return std::ranges::find(group->Lanes, lane) != group->Lanes.end();
+				});
+			}
+
+			if (affected && !exposed)
+				removedExpansions.push_back(expansion);
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : removedExpansions)
+		{
+			static_cast<void>(EditorMetadata_.SetPortGroupExpanded(expansion.Module, expansion.Node, expansion.Group, false));
+		}
 	}
 
 	bool CircuitDocument::RemoveModulePortAndConnections(const ModuleId moduleId, const PortKey& portKey)
@@ -914,8 +998,7 @@ namespace RedLogic
 		if (singleLane)
 		{
 			static_cast<void>(module->second.Graph.RemoveNode(boundaryNodeId));
-			static_cast<void>(EditorMetadata_.RemoveNodePosition(moduleId, boundaryNodeId));
-			EditorMetadata_.RemoveNodeFromGroups(moduleId, boundaryNodeId);
+			EditorMetadata_.RemoveNode(moduleId, boundaryNodeId);
 		}
 		else
 		{
@@ -1418,8 +1501,7 @@ namespace RedLogic
 		if (moduleIterator == Modules_.end() || !moduleIterator->second.Graph.RemoveNode(nodeId))
 			return false;
 
-		static_cast<void>(EditorMetadata_.RemoveNodePosition(moduleId, nodeId));
-		EditorMetadata_.RemoveNodeFromGroups(moduleId, nodeId);
+		EditorMetadata_.RemoveNode(moduleId, nodeId);
 		Dirty_ = true;
 
 		return true;
@@ -1580,6 +1662,21 @@ namespace RedLogic
 		Dirty_ = true;
 
 		return true;
+	}
+
+	bool CircuitDocument::SetPortGroupExpanded(
+		const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey, const bool expanded
+	)
+	{
+		const auto moduleIterator = Modules_.find(moduleId);
+
+		if (moduleIterator == Modules_.end() || moduleIterator->second.Graph.FindNode(nodeId) == nullptr || groupKey.Value().empty())
+			return false;
+
+		const bool changed = EditorMetadata_.SetPortGroupExpanded(moduleId, nodeId, groupKey, expanded);
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
 	}
 
 	std::optional<AnnotationId> CircuitDocument::CreateAnnotation(const ModuleId moduleId, std::string text, std::optional<std::string> description, const EditorBounds bounds)

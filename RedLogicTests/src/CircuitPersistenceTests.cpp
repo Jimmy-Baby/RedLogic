@@ -57,6 +57,7 @@ namespace
 			                                     ModuleBoundaryBinding{ { PortKey("enable") } })) &&
 			root.Graph.AddNode(ComponentInstance(NodeId(104), ComponentTypeId("redlogic.module-output"), "Powered", {}, std::nullopt, std::nullopt,
 			                                     ModuleBoundaryBinding{ { PortKey("powered") } })) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(105), ComponentTypeId("redlogic.hex-display-4"), "Display")) &&
 			root.Graph.AddConnection(Connection(ConnectionId(1000), NodeId(100), PortKey("output"), NodeId(101), PortKey("input"), 4));
 
 		ModuleDefinition child;
@@ -74,6 +75,7 @@ namespace
 		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(100), { 10.5F, -20.25F });
 		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(101), { 300.0F, 40.0F });
 		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(102), { 150.0F, 180.0F });
+		static_cast<void>(document.EditorMetadata().SetPortGroupExpanded(ModuleId(10), NodeId(105), PortGroupKey("value"), true));
 		static_cast<void>(
 			document.EditorMetadata().AddAnnotation(AnnotationId(7),
 			                                        { ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"), { 0.0F, -50.0F, 420.0F, 40.0F }, true }));
@@ -107,11 +109,14 @@ bool CircuitPersistenceRoundTripTest()
 
 	const RedLogic::ModuleDefinition* const root = loaded.Document->FindModule(RedLogic::ModuleId(10));
 	const RedLogic::ComponentInstance* const unknown = root == nullptr ? nullptr : root->Graph.FindNode(RedLogic::NodeId(102));
+	const bool expansionRestored = loaded.Document->EditorMetadata().IsPortGroupExpanded(
+		RedLogic::ModuleId(10), RedLogic::NodeId(105), RedLogic::PortGroupKey("value"));
 	const RedLogic::DocumentJsonSaveResult savedAgain = RedLogic::SerializeRedLogicDocument(*loaded.Document, registry);
 
-	return unknown != nullptr && unknown->IsUnknownPlaceholder() && unknown->UnknownPlaceholder()->OriginalTypeId.Value() == "future.quantum-gate" && savedAgain.Succeeded() &&
+	return expansionRestored && unknown != nullptr && unknown->IsUnknownPlaceholder() && unknown->UnknownPlaceholder()->OriginalTypeId.Value() == "future.quantum-gate" && savedAgain.Succeeded() &&
 		*savedAgain.Json == *saved.Json && saved.Json->find("\"unknownComponent\"") != std::string::npos && saved.Json->find("\"attenuation\": 4") != std::string::npos &&
 		saved.Json->find("\"annotations\"") != std::string::npos && saved.Json->find("\"groups\"") != std::string::npos &&
+		saved.Json->find("\"portGroupExpansions\"") != std::string::npos && saved.Json->find("\"portGroupKey\": \"value\"") != std::string::npos &&
 		saved.Json->find("\"descriptionCollapsed\": true") != std::string::npos && saved.Json->find("Primary power routing") != std::string::npos &&
 		saved.Json->find("currentTick") == std::string::npos && saved.Json->find("eventQueue") == std::string::npos;
 }

@@ -20,6 +20,7 @@
 #include <iomanip>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -31,6 +32,169 @@ namespace
 {
 	constexpr float KLeverAngleRadians = 0.82f;
 	constexpr std::array<std::uint8_t, 16> KHexSegmentMasks{ 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71 };
+
+	enum class EPortPresentationItemKind
+	{
+		Scalar,
+		Group
+	};
+
+	struct PortPresentationItem final
+	{
+		EPortPresentationItemKind Kind = EPortPresentationItemKind::Scalar;
+		const RedLogic::PortDefinition* Port = nullptr;
+		const RedLogic::PortGroupDefinition* Group = nullptr;
+		std::string Label;
+		bool Expanded = false;
+	};
+
+	const RedLogic::PortDefinition* FindPortDefinition(
+		const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::PortKey& portKey
+	)
+	{
+		const auto port = std::ranges::find(ports, portKey, &RedLogic::PortDefinition::Key);
+
+		return port == ports.end() ? nullptr : &*port;
+	}
+
+	std::vector<PortPresentationItem> BuildPortPresentation(
+		const std::vector<RedLogic::PortDefinition>& ports, const std::vector<RedLogic::PortGroupDefinition>& groups,
+		const RedLogic::EPortDirection direction, const RedLogic::ModuleId ownerModuleId, const RedLogic::NodeId nodeId,
+		const RedLogic::CircuitEditorMetadata& editorMetadata
+	)
+	{
+		std::map<RedLogic::PortKey, const RedLogic::PortGroupDefinition*> groupsByLane;
+
+		for (const RedLogic::PortGroupDefinition& group : groups)
+		{
+			if (group.Direction != direction)
+				continue;
+
+			for (const RedLogic::PortKey& lane : group.Lanes)
+				groupsByLane.try_emplace(lane, &group);
+		}
+
+		std::set<RedLogic::PortGroupKey> renderedGroups;
+		std::vector<PortPresentationItem> presentation;
+
+		for (const RedLogic::PortDefinition& port : ports)
+		{
+			const auto groupedLane = groupsByLane.find(port.Key);
+
+			if (groupedLane == groupsByLane.end())
+			{
+				presentation.push_back({ EPortPresentationItemKind::Scalar, &port, nullptr, port.DisplayName, false });
+
+				continue;
+			}
+
+			const RedLogic::PortGroupDefinition& group = *groupedLane->second;
+
+			if (!renderedGroups.insert(group.Key).second)
+				continue;
+
+			const bool expanded = editorMetadata.IsPortGroupExpanded(ownerModuleId, nodeId, group.Key);
+			presentation.push_back({ EPortPresentationItemKind::Group, nullptr, &group, {}, expanded });
+
+			if (!expanded)
+				continue;
+
+			for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
+			{
+				const RedLogic::PortDefinition* const lane = FindPortDefinition(ports, group.Lanes[laneIndex]);
+
+				if (lane == nullptr)
+					continue;
+
+				presentation.push_back(
+					{ EPortPresentationItemKind::Scalar, lane, &group, "[" + std::to_string(laneIndex) + "] " + lane->DisplayName, true });
+			}
+		}
+
+		return presentation;
+	}
+
+	std::string BusLabel(const RedLogic::PortGroupDefinition& group)
+	{
+		return "||| " + group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]";
+	}
+
+	void RenderPortGroupTooltip(
+		const RedLogic::PortGroupDefinition& group, const std::vector<RedLogic::PortDefinition>& ports, const bool expanded
+	)
+	{
+		if (!ImGui::IsItemHovered())
+			return;
+
+		ImGui::BeginTooltip();
+		ImGui::TextUnformatted(BusLabel(group).c_str());
+
+		if (!group.Description.empty())
+			ImGui::TextDisabled("%s", group.Description.c_str());
+
+		ImGui::Separator();
+
+		for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
+		{
+			const RedLogic::PortDefinition* const lane = FindPortDefinition(ports, group.Lanes[laneIndex]);
+			const char* const significance = laneIndex == 0 ? " (LSB)" : laneIndex + 1 == group.Lanes.size() ? " (MSB)" : "";
+			const std::string& laneName = lane == nullptr ? group.Lanes[laneIndex].Value() : lane->DisplayName;
+			ImGui::Text("Lane %zu%s: %s", laneIndex, significance, laneName.c_str());
+		}
+
+		if (!expanded)
+		{
+			ImGui::Separator();
+			ImGui::TextDisabled("Scalar links share this bus anchor until connection bundles are supported.");
+		}
+
+		ImGui::EndTooltip();
+	}
+
+	bool RenderPortGroup(
+		const RedLogic::ComponentInstance& component, const RedLogic::PortGroupDefinition& group,
+		const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::EEditorPortDirection direction,
+		const bool expanded, RedLogic::EditorIdRegistry& editorIds, const float labelWidth
+	)
+	{
+		const RedLogic::EditorPortGroupEndpoint endpoint{ component.Id(), group.Key, direction };
+		const int editorGroupId = editorIds.PortGroupIdFor(endpoint);
+		const std::string label = BusLabel(group);
+		ImNodes::PushColorStyle(ImNodesCol_Pin, RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SelectionActive));
+		ImNodes::PushColorStyle(ImNodesCol_PinHovered, RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SelectionHovered));
+
+		if (direction == RedLogic::EEditorPortDirection::Input)
+			ImNodes::BeginInputAttribute(editorGroupId, ImNodesPinShape_QuadFilled);
+		else
+			ImNodes::BeginOutputAttribute(editorGroupId, ImNodesPinShape_QuadFilled);
+
+		ImGui::PushID(editorGroupId);
+		const bool clicked = ImGui::SmallButton(expanded ? "v" : ">");
+		ImGui::SameLine();
+		RedLogic::EditorDraw::TruncatedText(label, labelWidth - ImGui::GetFrameHeight());
+		ImGui::PopID();
+
+		if (direction == RedLogic::EEditorPortDirection::Input)
+			ImNodes::EndInputAttribute();
+		else
+			ImNodes::EndOutputAttribute();
+
+		RenderPortGroupTooltip(group, ports, expanded);
+
+		if (!expanded)
+		{
+			for (const RedLogic::PortKey& lane : group.Lanes)
+			{
+				const RedLogic::EditorPortEndpoint scalarEndpoint{ component.Id(), lane, direction };
+				editorIds.SetPortFallback(scalarEndpoint, endpoint);
+			}
+		}
+
+		ImNodes::PopColorStyle();
+		ImNodes::PopColorStyle();
+
+		return clicked;
+	}
 
 	float SmoothTowards(const float current, const float target, const float deltaSeconds, const float responsiveness)
 	{
@@ -587,35 +751,63 @@ namespace RedLogic
 		}
 	}
 
-	void NodeRenderer::RenderPorts(
-		const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, const Simulator* const simulator,
+	std::optional<NodeRenderer::PortGroupExpansionChange> NodeRenderer::RenderPorts(
+		const ComponentInstance& component, const ComponentDefinition& definition, const ModuleId ownerModuleId,
+		const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* const simulator,
 		const RuntimePath& runtimePath
-	) const
+	)
 	{
-		const std::size_t portRowCount = std::max(definition.Inputs.size(), definition.Outputs.size());
+		const std::vector<PortPresentationItem> inputs = BuildPortPresentation(
+			definition.Inputs, definition.PortGroups, EPortDirection::Input, ownerModuleId, component.Id(), editorMetadata);
+		const std::vector<PortPresentationItem> outputs = BuildPortPresentation(
+			definition.Outputs, definition.PortGroups, EPortDirection::Output, ownerModuleId, component.Id(), editorMetadata);
+		const std::size_t portRowCount = std::max(inputs.size(), outputs.size());
 		const float portLabelWidth = EditorTheme::Metrics().NodeControlWidth * 0.46F;
+		std::optional<PortGroupExpansionChange> expansionChange;
 
 		for (std::size_t portIndex = 0; portIndex < portRowCount; ++portIndex)
 		{
 			const float rowStart = ImGui::GetCursorPosX();
 
-			if (portIndex < definition.Inputs.size())
-				RenderInputPort(component, definition.Inputs[portIndex], editorIds, simulator, runtimePath, portLabelWidth);
-
-			if (portIndex < definition.Outputs.size())
+			if (portIndex < inputs.size())
 			{
-				if (portIndex < definition.Inputs.size())
+				const PortPresentationItem& input = inputs[portIndex];
+
+				if (input.Kind == EPortPresentationItemKind::Scalar)
+				{
+					RenderInputPort(component, *input.Port, input.Label, editorIds, simulator, runtimePath, portLabelWidth);
+				}
+				else if (RenderPortGroup(component, *input.Group, definition.Inputs, EEditorPortDirection::Input, input.Expanded, editorIds, portLabelWidth))
+				{
+					expansionChange = PortGroupExpansionChange{ component.Id(), input.Group->Key, !input.Expanded };
+				}
+			}
+
+			if (portIndex < outputs.size())
+			{
+				if (portIndex < inputs.size())
 					ImGui::SameLine();
 
 				ImGui::SetCursorPosX(rowStart + EditorTheme::Metrics().NodeControlWidth - portLabelWidth);
-				RenderOutputPort(component, definition.Outputs[portIndex], editorIds, simulator, runtimePath, portLabelWidth);
+				const PortPresentationItem& output = outputs[portIndex];
+
+				if (output.Kind == EPortPresentationItemKind::Scalar)
+				{
+					RenderOutputPort(component, *output.Port, output.Label, editorIds, simulator, runtimePath, portLabelWidth);
+				}
+				else if (RenderPortGroup(component, *output.Group, definition.Outputs, EEditorPortDirection::Output, output.Expanded, editorIds, portLabelWidth))
+				{
+					expansionChange = PortGroupExpansionChange{ component.Id(), output.Group->Key, !output.Expanded };
+				}
 			}
 		}
+
+		return expansionChange;
 	}
 
 	void NodeRenderer::RenderInputPort(
-		const ComponentInstance& component, const PortDefinition& input, EditorIdRegistry& editorIds, const Simulator* const simulator,
-		const RuntimePath& runtimePath, const float labelWidth
+		const ComponentInstance& component, const PortDefinition& input, const std::string_view label, EditorIdRegistry& editorIds,
+		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth
 	)
 	{
 		const EditorPortEndpoint endpoint{ component.Id(), input.Key, EEditorPortDirection::Input };
@@ -625,15 +817,15 @@ namespace RedLogic
 		ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(inputStrength)));
 		ImNodes::PushColorStyle(ImNodesCol_PinHovered, EditorTheme::Color(EditorTheme::SignalColor(std::min(inputStrength + 3, 15))));
 		ImNodes::BeginInputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
-		EditorDraw::TruncatedText(input.DisplayName, labelWidth);
+		EditorDraw::TruncatedText(label, labelWidth);
 		ImNodes::EndInputAttribute();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();
 	}
 
 	void NodeRenderer::RenderOutputPort(
-		const ComponentInstance& component, const PortDefinition& output, EditorIdRegistry& editorIds, const Simulator* const simulator,
-		const RuntimePath& runtimePath, const float labelWidth
+		const ComponentInstance& component, const PortDefinition& output, const std::string_view label, EditorIdRegistry& editorIds,
+		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth
 	)
 	{
 		const EditorPortEndpoint endpoint{ component.Id(), output.Key, EEditorPortDirection::Output };
@@ -643,13 +835,16 @@ namespace RedLogic
 		ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(outputStrength)));
 		ImNodes::PushColorStyle(ImNodesCol_PinHovered, EditorTheme::Color(EditorTheme::SignalColor(std::min(outputStrength + 3, 15))));
 		ImNodes::BeginOutputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
-		EditorDraw::TruncatedText(output.DisplayName, labelWidth);
+		EditorDraw::TruncatedText(label, labelWidth);
 		ImNodes::EndOutputAttribute();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();
 	}
 
-	void NodeRenderer::Render(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, Simulator* const simulator)
+	std::optional<NodeRenderer::PortGroupExpansionChange> NodeRenderer::Render(
+		const ComponentInstance& component, const ComponentDefinition& definition, const ModuleId ownerModuleId,
+		const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, Simulator* const simulator
+	)
 	{
 		const int editorNodeId = editorIds.NodeIdFor(component.Id());
 		const RuntimePath& runtimePath = RuntimePathFor(component.Id());
@@ -693,7 +888,7 @@ namespace RedLogic
 			ImNodes::EndNode();
 			ImNodes::PopStyleVar();
 
-			return;
+			return std::nullopt;
 		}
 
 		const bool isLever = definition.TypeId.Value() == "redlogic.lever";
@@ -755,7 +950,8 @@ namespace RedLogic
 			RenderStateBadge(signalStrength, liveSignal.has_value());
 		ImNodes::EndNodeTitleBar();
 
-		RenderPorts(component, definition, editorIds, simulator, runtimePath);
+		const std::optional<PortGroupExpansionChange> expansionChange =
+			RenderPorts(component, definition, ownerModuleId, editorMetadata, editorIds, simulator, runtimePath);
 
 		const bool hasPropertySummary = std::ranges::any_of(definition.Properties, [](const PropertyDefinition& property)
 		{
@@ -848,6 +1044,8 @@ namespace RedLogic
 
 		if (isHexDisplay)
 			ImNodes::PopStyleVar();
+
+		return expansionChange;
 	}
 
 	void NodeRenderer::RenderUnknown(const ComponentInstance& component, EditorIdRegistry& editorIds)

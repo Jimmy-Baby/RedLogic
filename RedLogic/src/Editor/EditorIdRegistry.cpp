@@ -19,7 +19,14 @@ namespace RedLogic
 		AnnotationIds_.clear();
 		GroupIds_.clear();
 		PortIds_.clear();
+		PortGroupIds_.clear();
+		PortFallbackIds_.clear();
 		NextId_ = 1;
+	}
+
+	void EditorIdRegistry::BeginFrame() noexcept
+	{
+		PortFallbackIds_.clear();
 	}
 
 	bool EditorIdRegistry::ContainsNode(const NodeId nodeId) const noexcept
@@ -105,6 +112,32 @@ namespace RedLogic
 		return editorId;
 	}
 
+	int EditorIdRegistry::PortGroupIdFor(const EditorPortGroupEndpoint& endpoint)
+	{
+		const auto iterator = PortGroupIds_.find(endpoint);
+
+		if (iterator != PortGroupIds_.end())
+			return iterator->second;
+
+		const int editorId = AllocateId();
+		PortGroupIds_.try_emplace(endpoint, editorId);
+
+		return editorId;
+	}
+
+	void EditorIdRegistry::SetPortFallback(const EditorPortEndpoint& endpoint, const EditorPortGroupEndpoint& groupEndpoint)
+	{
+		static_cast<void>(PortIdFor(endpoint));
+		PortFallbackIds_.insert_or_assign(endpoint, PortGroupIdFor(groupEndpoint));
+	}
+
+	int EditorIdRegistry::VisiblePortIdFor(const EditorPortEndpoint& endpoint)
+	{
+		const auto fallback = PortFallbackIds_.find(endpoint);
+
+		return fallback == PortFallbackIds_.end() ? PortIdFor(endpoint) : fallback->second;
+	}
+
 	std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept
 	{
 		for (const auto& [nodeId, mappedEditorId] : NodeIds_)
@@ -154,6 +187,17 @@ namespace RedLogic
 		for (const auto& [endpoint, mappedEditorId] : PortIds_)
 		{
 			if (mappedEditorId == editorPortId)
+				return endpoint;
+		}
+
+		return std::nullopt;
+	}
+
+	std::optional<EditorPortGroupEndpoint> EditorIdRegistry::FindPortGroupEndpoint(const int editorPortGroupId) const noexcept
+	{
+		for (const auto& [endpoint, mappedEditorId] : PortGroupIds_)
+		{
+			if (mappedEditorId == editorPortGroupId)
 				return endpoint;
 		}
 

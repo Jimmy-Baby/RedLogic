@@ -153,11 +153,20 @@ namespace RedLogic::PersistenceDetail
 		bool descriptionCollapsed = false;
 	};
 
+	struct PortGroupExpansionDto
+	{
+		std::uint64_t moduleId = 0;
+		std::uint64_t nodeId = 0;
+		std::string portGroupKey;
+		bool expanded = false;
+	};
+
 	struct EditorDto
 	{
 		std::vector<PositionDto> nodePositions;
 		std::vector<AnnotationDto> annotations;
 		std::vector<GroupDto> groups;
+		std::optional<std::vector<PortGroupExpansionDto>> portGroupExpansions;
 		std::optional<std::vector<JsonValue>> connectionBundles;
 	};
 
@@ -436,6 +445,33 @@ namespace RedLogic::PersistenceDetail
 		return { bounds.x, bounds.y, bounds.width, bounds.height };
 	}
 
+	bool NodeHasPortGroup(
+		const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node,
+		const PortGroupKey& groupKey, const ComponentRegistry& componentRegistry
+	)
+	{
+		if (node.ReferencedModuleId().has_value())
+		{
+			const ModuleDefinition* const referencedModule = document.FindModule(*node.ReferencedModuleId());
+
+			return referencedModule != nullptr && referencedModule->Interface.FindPortGroup(groupKey) != nullptr;
+		}
+
+		if (node.BoundaryBinding().has_value())
+		{
+			const PortGroupDefinition* const group = ownerModule.Interface.FindPortGroup(groupKey);
+
+			return group != nullptr && group->Lanes == node.BoundaryBinding()->PortKeys;
+		}
+
+		const ComponentDefinition* const definition = componentRegistry.Find(node.TypeId());
+
+		return definition != nullptr && std::ranges::any_of(definition->PortGroups, [&groupKey](const PortGroupDefinition& group)
+		{
+			return group.Key == groupKey;
+		});
+	}
+
 	RedLogicDocumentDto ToDto(const CircuitDocument& document, const ComponentRegistry& componentRegistry)
 	{
 		RedLogicDocumentDto dto;
@@ -518,6 +554,7 @@ namespace RedLogic::PersistenceDetail
 		}
 
 		dto.editor.connectionBundles.emplace();
+		dto.editor.portGroupExpansions.emplace();
 
 		for (const auto& [moduleId, positions] : document.EditorMetadata().NodePositions())
 		{
@@ -545,6 +582,12 @@ namespace RedLogic::PersistenceDetail
 				groupDto.nodeIds.push_back(nodeId.Value());
 
 			dto.editor.groups.push_back(std::move(groupDto));
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : document.EditorMetadata().PortGroupExpansions())
+		{
+			dto.editor.portGroupExpansions->push_back(
+				{ expansion.Module.Value(), expansion.Node.Value(), expansion.Group.Value(), true });
 		}
 
 		return dto;
@@ -1265,6 +1308,62 @@ namespace RedLogic::PersistenceDetail
 			document.EditorMetadata().SetNodePosition(ModuleId(position.moduleId), NodeId(position.nodeId), { position.x, position.y });
 		}
 
+		std::set<std::tuple<std::uint64_t, std::uint64_t, std::string>> portGroupExpansionKeys;
+
+		if (dto.editor.portGroupExpansions.has_value())
+		{
+			for (std::size_t index = 0; index < dto.editor.portGroupExpansions->size(); ++index)
+			{
+				const PortGroupExpansionDto& expansion = (*dto.editor.portGroupExpansions)[index];
+				const std::string path = "$.editor.portGroupExpansions[" + std::to_string(index) + "]";
+				const ModuleDefinition* const module = document.FindModule(ModuleId(expansion.moduleId));
+				const auto expansionKey = std::tuple(expansion.moduleId, expansion.nodeId, expansion.portGroupKey);
+
+				if (module == nullptr)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".moduleId",
+					         "Port-group expansion references undefined module " + std::to_string(expansion.moduleId));
+
+					continue;
+				}
+
+				const ComponentInstance* const node = module->Graph.FindNode(NodeId(expansion.nodeId));
+
+				if (node == nullptr)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".nodeId",
+					         "Port-group expansion references undefined node " + std::to_string(expansion.nodeId));
+
+					continue;
+				}
+
+				if (expansion.portGroupKey.empty())
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion key must not be empty");
+
+					continue;
+				}
+
+				if (!NodeHasPortGroup(document, *module, *node, PortGroupKey(expansion.portGroupKey), componentRegistry))
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey",
+					         "Port-group expansion references an unavailable group '" + expansion.portGroupKey + "'");
+
+					continue;
+				}
+
+				if (!portGroupExpansionKeys.insert(expansionKey).second)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Duplicate port-group expansion record");
+
+					continue;
+				}
+
+				static_cast<void>(document.EditorMetadata().SetPortGroupExpanded(
+					ModuleId(expansion.moduleId), NodeId(expansion.nodeId), PortGroupKey(expansion.portGroupKey), expansion.expanded));
+			}
+		}
+
 		for (std::size_t index = 0; index < dto.editor.annotations.size(); ++index)
 		{
 			const AnnotationDto& annotation = dto.editor.annotations[index];
@@ -1467,6 +1566,21 @@ namespace RedLogic
 
 			if (!IsFinite(annotation.Bounds) || annotation.Bounds.Width < 0.0F || annotation.Bounds.Height < 0.0F)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".bounds", "Annotation bounds must be finite with non-negative dimensions");
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : document.EditorMetadata().PortGroupExpansions())
+		{
+			const std::string path = "$.editor.portGroupExpansions[moduleId=" + std::to_string(expansion.Module.Value()) + ",nodeId=" +
+				std::to_string(expansion.Node.Value()) + ",portGroupKey=" + expansion.Group.Value() + "]";
+			const ModuleDefinition* const module = document.FindModule(expansion.Module);
+			const ComponentInstance* const node = module == nullptr ? nullptr : module->Graph.FindNode(expansion.Node);
+
+			if (node == nullptr)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Port-group expansion must reference a node in its module");
+			else if (expansion.Group.Value().empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion key must not be empty");
+			else if (!NodeHasPortGroup(document, *module, *node, expansion.Group, componentRegistry))
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion must reference a group exposed by its node");
 		}
 
 		for (const auto& [groupId, group] : document.EditorMetadata().Groups())

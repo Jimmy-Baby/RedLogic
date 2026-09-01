@@ -182,6 +182,7 @@ namespace RedLogic
 		FitAllRequested_ = FitAllRequested_ || FrameRootOnNextRender_;
 		FrameRootOnNextRender_ = false;
 
+		editorIds.BeginFrame();
 		ImNodes::BeginNodeEditor();
 		ModuleNodeIdsScratch_.clear();
 		RenderedNodeIdsScratch_.clear();
@@ -227,7 +228,14 @@ namespace RedLogic
 				if (definition == nullptr)
 					NodeRenderer_.RenderUnknown(component, editorIds);
 				else
-					NodeRenderer_.Render(component, *definition, editorIds, simulator);
+				{
+					const std::optional<NodeRenderer::PortGroupExpansionChange> expansionChange =
+						NodeRenderer_.Render(component, *definition, ActiveModuleId_, document.EditorMetadata(), editorIds, simulator);
+
+					if (expansionChange.has_value())
+						static_cast<void>(document.SetPortGroupExpanded(
+							ActiveModuleId_, expansionChange->Node, expansionChange->Group, expansionChange->Expanded));
+				}
 
 				RenderedNodeIdsScratch_.push_back(nodeId);
 
@@ -860,7 +868,8 @@ namespace RedLogic
 
 		if (!startedEndpoint.has_value() || !endedEndpoint.has_value())
 		{
-			ShowConnectionError("Port no longer exists");
+			const bool busPinUsed = editorIds.FindPortGroupEndpoint(startedEditorPortId).has_value() || editorIds.FindPortGroupEndpoint(endedEditorPortId).has_value();
+			ShowConnectionError(busPinUsed ? "Bus links are unavailable; expand the group to connect scalar lanes" : "Port no longer exists");
 
 			return;
 		}

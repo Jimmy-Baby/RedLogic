@@ -98,7 +98,7 @@ namespace RedLogic
 		ImNodes::PushColorStyle(ImNodesCol_LinkSelected, EditorTheme::Color(colors.SelectionActive));
 		ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, thickness);
 
-		ImNodes::Link(editorIds.ConnectionIdFor(connectionId), editorIds.PortIdFor(source), editorIds.PortIdFor(destination));
+		ImNodes::Link(editorIds.ConnectionIdFor(connectionId), editorIds.VisiblePortIdFor(source), editorIds.VisiblePortIdFor(destination));
 		ImNodes::PopStyleVar();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();

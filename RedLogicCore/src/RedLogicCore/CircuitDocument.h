@@ -13,6 +13,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -271,11 +272,27 @@ namespace RedLogic
 		using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
 		using GroupTable = std::map<GroupId, EditorGroupMetadata>;
 
+		struct PortGroupExpansion final
+		{
+			ModuleId Module;
+			NodeId Node;
+			PortGroupKey Group;
+
+			auto operator<=>(const PortGroupExpansion&) const = default;
+		};
+
+		using PortGroupExpansionTable = std::set<PortGroupExpansion>;
+
 		void SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
 		[[nodiscard]] const NodePosition* FindNodePosition(ModuleId moduleId, NodeId nodeId) const noexcept;
 		[[nodiscard]] bool RemoveNodePosition(ModuleId moduleId, NodeId nodeId);
 		[[nodiscard]] const PositionTable& NodePositions() const noexcept;
+		[[nodiscard]] bool SetPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
+		[[nodiscard]] bool IsPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey) const noexcept;
+		[[nodiscard]] const PortGroupExpansionTable& PortGroupExpansions() const noexcept;
+		void RemovePortGroupExpansions(ModuleId moduleId, NodeId nodeId);
 		void RemoveNodeFromGroups(ModuleId moduleId, NodeId nodeId);
+		void RemoveNode(ModuleId moduleId, NodeId nodeId);
 		void RemoveModule(ModuleId moduleId);
 		[[nodiscard]] bool AddAnnotation(AnnotationId id, EditorAnnotation annotation);
 		[[nodiscard]] const EditorAnnotation* FindAnnotation(AnnotationId id) const noexcept;
@@ -291,6 +308,7 @@ namespace RedLogic
 
 	private:
 		PositionTable NodePositions_;
+		PortGroupExpansionTable PortGroupExpansions_;
 		AnnotationTable Annotations_;
 		GroupTable Groups_;
 	};
@@ -343,6 +361,7 @@ namespace RedLogic
 		);
 		[[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
+		[[nodiscard]] bool SetPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
 		[[nodiscard]] std::optional<GroupId> CreateGroup(
 			ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,
@@ -371,6 +390,7 @@ namespace RedLogic
 		[[nodiscard]] bool SetModuleBoundaryBinding(ModuleId moduleId, NodeId nodeId, ModuleBoundaryBinding binding);
 		[[nodiscard]] bool SetModuleBoundaryDisplayName(ModuleId moduleId, NodeId nodeId, std::string displayName);
 		[[nodiscard]] bool SplitModuleBoundaryBinding(ModuleId moduleId, NodeId nodeId, float verticalSpacing);
+		void PrunePortGroupExpansionsForModuleInterface(ModuleId moduleId);
 
 		std::string Name_;
 		DocumentFormatMetadata Format_;

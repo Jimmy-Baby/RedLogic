@@ -28,10 +28,20 @@ namespace RedLogic
 		auto operator<=>(const EditorPortEndpoint&) const = default;
 	};
 
+	struct EditorPortGroupEndpoint final
+	{
+		NodeId Node;
+		PortGroupKey Group;
+		EEditorPortDirection Direction = EEditorPortDirection::Input;
+
+		auto operator<=>(const EditorPortGroupEndpoint&) const = default;
+	};
+
 	class EditorIdRegistry final
 	{
 	public:
 		void Reset() noexcept;
+		void BeginFrame() noexcept;
 		[[nodiscard]] bool ContainsNode(NodeId nodeId) const noexcept;
 		[[nodiscard]] int NodeIdFor(NodeId nodeId);
 		[[nodiscard]] int NodeContentIdFor(NodeId nodeId);
@@ -39,11 +49,15 @@ namespace RedLogic
 		[[nodiscard]] int AnnotationIdFor(AnnotationId annotationId);
 		[[nodiscard]] int GroupIdFor(GroupId groupId);
 		[[nodiscard]] int PortIdFor(const EditorPortEndpoint& endpoint);
+		[[nodiscard]] int PortGroupIdFor(const EditorPortGroupEndpoint& endpoint);
+		void SetPortFallback(const EditorPortEndpoint& endpoint, const EditorPortGroupEndpoint& groupEndpoint);
+		[[nodiscard]] int VisiblePortIdFor(const EditorPortEndpoint& endpoint);
 		[[nodiscard]] std::optional<NodeId> FindNodeId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<ConnectionId> FindConnectionId(int editorConnectionId) const noexcept;
 		[[nodiscard]] std::optional<AnnotationId> FindAnnotationId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<GroupId> FindGroupId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<EditorPortEndpoint> FindPortEndpoint(int editorPortId) const noexcept;
+		[[nodiscard]] std::optional<EditorPortGroupEndpoint> FindPortGroupEndpoint(int editorPortGroupId) const noexcept;
 
 	private:
 		[[nodiscard]] int AllocateId();
@@ -54,6 +68,8 @@ namespace RedLogic
 		std::map<AnnotationId, int> AnnotationIds_;
 		std::map<GroupId, int> GroupIds_;
 		std::map<EditorPortEndpoint, int> PortIds_;
+		std::map<EditorPortGroupEndpoint, int> PortGroupIds_;
+		std::map<EditorPortEndpoint, int> PortFallbackIds_;
 		int NextId_ = 1;
 	};
 }

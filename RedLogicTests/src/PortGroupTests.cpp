@@ -235,8 +235,14 @@ bool ModuleInstancePortGroupResolutionTest()
 		return false;
 
 	const RedLogic::ComponentDefinition definition = RedLogic::MakeModuleComponentDefinition(*module, registry);
+	const RedLogic::ComponentInstance* const boundary = module->Graph.FindNode(RedLogic::NodeId(1));
+	const RedLogic::ComponentDefinition boundaryDefinition =
+		boundary == nullptr ? RedLogic::ComponentDefinition{} : RedLogic::MakeModuleBoundaryComponentDefinition(*boundary, *module, registry);
 
-	return definition.IsValid() && definition.PortGroups == module->Interface.PortGroups && definition.PortGroups.front().Lanes.front() == RedLogic::PortKey("lane0");
+	return definition.IsValid() && definition.PortGroups == module->Interface.PortGroups && definition.PortGroups.front().Lanes.front() == RedLogic::PortKey("lane0") &&
+		boundary != nullptr && boundaryDefinition.IsValid() && boundaryDefinition.Inputs.empty() && boundaryDefinition.Outputs.size() == 4 &&
+		boundaryDefinition.PortGroups.size() == 1 && boundaryDefinition.PortGroups.front().Direction == RedLogic::EPortDirection::Output &&
+		boundaryDefinition.PortGroups.front().Lanes == module->Interface.PortGroups.front().Lanes;
 }
 
 bool ModulePortGroupValidationDiagnosticsTest()

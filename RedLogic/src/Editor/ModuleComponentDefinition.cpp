@@ -56,6 +56,7 @@ namespace RedLogic
 		const bool inputBoundary = component.TypeId().Value() == "redlogic.module-input";
 		definition.Inputs.clear();
 		definition.Outputs.clear();
+		definition.PortGroups.clear();
 
 		if (!component.BoundaryBinding().has_value())
 			return definition;
@@ -75,6 +76,18 @@ namespace RedLogic
 				definition.Outputs.push_back(std::move(definitionPort));
 			else
 				definition.Inputs.push_back(std::move(definitionPort));
+		}
+
+		for (const PortGroupDefinition& ownerGroup : ownerModule.Interface.PortGroups)
+		{
+			if (ownerGroup.Lanes != component.BoundaryBinding()->PortKeys)
+				continue;
+
+			PortGroupDefinition boundaryGroup = ownerGroup;
+			boundaryGroup.Direction = inputBoundary ? EPortDirection::Output : EPortDirection::Input;
+			definition.PortGroups.push_back(std::move(boundaryGroup));
+
+			break;
 		}
 
 		return definition;

@@ -12,6 +12,8 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 struct ImVec2;
@@ -19,19 +21,31 @@ struct ImVec2;
 namespace RedLogic
 {
 	class CircuitGraph;
+	class CircuitEditorMetadata;
 	class ComponentInstance;
 	class EditorIdRegistry;
 	class Simulator;
 	struct ComponentDefinition;
 	struct PortDefinition;
+	struct PortGroupDefinition;
 
 	// Owns component-node presentation while NodeCanvas retains canvas sequencing and interaction.
 	class NodeRenderer final
 	{
 	public:
+		struct PortGroupExpansionChange final
+		{
+			NodeId Node;
+			PortGroupKey Group;
+			bool Expanded = false;
+		};
+
 		void Synchronize(const RuntimePath& activeRuntimePath, std::uint64_t presentationRevision);
 		void Reset() noexcept;
-		void Render(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, Simulator* simulator);
+		[[nodiscard]] std::optional<PortGroupExpansionChange> Render(
+			const ComponentInstance& component, const ComponentDefinition& definition, ModuleId ownerModuleId,
+			const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, Simulator* simulator
+		);
 		static void RenderUnknown(const ComponentInstance& component, EditorIdRegistry& editorIds);
 		void RenderSelectionBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const EditorIdRegistry& editorIds);
 		static void RenderModuleBorders(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const std::vector<int>& moduleNodeIds);
@@ -48,9 +62,19 @@ namespace RedLogic
 		};
 
 		// Port rows are a focused seam for grouped-port presentation without changing node ownership.
-		void RenderPorts(const ComponentInstance& component, const ComponentDefinition& definition, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath) const;
-		static void RenderInputPort(const ComponentInstance& component, const PortDefinition& input, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth);
-		static void RenderOutputPort(const ComponentInstance& component, const PortDefinition& output, EditorIdRegistry& editorIds, const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth);
+		[[nodiscard]] static std::optional<PortGroupExpansionChange> RenderPorts(
+			const ComponentInstance& component, const ComponentDefinition& definition, ModuleId ownerModuleId,
+			const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator,
+			const RuntimePath& runtimePath
+		);
+		static void RenderInputPort(
+			const ComponentInstance& component, const PortDefinition& input, std::string_view label, EditorIdRegistry& editorIds,
+			const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth
+		);
+		static void RenderOutputPort(
+			const ComponentInstance& component, const PortDefinition& output, std::string_view label, EditorIdRegistry& editorIds,
+			const Simulator* simulator, const RuntimePath& runtimePath, float labelWidth
+		);
 		[[nodiscard]] const RuntimePath& RuntimePathFor(NodeId nodeId);
 
 		RuntimePath ActiveRuntimePath_;

@@ -216,21 +216,32 @@ bool CircuitGraphCycleTest()
 
 bool CircuitEditorMetadataTest()
 {
+	RedLogic::ModuleDefinition root;
+	root.Name = "Root";
+	static_cast<void>(root.Graph.AddNode(MakeNode(10)));
 	RedLogic::CircuitDocument document("Layout", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
+	static_cast<void>(document.AddModule(RedLogic::ModuleId(1), std::move(root)));
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10), { 12.5F, -3.0F });
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10), { 99.0F, 50.0F });
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10), { 20.0F, 30.0F });
+	document.MarkClean();
+	const bool expanded = document.SetPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"), true);
+	const bool duplicateRejected = !document.SetPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"), true);
+	const bool expansionStored = document.EditorMetadata().IsPortGroupExpanded(
+		RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"));
 
 	const RedLogic::NodePosition* first = document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10));
 	const RedLogic::NodePosition* second = document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10));
 
-	if (first == nullptr || second == nullptr || *first != RedLogic::NodePosition{ 20.0F, 30.0F } || *second != RedLogic::NodePosition{ 99.0F, 50.0F })
+	if (!expanded || !duplicateRejected || !expansionStored || !document.IsDirty() || first == nullptr || second == nullptr ||
+		*first != RedLogic::NodePosition{ 20.0F, 30.0F } || *second != RedLogic::NodePosition{ 99.0F, 50.0F })
 		return false;
 
-	const bool removed = document.EditorMetadata().RemoveNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10));
+	const bool removed = document.RemoveNode(RedLogic::ModuleId(1), RedLogic::NodeId(10));
 
 	return removed && document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10)) == nullptr &&
-		document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10)) != nullptr && document.EditorMetadata().NodePositions().size() == 1;
+		document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10)) != nullptr && document.EditorMetadata().NodePositions().size() == 1 &&
+		!document.EditorMetadata().IsPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"));
 }
 
 bool CircuitDocumentModuleTableTest()

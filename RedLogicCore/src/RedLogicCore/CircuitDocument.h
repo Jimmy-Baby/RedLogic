@@ -265,6 +265,12 @@ namespace RedLogic
 		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
+	struct ConnectionBundleAttenuation final
+	{
+		std::optional<int> Value;
+		bool Mixed = false;
+	};
+
 	enum class EConnectionValidationError
 	{
 		None,
@@ -469,6 +475,8 @@ namespace RedLogic
 		[[nodiscard]] bool RemoveConnectionBundle(ConnectionBundleId bundleId);
 		[[nodiscard]] bool DeleteConnectionBundle(ConnectionBundleId bundleId);
 		[[nodiscard]] bool SetConnectionBundleLabel(ConnectionBundleId bundleId, std::optional<std::string> displayLabel);
+		[[nodiscard]] ConnectionBundleAttenuation ConnectionBundleAttenuationFor(ConnectionBundleId bundleId) const noexcept;
+		[[nodiscard]] EDocumentUpdateError SetConnectionBundleAttenuation(ConnectionBundleId bundleId, int attenuation);
 		[[nodiscard]] bool SetConnectionBundleCollapsed(ConnectionBundleId bundleId, bool collapsed);
 		[[nodiscard]] std::size_t PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);

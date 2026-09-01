@@ -2256,6 +2256,87 @@ namespace RedLogic
 		return true;
 	}
 
+	ConnectionBundleAttenuation CircuitDocument::ConnectionBundleAttenuationFor(const ConnectionBundleId bundleId) const noexcept
+	{
+		const ConnectionBundle* const bundle = FindConnectionBundle(bundleId);
+		const ModuleDefinition* const module = bundle == nullptr ? nullptr : FindModule(bundle->Module);
+
+		if (bundle == nullptr || module == nullptr || bundle->Members.empty())
+			return {};
+
+		const Connection* const first = module->Graph.FindConnection(bundle->Members.front());
+
+		if (first == nullptr)
+			return {};
+
+		const int attenuation = first->Attenuation();
+
+		for (const ConnectionId connectionId : bundle->Members)
+		{
+			const Connection* const connection = module->Graph.FindConnection(connectionId);
+
+			if (connection == nullptr)
+				return {};
+
+			if (connection->Attenuation() != attenuation)
+				return { std::nullopt, true };
+		}
+
+		return { attenuation, false };
+	}
+
+	EDocumentUpdateError CircuitDocument::SetConnectionBundleAttenuation(const ConnectionBundleId bundleId, const int attenuation)
+	{
+		const ConnectionBundle* const bundle = FindConnectionBundle(bundleId);
+
+		if (bundle == nullptr)
+			return EDocumentUpdateError::MissingConnection;
+
+		const auto moduleIterator = Modules_.find(bundle->Module);
+
+		if (moduleIterator == Modules_.end())
+			return EDocumentUpdateError::MissingModule;
+
+		if (attenuation < Connection::KMinimumAttenuation || attenuation > Connection::KMaximumAttenuation)
+			return EDocumentUpdateError::InvalidAttenuation;
+
+		CircuitGraph& graph = moduleIterator->second.Graph;
+		bool changed = false;
+
+		for (const ConnectionId connectionId : bundle->Members)
+		{
+			const auto connectionIterator = graph.Connections_.find(connectionId);
+
+			if (connectionIterator == graph.Connections_.end())
+				return EDocumentUpdateError::MissingConnection;
+
+			const Connection& connection = connectionIterator->second;
+			const bool duplicate = std::ranges::any_of(graph.Connections_, [&](const auto& entry)
+			{
+				const Connection& other = entry.second;
+
+				return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_ &&
+					other.SourcePortKey_ == connection.SourcePortKey_ && other.DestinationNodeId_ == connection.DestinationNodeId_ &&
+					other.DestinationPortKey_ == connection.DestinationPortKey_ && other.Attenuation_ == attenuation;
+			});
+
+			if (duplicate)
+				return EDocumentUpdateError::DuplicateConnection;
+
+			changed |= connection.Attenuation() != attenuation;
+		}
+
+		if (!changed)
+			return EDocumentUpdateError::None;
+
+		for (const ConnectionId connectionId : bundle->Members)
+			graph.Connections_.find(connectionId)->second.Attenuation_ = static_cast<std::uint8_t>(attenuation);
+
+		Dirty_ = true;
+
+		return EDocumentUpdateError::None;
+	}
+
 	bool CircuitDocument::SetConnectionBundleCollapsed(const ConnectionBundleId bundleId, const bool collapsed)
 	{
 		const ConnectionBundle* const existing = FindConnectionBundle(bundleId);

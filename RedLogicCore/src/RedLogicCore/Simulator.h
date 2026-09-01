@@ -105,6 +105,7 @@ namespace RedLogic
 		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
 		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, EComponentUserAction action);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
+		[[nodiscard]] SimulationResult SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(const RuntimeConnectionPath& path, int attenuation);
 
 		[[nodiscard]] std::span<const RuntimePath> ProbePaths() const noexcept;

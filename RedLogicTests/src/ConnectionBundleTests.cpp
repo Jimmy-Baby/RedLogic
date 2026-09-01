@@ -9,6 +9,7 @@
 #include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
+#include <algorithm>
 #include <limits>
 #include <optional>
 #include <string>
@@ -309,6 +310,97 @@ bool ConnectionBundleCommandHistoryTest()
 	module = fixture.Document.FindModule(RedLogic::ModuleId(1));
 
 	return module != nullptr && module->Graph.Connections().size() == 2 && fixture.Document.FindConnectionBundle(*created.Id) != nullptr;
+}
+
+bool ConnectionBundleCommonAttenuationUpdateTest()
+{
+	using namespace RedLogic;
+	AtomicBusFixture fixture;
+	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::Source, AtomicBusFixture::Destination, 2);
+
+	if (!created.Succeeded() || fixture.Document.SetConnectionBundleAttenuation(*created.BundleId, 9) != EDocumentUpdateError::None)
+		return false;
+
+	const ModuleDefinition* const module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ConnectionBundleAttenuation attenuation = fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId);
+
+	if (module == nullptr || attenuation.Mixed || attenuation.Value != std::optional<int>(9))
+		return false;
+
+	return std::ranges::all_of(created.Connections, [&](const ConnectionId connectionId)
+	{
+		const Connection* const connection = module->Graph.FindConnection(connectionId);
+
+		return connection != nullptr && connection->Attenuation() == 9;
+	});
+}
+
+bool ConnectionBundleMixedAttenuationDetectionTest()
+{
+	using namespace RedLogic;
+	AtomicBusFixture fixture;
+	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::Source, AtomicBusFixture::Destination, 1);
+	const EDocumentUpdateError laneChanged = created.Succeeded() ?
+		fixture.Document.SetConnectionAttenuation(AtomicBusFixture::Module, created.Connections[3], 6) : EDocumentUpdateError::MissingConnection;
+	const ConnectionBundleAttenuation mixed = created.Succeeded() ?
+		fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId) : ConnectionBundleAttenuation{};
+	const EDocumentUpdateError setAll = created.Succeeded() ?
+		fixture.Document.SetConnectionBundleAttenuation(*created.BundleId, 4) : EDocumentUpdateError::MissingConnection;
+	const ConnectionBundleAttenuation uniform = created.Succeeded() ?
+		fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId) : ConnectionBundleAttenuation{};
+
+	return laneChanged == EDocumentUpdateError::None && mixed.Mixed && !mixed.Value.has_value() && setAll == EDocumentUpdateError::None &&
+		!uniform.Mixed && uniform.Value == std::optional<int>(4);
+}
+
+bool ConnectionBundleAttenuationCoalescingTest()
+{
+	using namespace RedLogic;
+	AtomicBusFixture fixture;
+	const BusConnectionCreationResult created = fixture.Connect();
+	EditorCommandHistory history;
+	history.Reset(fixture.Document);
+
+	if (!created.Succeeded() || history.ChangeConnectionBundleAttenuation(fixture.Document, *created.BundleId, 3, true) != EDocumentUpdateError::None ||
+		history.ChangeConnectionBundleAttenuation(fixture.Document, *created.BundleId, 8, true) != EDocumentUpdateError::None || history.EntryCount() != 1 ||
+		!history.Undo(fixture.Document))
+		return false;
+
+	const ConnectionBundleAttenuation undone = fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId);
+
+	if (undone.Mixed || undone.Value != std::optional<int>(0) || !history.Redo(fixture.Document))
+		return false;
+
+	const ConnectionBundleAttenuation redone = fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId);
+
+	return !redone.Mixed && redone.Value == std::optional<int>(8);
+}
+
+bool ConnectionBundleDeletionAtomicityTest()
+{
+	using namespace RedLogic;
+	AtomicBusFixture fixture;
+	const BusConnectionCreationResult created = fixture.Connect();
+	EditorCommandHistory history;
+	history.Reset(fixture.Document);
+
+	if (!created.Succeeded() || !history.DeleteConnectionBundle(fixture.Document, *created.BundleId) || history.EntryCount() != 1)
+		return false;
+
+	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::Module);
+
+	if (module == nullptr || !module->Graph.Connections().empty() || fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr || !history.Undo(fixture.Document))
+		return false;
+
+	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+
+	if (module == nullptr || module->Graph.Connections().size() != created.Connections.size() || fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr ||
+		!history.Redo(fixture.Document))
+		return false;
+
+	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+
+	return module != nullptr && module->Graph.Connections().empty() && fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr;
 }
 
 bool ConnectionBundlePersistenceRoundTripTest()

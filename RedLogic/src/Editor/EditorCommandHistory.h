@@ -85,6 +85,9 @@ namespace RedLogic
 		[[nodiscard]] bool ChangeConnectionBundleLabel(
 			CircuitDocument& document, ConnectionBundleId bundleId, std::optional<std::string> displayLabel, bool coalesce = false
 		);
+		[[nodiscard]] EDocumentUpdateError ChangeConnectionBundleAttenuation(
+			CircuitDocument& document, ConnectionBundleId bundleId, int attenuation, bool coalesce = false
+		);
 		[[nodiscard]] bool ChangeConnectionBundleCollapsed(CircuitDocument& document, ConnectionBundleId bundleId, bool collapsed);
 		[[nodiscard]] bool ChangePortGroupExpanded(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded

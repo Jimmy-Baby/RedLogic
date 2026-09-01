@@ -384,6 +384,47 @@ namespace RedLogic
 		return SettleCurrentTick();
 	}
 
+	SimulationResult Simulator::SetConnectionAttenuation(const ModuleId moduleId, const ConnectionId connectionId, const int attenuation)
+	{
+		if (Status_ != ESimulationStatus::Stable)
+			return Result(Status_);
+
+		if (attenuation < 0 || attenuation > SignalStrength::KMaximum)
+			return Result(ESimulationStatus::InvalidAttenuation);
+
+		std::vector<CompiledCircuit::RuntimeConnectionIndex> matchingConnections;
+
+		for (CompiledCircuit::RuntimeConnectionIndex index = 0; index < Circuit_.Connections_.size(); ++index)
+		{
+			const CompiledCircuit::Connection& connection = Circuit_.Connections_[index];
+
+			if (connection.Module == moduleId && connection.Id == connectionId)
+				matchingConnections.push_back(index);
+		}
+
+		if (matchingConnections.empty())
+			return Result(ESimulationStatus::InvalidConnectionTarget);
+
+		const auto nextAttenuation = static_cast<std::uint8_t>(attenuation);
+		const bool changed = std::ranges::any_of(matchingConnections, [&](const CompiledCircuit::RuntimeConnectionIndex index)
+		{
+			return Circuit_.Connections_[index].Attenuation != nextAttenuation;
+		});
+
+		if (!changed)
+			return Result(Status_);
+
+		BeginSettlingAttempt();
+
+		for (const CompiledCircuit::RuntimeConnectionIndex index : matchingConnections)
+		{
+			Circuit_.Connections_[index].Attenuation = nextAttenuation;
+			UpdateConnectionSignal(index);
+		}
+
+		return SettleCurrentTick();
+	}
+
 	SimulationResult Simulator::SetConnectionAttenuation(const RuntimeConnectionPath& path, const int attenuation)
 	{
 		if (Status_ != ESimulationStatus::Stable)

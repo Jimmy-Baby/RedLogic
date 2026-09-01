@@ -54,6 +54,7 @@ namespace RedLogic
 			const SimulationDiagnostics& diagnostics, bool deleteRequested
 		);
 		[[nodiscard]] std::optional<ModuleOpenRequest> ConsumeOpenModuleRequest();
+		[[nodiscard]] const std::optional<EditorPortGroupEndpoint>& SelectedPortGroup() const noexcept;
 		[[nodiscard]] std::string_view StatusText() const noexcept;
 		[[nodiscard]] bool StatusIsError() const noexcept;
 
@@ -125,6 +126,7 @@ namespace RedLogic
 		std::optional<PendingModuleCreation> PendingModuleCreation_;
 		std::optional<ConnectionBundleId> PendingConnectionBundleContext_;
 		std::optional<ConnectionId> PendingConnectionBundleLaneContext_;
+		std::optional<EditorPortGroupEndpoint> SelectedPortGroup_;
 		std::string ConnectionFeedback_;
 		std::string ModuleCreationError_;
 		double ConnectionFeedbackExpiresAt_ = 0.0;

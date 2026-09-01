@@ -262,8 +262,9 @@ namespace RedLogic
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
 		RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
-		const bool interfaceDocumentChanged =
-			InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_, ComponentRegistry_, CommandHistory_, EditorIds_);
+		const bool interfaceDocumentChanged = InspectorPanel_.Render(
+			ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_, ComponentRegistry_, CommandHistory_, EditorIds_,
+			NodeCanvas_.SelectedPortGroup(), ModuleNavigation_.ActiveRuntimePath(), Simulator_.get());
 
 		if (interfaceDocumentChanged)
 		{
@@ -1437,22 +1438,25 @@ namespace RedLogic
 
 		if (Simulator_ != nullptr && SimulatedDocument_.has_value() && HasSameSimulationStructure(*SimulatedDocument_, Document_, false))
 		{
-			const ModuleDefinition* const simulatedRoot = SimulatedDocument_->FindModule(Document_.RootModuleId());
-
-			for (const auto& [connectionId, connection] : rootModule->Graph.Connections())
+			for (const auto& [moduleId, module] : Document_.Modules())
 			{
-				const Connection* const simulatedConnection = simulatedRoot == nullptr ? nullptr : simulatedRoot->Graph.FindConnection(connectionId);
+				const ModuleDefinition* const simulatedModule = SimulatedDocument_->FindModule(moduleId);
 
-				if (simulatedConnection == nullptr || simulatedConnection->Attenuation() == connection.Attenuation())
-					continue;
-
-				const SimulationResult result = Simulator_->SetConnectionAttenuation(connectionId, connection.Attenuation());
-
-				if (!result.Succeeded())
+				for (const auto& [connectionId, connection] : module.Graph.Connections())
 				{
-					SimulationError_ = "Simulation failed while applying connection attenuation";
+					const Connection* const simulatedConnection = simulatedModule == nullptr ? nullptr : simulatedModule->Graph.FindConnection(connectionId);
 
-					return;
+					if (simulatedConnection == nullptr || simulatedConnection->Attenuation() == connection.Attenuation())
+						continue;
+
+					const SimulationResult result = Simulator_->SetConnectionAttenuation(moduleId, connectionId, connection.Attenuation());
+
+					if (!result.Succeeded())
+					{
+						SimulationError_ = "Simulation failed while applying connection attenuation";
+
+						return;
+					}
 				}
 			}
 

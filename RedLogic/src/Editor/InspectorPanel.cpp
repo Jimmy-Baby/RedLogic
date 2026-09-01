@@ -10,6 +10,8 @@
 #include "Editor/EditorTheme.h"
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
+#include "RedLogicCore/BusValueFormatter.h"
+#include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -250,6 +252,64 @@ namespace
 		return definition == nullptr ? component->TypeId().Value() : definition->DisplayName;
 	}
 
+	const RedLogic::ComponentDefinition* ResolveComponentDefinition(
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& registry,
+		const RedLogic::ComponentInstance& component, std::optional<RedLogic::ComponentDefinition>& resolvedDefinition
+	)
+	{
+		const RedLogic::ComponentDefinition* definition = registry.Find(component.TypeId());
+
+		if (component.ReferencedModuleId().has_value())
+		{
+			const RedLogic::ModuleDefinition* const module = document.FindModule(*component.ReferencedModuleId());
+
+			if (module != nullptr)
+			{
+				resolvedDefinition = RedLogic::MakeModuleComponentDefinition(*module, registry);
+				definition = &*resolvedDefinition;
+			}
+		}
+		else if (component.BoundaryBinding().has_value())
+		{
+			resolvedDefinition = RedLogic::MakeModuleBoundaryComponentDefinition(component, ownerModule, registry);
+			definition = &*resolvedDefinition;
+		}
+
+		return definition;
+	}
+
+	const RedLogic::PortGroupDefinition* FindPortGroup(
+		const RedLogic::ComponentDefinition& definition, const RedLogic::PortGroupKey& key, const RedLogic::EEditorPortDirection direction
+	)
+	{
+		const RedLogic::EPortDirection portDirection = direction == RedLogic::EEditorPortDirection::Input ?
+			RedLogic::EPortDirection::Input : RedLogic::EPortDirection::Output;
+		const auto group = std::ranges::find_if(definition.PortGroups, [&](const RedLogic::PortGroupDefinition& candidate)
+		{
+			return candidate.Key == key && candidate.Direction == portDirection;
+		});
+
+		return group == definition.PortGroups.end() ? nullptr : &*group;
+	}
+
+	std::string GroupEndpointName(
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& registry,
+		const RedLogic::NodeId nodeId, const RedLogic::PortGroupKey& groupKey, const RedLogic::EEditorPortDirection direction
+	)
+	{
+		const RedLogic::ComponentInstance* const component = ownerModule.Graph.FindNode(nodeId);
+
+		if (component == nullptr)
+			return "Missing component / " + groupKey.Value();
+
+		std::optional<RedLogic::ComponentDefinition> resolvedDefinition;
+		const RedLogic::ComponentDefinition* const definition = ResolveComponentDefinition(document, ownerModule, registry, *component, resolvedDefinition);
+		const RedLogic::PortGroupDefinition* const group = definition == nullptr ? nullptr : FindPortGroup(*definition, groupKey, direction);
+		const std::string groupName = group == nullptr ? groupKey.Value() : group->DisplayName;
+
+		return ComponentName(component, definition) + " / " + groupName;
+	}
+
 	std::string EndpointName(
 		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& registry,
 		const RedLogic::NodeId nodeId, const RedLogic::PortKey& portKey, const bool input
@@ -298,9 +358,11 @@ namespace RedLogic
 {
 	bool InspectorPanel::Render(
 		const ImVec2& size, const ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
-		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const std::optional<EditorPortGroupEndpoint>& selectedPortGroup,
+		const RuntimePath& activeRuntimePath, const Simulator* const simulator
 	)
 	{
+		SelectionStructureChanged_ = false;
 		ImGui::BeginChild("InspectorPanel", size, true);
 		ImGui::SeparatorText("INSPECTOR");
 		bool interfaceNodesArranged = false;
@@ -309,7 +371,7 @@ namespace RedLogic
 		{
 			if (ImGui::BeginTabItem("Selection"))
 			{
-				RenderSelection(moduleId, document, componentRegistry, commandHistory, editorIds);
+				RenderSelection(moduleId, document, componentRegistry, commandHistory, editorIds, selectedPortGroup, activeRuntimePath, simulator);
 				ImGui::EndTabItem();
 			}
 
@@ -327,12 +389,13 @@ namespace RedLogic
 		const bool busAdded = RenderAddBusModal(document, commandHistory);
 		const bool busResized = RenderBusResizeModal(document, commandHistory);
 
-		return interfaceNodesArranged || portRemoved || busAdded || busResized;
+		return interfaceNodesArranged || portRemoved || busAdded || busResized || SelectionStructureChanged_;
 	}
 
 	void InspectorPanel::RenderSelection(
 		const ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
-		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const std::optional<EditorPortGroupEndpoint>& selectedPortGroup,
+		const RuntimePath& activeRuntimePath, const Simulator* const simulator
 	)
 	{
 		const int selectedNodeCount = ImNodes::NumSelectedNodes();
@@ -351,6 +414,8 @@ namespace RedLogic
 		SelectedNodeIdsScratch_.reserve(SelectedEditorNodeIdsScratch_.size());
 		SelectedConnectionIdsScratch_.clear();
 		SelectedConnectionIdsScratch_.reserve(SelectedEditorConnectionIdsScratch_.size());
+		SelectedConnectionBundleIdsScratch_.clear();
+		SelectedConnectionBundleIdsScratch_.reserve(SelectedEditorConnectionIdsScratch_.size());
 
 		for (const int editorNodeId : SelectedEditorNodeIdsScratch_)
 		{
@@ -363,42 +428,67 @@ namespace RedLogic
 		for (const int editorConnectionId : SelectedEditorConnectionIdsScratch_)
 		{
 			const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(editorConnectionId);
+			const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(editorConnectionId);
 
 			if (connectionId.has_value())
 				SelectedConnectionIdsScratch_.push_back(*connectionId);
+			else if (bundleId.has_value())
+				SelectedConnectionBundleIdsScratch_.push_back(*bundleId);
 		}
 
 		const std::span<const NodeId> selectedNodeIds = SelectedNodeIdsScratch_;
 		const std::span<const ConnectionId> selectedConnectionIds = SelectedConnectionIdsScratch_;
-		const std::optional<NodeId> selectedNode = selectedNodeIds.size() == 1 && selectedConnectionIds.empty() ? std::optional(selectedNodeIds.front()) : std::nullopt;
+		const std::span<const ConnectionBundleId> selectedConnectionBundleIds = SelectedConnectionBundleIdsScratch_;
+		const std::size_t standardSelectionCount = selectedNodeIds.size() + selectedConnectionIds.size() + selectedConnectionBundleIds.size();
+		const bool portGroupOnly = selectedPortGroup.has_value() && standardSelectionCount == 0;
+		const std::optional<NodeId> selectedNode = standardSelectionCount == 1 && selectedNodeIds.size() == 1 ? std::optional(selectedNodeIds.front()) : std::nullopt;
 		const std::optional<ConnectionId> selectedConnection =
-			selectedConnectionIds.size() == 1 && selectedNodeIds.empty() ? std::optional(selectedConnectionIds.front()) : std::nullopt;
+			standardSelectionCount == 1 && selectedConnectionIds.size() == 1 ? std::optional(selectedConnectionIds.front()) : std::nullopt;
+		const std::optional<ConnectionBundleId> selectedConnectionBundle = standardSelectionCount == 1 && selectedConnectionBundleIds.size() == 1 ?
+			std::optional(selectedConnectionBundleIds.front()) : std::nullopt;
+		const std::optional<EditorPortGroupEndpoint> selectedGroup = portGroupOnly ? selectedPortGroup : std::nullopt;
 
 		if (selectedNodeIds.size() != SelectionNodeCount_ || selectedConnectionIds.size() != SelectionConnectionCount_ || selectedNode != SelectionNode_ ||
-			selectedConnection != SelectionConnection_)
+			selectedConnectionBundleIds.size() != SelectionConnectionBundleCount_ || selectedConnection != SelectionConnection_ ||
+			selectedConnectionBundle != SelectionConnectionBundle_ || selectedGroup != SelectionPortGroup_)
 		{
 			SelectionNodeCount_ = selectedNodeIds.size();
 			SelectionConnectionCount_ = selectedConnectionIds.size();
+			SelectionConnectionBundleCount_ = selectedConnectionBundleIds.size();
 			SelectionNode_ = selectedNode;
 			SelectionConnection_ = selectedConnection;
+			SelectionConnectionBundle_ = selectedConnectionBundle;
+			SelectionPortGroup_ = selectedGroup;
 			ValidationMessage_.clear();
+
+			const ConnectionBundleAttenuation bundleAttenuation = selectedConnectionBundle.has_value() ?
+				document.ConnectionBundleAttenuationFor(*selectedConnectionBundle) : ConnectionBundleAttenuation{};
+			PendingBundleAttenuation_ = bundleAttenuation.Value.value_or(Connection::KMinimumAttenuation);
 		}
 
-		const std::size_t totalSelection = selectedNodeIds.size() + selectedConnectionIds.size();
+		const std::size_t totalSelection = standardSelectionCount + (portGroupOnly ? 1U : 0U);
 
 		if (totalSelection == 0)
 		{
 			ImGui::Spacing();
 			ImGui::TextDisabled("Nothing selected.");
-			ImGui::TextDisabled("Select a component or wire to inspect it.");
+			ImGui::TextDisabled("Select a component, port group, wire, or bundle to inspect it.");
 		}
-		else if (selectedNodeIds.size() == 1 && selectedConnectionIds.empty())
+		else if (selectedGroup.has_value())
 		{
-			RenderComponent(moduleId, selectedNodeIds.front(), document, componentRegistry, commandHistory);
+			RenderPortGroup(moduleId, *selectedGroup, document, componentRegistry, commandHistory, activeRuntimePath, simulator);
 		}
-		else if (selectedConnectionIds.size() == 1 && selectedNodeIds.empty())
+		else if (selectedNode.has_value())
 		{
-			RenderConnection(moduleId, selectedConnectionIds.front(), document, componentRegistry, commandHistory);
+			RenderComponent(moduleId, *selectedNode, document, componentRegistry, commandHistory);
+		}
+		else if (selectedConnection.has_value())
+		{
+			RenderConnection(moduleId, *selectedConnection, document, componentRegistry, commandHistory, activeRuntimePath, simulator);
+		}
+		else if (selectedConnectionBundle.has_value())
+		{
+			RenderConnectionBundle(*selectedConnectionBundle, document, componentRegistry, commandHistory, activeRuntimePath, simulator);
 		}
 		else
 		{
@@ -410,6 +500,9 @@ namespace RedLogic
 			ImGui::Text("Connections");
 			ImGui::SameLine();
 			ImGui::TextDisabled("%zu", selectedConnectionIds.size());
+			ImGui::Text("Connection bundles");
+			ImGui::SameLine();
+			ImGui::TextDisabled("%zu", selectedConnectionBundleIds.size());
 
 			const ModuleDefinition* const module = document.FindModule(moduleId);
 			std::map<std::string, std::size_t, std::less<>> typeCounts;
@@ -1154,9 +1247,268 @@ namespace RedLogic
 			ImGui::TextDisabled("Type ID  %s", component->TypeId().Value().c_str());
 	}
 
+	void InspectorPanel::RenderPortGroup(
+		const ModuleId moduleId, const EditorPortGroupEndpoint& endpoint, CircuitDocument& document, const ComponentRegistry& componentRegistry,
+		EditorCommandHistory& commandHistory, const RuntimePath& activeRuntimePath, const Simulator* const simulator
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+		const ComponentInstance* const component = module == nullptr ? nullptr : module->Graph.FindNode(endpoint.Node);
+
+		if (module == nullptr || component == nullptr)
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Selected port group no longer exists.");
+
+			return;
+		}
+
+		std::optional<ComponentDefinition> resolvedDefinition;
+		const ComponentDefinition* const definition = ResolveComponentDefinition(document, *module, componentRegistry, *component, resolvedDefinition);
+		const PortGroupDefinition* const group = definition == nullptr ? nullptr : FindPortGroup(*definition, endpoint.Group, endpoint.Direction);
+
+		if (group == nullptr)
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Selected port group no longer exists.");
+
+			return;
+		}
+
+		const std::vector<PortDefinition>& ports = group->Direction == EPortDirection::Input ? definition->Inputs : definition->Outputs;
+		RuntimePath runtimePath = activeRuntimePath;
+		runtimePath.Nodes.push_back(endpoint.Node);
+		std::vector<SignalStrength> laneStrengths;
+		laneStrengths.reserve(group->Lanes.size());
+		bool simulationAvailable = simulator != nullptr;
+
+		for (const PortKey& laneKey : group->Lanes)
+		{
+			const std::optional<SignalStrength> laneStrength = simulator == nullptr ? std::nullopt :
+				group->Direction == EPortDirection::Input ? simulator->ResolvedInputSignal(runtimePath, laneKey) : simulator->OutputSignal(runtimePath, laneKey);
+
+			if (laneStrength.has_value())
+				laneStrengths.push_back(*laneStrength);
+			else
+				simulationAvailable = false;
+		}
+
+		const std::uint64_t packedValue = simulationAvailable ? PackPoweredLanes(laneStrengths) : 0;
+		const std::string currentValue = simulationAvailable ? FormatBusValue(packedValue, group->Lanes.size(), group->DefaultValueFormat) : "--";
+		const std::string binaryValue = simulationAvailable ? FormatBusValue(packedValue, group->Lanes.size(), EPortGroupValueFormat::Binary) : "--";
+		ImGui::TextUnformatted(group->DisplayName.c_str());
+		ImGui::TextDisabled("Port group");
+		ImGui::SeparatorText("Definition");
+		ImGui::Text("Width");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%zu lanes", group->Lanes.size());
+		ImGui::Text("Direction");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", group->Direction == EPortDirection::Input ? "Input" : "Output");
+		ImGui::Text("Value format");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", BusValueFormatName(group->DefaultValueFormat).data());
+		ImGui::SeparatorText("Runtime value");
+		ImGui::Text("Current value");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", currentValue.c_str());
+		ImGui::Text("Full binary");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", binaryValue.c_str());
+
+		if (!simulationAvailable)
+			ImGui::TextDisabled("Simulation unavailable for this runtime path.");
+
+		ImGui::SeparatorText("Ordered lanes");
+
+		for (std::size_t laneIndex = 0; laneIndex < group->Lanes.size(); ++laneIndex)
+		{
+			const PortKey& laneKey = group->Lanes[laneIndex];
+			const PortDefinition* const lane = FindPort(ports, laneKey);
+			const std::string& displayName = lane == nullptr ? laneKey.Value() : lane->DisplayName;
+			ImGui::Text("[%zu] %s", laneIndex, displayName.c_str());
+			ImGui::SameLine();
+
+			if (simulationAvailable)
+				ImGui::TextDisabled("strength %d", laneStrengths[laneIndex].Value());
+			else
+				ImGui::TextDisabled("strength --");
+		}
+
+		const bool expanded = document.EditorMetadata().IsPortGroupExpanded(moduleId, endpoint.Node, group->Key);
+		const char* const actionLabel = expanded ? "Collapse Port Group" : "Expand Port Group";
+
+		if (ImGui::Button(actionLabel, ImVec2(-1.0F, 0.0F)))
+		{
+			SelectionStructureChanged_ = commandHistory.ChangePortGroupExpanded(document, moduleId, endpoint.Node, group->Key, !expanded);
+		}
+
+		if (ImGui::CollapsingHeader("Advanced"))
+		{
+			ImGui::TextDisabled("Stable group key  %s", group->Key.Value().c_str());
+			ImGui::TextDisabled("Stable lane keys");
+
+			for (std::size_t laneIndex = 0; laneIndex < group->Lanes.size(); ++laneIndex)
+				ImGui::TextDisabled("[%zu] %s", laneIndex, group->Lanes[laneIndex].Value().c_str());
+		}
+	}
+
+	void InspectorPanel::RenderConnectionBundle(
+		const ConnectionBundleId bundleId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
+		EditorCommandHistory& commandHistory, const RuntimePath& activeRuntimePath, const Simulator* const simulator
+	)
+	{
+		const ConnectionBundle* const bundle = document.FindConnectionBundle(bundleId);
+		const ModuleDefinition* const module = bundle == nullptr ? nullptr : document.FindModule(bundle->Module);
+
+		if (bundle == nullptr || module == nullptr)
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Selected connection bundle no longer exists.");
+
+			return;
+		}
+
+		const ComponentInstance* const sourceComponent = module->Graph.FindNode(bundle->SourceNode);
+		std::optional<ComponentDefinition> sourceResolvedDefinition;
+		const ComponentDefinition* const sourceDefinition = sourceComponent == nullptr ? nullptr :
+			ResolveComponentDefinition(document, *module, componentRegistry, *sourceComponent, sourceResolvedDefinition);
+		const PortGroupDefinition* const sourceGroup = sourceDefinition == nullptr ? nullptr :
+			FindPortGroup(*sourceDefinition, bundle->SourcePortGroup, EEditorPortDirection::Output);
+		std::vector<SignalStrength> laneStrengths;
+		laneStrengths.reserve(bundle->Members.size());
+		bool simulationAvailable = simulator != nullptr;
+
+		for (const ConnectionId connectionId : bundle->Members)
+		{
+			RuntimeConnectionPath connectionPath;
+			connectionPath.Instances = activeRuntimePath.Nodes;
+			connectionPath.Connection = connectionId;
+			const std::optional<SignalStrength> strength = simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(connectionPath);
+
+			if (strength.has_value())
+				laneStrengths.push_back(*strength);
+			else
+				simulationAvailable = false;
+		}
+
+		const std::size_t width = bundle->Members.size();
+		const EPortGroupValueFormat valueFormat = sourceGroup == nullptr ? EPortGroupValueFormat::Binary : sourceGroup->DefaultValueFormat;
+		const std::uint64_t packedValue = simulationAvailable ? PackPoweredLanes(laneStrengths) : 0;
+		const std::string currentValue = simulationAvailable ? FormatBusValue(packedValue, width, valueFormat) : "--";
+		const ConnectionBundleAttenuation attenuation = document.ConnectionBundleAttenuationFor(bundleId);
+		ImGui::TextUnformatted("Connection Bundle");
+		ImGui::TextDisabled("Scalar-backed bus link");
+		ImGui::SeparatorText("Endpoints");
+		ImGui::TextUnformatted("Source group");
+		ImGui::PushTextWrapPos();
+		ImGui::TextDisabled("%s", GroupEndpointName(document, *module, componentRegistry, bundle->SourceNode, bundle->SourcePortGroup, EEditorPortDirection::Output).c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::TextUnformatted("Destination group");
+		ImGui::PushTextWrapPos();
+		ImGui::TextDisabled("%s", GroupEndpointName(document, *module, componentRegistry, bundle->DestinationNode, bundle->DestinationPortGroup, EEditorPortDirection::Input).c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::Text("Width");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%zu lanes", width);
+		ImGui::Text("Member connections");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%zu", bundle->Members.size());
+		ImGui::SeparatorText("Bundle");
+		ImGui::TextUnformatted("Label");
+		std::string displayLabel = bundle->DisplayLabel.value_or(std::string());
+		ImGui::SetNextItemWidth(-1.0F);
+
+		if (ImGui::InputText("##BundleLabel", &displayLabel))
+		{
+			std::optional<std::string> changedLabel;
+
+			if (!displayLabel.empty())
+				changedLabel = std::move(displayLabel);
+
+			static_cast<void>(commandHistory.ChangeConnectionBundleLabel(document, bundleId, std::move(changedLabel), true));
+		}
+
+		ImGui::Text("Current value");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", currentValue.c_str());
+		ImGui::Text("Collapsed state");
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", bundle->Collapsed ? "Collapsed" : "Expanded");
+		ImGui::TextUnformatted("Attenuation");
+
+		if (attenuation.Mixed)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("Mixed");
+			ImGui::SetNextItemWidth(-1.0F);
+			static_cast<void>(ImGui::InputInt("##BundleAttenuation", &PendingBundleAttenuation_));
+			PendingBundleAttenuation_ = std::clamp(
+				PendingBundleAttenuation_, static_cast<int>(Connection::KMinimumAttenuation), static_cast<int>(Connection::KMaximumAttenuation));
+
+			if (ImGui::Button("Set All", ImVec2(-1.0F, 0.0F)))
+				SetUpdateResult(commandHistory.ChangeConnectionBundleAttenuation(document, bundleId, PendingBundleAttenuation_));
+		}
+		else if (attenuation.Value.has_value())
+		{
+			int commonAttenuation = *attenuation.Value;
+			ImGui::SetNextItemWidth(-1.0F);
+
+			if (ImGui::SliderInt("##BundleAttenuation", &commonAttenuation, Connection::KMinimumAttenuation, Connection::KMaximumAttenuation))
+			{
+				PendingBundleAttenuation_ = commonAttenuation;
+				SetUpdateResult(commandHistory.ChangeConnectionBundleAttenuation(document, bundleId, commonAttenuation, true));
+			}
+		}
+		else
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("Unavailable");
+		}
+
+		if (!ValidationMessage_.empty())
+		{
+			ImGui::PushTextWrapPos();
+			ImGui::TextColored(EditorTheme::Colors().Error, "%s", ValidationMessage_.c_str());
+			ImGui::PopTextWrapPos();
+		}
+
+		ImGui::SeparatorText("Actions");
+		const char* const collapsedAction = bundle->Collapsed ? "Expand Bundle" : "Collapse Bundle";
+
+		if (ImGui::Button(collapsedAction, ImVec2(-1.0F, 0.0F)))
+		{
+			SelectionStructureChanged_ = commandHistory.ChangeConnectionBundleCollapsed(document, bundleId, !bundle->Collapsed);
+
+			return;
+		}
+
+		if (!simulationAvailable)
+			ImGui::BeginDisabled();
+
+		if (ImGui::Button("Copy Current Value", ImVec2(-1.0F, 0.0F)))
+			ImGui::SetClipboardText(currentValue.c_str());
+
+		if (!simulationAvailable)
+			ImGui::EndDisabled();
+
+		if (ImGui::Button("Dissolve Bundle", ImVec2(-1.0F, 0.0F)))
+		{
+			SelectionStructureChanged_ = commandHistory.RemoveConnectionBundle(document, bundleId);
+
+			return;
+		}
+
+		if (ImGui::Button("Delete Bundle and Connections", ImVec2(-1.0F, 0.0F)))
+		{
+			SelectionStructureChanged_ = commandHistory.DeleteConnectionBundle(document, bundleId);
+
+			return;
+		}
+
+		static_cast<void>(RenderAdvancedId("Bundle ID", bundleId.Value()));
+	}
+
 	void InspectorPanel::RenderConnection(
 		const ModuleId moduleId, const ConnectionId connectionId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
-		EditorCommandHistory& commandHistory
+		EditorCommandHistory& commandHistory, const RuntimePath& activeRuntimePath, const Simulator* const simulator
 	)
 	{
 		const ModuleDefinition* const module = document.FindModule(moduleId);
@@ -1188,12 +1540,28 @@ namespace RedLogic
 		if (ImGui::SliderInt("Attenuation", &attenuation, Connection::KMinimumAttenuation, Connection::KMaximumAttenuation))
 			SetUpdateResult(commandHistory.ChangeConnectionAttenuation(document, moduleId, connectionId, attenuation, true));
 
+		RuntimePath sourcePath = activeRuntimePath;
+		sourcePath.Nodes.push_back(connection->SourceNodeId());
+		RuntimeConnectionPath connectionPath;
+		connectionPath.Instances = activeRuntimePath.Nodes;
+		connectionPath.Connection = connectionId;
+		const std::optional<SignalStrength> sourceStrength = simulator == nullptr ? std::nullopt : simulator->OutputSignal(sourcePath, connection->SourcePortKey());
+		const std::optional<SignalStrength> deliveredStrength = simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(connectionPath);
 		ImGui::TextUnformatted("Source strength");
 		ImGui::SameLine();
-		ImGui::TextDisabled("--  simulation unavailable");
+
+		if (sourceStrength.has_value())
+			ImGui::TextDisabled("%d", sourceStrength->Value());
+		else
+			ImGui::TextDisabled("--  simulation unavailable");
+
 		ImGui::TextUnformatted("Delivered strength");
 		ImGui::SameLine();
-		ImGui::TextDisabled("--  simulation unavailable");
+
+		if (deliveredStrength.has_value())
+			ImGui::TextDisabled("%d", deliveredStrength->Value());
+		else
+			ImGui::TextDisabled("--  simulation unavailable");
 
 		if (!ValidationMessage_.empty())
 		{

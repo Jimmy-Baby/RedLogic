@@ -1682,12 +1682,21 @@ bool SimulationModuleInstancesHaveIndependentStateTest()
 	RedLogic::Simulator simulator(compilation.TakeCircuit());
 	const RedLogic::RuntimePath instanceATorch{ { KInstanceA, KTorch } };
 	const RedLogic::RuntimePath instanceBTorch{ { KInstanceB, KTorch } };
+	const RedLogic::RuntimeConnectionPath instanceAInputConnection{ { KInstanceA }, RedLogic::ConnectionId(100) };
+	const RedLogic::RuntimeConnectionPath instanceBInputConnection{ { KInstanceB }, RedLogic::ConnectionId(100) };
 
 	if (!simulator.Reset().Succeeded() || !simulator.AdvanceTicks(2).Succeeded() || !HasSignal(simulator.OutputSignal(KInstanceA, RedLogic::PortKey("out")), 15) ||
 		!HasSignal(simulator.OutputSignal(KInstanceB, RedLogic::PortKey("out")), 0) || !HasSignal(simulator.ResolvedInputSignal(instanceATorch, RedLogic::PortKey("input")), 0) ||
 		!HasSignal(simulator.ResolvedInputSignal(instanceBTorch, RedLogic::PortKey("input")), 15) || !HasSignal(simulator.OutputSignal(instanceATorch, RedLogic::PortKey("output")), 15) ||
 		!HasSignal(simulator.OutputSignal(instanceBTorch, RedLogic::PortKey("output")), 0) || simulator.ComponentPoweredState(instanceATorch) != true ||
 		simulator.ComponentPoweredState(instanceBTorch) != false)
+		return false;
+
+	if (!simulator.SetConnectionAttenuation(KNotModuleId, RedLogic::ConnectionId(100), 15).Succeeded() || !simulator.AdvanceTicks(2).Succeeded() ||
+		!HasSignal(simulator.ConnectionSignal(instanceAInputConnection), 0) || !HasSignal(simulator.ConnectionSignal(instanceBInputConnection), 0) ||
+		!HasSignal(simulator.OutputSignal(instanceATorch, RedLogic::PortKey("output")), 15) ||
+		!HasSignal(simulator.OutputSignal(instanceBTorch, RedLogic::PortKey("output")), 15) ||
+		!simulator.SetConnectionAttenuation(KNotModuleId, RedLogic::ConnectionId(100), 0).Succeeded() || !simulator.AdvanceTicks(2).Succeeded())
 		return false;
 
 	return simulator.ApplyUserAction(KSourceA, RedLogic::EComponentUserAction::Toggle).Succeeded() && simulator.AdvanceTicks(2).Succeeded() &&

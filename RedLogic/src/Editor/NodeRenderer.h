@@ -33,16 +33,18 @@ namespace RedLogic
 	class NodeRenderer final
 	{
 	public:
-		struct PortGroupExpansionChange final
+		struct PortGroupInteraction final
 		{
 			NodeId Node;
 			PortGroupKey Group;
+			EPortDirection Direction = EPortDirection::Input;
 			bool Expanded = false;
+			bool ExpansionChanged = false;
 		};
 
 		void Synchronize(const RuntimePath& activeRuntimePath, std::uint64_t presentationRevision);
 		void Reset() noexcept;
-		[[nodiscard]] std::optional<PortGroupExpansionChange> Render(
+		[[nodiscard]] std::optional<PortGroupInteraction> Render(
 			const ComponentInstance& component, const ComponentDefinition& definition, ModuleId ownerModuleId,
 			const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, Simulator* simulator
 		);
@@ -62,7 +64,7 @@ namespace RedLogic
 		};
 
 		// Port rows are a focused seam for grouped-port presentation without changing node ownership.
-		[[nodiscard]] static std::optional<PortGroupExpansionChange> RenderPorts(
+		[[nodiscard]] static std::optional<PortGroupInteraction> RenderPorts(
 			const ComponentInstance& component, const ComponentDefinition& definition, ModuleId ownerModuleId,
 			const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator,
 			const RuntimePath& runtimePath

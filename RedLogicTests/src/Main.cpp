@@ -54,6 +54,10 @@ bool ConnectionBundleWidthMismatchTest();
 bool ConnectionBundleMemberCountMismatchTest();
 bool ConnectionBundleDissolvesAfterScalarDeletionTest();
 bool ConnectionBundleCommandHistoryTest();
+bool ConnectionBundleCommonAttenuationUpdateTest();
+bool ConnectionBundleMixedAttenuationDetectionTest();
+bool ConnectionBundleAttenuationCoalescingTest();
+bool ConnectionBundleDeletionAtomicityTest();
 bool ConnectionBundlePersistenceRoundTripTest();
 bool ConnectionBundleExpansionStateTest();
 bool ConnectionBundleLaneBreakoutHistoryTest();
@@ -261,6 +265,10 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Connection bundle member count mismatch", ConnectionBundleMemberCountMismatchTest },
 		TestHarness::TestCase{ "Connection bundle dissolution after scalar deletion", ConnectionBundleDissolvesAfterScalarDeletionTest },
 		TestHarness::TestCase{ "Connection bundle command undo and redo", ConnectionBundleCommandHistoryTest },
+		TestHarness::TestCase{ "Connection bundle common attenuation update", ConnectionBundleCommonAttenuationUpdateTest },
+		TestHarness::TestCase{ "Connection bundle mixed attenuation detection", ConnectionBundleMixedAttenuationDetectionTest },
+		TestHarness::TestCase{ "Connection bundle attenuation command coalescing", ConnectionBundleAttenuationCoalescingTest },
+		TestHarness::TestCase{ "Connection bundle deletion atomicity", ConnectionBundleDeletionAtomicityTest },
 		TestHarness::TestCase{ "Connection bundle version 3 round trip", ConnectionBundlePersistenceRoundTripTest },
 		TestHarness::TestCase{ "Connection bundle and endpoint expansion state", ConnectionBundleExpansionStateTest },
 		TestHarness::TestCase{ "Connection bundle lane deletion, reconnection, undo, and redo", ConnectionBundleLaneBreakoutHistoryTest },

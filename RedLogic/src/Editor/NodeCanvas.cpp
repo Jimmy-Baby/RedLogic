@@ -159,6 +159,7 @@ namespace RedLogic
 		PendingModuleCreation_.reset();
 		PendingConnectionBundleContext_.reset();
 		PendingConnectionBundleLaneContext_.reset();
+		SelectedPortGroup_.reset();
 		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
 		ConnectionPreviewColor_ = 0;
@@ -182,6 +183,11 @@ namespace RedLogic
 		OpenModuleRequest_.reset();
 
 		return request;
+	}
+
+	const std::optional<EditorPortGroupEndpoint>& NodeCanvas::SelectedPortGroup() const noexcept
+	{
+		return SelectedPortGroup_;
 	}
 
 	std::string_view NodeCanvas::StatusText() const noexcept
@@ -210,6 +216,7 @@ namespace RedLogic
 			ConnectionFeedback_.clear();
 
 		ActiveModuleId_ = activeModuleId;
+		std::optional<EditorPortGroupEndpoint> selectedPortGroupThisFrame;
 
 		const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
 
@@ -268,28 +275,37 @@ namespace RedLogic
 					NodeRenderer_.RenderUnknown(component, editorIds);
 				else
 				{
-					const std::optional<NodeRenderer::PortGroupExpansionChange> expansionChange =
+					const std::optional<NodeRenderer::PortGroupInteraction> interaction =
 						NodeRenderer_.Render(component, *definition, ActiveModuleId_, document.EditorMetadata(), editorIds, simulator);
 
-					if (expansionChange.has_value())
+					if (interaction.has_value())
 					{
-						const bool bundleExpanded = expansionChange->Expanded && std::ranges::any_of(
-							document.EditorMetadata().ConnectionBundles(), [&](const auto& entry)
-							{
-								const ConnectionBundle& bundle = entry.second;
-								const bool sourceMatches = bundle.Module == ActiveModuleId_ && bundle.SourceNode == expansionChange->Node &&
-									bundle.SourcePortGroup == expansionChange->Group;
-								const bool destinationMatches = bundle.Module == ActiveModuleId_ && bundle.DestinationNode == expansionChange->Node &&
-									bundle.DestinationPortGroup == expansionChange->Group;
+						selectedPortGroupThisFrame = EditorPortGroupEndpoint
+						{
+							interaction->Node, interaction->Group,
+							interaction->Direction == EPortDirection::Input ? EEditorPortDirection::Input : EEditorPortDirection::Output
+						};
 
-								return bundle.Collapsed && (sourceMatches || destinationMatches);
-							});
-						const bool changed = commandHistory.ChangePortGroupExpanded(
-							document, ActiveModuleId_, expansionChange->Node, expansionChange->Group, expansionChange->Expanded);
+						if (interaction->ExpansionChanged)
+						{
+							const bool bundleExpanded = interaction->Expanded && std::ranges::any_of(
+								document.EditorMetadata().ConnectionBundles(), [&](const auto& entry)
+								{
+									const ConnectionBundle& bundle = entry.second;
+									const bool sourceMatches = bundle.Module == ActiveModuleId_ && bundle.SourceNode == interaction->Node &&
+										bundle.SourcePortGroup == interaction->Group;
+									const bool destinationMatches = bundle.Module == ActiveModuleId_ && bundle.DestinationNode == interaction->Node &&
+										bundle.DestinationPortGroup == interaction->Group;
 
-						if (changed)
-							ShowConnectionSuccess(bundleExpanded ? "Group and connected bundle expanded" :
-								expansionChange->Expanded ? "Port group expanded" : "Port group collapsed");
+									return bundle.Collapsed && (sourceMatches || destinationMatches);
+								});
+							const bool changed = commandHistory.ChangePortGroupExpanded(
+								document, ActiveModuleId_, interaction->Node, interaction->Group, interaction->Expanded);
+
+							if (changed)
+								ShowConnectionSuccess(bundleExpanded ? "Group and connected bundle expanded" :
+									interaction->Expanded ? "Port group expanded" : "Port group collapsed");
+						}
 					}
 				}
 
@@ -347,6 +363,17 @@ namespace RedLogic
 
 		ImNodes::MiniMap(0.16F, ImNodesMiniMapLocation_BottomRight);
 		ImNodes::EndNodeEditor();
+
+		if (selectedPortGroupThisFrame.has_value())
+		{
+			SelectedPortGroup_ = std::move(selectedPortGroupThisFrame);
+			ImNodes::ClearNodeSelection();
+			ImNodes::ClearLinkSelection();
+		}
+		else if (ImNodes::NumSelectedNodes() > 0 || ImNodes::NumSelectedLinks() > 0)
+		{
+			SelectedPortGroup_.reset();
+		}
 
 		if (colorConnectionPreview)
 			ImNodes::PopColorStyle();

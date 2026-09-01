@@ -319,6 +319,24 @@ namespace RedLogic
 		return changed;
 	}
 
+	EDocumentUpdateError EditorCommandHistory::ChangeConnectionBundleAttenuation(
+		CircuitDocument& document, const ConnectionBundleId bundleId, const int attenuation, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		const ConnectionBundleAttenuation beforeAttenuation = document.ConnectionBundleAttenuationFor(bundleId);
+		const EDocumentUpdateError error = document.SetConnectionBundleAttenuation(bundleId, attenuation);
+		const ConnectionBundleAttenuation afterAttenuation = document.ConnectionBundleAttenuationFor(bundleId);
+		const bool changed = error == EDocumentUpdateError::None &&
+			(beforeAttenuation.Value != afterAttenuation.Value || beforeAttenuation.Mixed != afterAttenuation.Mixed);
+
+		if (changed)
+			Record("Change connection bundle attenuation", std::move(before), document,
+			       coalesce ? ConnectionBundleCoalescingKey(bundleId, "attenuation") : std::string());
+
+		return error;
+	}
+
 	bool EditorCommandHistory::ChangeConnectionBundleCollapsed(
 		CircuitDocument& document, const ConnectionBundleId bundleId, const bool collapsed
 	)

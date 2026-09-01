@@ -93,6 +93,12 @@ namespace RedLogic
 			static_cast<void>(bundleId);
 			presentation.RenderedThisFrame = false;
 		}
+
+		for (auto& [bundleId, presentation] : ExpandedBundlePresentationStates_)
+		{
+			static_cast<void>(bundleId);
+			presentation.RenderedThisFrame = false;
+		}
 	}
 
 	void ConnectionRenderer::Reset() noexcept
@@ -101,6 +107,7 @@ namespace RedLogic
 		RuntimeConnectionPaths_.clear();
 		ScalarPresentationStates_.clear();
 		BundlePresentationStates_.clear();
+		ExpandedBundlePresentationStates_.clear();
 	}
 
 	void ConnectionRenderer::RenderScalar(
@@ -246,6 +253,30 @@ namespace RedLogic
 		ImNodes::PopColorStyle();
 	}
 
+	void ConnectionRenderer::RenderExpandedBundle(
+		const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
+		const Simulator* const simulator, const bool affected
+	)
+	{
+		ExpandedBundlePresentationState& presentation = ExpandedBundlePresentationStates_[bundle.Id];
+		presentation.GroupName = bundle.DisplayLabel.has_value() ? *bundle.DisplayLabel : group.DisplayName;
+		presentation.EditorConnectionIds.clear();
+		presentation.EditorConnectionIds.reserve(bundle.Members.size());
+		presentation.RenderedThisFrame = true;
+		presentation.Affected = affected;
+
+		for (const ConnectionId connectionId : bundle.Members)
+		{
+			const Connection* const connection = graph.FindConnection(connectionId);
+
+			if (connection == nullptr)
+				continue;
+
+			RenderScalar(connectionId, *connection, editorIds, simulator, affected);
+			presentation.EditorConnectionIds.push_back(editorIds.ConnectionIdFor(connectionId));
+		}
+	}
+
 	void ConnectionRenderer::RenderOverlays(
 		const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* const simulator,
 		const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
@@ -266,6 +297,14 @@ namespace RedLogic
 			const bool selected = ImNodes::IsLinkSelected(presentation.EditorConnectionId);
 			RenderBundleOverlay(presentation, canvasMinimum, canvasMaximum, hovered, selected);
 			RenderBundlePulse(presentation, canvasMinimum, canvasMaximum);
+		}
+
+		for (const auto& [bundleId, presentation] : ExpandedBundlePresentationStates_)
+		{
+			static_cast<void>(bundleId);
+
+			if (presentation.RenderedThisFrame)
+				RenderExpandedBundleOverlay(presentation, canvasMinimum, canvasMaximum);
 		}
 
 		for (const auto& [connectionId, connection] : graph.Connections())
@@ -297,6 +336,16 @@ namespace RedLogic
 				bundle = BundlePresentationStates_.erase(bundle);
 			else
 				++bundle;
+		}
+
+		auto expandedBundle = ExpandedBundlePresentationStates_.begin();
+
+		while (expandedBundle != ExpandedBundlePresentationStates_.end())
+		{
+			if (editorMetadata.FindConnectionBundle(expandedBundle->first) == nullptr)
+				expandedBundle = ExpandedBundlePresentationStates_.erase(expandedBundle);
+			else
+				++expandedBundle;
 		}
 	}
 
@@ -425,6 +474,51 @@ namespace RedLogic
 		drawList->AddCircleFilled(position, coreRadius * 1.75F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * (0.10F + (changeDensity * 0.10F)))), 16);
 		drawList->AddCircleFilled(position, coreRadius, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.58F + (fade * 0.30F))), 14);
 		drawList->AddCircleFilled(trailPosition, coreRadius * 0.55F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.48F)), 12);
+		drawList->PopClipRect();
+	}
+
+	void ConnectionRenderer::RenderExpandedBundleOverlay(
+		const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
+	) const
+	{
+		const EditorColors& colors = EditorTheme::Colors();
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const ImVec4 accent = presentation.Affected ? colors.Error : colors.SelectionActive;
+		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
+		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+
+		for (std::size_t lane = 0; lane < presentation.EditorConnectionIds.size(); ++lane)
+		{
+			const int editorConnectionId = presentation.EditorConnectionIds[lane];
+			ImVec2 start;
+			ImVec2 end;
+
+			if (!ImNodes::GetLinkScreenSpaceEndpoints(editorConnectionId, &start, &end))
+				continue;
+
+			const ImVec2 anchor = EvaluateBezier(MakeBezier(start, end), 0.5F);
+			const bool selected = ImNodes::IsLinkSelected(editorConnectionId);
+			const float markerRadius = (selected ? 2.8F : 2.1F) * metrics.UiScale;
+			drawList->AddCircleFilled(anchor, markerRadius, EditorTheme::Color(EditorTheme::WithAlpha(accent, selected ? 0.95F : 0.62F)), 10);
+
+			const float deltaX = end.x - start.x;
+			const float deltaY = end.y - start.y;
+			const float length = std::sqrt((deltaX * deltaX) + (deltaY * deltaY));
+
+			if (length < 110.0F * metrics.UiScale)
+				continue;
+
+			const std::string label = presentation.GroupName + "[" + std::to_string(lane) + "]";
+			const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
+			const float paddingX = 4.0F * metrics.UiScale;
+			const float paddingY = 2.0F * metrics.UiScale;
+			const ImVec2 minimum(anchor.x - (textSize.x * 0.5F) - paddingX, anchor.y - (textSize.y * 0.5F) - paddingY);
+			const ImVec2 maximum(anchor.x + (textSize.x * 0.5F) + paddingX, anchor.y + (textSize.y * 0.5F) + paddingY);
+			drawList->AddRectFilled(minimum, maximum, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, 0.91F)), metrics.FrameRadius);
+			drawList->AddRect(minimum, maximum, EditorTheme::Color(EditorTheme::WithAlpha(accent, selected ? 0.92F : 0.42F)), metrics.FrameRadius);
+			drawList->AddText(ImVec2(minimum.x + paddingX, minimum.y + paddingY), EditorTheme::Color(colors.TextSecondary), label.c_str());
+		}
+
 		drawList->PopClipRect();
 	}
 

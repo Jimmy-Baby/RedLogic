@@ -86,6 +86,9 @@ namespace RedLogic
 			CircuitDocument& document, ConnectionBundleId bundleId, std::optional<std::string> displayLabel, bool coalesce = false
 		);
 		[[nodiscard]] bool ChangeConnectionBundleCollapsed(CircuitDocument& document, ConnectionBundleId bundleId, bool collapsed);
+		[[nodiscard]] bool ChangePortGroupExpanded(
+			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded
+		);
 		[[nodiscard]] EDocumentUpdateError ChangeComponentProperty(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
 			const ComponentRegistry& componentRegistry, bool coalesce = false

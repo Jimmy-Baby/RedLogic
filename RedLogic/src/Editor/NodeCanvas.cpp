@@ -158,6 +158,7 @@ namespace RedLogic
 		PendingGroupCollapse_.reset();
 		PendingModuleCreation_.reset();
 		PendingConnectionBundleContext_.reset();
+		PendingConnectionBundleLaneContext_.reset();
 		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
 		ConnectionPreviewColor_ = 0;
@@ -271,8 +272,25 @@ namespace RedLogic
 						NodeRenderer_.Render(component, *definition, ActiveModuleId_, document.EditorMetadata(), editorIds, simulator);
 
 					if (expansionChange.has_value())
-						static_cast<void>(document.SetPortGroupExpanded(
-							ActiveModuleId_, expansionChange->Node, expansionChange->Group, expansionChange->Expanded));
+					{
+						const bool bundleExpanded = expansionChange->Expanded && std::ranges::any_of(
+							document.EditorMetadata().ConnectionBundles(), [&](const auto& entry)
+							{
+								const ConnectionBundle& bundle = entry.second;
+								const bool sourceMatches = bundle.Module == ActiveModuleId_ && bundle.SourceNode == expansionChange->Node &&
+									bundle.SourcePortGroup == expansionChange->Group;
+								const bool destinationMatches = bundle.Module == ActiveModuleId_ && bundle.DestinationNode == expansionChange->Node &&
+									bundle.DestinationPortGroup == expansionChange->Group;
+
+								return bundle.Collapsed && (sourceMatches || destinationMatches);
+							});
+						const bool changed = commandHistory.ChangePortGroupExpanded(
+							document, ActiveModuleId_, expansionChange->Node, expansionChange->Group, expansionChange->Expanded);
+
+						if (changed)
+							ShowConnectionSuccess(bundleExpanded ? "Group and connected bundle expanded" :
+								expansionChange->Expanded ? "Port group expanded" : "Port group collapsed");
+					}
 				}
 
 				RenderedNodeIdsScratch_.push_back(nodeId);
@@ -284,13 +302,13 @@ namespace RedLogic
 				}
 			}
 
-			std::set<ConnectionId> collapsedMembers;
+			std::set<ConnectionId> bundledMembers;
 
 			for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
 			{
 				static_cast<void>(bundleId);
 
-				if (bundle.Module != ActiveModuleId_ || !bundle.Collapsed || bundle.Members.empty())
+				if (bundle.Module != ActiveModuleId_ || bundle.Members.empty())
 					continue;
 
 				const Connection* const representative = module->Graph.FindConnection(bundle.Members.front());
@@ -308,13 +326,18 @@ namespace RedLogic
 				{
 					return diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
 				});
-				ConnectionRenderer_.RenderCollapsedBundle(bundle, *sourceGroup, module->Graph, editorIds, simulator, affected);
-				collapsedMembers.insert(bundle.Members.begin(), bundle.Members.end());
+
+				if (bundle.Collapsed)
+					ConnectionRenderer_.RenderCollapsedBundle(bundle, *sourceGroup, module->Graph, editorIds, simulator, affected);
+				else
+					ConnectionRenderer_.RenderExpandedBundle(bundle, *sourceGroup, module->Graph, editorIds, simulator, affected);
+
+				bundledMembers.insert(bundle.Members.begin(), bundle.Members.end());
 			}
 
 			for (const auto& [connectionId, connection] : module->Graph.Connections())
 			{
-				if (collapsedMembers.contains(connectionId))
+				if (bundledMembers.contains(connectionId))
 					continue;
 
 				const bool affected = diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
@@ -688,13 +711,17 @@ namespace RedLogic
 		ConnectionBundleIdsScratch_.clear();
 		ConnectionIdsScratch_.reserve(SelectedLinkIdsScratch_.size());
 		ConnectionBundleIdsScratch_.reserve(SelectedLinkIdsScratch_.size());
+		bool deletesBundleLane = false;
 
 		for (const int editorConnectionId : SelectedLinkIdsScratch_)
 		{
 			const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(editorConnectionId);
 
 			if (connectionId.has_value())
+			{
 				ConnectionIdsScratch_.push_back(*connectionId);
+				deletesBundleLane |= document.EditorMetadata().FindConnectionBundleContaining(*connectionId) != nullptr;
+			}
 
 			const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(editorConnectionId);
 
@@ -725,9 +752,12 @@ namespace RedLogic
 				GroupIdsScratch_.push_back(*groupId);
 		}
 
-		static_cast<void>(commandHistory.DeleteItems(
+		const bool changed = commandHistory.DeleteItems(
 			document, ActiveModuleId_, NodeIdsScratch_, ConnectionIdsScratch_, AnnotationIdsScratch_, GroupIdsScratch_, ConnectionBundleIdsScratch_
-		));
+		);
+
+		if (changed && deletesBundleLane)
+			ShowConnectionSuccess("Lane deleted; incomplete bundle dissolved");
 	}
 
 	void NodeCanvas::DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
@@ -932,6 +962,7 @@ namespace RedLogic
 	)
 	{
 		int destroyedEditorConnectionId = 0;
+		bool bundleDissolved = false;
 
 		if (ImNodes::IsLinkDestroyed(&destroyedEditorConnectionId))
 		{
@@ -939,9 +970,18 @@ namespace RedLogic
 			const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(destroyedEditorConnectionId);
 
 			if (connectionId.has_value())
-				static_cast<void>(commandHistory.DeleteConnection(document, ActiveModuleId_, *connectionId));
+			{
+				bundleDissolved = document.EditorMetadata().FindConnectionBundleContaining(*connectionId) != nullptr;
+				const bool changed = commandHistory.DeleteConnection(document, ActiveModuleId_, *connectionId);
+
+				if (changed)
+					ShowConnectionSuccess(bundleDissolved ? "Lane deleted; incomplete bundle dissolved" : "Connection deleted");
+			}
 			else if (bundleId.has_value())
-				static_cast<void>(commandHistory.DeleteConnectionBundle(document, *bundleId));
+			{
+				if (commandHistory.DeleteConnectionBundle(document, *bundleId))
+					ShowConnectionSuccess("Bus connection deleted");
+			}
 		}
 
 		int startedEditorPortId = 0;
@@ -1000,6 +1040,8 @@ namespace RedLogic
 
 		if (!result.Succeeded())
 			ShowConnectionError(ConnectionValidationMessage(result.Error));
+		else
+			ShowConnectionSuccess(bundleDissolved ? "Lane retargeted; incomplete bundle dissolved" : "Scalar connection created");
 	}
 
 	void NodeCanvas::UpdateConnectionPreview(
@@ -1091,6 +1133,20 @@ namespace RedLogic
 		if (contextClick && ImNodes::IsLinkHovered(&hoveredEditorConnectionId))
 		{
 			PendingConnectionBundleContext_ = editorIds.FindConnectionBundleId(hoveredEditorConnectionId);
+			PendingConnectionBundleLaneContext_.reset();
+
+			if (!PendingConnectionBundleContext_.has_value())
+			{
+				const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(hoveredEditorConnectionId);
+				const ConnectionBundle* const bundle = connectionId.has_value() ?
+					document.EditorMetadata().FindConnectionBundleContaining(*connectionId) : nullptr;
+
+				if (bundle != nullptr)
+				{
+					PendingConnectionBundleContext_ = bundle->Id;
+					PendingConnectionBundleLaneContext_ = connectionId;
+				}
+			}
 
 			if (PendingConnectionBundleContext_.has_value())
 				ImGui::OpenPopup("ConnectionBundleContextMenu");
@@ -1113,18 +1169,48 @@ namespace RedLogic
 		ImGui::Text("%zu-lane bus link", bundle->Members.size());
 		ImGui::Separator();
 		const ConnectionBundleId bundleId = bundle->Id;
+		const bool collapsed = bundle->Collapsed;
+
+		if (ImGui::MenuItem(collapsed ? "Expand bundle" : "Collapse bundle"))
+		{
+			static_cast<void>(commandHistory.ChangeConnectionBundleCollapsed(document, bundleId, !collapsed));
+			ShowConnectionSuccess(collapsed ? "Bundle expanded into scalar lanes" : "Bundle collapsed");
+			PendingConnectionBundleContext_.reset();
+			PendingConnectionBundleLaneContext_.reset();
+		}
+		else if (!collapsed && PendingConnectionBundleLaneContext_.has_value())
+		{
+			const ConnectionId laneConnectionId = *PendingConnectionBundleLaneContext_;
+			const auto lane = std::ranges::find(bundle->Members, laneConnectionId);
+
+			if (lane != bundle->Members.end())
+			{
+				const std::size_t laneIndex = static_cast<std::size_t>(std::distance(bundle->Members.begin(), lane));
+				const std::string label = "Delete lane [" + std::to_string(laneIndex) + "]";
+
+				if (ImGui::MenuItem(label.c_str()))
+				{
+					static_cast<void>(commandHistory.DeleteConnection(document, bundle->Module, laneConnectionId));
+					ShowConnectionSuccess("Lane deleted; incomplete bundle dissolved");
+					PendingConnectionBundleContext_.reset();
+					PendingConnectionBundleLaneContext_.reset();
+				}
+			}
+		}
 
 		if (ImGui::MenuItem("Dissolve bundle"))
 		{
 			static_cast<void>(commandHistory.RemoveConnectionBundle(document, bundleId));
 			ShowConnectionSuccess("Bundle dissolved; scalar lane connections retained");
 			PendingConnectionBundleContext_.reset();
+			PendingConnectionBundleLaneContext_.reset();
 		}
 		else if (ImGui::MenuItem("Delete bus link"))
 		{
 			static_cast<void>(commandHistory.DeleteConnectionBundle(document, bundleId));
 			ShowConnectionSuccess("Bus connection deleted");
 			PendingConnectionBundleContext_.reset();
+			PendingConnectionBundleLaneContext_.reset();
 		}
 
 		ImGui::EndPopup();

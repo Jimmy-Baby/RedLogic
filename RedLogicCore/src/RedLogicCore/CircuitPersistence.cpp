@@ -1424,7 +1424,7 @@ namespace RedLogic::PersistenceDetail
 					continue;
 				}
 
-				static_cast<void>(document.EditorMetadata().SetPortGroupExpanded(
+				static_cast<void>(document.SetPortGroupExpanded(
 					ModuleId(expansion.moduleId), NodeId(expansion.nodeId), PortGroupKey(expansion.portGroupKey), expansion.expanded));
 			}
 		}

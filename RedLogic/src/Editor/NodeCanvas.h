@@ -124,6 +124,7 @@ namespace RedLogic
 		std::optional<GroupId> PendingGroupCollapse_;
 		std::optional<PendingModuleCreation> PendingModuleCreation_;
 		std::optional<ConnectionBundleId> PendingConnectionBundleContext_;
+		std::optional<ConnectionId> PendingConnectionBundleLaneContext_;
 		std::string ConnectionFeedback_;
 		std::string ModuleCreationError_;
 		double ConnectionFeedbackExpiresAt_ = 0.0;

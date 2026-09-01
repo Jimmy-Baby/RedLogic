@@ -55,6 +55,11 @@ bool ConnectionBundleMemberCountMismatchTest();
 bool ConnectionBundleDissolvesAfterScalarDeletionTest();
 bool ConnectionBundleCommandHistoryTest();
 bool ConnectionBundlePersistenceRoundTripTest();
+bool ConnectionBundleExpansionStateTest();
+bool ConnectionBundleLaneBreakoutHistoryTest();
+bool BusLaneBreakoutConnectionTest();
+bool ConnectionBundleExpansionPersistenceTest();
+bool ConnectionBundleNestedModulePathTest();
 bool BusConnectionAtomicCreationTest();
 bool BusConnectionValidationAndAtomicityTest();
 bool BusConnectionLaneMultiplicityAndDuplicateTest();
@@ -257,6 +262,11 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Connection bundle dissolution after scalar deletion", ConnectionBundleDissolvesAfterScalarDeletionTest },
 		TestHarness::TestCase{ "Connection bundle command undo and redo", ConnectionBundleCommandHistoryTest },
 		TestHarness::TestCase{ "Connection bundle version 3 round trip", ConnectionBundlePersistenceRoundTripTest },
+		TestHarness::TestCase{ "Connection bundle and endpoint expansion state", ConnectionBundleExpansionStateTest },
+		TestHarness::TestCase{ "Connection bundle lane deletion, reconnection, undo, and redo", ConnectionBundleLaneBreakoutHistoryTest },
+		TestHarness::TestCase{ "Expanded bus lane scalar and lane-to-lane connections", BusLaneBreakoutConnectionTest },
+		TestHarness::TestCase{ "Connection bundle expansion save and reopen", ConnectionBundleExpansionPersistenceTest },
+		TestHarness::TestCase{ "Connection bundle nested-module path", ConnectionBundleNestedModulePathTest },
 		TestHarness::TestCase{ "Atomic ordered 8-lane bus connection", BusConnectionAtomicCreationTest },
 		TestHarness::TestCase{ "Bus connection validation and rejection atomicity", BusConnectionValidationAndAtomicityTest },
 		TestHarness::TestCase{ "Bus connection lane multiplicity and duplicate validation", BusConnectionLaneMultiplicityAndDuplicateTest },

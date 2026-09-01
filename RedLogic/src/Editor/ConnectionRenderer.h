@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 struct ImVec2;
 
@@ -34,6 +35,10 @@ namespace RedLogic
 		void Reset() noexcept;
 		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
 		void RenderCollapsedBundle(
+			const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
+			const Simulator* simulator, bool affected
+		);
+		void RenderExpandedBundle(
 			const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
 			const Simulator* simulator, bool affected
 		);
@@ -73,9 +78,20 @@ namespace RedLogic
 			bool Affected = false;
 		};
 
+		struct ExpandedBundlePresentationState final
+		{
+			std::string GroupName;
+			std::vector<int> EditorConnectionIds;
+			bool RenderedThisFrame = false;
+			bool Affected = false;
+		};
+
 		void RenderScalarPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
 		void RenderBundleOverlay(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, bool hovered, bool selected) const;
 		void RenderBundlePulse(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+		void RenderExpandedBundleOverlay(
+			const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
+		) const;
 		void RenderTooltip(
 			const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* simulator
 		);
@@ -85,6 +101,7 @@ namespace RedLogic
 		std::map<ConnectionId, RuntimeConnectionPath> RuntimeConnectionPaths_;
 		std::map<ConnectionId, ScalarPresentationState> ScalarPresentationStates_;
 		std::map<ConnectionBundleId, BundlePresentationState> BundlePresentationStates_;
+		std::map<ConnectionBundleId, ExpandedBundlePresentationState> ExpandedBundlePresentationStates_;
 		std::uint64_t PresentationRevision_ = 0;
 	};
 }

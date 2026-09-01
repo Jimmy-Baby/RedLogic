@@ -2074,7 +2074,25 @@ namespace RedLogic
 		if (moduleIterator == Modules_.end() || moduleIterator->second.Graph.FindNode(nodeId) == nullptr || groupKey.Value().empty())
 			return false;
 
-		const bool changed = EditorMetadata_.SetPortGroupExpanded(moduleId, nodeId, groupKey, expanded);
+		bool changed = EditorMetadata_.SetPortGroupExpanded(moduleId, nodeId, groupKey, expanded);
+
+		if (expanded)
+		{
+			std::vector<ConnectionBundleId> affectedBundles;
+
+			for (const auto& [bundleId, bundle] : EditorMetadata_.ConnectionBundles())
+			{
+				const bool sourceMatches = bundle.Module == moduleId && bundle.SourceNode == nodeId && bundle.SourcePortGroup == groupKey;
+				const bool destinationMatches = bundle.Module == moduleId && bundle.DestinationNode == nodeId && bundle.DestinationPortGroup == groupKey;
+
+				if (bundle.Collapsed && (sourceMatches || destinationMatches))
+					affectedBundles.push_back(bundleId);
+			}
+
+			for (const ConnectionBundleId bundleId : affectedBundles)
+				changed |= SetConnectionBundleCollapsed(bundleId, false);
+		}
+
 		Dirty_ = Dirty_ || changed;
 
 		return changed;
@@ -2156,10 +2174,12 @@ namespace RedLogic
 		const bool collapsed, const ComponentRegistry& componentRegistry
 	)
 	{
+		const bool sourceExpanded = EditorMetadata_.IsPortGroupExpanded(moduleId, sourceNodeId, sourcePortGroup);
+		const bool destinationExpanded = EditorMetadata_.IsPortGroupExpanded(moduleId, destinationNodeId, destinationPortGroup);
 		ConnectionBundle bundle
 		{
 			ConnectionBundleId(), moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId,
-			std::move(destinationPortGroup), std::move(members), std::move(displayLabel), collapsed
+			std::move(destinationPortGroup), std::move(members), std::move(displayLabel), collapsed && !sourceExpanded && !destinationExpanded
 		};
 		const EConnectionBundleValidationError error = ValidateConnectionBundle(bundle, componentRegistry);
 
@@ -2240,18 +2260,27 @@ namespace RedLogic
 	{
 		const ConnectionBundle* const existing = FindConnectionBundle(bundleId);
 
-		if (existing == nullptr || existing->Collapsed == collapsed)
+		if (existing == nullptr)
 			return false;
 
-		ConnectionBundle changed = *existing;
-		changed.Collapsed = collapsed;
+		bool changed = false;
 
-		if (!EditorMetadata_.SetConnectionBundle(std::move(changed)))
-			return false;
+		if (existing->Collapsed != collapsed)
+		{
+			ConnectionBundle changedBundle = *existing;
+			changedBundle.Collapsed = collapsed;
+			changed = EditorMetadata_.SetConnectionBundle(std::move(changedBundle));
+		}
 
-		Dirty_ = true;
+		if (collapsed)
+		{
+			changed |= EditorMetadata_.SetPortGroupExpanded(existing->Module, existing->SourceNode, existing->SourcePortGroup, false);
+			changed |= EditorMetadata_.SetPortGroupExpanded(existing->Module, existing->DestinationNode, existing->DestinationPortGroup, false);
+		}
 
-		return true;
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
 	}
 
 	std::size_t CircuitDocument::PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry)

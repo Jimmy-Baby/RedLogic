@@ -332,6 +332,19 @@ namespace RedLogic
 		return changed;
 	}
 
+	bool EditorCommandHistory::ChangePortGroupExpanded(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey, const bool expanded
+	)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.SetPortGroupExpanded(moduleId, nodeId, groupKey, expanded);
+
+		if (changed)
+			Record(expanded ? "Expand port group" : "Collapse port group", std::move(before), document);
+
+		return changed;
+	}
+
 	EDocumentUpdateError EditorCommandHistory::ChangeComponentProperty(
 		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey,
 		PropertyValue value, const ComponentRegistry& componentRegistry, const bool coalesce

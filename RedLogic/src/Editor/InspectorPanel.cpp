@@ -271,14 +271,42 @@ namespace
 
 namespace RedLogic
 {
-	void InspectorPanel::Render(
+	bool InspectorPanel::Render(
 		const ImVec2& size, const ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
 		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
 	)
 	{
 		ImGui::BeginChild("InspectorPanel", size, true);
 		ImGui::SeparatorText("INSPECTOR");
+		bool interfaceNodesArranged = false;
 
+		if (ImGui::BeginTabBar("InspectorViews"))
+		{
+			if (ImGui::BeginTabItem("Selection"))
+			{
+				RenderSelection(moduleId, document, componentRegistry, commandHistory, editorIds);
+				ImGui::EndTabItem();
+			}
+
+			if (ImGui::BeginTabItem("Module Interface"))
+			{
+				interfaceNodesArranged = RenderModuleInterface(moduleId, document, commandHistory);
+				ImGui::EndTabItem();
+			}
+
+			ImGui::EndTabBar();
+		}
+
+		ImGui::EndChild();
+
+		return interfaceNodesArranged;
+	}
+
+	void InspectorPanel::RenderSelection(
+		const ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
+		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+	)
+	{
 		const int selectedNodeCount = ImNodes::NumSelectedNodes();
 		SelectedEditorNodeIdsScratch_.resize(static_cast<std::size_t>(selectedNodeCount));
 
@@ -401,7 +429,138 @@ namespace RedLogic
 			ImGui::TextDisabled("Edit a single item to change its properties.");
 		}
 
-		ImGui::EndChild();
+	}
+
+	bool InspectorPanel::RenderModuleInterface(
+		const ModuleId moduleId, CircuitDocument& document, EditorCommandHistory& commandHistory
+	)
+	{
+		const ModuleDefinition* module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Active module no longer exists.");
+
+			return false;
+		}
+
+		ImGui::TextUnformatted("Name");
+		std::string moduleName = module->Name;
+		ImGui::SetNextItemWidth(-1.0F);
+
+		if (ImGui::InputText("##ModuleName", &moduleName))
+			SetInterfaceUpdateResult(commandHistory.ChangeModuleName(document, moduleId, std::move(moduleName), true));
+
+		module = document.FindModule(moduleId);
+		ImGui::TextUnformatted("Description");
+		std::string moduleDescription = module->Description.value_or("");
+		ImGui::SetNextItemWidth(-1.0F);
+
+		if (ImGui::InputTextMultiline("##ModuleDescription", &moduleDescription, ImVec2(-1.0F, ImGui::GetTextLineHeight() * 3.0F)))
+			SetInterfaceUpdateResult(commandHistory.ChangeModuleDescription(document, moduleId, std::move(moduleDescription), true));
+
+		if (!ValidationMessage_.empty())
+		{
+			ImGui::PushTextWrapPos();
+			ImGui::TextColored(EditorTheme::Colors().Error, "%s", ValidationMessage_.c_str());
+			ImGui::PopTextWrapPos();
+		}
+
+		const auto renderPorts = [&](const EModulePortDirection direction, const char* const heading)
+		{
+			const ModuleDefinition* const currentModule = document.FindModule(moduleId);
+			std::vector<ModulePortDefinition> ports;
+
+			for (const ModulePortDefinition& port : currentModule->Interface.Ports)
+			{
+				if (port.Direction == direction)
+					ports.push_back(port);
+			}
+
+			ImGui::SeparatorText(heading);
+
+			if (ports.empty())
+				ImGui::TextDisabled("No scalar %s", direction == EModulePortDirection::Input ? "inputs" : "outputs");
+
+			for (std::size_t index = 0; index < ports.size(); ++index)
+			{
+				const ModulePortDefinition& port = ports[index];
+				ImGui::PushID(port.Key.Value().c_str());
+				ImGui::TextDisabled("%zu", index + 1);
+				ImGui::SameLine();
+
+				if (index == 0)
+					ImGui::BeginDisabled();
+
+				if (ImGui::SmallButton("Up"))
+					SetInterfaceUpdateResult(commandHistory.MoveModulePort(document, moduleId, port.Key, -1));
+
+				if (index == 0)
+					ImGui::EndDisabled();
+
+				ImGui::SameLine();
+
+				if (index + 1 == ports.size())
+					ImGui::BeginDisabled();
+
+				if (ImGui::SmallButton("Down"))
+					SetInterfaceUpdateResult(commandHistory.MoveModulePort(document, moduleId, port.Key, 1));
+
+				if (index + 1 == ports.size())
+					ImGui::EndDisabled();
+
+				std::string displayName = port.DisplayName;
+				ImGui::TextUnformatted("Visible name");
+				ImGui::SetNextItemWidth(-1.0F);
+
+				if (ImGui::InputText("##PortName", &displayName))
+					SetInterfaceUpdateResult(commandHistory.ChangeModulePortName(document, moduleId, port.Key, std::move(displayName), true));
+
+				std::string description = port.Description;
+				ImGui::TextUnformatted("Description");
+				ImGui::SetNextItemWidth(-1.0F);
+
+				if (ImGui::InputTextMultiline("##PortDescription", &description, ImVec2(-1.0F, ImGui::GetTextLineHeight() * 2.5F)))
+					SetInterfaceUpdateResult(commandHistory.ChangeModulePortDescription(document, moduleId, port.Key, std::move(description), true));
+
+				ImGui::PopID();
+			}
+		};
+
+		renderPorts(EModulePortDirection::Input, "SCALAR INPUTS");
+
+		if (ImGui::Button("Add Input", ImVec2(-1.0F, 0.0F)))
+			SetInterfaceUpdateResult(commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Input));
+
+		renderPorts(EModulePortDirection::Output, "SCALAR OUTPUTS");
+
+		if (ImGui::Button("Add Output", ImVec2(-1.0F, 0.0F)))
+			SetInterfaceUpdateResult(commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Output));
+
+		ImGui::Spacing();
+		bool interfaceNodesArranged = false;
+
+		if (ImGui::Button("Arrange Interface Nodes", ImVec2(-1.0F, 0.0F)))
+		{
+			const ModuleInterfaceEditResult result = commandHistory.ArrangeModuleInterfaceNodes(document, moduleId);
+			SetInterfaceUpdateResult(result);
+			interfaceNodesArranged = result.Succeeded();
+		}
+
+		if (ImGui::CollapsingHeader("Advanced: stable keys"))
+		{
+			ImGui::TextDisabled("Module ID  %llu", static_cast<unsigned long long>(moduleId.Value()));
+			const ModuleDefinition* const currentModule = document.FindModule(moduleId);
+
+			for (const ModulePortDefinition& port : currentModule->Interface.Ports)
+			{
+				ImGui::TextUnformatted(port.DisplayName.c_str());
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", port.Key.Value().c_str());
+			}
+		}
+
+		return interfaceNodesArranged;
 	}
 
 	void InspectorPanel::RenderComponent(
@@ -607,5 +766,10 @@ namespace RedLogic
 	void InspectorPanel::SetUpdateResult(const EDocumentUpdateError error)
 	{
 		ValidationMessage_ = error == EDocumentUpdateError::None ? std::string() : std::string(DocumentUpdateMessage(error));
+	}
+
+	void InspectorPanel::SetInterfaceUpdateResult(const ModuleInterfaceEditResult& result)
+	{
+		ValidationMessage_ = result.Error == EModuleInterfaceEditError::None ? std::string() : result.Explanation;
 	}
 }

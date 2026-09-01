@@ -102,6 +102,10 @@ bool EmptyModuleCreationTest();
 bool EmptyModuleHistoryAndNavigationTest();
 bool EmptyModulePersistenceRoundTripTest();
 bool EmptyModuleCompilationAndInstanceTest();
+bool ModuleInterfaceScalarPortAdditionTest();
+bool ModuleInterfaceLiveRefreshAndPreservationTest();
+bool ModuleInterfaceCommandHistoryTest();
+bool ModuleInterfaceSaveReopenTest();
 bool SimulationImmediatePropagationTest();
 bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
@@ -260,6 +264,10 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Empty module undo, redo, and navigation fallback", EmptyModuleHistoryAndNavigationTest },
 		TestHarness::TestCase{ "Empty module persistence round trip", EmptyModulePersistenceRoundTripTest },
 		TestHarness::TestCase{ "Empty module compilation and zero-port instance", EmptyModuleCompilationAndInstanceTest },
+		TestHarness::TestCase{ "Module interface scalar port addition and stable keys", ModuleInterfaceScalarPortAdditionTest },
+		TestHarness::TestCase{ "Module interface live refresh and connection preservation", ModuleInterfaceLiveRefreshAndPreservationTest },
+		TestHarness::TestCase{ "Module interface undo, redo, and save boundary", ModuleInterfaceCommandHistoryTest },
+		TestHarness::TestCase{ "Module interface save and reopen", ModuleInterfaceSaveReopenTest },
 		TestHarness::TestCase{ "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
 		TestHarness::TestCase{ "Built-in probe transition timing", SimulationBuiltInProbeTransitionTimingTest },
 		TestHarness::TestCase{ "Built-in probe bounded strength history", SimulationBuiltInProbeBoundedStrengthHistoryTest },

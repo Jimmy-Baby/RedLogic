@@ -748,6 +748,19 @@ namespace RedLogic
 		return true;
 	}
 
+	bool CircuitDocument::SetModuleDescription(const ModuleId id, std::optional<std::string> description)
+	{
+		const auto module = Modules_.find(id);
+
+		if (module == Modules_.end() || module->second.Description == description)
+			return false;
+
+		module->second.Description = std::move(description);
+		Dirty_ = true;
+
+		return true;
+	}
+
 	bool CircuitDocument::SetModuleInterface(const ModuleId id, ModuleInterfaceDefinition moduleInterface)
 	{
 		const auto module = Modules_.find(id);
@@ -756,6 +769,29 @@ namespace RedLogic
 			return false;
 
 		module->second.Interface = std::move(moduleInterface);
+		std::map<PortKey, std::size_t> portOrder;
+
+		for (std::size_t index = 0; index < module->second.Interface.Ports.size(); ++index)
+			portOrder.emplace(module->second.Interface.Ports[index].Key, index);
+
+		for (auto& [nodeId, node] : module->second.Graph.Nodes_)
+		{
+			static_cast<void>(nodeId);
+
+			if (!node.BoundaryBinding_.has_value())
+				continue;
+
+			const bool allKeysRemain = std::ranges::all_of(node.BoundaryBinding_->PortKeys, [&portOrder](const PortKey& key)
+			{
+				return portOrder.contains(key);
+			});
+
+			if (allKeysRemain)
+				std::ranges::sort(node.BoundaryBinding_->PortKeys, {}, [&portOrder](const PortKey& key)
+				{
+					return portOrder.at(key);
+				});
+		}
 
 		for (auto& [ownerModuleId, owner] : Modules_)
 		{
@@ -797,6 +833,45 @@ namespace RedLogic
 			return false;
 
 		port->DisplayName = std::move(displayName);
+
+		for (auto& [nodeId, node] : module->second.Graph.Nodes_)
+		{
+			static_cast<void>(nodeId);
+
+			const bool matchingSinglePort = node.BoundaryBinding_.has_value() && node.BoundaryBinding_->PortKeys.size() == 1 &&
+				node.BoundaryBinding_->PortKeys.front() == portKey;
+
+			if (!matchingSinglePort)
+				continue;
+
+			node.DisplayLabel_ = port->DisplayName;
+			const auto label = node.PropertyValues_.find("label");
+
+			if (label != node.PropertyValues_.end())
+				label->second = PropertyValue(port->DisplayName);
+		}
+
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetModulePortDescription(const ModuleId id, const PortKey& portKey, std::string description)
+	{
+		const auto module = Modules_.find(id);
+
+		if (module == Modules_.end())
+			return false;
+
+		const auto port = std::ranges::find_if(module->second.Interface.Ports, [&portKey](const ModulePortDefinition& candidate)
+		{
+			return candidate.Key == portKey;
+		});
+
+		if (port == module->second.Interface.Ports.end() || port->Description == description)
+			return false;
+
+		port->Description = std::move(description);
 		Dirty_ = true;
 
 		return true;

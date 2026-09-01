@@ -99,6 +99,17 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
+		[[nodiscard]] ModuleInterfaceEditResult AddModulePort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleName(CircuitDocument& document, ModuleId moduleId, std::string name, bool coalesce = false);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description, bool coalesce = false);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortName(
+			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName, bool coalesce = false
+		);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortDescription(
+			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description, bool coalesce = false
+		);
+		[[nodiscard]] ModuleInterfaceEditResult MoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, int direction);
+		[[nodiscard]] ModuleInterfaceEditResult ArrangeModuleInterfaceNodes(CircuitDocument& document, ModuleId moduleId);
 
 		void EndCoalescing() noexcept;
 
@@ -119,6 +130,8 @@ namespace RedLogic
 		[[nodiscard]] static std::string MoveCoalescingKey(ModuleId moduleId);
 		[[nodiscard]] static std::string AnnotationCoalescingKey(AnnotationId annotationId);
 		[[nodiscard]] static std::string GroupCoalescingKey(GroupId groupId);
+		[[nodiscard]] static std::string ModuleInterfaceCoalescingKey(ModuleId moduleId, std::string_view field);
+		[[nodiscard]] static std::string ModulePortCoalescingKey(ModuleId moduleId, const PortKey& portKey, std::string_view field);
 
 		std::vector<Entry> Entries_;
 		std::size_t Cursor_ = 0;

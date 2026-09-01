@@ -19,6 +19,10 @@ namespace RedLogic
 {
 	namespace
 	{
+		constexpr float KInterfaceHorizontalMargin = 240.0F;
+		constexpr float KInterfaceVerticalSpacing = 140.0F;
+		constexpr float KEmptyModuleOutputX = 480.0F;
+
 		struct BoundaryEndpoint final
 		{
 			NodeId Node;
@@ -311,6 +315,137 @@ namespace RedLogic
 				return std::isspace(character) != 0;
 			});
 		}
+
+		ModuleInterfaceEditResult InterfaceEditFailure(const EModuleInterfaceEditError error, std::string explanation)
+		{
+			ModuleInterfaceEditResult result;
+			result.Error = error;
+			result.Explanation = std::move(explanation);
+
+			return result;
+		}
+
+		ModuleInterfaceEditResult InterfaceEditSuccess()
+		{
+			ModuleInterfaceEditResult result;
+			result.Changed = true;
+
+			return result;
+		}
+
+		bool IsBoundaryNode(const ComponentInstance& node) noexcept
+		{
+			return node.TypeId().Value() == "redlogic.module-input" || node.TypeId().Value() == "redlogic.module-output";
+		}
+
+		bool IsBoundaryNode(const ComponentInstance& node, const EModulePortDirection direction) noexcept
+		{
+			return direction == EModulePortDirection::Input ? node.TypeId().Value() == "redlogic.module-input" : node.TypeId().Value() == "redlogic.module-output";
+		}
+
+		PortKey NextAvailablePortKey(const ModuleDefinition& module)
+		{
+			std::size_t suffix = 1;
+
+			for (;;)
+			{
+				const PortKey candidate("port-" + std::to_string(suffix++));
+
+				if (module.Interface.FindPort(candidate) == nullptr)
+					return candidate;
+			}
+		}
+
+		std::string NextAvailablePortDisplayName(const ModuleDefinition& module, const EModulePortDirection direction)
+		{
+			const std::string baseName = direction == EModulePortDirection::Input ? "Input" : "Output";
+			std::set<std::string, std::less<>> usedNames;
+
+			for (const ModulePortDefinition& port : module.Interface.Ports)
+				usedNames.insert(port.DisplayName);
+
+			return UniqueReadableName(baseName, baseName, usedNames);
+		}
+
+		NodePosition NextBoundaryPosition(const CircuitDocument& document, const ModuleId moduleId, const EModulePortDirection direction)
+		{
+			const ModuleDefinition* const module = document.FindModule(moduleId);
+			bool hasInternalNode = false;
+			bool hasDirectionBoundary = false;
+			float minimumX = 0.0F;
+			float maximumX = 0.0F;
+			float minimumY = 0.0F;
+			float maximumBoundaryY = 0.0F;
+
+			for (const auto& [nodeId, node] : module->Graph.Nodes())
+			{
+				const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+				const NodePosition actual = position == nullptr ? NodePosition{} : *position;
+				const bool directionBoundary = IsBoundaryNode(node, direction);
+
+				if (directionBoundary)
+				{
+					maximumBoundaryY = hasDirectionBoundary ? std::max(maximumBoundaryY, actual.Y) : actual.Y;
+					hasDirectionBoundary = true;
+
+					continue;
+				}
+
+				if (IsBoundaryNode(node))
+					continue;
+
+				if (!hasInternalNode)
+				{
+					minimumX = actual.X;
+					maximumX = actual.X;
+					minimumY = actual.Y;
+					hasInternalNode = true;
+				}
+				else
+				{
+					minimumX = std::min(minimumX, actual.X);
+					maximumX = std::max(maximumX, actual.X);
+					minimumY = std::min(minimumY, actual.Y);
+				}
+			}
+
+			float x = hasInternalNode ? maximumX + KInterfaceHorizontalMargin : KEmptyModuleOutputX;
+
+			if (direction == EModulePortDirection::Input)
+				x = hasInternalNode ? minimumX - KInterfaceHorizontalMargin : 0.0F;
+
+			const float y = hasDirectionBoundary ? maximumBoundaryY + KInterfaceVerticalSpacing : hasInternalNode ? minimumY : 0.0F;
+
+			return { x, y };
+		}
+
+		std::vector<NodeId> OrderedBoundaryNodes(const ModuleDefinition& module, const EModulePortDirection direction)
+		{
+			std::vector<NodeId> nodes;
+			std::set<NodeId> included;
+
+			for (const ModulePortDefinition& port : module.Interface.Ports)
+			{
+				if (port.Direction != direction)
+					continue;
+
+				for (const auto& [nodeId, node] : module.Graph.Nodes())
+				{
+					const bool directionBoundary = IsBoundaryNode(node, direction);
+
+					if (!directionBoundary || !node.BoundaryBinding().has_value() || included.contains(nodeId))
+						continue;
+
+					if (std::ranges::find(node.BoundaryBinding()->PortKeys, port.Key) != node.BoundaryBinding()->PortKeys.end())
+					{
+						nodes.push_back(nodeId);
+						included.insert(nodeId);
+					}
+				}
+			}
+
+			return nodes;
+		}
 	}
 
 	bool ModuleExtractionAnalysis::Succeeded() const noexcept
@@ -326,6 +461,11 @@ namespace RedLogic
 	bool ModuleExtractionResult::Succeeded() const noexcept
 	{
 		return Module.has_value() && InstanceNode.has_value() && Error == EModuleExtractionError::None;
+	}
+
+	bool ModuleInterfaceEditResult::Succeeded() const noexcept
+	{
+		return Changed && Error == EModuleInterfaceEditError::None;
 	}
 
 	std::string ModuleAuthoring::SuggestEmptyModuleName(const CircuitDocument& document)
@@ -659,5 +799,244 @@ namespace RedLogic
 		result.InstanceNode = instanceNodeId;
 
 		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::AddScalarPort(CircuitDocument& document, const ModuleId moduleId, const EModulePortDirection direction)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		const PortKey portKey = NextAvailablePortKey(*module);
+		const std::string displayName = NextAvailablePortDisplayName(*module, direction);
+		ModuleInterfaceDefinition changedInterface = module->Interface;
+		const auto insertion = std::ranges::find_if(changedInterface.Ports, [direction](const ModulePortDefinition& port)
+		{
+			return direction == EModulePortDirection::Input && port.Direction == EModulePortDirection::Output;
+		});
+		changedInterface.Ports.insert(insertion, MakeModulePortDefinition(portKey, direction, displayName));
+		CircuitDocument candidate = document;
+
+		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The module interface could not be updated.");
+
+		ComponentPropertyValues properties;
+		properties.try_emplace("label", PropertyValue(displayName));
+		const bool input = direction == EModulePortDirection::Input;
+		const ComponentTypeId typeId(input ? "redlogic.module-input" : "redlogic.module-output");
+		const NodePosition position = NextBoundaryPosition(candidate, moduleId, direction);
+		const std::optional<NodeId> boundaryNode = candidate.CreateNode(
+			moduleId, typeId, displayName, std::move(properties), position, std::nullopt, ModuleBoundaryBinding{ { portKey } }
+		);
+
+		if (!boundaryNode.has_value())
+			return InterfaceEditFailure(EModuleInterfaceEditError::NodeIdsExhausted, "No stable node IDs remain for the module boundary node.");
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.Port = portKey;
+		result.BoundaryNode = boundaryNode;
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::RenameModule(CircuitDocument& document, const ModuleId moduleId, std::string name)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		if (IsBlank(name))
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidName, "Enter a non-empty module name.");
+
+		const bool duplicate = std::ranges::any_of(document.Modules(), [moduleId, &name](const auto& entry)
+		{
+			return entry.first != moduleId && entry.second.Name == name;
+		});
+
+		if (duplicate)
+			return InterfaceEditFailure(EModuleInterfaceEditError::DuplicateModuleName, "A module with this name already exists.");
+
+		if (module->Name == name)
+			return {};
+
+		if (!document.SetModuleName(moduleId, std::move(name)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The module name could not be updated.");
+
+		return InterfaceEditSuccess();
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::SetModuleDescription(CircuitDocument& document, const ModuleId moduleId, std::string description)
+	{
+		if (document.FindModule(moduleId) == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		std::optional<std::string> storedDescription;
+
+		if (!description.empty())
+			storedDescription = std::move(description);
+
+		if (!document.SetModuleDescription(moduleId, std::move(storedDescription)))
+			return {};
+
+		return InterfaceEditSuccess();
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::RenameScalarPort(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string displayName
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		if (module->Interface.FindPort(portKey) == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPort, "The module port no longer exists.");
+
+		if (IsBlank(displayName))
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidName, "Enter a non-empty port name.");
+
+		if (!document.SetModulePortDisplayName(moduleId, portKey, std::move(displayName)))
+			return {};
+
+		return InterfaceEditSuccess();
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::SetScalarPortDescription(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string description
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		if (module->Interface.FindPort(portKey) == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPort, "The module port no longer exists.");
+
+		if (IsBlank(description))
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidDescription, "Enter a non-empty port description.");
+
+		if (!document.SetModulePortDescription(moduleId, portKey, std::move(description)))
+			return {};
+
+		return InterfaceEditSuccess();
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::MoveScalarPort(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, const int direction
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		const ModulePortDefinition* const selectedPort = module->Interface.FindPort(portKey);
+
+		if (selectedPort == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPort, "The module port no longer exists.");
+
+		if (direction == 0)
+			return {};
+
+		ModuleInterfaceDefinition changedInterface = module->Interface;
+		std::optional<std::size_t> selectedIndex;
+		std::optional<std::size_t> adjacentIndex;
+
+		for (std::size_t index = 0; index < changedInterface.Ports.size(); ++index)
+		{
+			const ModulePortDefinition& candidate = changedInterface.Ports[index];
+
+			if (candidate.Direction != selectedPort->Direction)
+				continue;
+
+			if (candidate.Key == portKey)
+			{
+				selectedIndex = index;
+
+				if (direction < 0)
+					break;
+
+				adjacentIndex.reset();
+			}
+			else if (!selectedIndex.has_value())
+			{
+				adjacentIndex = index;
+			}
+			else if (direction > 0)
+			{
+				adjacentIndex = index;
+
+				break;
+			}
+		}
+
+		if (!selectedIndex.has_value() || !adjacentIndex.has_value())
+			return {};
+
+		std::swap(changedInterface.Ports[*selectedIndex], changedInterface.Ports[*adjacentIndex]);
+
+		if (!document.SetModuleInterface(moduleId, std::move(changedInterface)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The module port order could not be updated.");
+
+		return InterfaceEditSuccess();
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::ArrangeInterfaceNodes(CircuitDocument& document, const ModuleId moduleId)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		bool hasInternalNode = false;
+		float minimumX = 0.0F;
+		float maximumX = 0.0F;
+		float minimumY = 0.0F;
+
+		for (const auto& [nodeId, node] : module->Graph.Nodes())
+		{
+			if (IsBoundaryNode(node))
+				continue;
+
+			const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+			const NodePosition actual = position == nullptr ? NodePosition{} : *position;
+
+			if (!hasInternalNode)
+			{
+				minimumX = actual.X;
+				maximumX = actual.X;
+				minimumY = actual.Y;
+				hasInternalNode = true;
+			}
+			else
+			{
+				minimumX = std::min(minimumX, actual.X);
+				maximumX = std::max(maximumX, actual.X);
+				minimumY = std::min(minimumY, actual.Y);
+			}
+		}
+
+		const float inputX = hasInternalNode ? minimumX - KInterfaceHorizontalMargin : 0.0F;
+		const float outputX = hasInternalNode ? maximumX + KInterfaceHorizontalMargin : KEmptyModuleOutputX;
+		const float topY = hasInternalNode ? minimumY : 0.0F;
+		bool changed = false;
+		const std::vector<NodeId> inputs = OrderedBoundaryNodes(*module, EModulePortDirection::Input);
+		const std::vector<NodeId> outputs = OrderedBoundaryNodes(*module, EModulePortDirection::Output);
+
+		for (std::size_t index = 0; index < inputs.size(); ++index)
+			changed |= document.SetNodePosition(moduleId, inputs[index], { inputX, topY + (static_cast<float>(index) * KInterfaceVerticalSpacing) });
+
+		for (std::size_t index = 0; index < outputs.size(); ++index)
+			changed |= document.SetNodePosition(moduleId, outputs[index], { outputX, topY + (static_cast<float>(index) * KInterfaceVerticalSpacing) });
+
+		if (!changed)
+			return {};
+
+		return InterfaceEditSuccess();
 	}
 }

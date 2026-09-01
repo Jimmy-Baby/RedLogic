@@ -95,6 +95,29 @@ namespace RedLogic
 		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
+	enum class EModuleInterfaceEditError
+	{
+		None,
+		MissingModule,
+		InvalidName,
+		InvalidDescription,
+		DuplicateModuleName,
+		MissingPort,
+		NodeIdsExhausted,
+		TransformationFailed
+	};
+
+	struct ModuleInterfaceEditResult
+	{
+		bool Changed = false;
+		std::optional<PortKey> Port;
+		std::optional<NodeId> BoundaryNode;
+		EModuleInterfaceEditError Error = EModuleInterfaceEditError::None;
+		std::string Explanation;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+	};
+
 	class ModuleAuthoring final
 	{
 	public:
@@ -110,5 +133,14 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
+		[[nodiscard]] static ModuleInterfaceEditResult AddScalarPort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] static ModuleInterfaceEditResult RenameModule(CircuitDocument& document, ModuleId moduleId, std::string name);
+		[[nodiscard]] static ModuleInterfaceEditResult SetModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description);
+		[[nodiscard]] static ModuleInterfaceEditResult RenameScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName);
+		[[nodiscard]] static ModuleInterfaceEditResult SetScalarPortDescription(
+			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description
+		);
+		[[nodiscard]] static ModuleInterfaceEditResult MoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, int direction);
+		[[nodiscard]] static ModuleInterfaceEditResult ArrangeInterfaceNodes(CircuitDocument& document, ModuleId moduleId);
 	};
 }

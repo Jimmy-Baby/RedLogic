@@ -419,6 +419,95 @@ namespace RedLogic
 		return result;
 	}
 
+	ModuleInterfaceEditResult EditorCommandHistory::AddModulePort(
+		CircuitDocument& document, const ModuleId moduleId, const EModulePortDirection direction
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::AddScalarPort(document, moduleId, direction);
+
+		if (result.Succeeded())
+			Record(direction == EModulePortDirection::Input ? "Add module input" : "Add module output", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleName(
+		CircuitDocument& document, const ModuleId moduleId, std::string name, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::RenameModule(document, moduleId, std::move(name));
+
+		if (result.Succeeded())
+			Record("Rename module", std::move(before), document, coalesce ? ModuleInterfaceCoalescingKey(moduleId, "name") : std::string());
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleDescription(
+		CircuitDocument& document, const ModuleId moduleId, std::string description, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::SetModuleDescription(document, moduleId, std::move(description));
+
+		if (result.Succeeded())
+			Record("Edit module description", std::move(before), document, coalesce ? ModuleInterfaceCoalescingKey(moduleId, "description") : std::string());
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortName(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string displayName, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::RenameScalarPort(document, moduleId, portKey, std::move(displayName));
+
+		if (result.Succeeded())
+			Record("Rename module port", std::move(before), document, coalesce ? ModulePortCoalescingKey(moduleId, portKey, "name") : std::string());
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortDescription(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string description, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::SetScalarPortDescription(document, moduleId, portKey, std::move(description));
+
+		if (result.Succeeded())
+			Record("Edit module port description", std::move(before), document, coalesce ? ModulePortCoalescingKey(moduleId, portKey, "description") : std::string());
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::MoveModulePort(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, const int direction
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::MoveScalarPort(document, moduleId, portKey, direction);
+
+		if (result.Succeeded())
+			Record(direction < 0 ? "Move module port up" : "Move module port down", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ArrangeModuleInterfaceNodes(CircuitDocument& document, const ModuleId moduleId)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::ArrangeInterfaceNodes(document, moduleId);
+
+		if (result.Succeeded())
+			Record("Arrange interface nodes", std::move(before), document);
+
+		return result;
+	}
+
 	void EditorCommandHistory::EndCoalescing() noexcept
 	{
 		ActiveCoalescingKey_.clear();
@@ -481,5 +570,17 @@ namespace RedLogic
 	std::string EditorCommandHistory::GroupCoalescingKey(const GroupId groupId)
 	{
 		return "group:" + std::to_string(groupId.Value());
+	}
+
+	std::string EditorCommandHistory::ModuleInterfaceCoalescingKey(const ModuleId moduleId, const std::string_view field)
+	{
+		return "module-interface:" + std::to_string(moduleId.Value()) + ":" + std::string(field);
+	}
+
+	std::string EditorCommandHistory::ModulePortCoalescingKey(
+		const ModuleId moduleId, const PortKey& portKey, const std::string_view field
+	)
+	{
+		return "module-port:" + std::to_string(moduleId.Value()) + ":" + portKey.Value() + ":" + std::string(field);
 	}
 }

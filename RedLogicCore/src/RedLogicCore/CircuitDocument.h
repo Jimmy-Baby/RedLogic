@@ -319,8 +319,10 @@ namespace RedLogic
 		[[nodiscard]] std::size_t ModuleInstanceCount(ModuleId id) const noexcept;
 		[[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
 		[[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
+		[[nodiscard]] bool SetModuleDescription(ModuleId id, std::optional<std::string> description);
 		[[nodiscard]] bool SetModuleInterface(ModuleId id, ModuleInterfaceDefinition moduleInterface);
 		[[nodiscard]] bool SetModulePortDisplayName(ModuleId id, const PortKey& portKey, std::string displayName);
+		[[nodiscard]] bool SetModulePortDescription(ModuleId id, const PortKey& portKey, std::string description);
 		[[nodiscard]] const ModuleTable& Modules() const noexcept;
 
 		[[nodiscard]] std::optional<NodeId> CreateNode(

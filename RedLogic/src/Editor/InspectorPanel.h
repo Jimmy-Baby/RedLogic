@@ -22,18 +22,24 @@ namespace RedLogic
 	class InspectorPanel final
 	{
 	public:
-		void Render(
+		[[nodiscard]] bool Render(
 			const ImVec2& size, ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
 			const EditorIdRegistry& editorIds
 		);
 
 	private:
+		void RenderSelection(
+			ModuleId moduleId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+			const EditorIdRegistry& editorIds
+		);
+		[[nodiscard]] bool RenderModuleInterface(ModuleId moduleId, CircuitDocument& document, EditorCommandHistory& commandHistory);
 		void RenderComponent(ModuleId moduleId, NodeId nodeId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void RenderConnection(
 			ModuleId moduleId, ConnectionId connectionId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
 			EditorCommandHistory& commandHistory
 		);
 		void SetUpdateResult(EDocumentUpdateError error);
+		void SetInterfaceUpdateResult(const ModuleInterfaceEditResult& result);
 
 		std::vector<int> SelectedEditorNodeIdsScratch_;
 		std::vector<int> SelectedEditorConnectionIdsScratch_;

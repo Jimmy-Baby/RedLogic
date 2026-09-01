@@ -168,7 +168,8 @@ namespace RedLogic
 
 	bool EditorCommandHistory::DeleteItems(
 		CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
-		const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds
+		const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds,
+		const std::span<const ConnectionBundleId> connectionBundleIds
 	)
 	{
 		CircuitDocument before = document;
@@ -176,6 +177,9 @@ namespace RedLogic
 
 		for (const ConnectionId connectionId : connectionIds)
 			changed |= document.RemoveConnection(moduleId, connectionId);
+
+		for (const ConnectionBundleId bundleId : connectionBundleIds)
+			changed |= document.DeleteConnectionBundle(bundleId);
 
 		for (const NodeId nodeId : nodeIds)
 			changed |= document.RemoveNode(moduleId, nodeId);
@@ -188,7 +192,9 @@ namespace RedLogic
 
 		if (changed)
 		{
-			const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization" : !nodeIds.empty() ? nodeIds.size() == 1 ? "Delete component" : "Delete components" : connectionIds.size() == 1 ? "Delete connection" : "Delete connections";
+			const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization" : !nodeIds.empty() ? nodeIds.size() == 1 ? "Delete component" : "Delete components" :
+				!connectionBundleIds.empty() ? connectionBundleIds.size() == 1 ? "Delete connection bundle" : "Delete connection bundles" :
+				connectionIds.size() == 1 ? "Delete connection" : "Delete connections";
 			Record(name, std::move(before), document);
 		}
 
@@ -240,6 +246,72 @@ namespace RedLogic
 
 		if (changed)
 			Record("Delete connection", std::move(before), document);
+
+		return changed;
+	}
+
+	ConnectionBundleCreationResult EditorCommandHistory::CreateConnectionBundle(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup,
+		const NodeId destinationNodeId, PortGroupKey destinationPortGroup, std::vector<ConnectionId> members,
+		std::optional<std::string> displayLabel, const bool collapsed, const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		const ConnectionBundleCreationResult result = document.CreateConnectionBundle(
+			moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup),
+			std::move(members), std::move(displayLabel), collapsed, componentRegistry
+		);
+
+		if (result.Succeeded())
+			Record("Create connection bundle", std::move(before), document);
+
+		return result;
+	}
+
+	bool EditorCommandHistory::RemoveConnectionBundle(CircuitDocument& document, const ConnectionBundleId bundleId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.RemoveConnectionBundle(bundleId);
+
+		if (changed)
+			Record("Dissolve connection bundle", std::move(before), document);
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::DeleteConnectionBundle(CircuitDocument& document, const ConnectionBundleId bundleId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.DeleteConnectionBundle(bundleId);
+
+		if (changed)
+			Record("Delete connection bundle", std::move(before), document);
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::ChangeConnectionBundleLabel(
+		CircuitDocument& document, const ConnectionBundleId bundleId, std::optional<std::string> displayLabel, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.SetConnectionBundleLabel(bundleId, std::move(displayLabel));
+
+		if (changed)
+			Record("Rename connection bundle", std::move(before), document, coalesce ? ConnectionBundleCoalescingKey(bundleId, "label") : std::string());
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::ChangeConnectionBundleCollapsed(
+		CircuitDocument& document, const ConnectionBundleId bundleId, const bool collapsed
+	)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.SetConnectionBundleCollapsed(bundleId, collapsed);
+
+		if (changed)
+			Record(collapsed ? "Collapse connection bundle" : "Expand connection bundle", std::move(before), document);
 
 		return changed;
 	}
@@ -634,6 +706,11 @@ namespace RedLogic
 	std::string EditorCommandHistory::ConnectionCoalescingKey(const ModuleId moduleId, const ConnectionId connectionId)
 	{
 		return "attenuation:" + std::to_string(moduleId.Value()) + ":" + std::to_string(connectionId.Value());
+	}
+
+	std::string EditorCommandHistory::ConnectionBundleCoalescingKey(const ConnectionBundleId bundleId, const std::string_view field)
+	{
+		return "connection-bundle:" + std::to_string(bundleId.Value()) + ":" + std::string(field);
 	}
 
 	std::string EditorCommandHistory::MoveCoalescingKey(const ModuleId moduleId)

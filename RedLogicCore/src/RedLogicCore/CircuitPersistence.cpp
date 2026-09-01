@@ -161,13 +161,26 @@ namespace RedLogic::PersistenceDetail
 		bool expanded = false;
 	};
 
+	struct ConnectionBundleDto
+	{
+		std::uint64_t id = 0;
+		std::uint64_t moduleId = 0;
+		std::uint64_t sourceNodeId = 0;
+		std::string sourcePortGroupKey;
+		std::uint64_t destinationNodeId = 0;
+		std::string destinationPortGroupKey;
+		std::vector<std::uint64_t> connectionIds;
+		std::optional<std::string> displayLabel;
+		bool collapsed = true;
+	};
+
 	struct EditorDto
 	{
 		std::vector<PositionDto> nodePositions;
 		std::vector<AnnotationDto> annotations;
 		std::vector<GroupDto> groups;
 		std::optional<std::vector<PortGroupExpansionDto>> portGroupExpansions;
-		std::optional<std::vector<JsonValue>> connectionBundles;
+		std::optional<std::vector<ConnectionBundleDto>> connectionBundles;
 	};
 
 	struct RedLogicDocumentDto
@@ -588,6 +601,24 @@ namespace RedLogic::PersistenceDetail
 		{
 			dto.editor.portGroupExpansions->push_back(
 				{ expansion.Module.Value(), expansion.Node.Value(), expansion.Group.Value(), true });
+		}
+
+		for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+		{
+			ConnectionBundleDto bundleDto;
+			bundleDto.id = bundleId.Value();
+			bundleDto.moduleId = bundle.Module.Value();
+			bundleDto.sourceNodeId = bundle.SourceNode.Value();
+			bundleDto.sourcePortGroupKey = bundle.SourcePortGroup.Value();
+			bundleDto.destinationNodeId = bundle.DestinationNode.Value();
+			bundleDto.destinationPortGroupKey = bundle.DestinationPortGroup.Value();
+			bundleDto.displayLabel = bundle.DisplayLabel;
+			bundleDto.collapsed = bundle.Collapsed;
+
+			for (const ConnectionId connectionId : bundle.Members)
+				bundleDto.connectionIds.push_back(connectionId.Value());
+
+			dto.editor.connectionBundles->push_back(std::move(bundleDto));
 		}
 
 		return dto;
@@ -1264,10 +1295,44 @@ namespace RedLogic::PersistenceDetail
 		if (!moduleIds.contains(dto.rootModuleId))
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.rootModuleId", "Root module " + std::to_string(dto.rootModuleId) + " is not defined");
 
-		if (dto.editor.connectionBundles.has_value() && !dto.editor.connectionBundles->empty())
+		if (dto.editor.connectionBundles.has_value())
 		{
-			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.connectionBundles",
-			         "Connection bundle records are reserved for the next format-3 editor metadata extension");
+			for (std::size_t index = 0; index < dto.editor.connectionBundles->size(); ++index)
+			{
+				const ConnectionBundleDto& bundleDto = (*dto.editor.connectionBundles)[index];
+				const std::string path = "$.editor.connectionBundles[" + std::to_string(index) + "]";
+				ConnectionBundle bundle;
+				bundle.Id = ConnectionBundleId(bundleDto.id);
+				bundle.Module = ModuleId(bundleDto.moduleId);
+				bundle.SourceNode = NodeId(bundleDto.sourceNodeId);
+				bundle.SourcePortGroup = PortGroupKey(bundleDto.sourcePortGroupKey);
+				bundle.DestinationNode = NodeId(bundleDto.destinationNodeId);
+				bundle.DestinationPortGroup = PortGroupKey(bundleDto.destinationPortGroupKey);
+				bundle.DisplayLabel = bundleDto.displayLabel;
+				bundle.Collapsed = bundleDto.collapsed;
+
+				for (const std::uint64_t connectionId : bundleDto.connectionIds)
+					bundle.Members.emplace_back(connectionId);
+
+				if (bundleDto.id == 0)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Connection bundle ID must be greater than zero");
+
+					continue;
+				}
+
+				const EConnectionBundleValidationError validationError = document.ValidateConnectionBundle(bundle, componentRegistry);
+
+				if (validationError != EConnectionBundleValidationError::None)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path, std::string(ConnectionBundleValidationMessage(validationError)));
+
+					continue;
+				}
+
+				if (!document.EditorMetadata().AddConnectionBundle(std::move(bundle)))
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate connection bundle ID or scalar membership");
+			}
 		}
 
 		for (std::size_t index = 0; index < dto.editor.nodePositions.size(); ++index)
@@ -1581,6 +1646,19 @@ namespace RedLogic
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion key must not be empty");
 			else if (!NodeHasPortGroup(document, *module, *node, expansion.Group, componentRegistry))
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion must reference a group exposed by its node");
+		}
+
+		for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+		{
+			const std::string path = "$.editor.connectionBundles[id=" + std::to_string(bundleId.Value()) + "]";
+
+			if (bundleId.Value() == 0 || bundle.Id != bundleId)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Connection bundle ID must be a consistent nonzero identifier");
+
+			const EConnectionBundleValidationError validationError = document.ValidateConnectionBundle(bundle, componentRegistry);
+
+			if (validationError != EConnectionBundleValidationError::None)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path, std::string(ConnectionBundleValidationMessage(validationError)));
 		}
 
 		for (const auto& [groupId, group] : document.EditorMetadata().Groups())

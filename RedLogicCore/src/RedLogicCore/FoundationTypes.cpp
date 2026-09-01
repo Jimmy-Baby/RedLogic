@@ -98,6 +98,7 @@ namespace RedLogic
 	IdAllocator::IdAllocator(const std::uint64_t firstValue) noexcept
 		: Nodes_{ firstValue, false },
 		  Connections_{ firstValue, false },
+		  ConnectionBundles_{ firstValue, false },
 		  Modules_{ firstValue, false },
 		  Annotations_{ firstValue, false },
 		  Groups_{ firstValue, false } {}
@@ -110,6 +111,11 @@ namespace RedLogic
 	ConnectionId IdAllocator::NextConnectionId()
 	{
 		return ConnectionId(Next(Connections_));
+	}
+
+	ConnectionBundleId IdAllocator::NextConnectionBundleId()
+	{
+		return ConnectionBundleId(Next(ConnectionBundles_));
 	}
 
 	ModuleId IdAllocator::NextModuleId()

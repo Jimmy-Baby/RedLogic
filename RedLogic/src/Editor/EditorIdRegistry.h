@@ -46,6 +46,7 @@ namespace RedLogic
 		[[nodiscard]] int NodeIdFor(NodeId nodeId);
 		[[nodiscard]] int NodeContentIdFor(NodeId nodeId);
 		[[nodiscard]] int ConnectionIdFor(ConnectionId connectionId);
+		[[nodiscard]] int ConnectionBundleIdFor(ConnectionBundleId bundleId);
 		[[nodiscard]] int AnnotationIdFor(AnnotationId annotationId);
 		[[nodiscard]] int GroupIdFor(GroupId groupId);
 		[[nodiscard]] int PortIdFor(const EditorPortEndpoint& endpoint);
@@ -54,6 +55,7 @@ namespace RedLogic
 		[[nodiscard]] int VisiblePortIdFor(const EditorPortEndpoint& endpoint);
 		[[nodiscard]] std::optional<NodeId> FindNodeId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<ConnectionId> FindConnectionId(int editorConnectionId) const noexcept;
+		[[nodiscard]] std::optional<ConnectionBundleId> FindConnectionBundleId(int editorConnectionId) const noexcept;
 		[[nodiscard]] std::optional<AnnotationId> FindAnnotationId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<GroupId> FindGroupId(int editorNodeId) const noexcept;
 		[[nodiscard]] std::optional<EditorPortEndpoint> FindPortEndpoint(int editorPortId) const noexcept;
@@ -65,6 +67,7 @@ namespace RedLogic
 		std::map<NodeId, int> NodeIds_;
 		std::map<NodeId, int> NodeContentIds_;
 		std::map<ConnectionId, int> ConnectionIds_;
+		std::map<ConnectionBundleId, int> ConnectionBundleIds_;
 		std::map<AnnotationId, int> AnnotationIds_;
 		std::map<GroupId, int> GroupIds_;
 		std::map<EditorPortEndpoint, int> PortIds_;

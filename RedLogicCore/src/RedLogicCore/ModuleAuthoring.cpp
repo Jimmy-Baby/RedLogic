@@ -1107,6 +1107,29 @@ namespace RedLogic
 		}
 
 		result.NestedLocations.assign(nestedLocations.begin(), nestedLocations.end());
+		std::set<ConnectionBundleId> invalidBundles;
+
+		for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+		{
+			const ModuleDefinition* const owner = document.FindModule(bundle.Module);
+			const ComponentInstance* const source = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.SourceNode);
+			const ComponentInstance* const destination = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.DestinationNode);
+			const PortGroupDefinition* const sourceGroup = source != nullptr && source->ReferencedModuleId() == moduleId
+				? module->Interface.FindPortGroup(bundle.SourcePortGroup) : nullptr;
+			const PortGroupDefinition* const destinationGroup = destination != nullptr && destination->ReferencedModuleId() == moduleId
+				? module->Interface.FindPortGroup(bundle.DestinationPortGroup) : nullptr;
+			const bool sourceUsesPort = sourceGroup != nullptr && std::ranges::find(sourceGroup->Lanes, portKey) != sourceGroup->Lanes.end();
+			const bool destinationUsesPort = destinationGroup != nullptr && std::ranges::find(destinationGroup->Lanes, portKey) != destinationGroup->Lanes.end();
+			const bool sourceBoundaryUsesPort = bundle.Module == moduleId && source != nullptr && source->BoundaryBinding().has_value() &&
+				std::ranges::find(source->BoundaryBinding()->PortKeys, portKey) != source->BoundaryBinding()->PortKeys.end();
+			const bool destinationBoundaryUsesPort = bundle.Module == moduleId && destination != nullptr && destination->BoundaryBinding().has_value() &&
+				std::ranges::find(destination->BoundaryBinding()->PortKeys, portKey) != destination->BoundaryBinding()->PortKeys.end();
+
+			if (sourceUsesPort || destinationUsesPort || sourceBoundaryUsesPort || destinationBoundaryUsesPort)
+				invalidBundles.insert(bundleId);
+		}
+
+		result.InvalidConnectionBundleCount = invalidBundles.size();
 		result.Explanation = "Removal deletes only the selected scalar lane and its attached connections.";
 
 		return result;

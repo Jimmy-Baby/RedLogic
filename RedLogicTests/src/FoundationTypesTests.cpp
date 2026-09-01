@@ -17,6 +17,7 @@ namespace
 {
 	static_assert(!std::is_convertible_v<std::uint64_t, RedLogic::NodeId>);
 	static_assert(!std::is_same_v<RedLogic::NodeId, RedLogic::ConnectionId>);
+	static_assert(!std::is_same_v<RedLogic::ConnectionId, RedLogic::ConnectionBundleId>);
 	static_assert(!std::is_same_v<RedLogic::NodeId, RedLogic::ModuleId>);
 	static_assert(!std::is_same_v<RedLogic::PortKey, RedLogic::PortGroupKey>);
 }
@@ -87,11 +88,13 @@ bool DeterministicIdAllocatorTest()
 	const RedLogic::ModuleId firstModule = first.NextModuleId();
 	const RedLogic::AnnotationId firstAnnotation = first.NextAnnotationId();
 	const RedLogic::GroupId firstGroup = first.NextGroupId();
+	const RedLogic::ConnectionBundleId firstBundle = first.NextConnectionBundleId();
 
 	return firstNode.Value() == 40 && first.NextNodeId().Value() == 41 && firstConnection.Value() == 40 && first.NextConnectionId().Value() == 41 && firstModule.Value() == 40 &&
 		first.NextModuleId().Value() == 41 && second.NextNodeId() == firstNode && second.NextConnectionId() == firstConnection && second.NextModuleId() == firstModule &&
 		firstAnnotation.Value() == 40 && first.NextAnnotationId().Value() == 41 && second.NextAnnotationId() == firstAnnotation && firstGroup.Value() == 40 &&
-		first.NextGroupId().Value() == 41 && second.NextGroupId() == firstGroup;
+		first.NextGroupId().Value() == 41 && second.NextGroupId() == firstGroup && firstBundle.Value() == 40 && first.NextConnectionBundleId().Value() == 41 &&
+		second.NextConnectionBundleId() == firstBundle;
 }
 
 bool IdAllocatorExhaustionTest()

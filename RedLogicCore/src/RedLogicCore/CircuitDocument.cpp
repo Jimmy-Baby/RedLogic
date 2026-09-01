@@ -119,6 +119,51 @@ namespace RedLogic
 			return Id(candidate);
 		}
 
+		struct ResolvedPortGroup final
+		{
+			const PortGroupDefinition* Definition = nullptr;
+			EPortDirection Direction = EPortDirection::Input;
+		};
+
+		ResolvedPortGroup ResolvePortGroup(
+			const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node,
+			const PortGroupKey& groupKey, const ComponentRegistry& componentRegistry
+		) noexcept
+		{
+			if (node.ReferencedModuleId().has_value())
+			{
+				const ModuleDefinition* const referencedModule = document.FindModule(*node.ReferencedModuleId());
+				const PortGroupDefinition* const group = referencedModule == nullptr ? nullptr : referencedModule->Interface.FindPortGroup(groupKey);
+
+				return { group, group == nullptr ? EPortDirection::Input : group->Direction };
+			}
+
+			if (node.BoundaryBinding().has_value())
+			{
+				const PortGroupDefinition* const group = ownerModule.Interface.FindPortGroup(groupKey);
+				const bool exposed = group != nullptr && group->Lanes == node.BoundaryBinding()->PortKeys;
+				const bool inputBoundary = node.TypeId().Value() == "redlogic.module-input";
+				const bool outputBoundary = node.TypeId().Value() == "redlogic.module-output";
+
+				if (!exposed || (!inputBoundary && !outputBoundary))
+					return {};
+
+				return { group, inputBoundary ? EPortDirection::Output : EPortDirection::Input };
+			}
+
+			const ComponentDefinition* const component = componentRegistry.Find(node.TypeId());
+
+			if (component == nullptr)
+				return {};
+
+			const auto group = std::ranges::find_if(component->PortGroups, [&groupKey](const PortGroupDefinition& candidate)
+			{
+				return candidate.Key == groupKey;
+			});
+
+			return group == component->PortGroups.end() ? ResolvedPortGroup{} : ResolvedPortGroup{ &*group, group->Direction };
+		}
+
 	}
 
 	const ModulePortDefinition* ModuleInterfaceDefinition::FindPort(const PortKey& key) const noexcept
@@ -472,6 +517,12 @@ namespace RedLogic
 		static_cast<void>(RemoveNodePosition(moduleId, nodeId));
 		RemoveNodeFromGroups(moduleId, nodeId);
 		RemovePortGroupExpansions(moduleId, nodeId);
+		std::erase_if(ConnectionBundles_, [moduleId, nodeId](const auto& entry)
+		{
+			const ConnectionBundle& bundle = entry.second;
+
+			return bundle.Module == moduleId && (bundle.SourceNode == nodeId || bundle.DestinationNode == nodeId);
+		});
 	}
 
 	void CircuitEditorMetadata::RemoveModule(const ModuleId moduleId)
@@ -486,6 +537,10 @@ namespace RedLogic
 			return entry.second.Module == moduleId;
 		});
 		std::erase_if(Groups_, [moduleId](const auto& entry)
+		{
+			return entry.second.Module == moduleId;
+		});
+		std::erase_if(ConnectionBundles_, [moduleId](const auto& entry)
 		{
 			return entry.second.Module == moduleId;
 		});
@@ -567,6 +622,114 @@ namespace RedLogic
 	const CircuitEditorMetadata::GroupTable& CircuitEditorMetadata::Groups() const noexcept
 	{
 		return Groups_;
+	}
+
+	bool CircuitEditorMetadata::AddConnectionBundle(ConnectionBundle bundle)
+	{
+		std::set<ConnectionId> members;
+
+		for (const ConnectionId connectionId : bundle.Members)
+		{
+			if (!members.insert(connectionId).second || FindConnectionBundleContaining(connectionId) != nullptr)
+				return false;
+		}
+
+		const ConnectionBundleId id = bundle.Id;
+
+		return ConnectionBundles_.try_emplace(id, std::move(bundle)).second;
+	}
+
+	const ConnectionBundle* CircuitEditorMetadata::FindConnectionBundle(const ConnectionBundleId id) const noexcept
+	{
+		const auto iterator = ConnectionBundles_.find(id);
+
+		return iterator == ConnectionBundles_.end() ? nullptr : &iterator->second;
+	}
+
+	const ConnectionBundle* CircuitEditorMetadata::FindConnectionBundleContaining(const ConnectionId connectionId) const noexcept
+	{
+		const auto iterator = std::ranges::find_if(ConnectionBundles_, [connectionId](const auto& entry)
+		{
+			return std::ranges::find(entry.second.Members, connectionId) != entry.second.Members.end();
+		});
+
+		return iterator == ConnectionBundles_.end() ? nullptr : &iterator->second;
+	}
+
+	bool CircuitEditorMetadata::SetConnectionBundle(ConnectionBundle bundle)
+	{
+		const auto iterator = ConnectionBundles_.find(bundle.Id);
+
+		if (iterator == ConnectionBundles_.end() || iterator->second == bundle)
+			return false;
+
+		std::set<ConnectionId> members;
+
+		for (const ConnectionId connectionId : bundle.Members)
+		{
+			const ConnectionBundle* const owner = FindConnectionBundleContaining(connectionId);
+
+			if (!members.insert(connectionId).second || (owner != nullptr && owner->Id != bundle.Id))
+				return false;
+		}
+
+		iterator->second = std::move(bundle);
+
+		return true;
+	}
+
+	bool CircuitEditorMetadata::RemoveConnectionBundle(const ConnectionBundleId id)
+	{
+		return ConnectionBundles_.erase(id) != 0;
+	}
+
+	const CircuitEditorMetadata::ConnectionBundleTable& CircuitEditorMetadata::ConnectionBundles() const noexcept
+	{
+		return ConnectionBundles_;
+	}
+
+	std::string_view ConnectionBundleValidationMessage(const EConnectionBundleValidationError error) noexcept
+	{
+		switch (error)
+		{
+			case EConnectionBundleValidationError::None:
+				return "Connection bundle created";
+			case EConnectionBundleValidationError::MissingModule:
+				return "Circuit module does not exist";
+			case EConnectionBundleValidationError::MissingSourceNode:
+				return "Bundle source node does not exist";
+			case EConnectionBundleValidationError::MissingDestinationNode:
+				return "Bundle destination node does not exist";
+			case EConnectionBundleValidationError::MissingSourcePortGroup:
+				return "Bundle source port group does not exist";
+			case EConnectionBundleValidationError::MissingDestinationPortGroup:
+				return "Bundle destination port group does not exist";
+			case EConnectionBundleValidationError::SourcePortGroupIsNotOutput:
+				return "Bundle source port group must be an output";
+			case EConnectionBundleValidationError::DestinationPortGroupIsNotInput:
+				return "Bundle destination port group must be an input";
+			case EConnectionBundleValidationError::WidthMismatch:
+				return "Bundle port group widths do not match";
+			case EConnectionBundleValidationError::MemberCountMismatch:
+				return "Bundle member count does not match its port group widths";
+			case EConnectionBundleValidationError::MissingMember:
+				return "Bundle member connection does not exist in its module";
+			case EConnectionBundleValidationError::DuplicateMember:
+				return "Bundle contains a scalar connection more than once";
+			case EConnectionBundleValidationError::MemberAlreadyBundled:
+				return "Scalar connection already belongs to another bundle";
+			case EConnectionBundleValidationError::EndpointMismatch:
+				return "Bundle member endpoints do not match their scalar lanes";
+			case EConnectionBundleValidationError::BundleIdsExhausted:
+				return "Connection bundle ID space is exhausted";
+		}
+
+		return "Connection bundle is invalid";
+	}
+
+	bool ConnectionBundleCreationResult::Succeeded() const noexcept
+	{
+		return Id.has_value() && Error == EConnectionBundleValidationError::None;
 	}
 
 	std::string_view ConnectionValidationMessage(const EConnectionValidationError error) noexcept
@@ -774,6 +937,21 @@ namespace RedLogic
 		if (!CanReplaceModuleInstances(id, replacementId))
 			return false;
 
+		std::vector<ConnectionBundleId> affectedBundles;
+
+		for (const auto& [bundleId, bundle] : EditorMetadata_.ConnectionBundles())
+		{
+			const ModuleDefinition* const owner = FindModule(bundle.Module);
+			const ComponentInstance* const source = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.SourceNode);
+			const ComponentInstance* const destination = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.DestinationNode);
+
+			if ((source != nullptr && source->ReferencedModuleId() == id) || (destination != nullptr && destination->ReferencedModuleId() == id))
+				affectedBundles.push_back(bundleId);
+		}
+
+		for (const ConnectionBundleId bundleId : affectedBundles)
+			static_cast<void>(EditorMetadata_.RemoveConnectionBundle(bundleId));
+
 		for (const ModuleInstanceLocation& instance : ModuleInstances(id))
 		{
 			CircuitGraph& graph = Modules_.at(instance.OwnerModule).Graph;
@@ -857,6 +1035,7 @@ namespace RedLogic
 
 		module->second.Interface = std::move(moduleInterface);
 		PrunePortGroupExpansionsForModuleInterface(id);
+		DissolveConnectionBundlesAffectedByModuleInterface(id);
 		std::map<PortKey, std::size_t> portOrder;
 
 		for (std::size_t index = 0; index < module->second.Interface.Ports.size(); ++index)
@@ -903,6 +1082,62 @@ namespace RedLogic
 		Dirty_ = true;
 
 		return true;
+	}
+
+	void CircuitDocument::DissolveConnectionBundlesAffectedByModuleInterface(const ModuleId moduleId)
+	{
+		std::vector<ConnectionBundleId> affectedBundles;
+		const ModuleDefinition* const changedModule = FindModule(moduleId);
+
+		if (changedModule == nullptr)
+			return;
+
+		for (const auto& [bundleId, bundle] : EditorMetadata_.ConnectionBundles())
+		{
+			const ModuleDefinition* const owner = FindModule(bundle.Module);
+			const ComponentInstance* const source = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.SourceNode);
+			const ComponentInstance* const destination = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.DestinationNode);
+			const bool affectedSource = source != nullptr && (source->ReferencedModuleId() == moduleId || (bundle.Module == moduleId && source->BoundaryBinding().has_value()));
+			const bool affectedDestination = destination != nullptr &&
+				(destination->ReferencedModuleId() == moduleId || (bundle.Module == moduleId && destination->BoundaryBinding().has_value()));
+			bool valid = owner != nullptr && source != nullptr && destination != nullptr;
+
+			if (valid && affectedSource)
+			{
+				const PortGroupDefinition* const group = changedModule->Interface.FindPortGroup(bundle.SourcePortGroup);
+				const bool boundary = bundle.Module == moduleId && source->BoundaryBinding().has_value();
+				const EPortDirection direction = boundary ? EPortDirection::Output : group == nullptr ? EPortDirection::Input : group->Direction;
+				valid = group != nullptr && direction == EPortDirection::Output && (!boundary || group->Lanes == source->BoundaryBinding()->PortKeys) &&
+					bundle.Members.size() == group->Lanes.size();
+
+				for (std::size_t lane = 0; valid && lane < bundle.Members.size(); ++lane)
+				{
+					const Connection* const connection = owner->Graph.FindConnection(bundle.Members[lane]);
+					valid = connection != nullptr && connection->SourceNodeId() == bundle.SourceNode && connection->SourcePortKey() == group->Lanes[lane];
+				}
+			}
+
+			if (valid && affectedDestination)
+			{
+				const PortGroupDefinition* const group = changedModule->Interface.FindPortGroup(bundle.DestinationPortGroup);
+				const bool boundary = bundle.Module == moduleId && destination->BoundaryBinding().has_value();
+				const EPortDirection direction = boundary ? EPortDirection::Input : group == nullptr ? EPortDirection::Output : group->Direction;
+				valid = group != nullptr && direction == EPortDirection::Input && (!boundary || group->Lanes == destination->BoundaryBinding()->PortKeys) &&
+					bundle.Members.size() == group->Lanes.size();
+
+				for (std::size_t lane = 0; valid && lane < bundle.Members.size(); ++lane)
+				{
+					const Connection* const connection = owner->Graph.FindConnection(bundle.Members[lane]);
+					valid = connection != nullptr && connection->DestinationNodeId() == bundle.DestinationNode && connection->DestinationPortKey() == group->Lanes[lane];
+				}
+			}
+
+			if ((affectedSource || affectedDestination) && !valid)
+				affectedBundles.push_back(bundleId);
+		}
+
+		for (const ConnectionBundleId bundleId : affectedBundles)
+			static_cast<void>(EditorMetadata_.RemoveConnectionBundle(bundleId));
 	}
 
 	void CircuitDocument::PrunePortGroupExpansionsForModuleInterface(const ModuleId moduleId)
@@ -960,6 +1195,8 @@ namespace RedLogic
 
 		if (port == module->second.Interface.Ports.end())
 			return false;
+
+		DissolveConnectionBundlesAffectedByModuleInterface(moduleId);
 
 		const EModulePortDirection direction = port->Direction;
 		const ComponentTypeId expectedBoundaryType(direction == EModulePortDirection::Input ? "redlogic.module-input" : "redlogic.module-output");
@@ -1045,6 +1282,7 @@ namespace RedLogic
 			});
 		}
 
+		PruneConnectionBundlesForMissingTopology();
 		Dirty_ = true;
 
 		return true;
@@ -1174,6 +1412,7 @@ namespace RedLogic
 			}
 		}
 
+		DissolveConnectionBundlesAffectedByModuleInterface(moduleId);
 		Dirty_ = true;
 
 		return true;
@@ -1502,6 +1741,7 @@ namespace RedLogic
 			return false;
 
 		EditorMetadata_.RemoveNode(moduleId, nodeId);
+		PruneConnectionBundlesForMissingTopology();
 		Dirty_ = true;
 
 		return true;
@@ -1514,6 +1754,7 @@ namespace RedLogic
 		if (moduleIterator == Modules_.end() || !moduleIterator->second.Graph.RemoveConnection(connectionId))
 			return false;
 
+		PruneConnectionBundlesForMissingTopology();
 		Dirty_ = true;
 
 		return true;
@@ -1677,6 +1918,219 @@ namespace RedLogic
 		Dirty_ = Dirty_ || changed;
 
 		return changed;
+	}
+
+	EConnectionBundleValidationError CircuitDocument::ValidateConnectionBundle(
+		const ConnectionBundle& bundle, const ComponentRegistry& componentRegistry
+	) const noexcept
+	{
+		const ModuleDefinition* const module = FindModule(bundle.Module);
+
+		if (module == nullptr)
+			return EConnectionBundleValidationError::MissingModule;
+
+		const ComponentInstance* const sourceNode = module->Graph.FindNode(bundle.SourceNode);
+
+		if (sourceNode == nullptr)
+			return EConnectionBundleValidationError::MissingSourceNode;
+
+		const ComponentInstance* const destinationNode = module->Graph.FindNode(bundle.DestinationNode);
+
+		if (destinationNode == nullptr)
+			return EConnectionBundleValidationError::MissingDestinationNode;
+
+		const ResolvedPortGroup sourceGroup = ResolvePortGroup(*this, *module, *sourceNode, bundle.SourcePortGroup, componentRegistry);
+
+		if (sourceGroup.Definition == nullptr)
+			return EConnectionBundleValidationError::MissingSourcePortGroup;
+
+		const ResolvedPortGroup destinationGroup = ResolvePortGroup(*this, *module, *destinationNode, bundle.DestinationPortGroup, componentRegistry);
+
+		if (destinationGroup.Definition == nullptr)
+			return EConnectionBundleValidationError::MissingDestinationPortGroup;
+
+		if (sourceGroup.Direction != EPortDirection::Output)
+			return EConnectionBundleValidationError::SourcePortGroupIsNotOutput;
+
+		if (destinationGroup.Direction != EPortDirection::Input)
+			return EConnectionBundleValidationError::DestinationPortGroupIsNotInput;
+
+		if (sourceGroup.Definition->Lanes.size() != destinationGroup.Definition->Lanes.size())
+			return EConnectionBundleValidationError::WidthMismatch;
+
+		if (bundle.Members.size() != sourceGroup.Definition->Lanes.size())
+			return EConnectionBundleValidationError::MemberCountMismatch;
+
+		std::set<ConnectionId> members;
+
+		for (std::size_t lane = 0; lane < bundle.Members.size(); ++lane)
+		{
+			const ConnectionId connectionId = bundle.Members[lane];
+
+			if (!members.insert(connectionId).second)
+				return EConnectionBundleValidationError::DuplicateMember;
+
+			const ConnectionBundle* const owner = EditorMetadata_.FindConnectionBundleContaining(connectionId);
+
+			if (owner != nullptr && owner->Id != bundle.Id)
+				return EConnectionBundleValidationError::MemberAlreadyBundled;
+
+			const Connection* const connection = module->Graph.FindConnection(connectionId);
+
+			if (connection == nullptr)
+				return EConnectionBundleValidationError::MissingMember;
+
+			const bool matches = connection->SourceNodeId() == bundle.SourceNode && connection->SourcePortKey() == sourceGroup.Definition->Lanes[lane] &&
+				connection->DestinationNodeId() == bundle.DestinationNode && connection->DestinationPortKey() == destinationGroup.Definition->Lanes[lane];
+
+			if (!matches)
+				return EConnectionBundleValidationError::EndpointMismatch;
+		}
+
+		return EConnectionBundleValidationError::None;
+	}
+
+	ConnectionBundleCreationResult CircuitDocument::CreateConnectionBundle(
+		const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup, const NodeId destinationNodeId,
+		PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel,
+		const bool collapsed, const ComponentRegistry& componentRegistry
+	)
+	{
+		ConnectionBundle bundle
+		{
+			ConnectionBundleId(), moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId,
+			std::move(destinationPortGroup), std::move(members), std::move(displayLabel), collapsed
+		};
+		const EConnectionBundleValidationError error = ValidateConnectionBundle(bundle, componentRegistry);
+
+		if (error != EConnectionBundleValidationError::None)
+			return { std::nullopt, error };
+
+		const std::optional<ConnectionBundleId> id = NextAvailableEditorId<ConnectionBundleId>(EditorMetadata_.ConnectionBundles());
+
+		if (!id.has_value())
+			return { std::nullopt, EConnectionBundleValidationError::BundleIdsExhausted };
+
+		bundle.Id = *id;
+
+		if (!EditorMetadata_.AddConnectionBundle(std::move(bundle)))
+			throw std::logic_error("Validated connection bundle could not be added");
+
+		Dirty_ = true;
+
+		return { id, EConnectionBundleValidationError::None };
+	}
+
+	const ConnectionBundle* CircuitDocument::FindConnectionBundle(const ConnectionBundleId bundleId) const noexcept
+	{
+		return EditorMetadata_.FindConnectionBundle(bundleId);
+	}
+
+	bool CircuitDocument::RemoveConnectionBundle(const ConnectionBundleId bundleId)
+	{
+		const bool changed = EditorMetadata_.RemoveConnectionBundle(bundleId);
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
+	}
+
+	bool CircuitDocument::DeleteConnectionBundle(const ConnectionBundleId bundleId)
+	{
+		const ConnectionBundle* const existing = FindConnectionBundle(bundleId);
+
+		if (existing == nullptr)
+			return false;
+
+		const ModuleId moduleId = existing->Module;
+		const std::vector<ConnectionId> members = existing->Members;
+		const auto module = Modules_.find(moduleId);
+
+		if (module == Modules_.end())
+			return false;
+
+		static_cast<void>(EditorMetadata_.RemoveConnectionBundle(bundleId));
+
+		for (const ConnectionId connectionId : members)
+			static_cast<void>(module->second.Graph.RemoveConnection(connectionId));
+
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetConnectionBundleLabel(const ConnectionBundleId bundleId, std::optional<std::string> displayLabel)
+	{
+		const ConnectionBundle* const existing = FindConnectionBundle(bundleId);
+
+		if (existing == nullptr || existing->DisplayLabel == displayLabel)
+			return false;
+
+		ConnectionBundle changed = *existing;
+		changed.DisplayLabel = std::move(displayLabel);
+
+		if (!EditorMetadata_.SetConnectionBundle(std::move(changed)))
+			return false;
+
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetConnectionBundleCollapsed(const ConnectionBundleId bundleId, const bool collapsed)
+	{
+		const ConnectionBundle* const existing = FindConnectionBundle(bundleId);
+
+		if (existing == nullptr || existing->Collapsed == collapsed)
+			return false;
+
+		ConnectionBundle changed = *existing;
+		changed.Collapsed = collapsed;
+
+		if (!EditorMetadata_.SetConnectionBundle(std::move(changed)))
+			return false;
+
+		Dirty_ = true;
+
+		return true;
+	}
+
+	std::size_t CircuitDocument::PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry)
+	{
+		std::vector<ConnectionBundleId> invalidBundles;
+
+		for (const auto& [bundleId, bundle] : EditorMetadata_.ConnectionBundles())
+		{
+			if (ValidateConnectionBundle(bundle, componentRegistry) != EConnectionBundleValidationError::None)
+				invalidBundles.push_back(bundleId);
+		}
+
+		for (const ConnectionBundleId bundleId : invalidBundles)
+			static_cast<void>(EditorMetadata_.RemoveConnectionBundle(bundleId));
+
+		Dirty_ = Dirty_ || !invalidBundles.empty();
+
+		return invalidBundles.size();
+	}
+
+	void CircuitDocument::PruneConnectionBundlesForMissingTopology()
+	{
+		std::vector<ConnectionBundleId> invalidBundles;
+
+		for (const auto& [bundleId, bundle] : EditorMetadata_.ConnectionBundles())
+		{
+			const ModuleDefinition* const module = FindModule(bundle.Module);
+			const bool missingEndpoint = module == nullptr || module->Graph.FindNode(bundle.SourceNode) == nullptr || module->Graph.FindNode(bundle.DestinationNode) == nullptr;
+			const bool missingMember = module == nullptr || std::ranges::any_of(bundle.Members, [module](const ConnectionId connectionId)
+			{
+				return module->Graph.FindConnection(connectionId) == nullptr;
+			});
+
+			if (missingEndpoint || missingMember)
+				invalidBundles.push_back(bundleId);
+		}
+
+		for (const ConnectionBundleId bundleId : invalidBundles)
+			static_cast<void>(EditorMetadata_.RemoveConnectionBundle(bundleId));
 	}
 
 	std::optional<AnnotationId> CircuitDocument::CreateAnnotation(const ModuleId moduleId, std::string text, std::optional<std::string> description, const EditorBounds bounds)

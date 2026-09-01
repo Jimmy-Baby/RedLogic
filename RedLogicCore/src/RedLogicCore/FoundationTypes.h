@@ -77,6 +77,7 @@ namespace RedLogic
 
 		struct NodeIdTag;
 		struct ConnectionIdTag;
+		struct ConnectionBundleIdTag;
 		struct ModuleIdTag;
 		struct AnnotationIdTag;
 		struct GroupIdTag;
@@ -84,12 +85,14 @@ namespace RedLogic
 
 	using NodeId = Detail::OpaqueId<Detail::NodeIdTag>;
 	using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
+	using ConnectionBundleId = Detail::OpaqueId<Detail::ConnectionBundleIdTag>;
 	using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
 	using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
 	using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
 
 	static_assert(sizeof(NodeId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
+	static_assert(sizeof(ConnectionBundleId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
 	static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
 	static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
@@ -258,6 +261,7 @@ namespace RedLogic
 
 		[[nodiscard]] NodeId NextNodeId();
 		[[nodiscard]] ConnectionId NextConnectionId();
+		[[nodiscard]] ConnectionBundleId NextConnectionBundleId();
 		[[nodiscard]] ModuleId NextModuleId();
 		[[nodiscard]] AnnotationId NextAnnotationId();
 		[[nodiscard]] GroupId NextGroupId();
@@ -273,6 +277,7 @@ namespace RedLogic
 
 		Sequence Nodes_;
 		Sequence Connections_;
+		Sequence ConnectionBundles_;
 		Sequence Modules_;
 		Sequence Annotations_;
 		Sequence Groups_;

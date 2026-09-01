@@ -16,6 +16,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -246,8 +247,33 @@ namespace RedLogic
 				}
 			}
 
+			std::set<ConnectionId> collapsedMembers;
+
+			for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+			{
+				static_cast<void>(bundleId);
+
+				if (bundle.Module != ActiveModuleId_ || !bundle.Collapsed || bundle.Members.empty())
+					continue;
+
+				const Connection* const representative = module->Graph.FindConnection(bundle.Members.front());
+
+				if (representative == nullptr)
+					continue;
+
+				const bool affected = std::ranges::any_of(bundle.Members, [&](const ConnectionId connectionId)
+				{
+					return diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
+				});
+				ConnectionRenderer_.RenderCollapsedBundle(bundle, *representative, editorIds, affected);
+				collapsedMembers.insert(bundle.Members.begin(), bundle.Members.end());
+			}
+
 			for (const auto& [connectionId, connection] : module->Graph.Connections())
 			{
+				if (collapsedMembers.contains(connectionId))
+					continue;
+
 				const bool affected = diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
 				ConnectionRenderer_.RenderScalar(connectionId, connection, editorIds, simulator, affected);
 			}
@@ -610,7 +636,9 @@ namespace RedLogic
 		ImNodes::ClearNodeSelection();
 
 		ConnectionIdsScratch_.clear();
+		ConnectionBundleIdsScratch_.clear();
 		ConnectionIdsScratch_.reserve(SelectedLinkIdsScratch_.size());
+		ConnectionBundleIdsScratch_.reserve(SelectedLinkIdsScratch_.size());
 
 		for (const int editorConnectionId : SelectedLinkIdsScratch_)
 		{
@@ -618,6 +646,11 @@ namespace RedLogic
 
 			if (connectionId.has_value())
 				ConnectionIdsScratch_.push_back(*connectionId);
+
+			const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(editorConnectionId);
+
+			if (bundleId.has_value())
+				ConnectionBundleIdsScratch_.push_back(*bundleId);
 		}
 
 		NodeIdsScratch_.clear();
@@ -643,7 +676,9 @@ namespace RedLogic
 				GroupIdsScratch_.push_back(*groupId);
 		}
 
-		static_cast<void>(commandHistory.DeleteItems(document, ActiveModuleId_, NodeIdsScratch_, ConnectionIdsScratch_, AnnotationIdsScratch_, GroupIdsScratch_));
+		static_cast<void>(commandHistory.DeleteItems(
+			document, ActiveModuleId_, NodeIdsScratch_, ConnectionIdsScratch_, AnnotationIdsScratch_, GroupIdsScratch_, ConnectionBundleIdsScratch_
+		));
 	}
 
 	void NodeCanvas::DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
@@ -852,9 +887,12 @@ namespace RedLogic
 		if (ImNodes::IsLinkDestroyed(&destroyedEditorConnectionId))
 		{
 			const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(destroyedEditorConnectionId);
+			const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(destroyedEditorConnectionId);
 
 			if (connectionId.has_value())
 				static_cast<void>(commandHistory.DeleteConnection(document, ActiveModuleId_, *connectionId));
+			else if (bundleId.has_value())
+				static_cast<void>(commandHistory.DeleteConnectionBundle(document, *bundleId));
 		}
 
 		int startedEditorPortId = 0;

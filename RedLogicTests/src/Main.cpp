@@ -46,6 +46,15 @@ bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
 bool CircuitPersistenceVersion1MigrationTest();
 bool CircuitPersistenceVersion3InterfaceRoundTripTest();
+bool ConnectionBundleValidTest();
+bool ConnectionBundleMissingMemberTest();
+bool ConnectionBundleWrongOrderingTest();
+bool ConnectionBundleDuplicateMembershipTest();
+bool ConnectionBundleWidthMismatchTest();
+bool ConnectionBundleMemberCountMismatchTest();
+bool ConnectionBundleDissolvesAfterScalarDeletionTest();
+bool ConnectionBundleCommandHistoryTest();
+bool ConnectionBundlePersistenceRoundTripTest();
 bool PortGroupValidDefinitionTest();
 bool PortGroupDuplicateMembershipTest();
 bool PortGroupMissingLaneTest();
@@ -231,6 +240,15 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
 		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },
+		TestHarness::TestCase{ "Valid scalar-backed connection bundle", ConnectionBundleValidTest },
+		TestHarness::TestCase{ "Connection bundle missing member rejection", ConnectionBundleMissingMemberTest },
+		TestHarness::TestCase{ "Connection bundle lane ordering", ConnectionBundleWrongOrderingTest },
+		TestHarness::TestCase{ "Connection bundle duplicate scalar membership", ConnectionBundleDuplicateMembershipTest },
+		TestHarness::TestCase{ "Connection bundle width mismatch", ConnectionBundleWidthMismatchTest },
+		TestHarness::TestCase{ "Connection bundle member count mismatch", ConnectionBundleMemberCountMismatchTest },
+		TestHarness::TestCase{ "Connection bundle dissolution after scalar deletion", ConnectionBundleDissolvesAfterScalarDeletionTest },
+		TestHarness::TestCase{ "Connection bundle command undo and redo", ConnectionBundleCommandHistoryTest },
+		TestHarness::TestCase{ "Connection bundle version 3 round trip", ConnectionBundlePersistenceRoundTripTest },
 		TestHarness::TestCase{ "Valid component port groups", PortGroupValidDefinitionTest },
 		TestHarness::TestCase{ "Port group duplicate membership", PortGroupDuplicateMembershipTest },
 		TestHarness::TestCase{ "Port group missing lanes", PortGroupMissingLaneTest },

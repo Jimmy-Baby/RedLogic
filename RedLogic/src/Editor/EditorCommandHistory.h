@@ -61,7 +61,8 @@ namespace RedLogic
 		);
 		[[nodiscard]] bool DeleteItems(
 			CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, std::span<const ConnectionId> connectionIds,
-			std::span<const AnnotationId> annotationIds = {}, std::span<const GroupId> groupIds = {}
+			std::span<const AnnotationId> annotationIds = {}, std::span<const GroupId> groupIds = {},
+			std::span<const ConnectionBundleId> connectionBundleIds = {}
 		);
 		[[nodiscard]] bool DeleteModule(CircuitDocument& document, ModuleId moduleId, bool deleteInstances = false);
 		[[nodiscard]] bool ReplaceModuleAndDelete(CircuitDocument& document, ModuleId moduleId, ModuleId replacementModuleId);
@@ -70,6 +71,17 @@ namespace RedLogic
 			PortKey destinationPortKey, int attenuation, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] bool DeleteConnection(CircuitDocument& document, ModuleId moduleId, ConnectionId connectionId);
+		[[nodiscard]] ConnectionBundleCreationResult CreateConnectionBundle(
+			CircuitDocument& document, ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup,
+			NodeId destinationNodeId, PortGroupKey destinationPortGroup, std::vector<ConnectionId> members,
+			std::optional<std::string> displayLabel, bool collapsed, const ComponentRegistry& componentRegistry
+		);
+		[[nodiscard]] bool RemoveConnectionBundle(CircuitDocument& document, ConnectionBundleId bundleId);
+		[[nodiscard]] bool DeleteConnectionBundle(CircuitDocument& document, ConnectionBundleId bundleId);
+		[[nodiscard]] bool ChangeConnectionBundleLabel(
+			CircuitDocument& document, ConnectionBundleId bundleId, std::optional<std::string> displayLabel, bool coalesce = false
+		);
+		[[nodiscard]] bool ChangeConnectionBundleCollapsed(CircuitDocument& document, ConnectionBundleId bundleId, bool collapsed);
 		[[nodiscard]] EDocumentUpdateError ChangeComponentProperty(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
 			const ComponentRegistry& componentRegistry, bool coalesce = false
@@ -139,6 +151,7 @@ namespace RedLogic
 		void Record(std::string name, CircuitDocument before, const CircuitDocument& after, std::string coalescingKey = {});
 		[[nodiscard]] static std::string PropertyCoalescingKey(ModuleId moduleId, NodeId nodeId, std::string_view propertyKey);
 		[[nodiscard]] static std::string ConnectionCoalescingKey(ModuleId moduleId, ConnectionId connectionId);
+		[[nodiscard]] static std::string ConnectionBundleCoalescingKey(ConnectionBundleId bundleId, std::string_view field);
 		[[nodiscard]] static std::string MoveCoalescingKey(ModuleId moduleId);
 		[[nodiscard]] static std::string AnnotationCoalescingKey(AnnotationId annotationId);
 		[[nodiscard]] static std::string GroupCoalescingKey(GroupId groupId);

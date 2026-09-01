@@ -131,6 +131,7 @@ namespace RedLogic
 		std::vector<NodeId> NodeIdsScratch_;
 		std::vector<NodeId> RenderedNodeIdsScratch_;
 		std::vector<ConnectionId> ConnectionIdsScratch_;
+		std::vector<ConnectionBundleId> ConnectionBundleIdsScratch_;
 		std::vector<AnnotationId> AnnotationIdsScratch_;
 		std::vector<GroupId> GroupIdsScratch_;
 		std::vector<int> ModuleNodeIdsScratch_;

@@ -16,6 +16,7 @@ namespace RedLogic
 		NodeIds_.clear();
 		NodeContentIds_.clear();
 		ConnectionIds_.clear();
+		ConnectionBundleIds_.clear();
 		AnnotationIds_.clear();
 		GroupIds_.clear();
 		PortIds_.clear();
@@ -69,6 +70,19 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		ConnectionIds_.try_emplace(connectionId, editorId);
+
+		return editorId;
+	}
+
+	int EditorIdRegistry::ConnectionBundleIdFor(const ConnectionBundleId bundleId)
+	{
+		const auto iterator = ConnectionBundleIds_.find(bundleId);
+
+		if (iterator != ConnectionBundleIds_.end())
+			return iterator->second;
+
+		const int editorId = AllocateId();
+		ConnectionBundleIds_.try_emplace(bundleId, editorId);
 
 		return editorId;
 	}
@@ -155,6 +169,17 @@ namespace RedLogic
 		{
 			if (mappedEditorId == editorConnectionId)
 				return connectionId;
+		}
+
+		return std::nullopt;
+	}
+
+	std::optional<ConnectionBundleId> EditorIdRegistry::FindConnectionBundleId(const int editorConnectionId) const noexcept
+	{
+		for (const auto& [bundleId, mappedEditorId] : ConnectionBundleIds_)
+		{
+			if (mappedEditorId == editorConnectionId)
+				return bundleId;
 		}
 
 		return std::nullopt;

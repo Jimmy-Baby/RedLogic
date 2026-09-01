@@ -220,6 +220,51 @@ namespace RedLogic
 		bool operator==(const EditorGroupMetadata&) const = default;
 	};
 
+	struct ConnectionBundle
+	{
+		ConnectionBundleId Id;
+		ModuleId Module;
+		NodeId SourceNode;
+		PortGroupKey SourcePortGroup;
+		NodeId DestinationNode;
+		PortGroupKey DestinationPortGroup;
+		// Member order is lane order: member zero connects source lane zero to destination lane zero.
+		std::vector<ConnectionId> Members;
+		std::optional<std::string> DisplayLabel;
+		bool Collapsed = true;
+
+		bool operator==(const ConnectionBundle&) const = default;
+	};
+
+	enum class EConnectionBundleValidationError
+	{
+		None,
+		MissingModule,
+		MissingSourceNode,
+		MissingDestinationNode,
+		MissingSourcePortGroup,
+		MissingDestinationPortGroup,
+		SourcePortGroupIsNotOutput,
+		DestinationPortGroupIsNotInput,
+		WidthMismatch,
+		MemberCountMismatch,
+		MissingMember,
+		DuplicateMember,
+		MemberAlreadyBundled,
+		EndpointMismatch,
+		BundleIdsExhausted
+	};
+
+	[[nodiscard]] std::string_view ConnectionBundleValidationMessage(EConnectionBundleValidationError error) noexcept;
+
+	struct ConnectionBundleCreationResult
+	{
+		std::optional<ConnectionBundleId> Id;
+		EConnectionBundleValidationError Error = EConnectionBundleValidationError::None;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+	};
+
 	enum class EConnectionValidationError
 	{
 		None,
@@ -271,6 +316,7 @@ namespace RedLogic
 		using PositionTable = std::map<ModuleId, ModuleNodePositions>;
 		using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
 		using GroupTable = std::map<GroupId, EditorGroupMetadata>;
+		using ConnectionBundleTable = std::map<ConnectionBundleId, ConnectionBundle>;
 
 		struct PortGroupExpansion final
 		{
@@ -304,6 +350,12 @@ namespace RedLogic
 		[[nodiscard]] bool SetGroup(GroupId id, EditorGroupMetadata group);
 		[[nodiscard]] bool RemoveGroup(GroupId id);
 		[[nodiscard]] const GroupTable& Groups() const noexcept;
+		[[nodiscard]] bool AddConnectionBundle(ConnectionBundle bundle);
+		[[nodiscard]] const ConnectionBundle* FindConnectionBundle(ConnectionBundleId id) const noexcept;
+		[[nodiscard]] const ConnectionBundle* FindConnectionBundleContaining(ConnectionId connectionId) const noexcept;
+		[[nodiscard]] bool SetConnectionBundle(ConnectionBundle bundle);
+		[[nodiscard]] bool RemoveConnectionBundle(ConnectionBundleId id);
+		[[nodiscard]] const ConnectionBundleTable& ConnectionBundles() const noexcept;
 		bool operator==(const CircuitEditorMetadata&) const = default;
 
 	private:
@@ -311,6 +363,7 @@ namespace RedLogic
 		PortGroupExpansionTable PortGroupExpansions_;
 		AnnotationTable Annotations_;
 		GroupTable Groups_;
+		ConnectionBundleTable ConnectionBundles_;
 	};
 
 	class CircuitDocument final
@@ -362,6 +415,18 @@ namespace RedLogic
 		[[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
 		[[nodiscard]] bool SetPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
+		[[nodiscard]] EConnectionBundleValidationError ValidateConnectionBundle(const ConnectionBundle& bundle, const ComponentRegistry& componentRegistry) const noexcept;
+		[[nodiscard]] ConnectionBundleCreationResult CreateConnectionBundle(
+			ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId,
+			PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel,
+			bool collapsed, const ComponentRegistry& componentRegistry
+		);
+		[[nodiscard]] const ConnectionBundle* FindConnectionBundle(ConnectionBundleId bundleId) const noexcept;
+		[[nodiscard]] bool RemoveConnectionBundle(ConnectionBundleId bundleId);
+		[[nodiscard]] bool DeleteConnectionBundle(ConnectionBundleId bundleId);
+		[[nodiscard]] bool SetConnectionBundleLabel(ConnectionBundleId bundleId, std::optional<std::string> displayLabel);
+		[[nodiscard]] bool SetConnectionBundleCollapsed(ConnectionBundleId bundleId, bool collapsed);
+		[[nodiscard]] std::size_t PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
 		[[nodiscard]] std::optional<GroupId> CreateGroup(
 			ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,
@@ -391,6 +456,8 @@ namespace RedLogic
 		[[nodiscard]] bool SetModuleBoundaryDisplayName(ModuleId moduleId, NodeId nodeId, std::string displayName);
 		[[nodiscard]] bool SplitModuleBoundaryBinding(ModuleId moduleId, NodeId nodeId, float verticalSpacing);
 		void PrunePortGroupExpansionsForModuleInterface(ModuleId moduleId);
+		void PruneConnectionBundlesForMissingTopology();
+		void DissolveConnectionBundlesAffectedByModuleInterface(ModuleId moduleId);
 
 		std::string Name_;
 		DocumentFormatMetadata Format_;

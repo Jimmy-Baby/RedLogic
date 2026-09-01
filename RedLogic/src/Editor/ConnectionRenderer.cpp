@@ -105,6 +105,29 @@ namespace RedLogic
 		ImNodes::PopColorStyle();
 	}
 
+	void ConnectionRenderer::RenderCollapsedBundle(
+		const ConnectionBundle& bundle, const Connection& representative, EditorIdRegistry& editorIds, const bool affected
+	)
+	{
+		const EditorPortEndpoint source{ representative.SourceNodeId(), representative.SourcePortKey(), EEditorPortDirection::Output };
+		const EditorPortEndpoint destination{ representative.DestinationNodeId(), representative.DestinationPortKey(), EEditorPortDirection::Input };
+		const EditorColors& colors = EditorTheme::Colors();
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const ImVec4 baseColor = affected ? colors.Error : colors.Link;
+		const ImVec4 hoveredColor = affected ? colors.Error : colors.TextSecondary;
+		const float thickness = affected ? metrics.ActiveLinkWidth * 2.4F : metrics.ActiveLinkWidth * 1.8F;
+
+		ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(baseColor));
+		ImNodes::PushColorStyle(ImNodesCol_LinkHovered, EditorTheme::Color(hoveredColor));
+		ImNodes::PushColorStyle(ImNodesCol_LinkSelected, EditorTheme::Color(colors.SelectionActive));
+		ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, thickness);
+		ImNodes::Link(editorIds.ConnectionBundleIdFor(bundle.Id), editorIds.VisiblePortIdFor(source), editorIds.VisiblePortIdFor(destination));
+		ImNodes::PopStyleVar();
+		ImNodes::PopColorStyle();
+		ImNodes::PopColorStyle();
+		ImNodes::PopColorStyle();
+	}
+
 	void ConnectionRenderer::RenderOverlays(
 		const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* const simulator, const ImVec2& canvasMinimum,
 		const ImVec2& canvasMaximum

@@ -18,6 +18,7 @@ namespace RedLogic
 {
 	class CircuitGraph;
 	class Connection;
+	struct ConnectionBundle;
 	class EditorIdRegistry;
 	class Simulator;
 
@@ -29,6 +30,7 @@ namespace RedLogic
 		void Reset() noexcept;
 		// Scalar rendering remains an explicit seam so later bundles can compose existing connections.
 		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
+		void RenderCollapsedBundle(const ConnectionBundle& bundle, const Connection& representative, EditorIdRegistry& editorIds, bool affected);
 		void RenderOverlays(const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 		void PrunePresentationState(const CircuitGraph& graph);
 

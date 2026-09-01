@@ -17,6 +17,7 @@ bool EditorIdRegistryMappingTest()
 {
 	RedLogic::EditorIdRegistry registry;
 	const int connectionId = registry.ConnectionIdFor(RedLogic::ConnectionId(1));
+	const int connectionBundleId = registry.ConnectionBundleIdFor(RedLogic::ConnectionBundleId(1));
 	const int nodeId = registry.NodeIdFor(RedLogic::NodeId(1));
 	const int nodeContentId = registry.NodeContentIdFor(RedLogic::NodeId(1));
 	const RedLogic::EditorPortEndpoint input{ RedLogic::NodeId(1), RedLogic::PortKey("signal"), RedLogic::EEditorPortDirection::Input };
@@ -30,24 +31,26 @@ bool EditorIdRegistryMappingTest()
 	registry.SetPortFallback(input, inputGroup);
 	const int annotationId = registry.AnnotationIdFor(RedLogic::AnnotationId(1));
 	const int groupId = registry.GroupIdFor(RedLogic::GroupId(1));
-	const std::set editorIds{ connectionId, nodeId, nodeContentId, inputId, outputId, inputGroupId, outputGroupId, annotationId, groupId };
+	const std::set editorIds{ connectionId, connectionBundleId, nodeId, nodeContentId, inputId, outputId, inputGroupId, outputGroupId, annotationId, groupId };
 
-	const bool mappingsValid = editorIds.size() == 9 &&
+	const bool mappingsValid = editorIds.size() == 10 &&
 		registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId &&
 		registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId && registry.FindNodeId(nodeId) == RedLogic::NodeId(1) &&
 		registry.PortGroupIdFor(inputGroup) == inputGroupId && registry.PortGroupIdFor(outputGroup) == outputGroupId && registry.VisiblePortIdFor(input) == inputGroupId &&
 		registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1) && registry.FindAnnotationId(annotationId) == RedLogic::AnnotationId(1) &&
+		registry.FindConnectionBundleId(connectionBundleId) == RedLogic::ConnectionBundleId(1) &&
 		registry.FindGroupId(groupId) == RedLogic::GroupId(1) && registry.FindPortEndpoint(inputId) == input &&
 		registry.FindPortEndpoint(outputId) == output && registry.FindPortGroupEndpoint(inputGroupId) == inputGroup &&
 		registry.FindPortGroupEndpoint(outputGroupId) == outputGroup && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value() &&
-		!registry.FindAnnotationId(9999).has_value() && !registry.FindGroupId(9999).has_value() && !registry.FindPortEndpoint(9999).has_value();
+		!registry.FindConnectionBundleId(9999).has_value() && !registry.FindAnnotationId(9999).has_value() && !registry.FindGroupId(9999).has_value() &&
+		!registry.FindPortEndpoint(9999).has_value();
 	registry.BeginFrame();
 	const bool fallbackCleared = registry.VisiblePortIdFor(input) == inputId;
 
 	registry.Reset();
 
 	return mappingsValid && fallbackCleared && !registry.ContainsNode(RedLogic::NodeId(1)) && !registry.FindNodeId(nodeId).has_value() && !registry.FindConnectionId(connectionId).has_value() &&
-		!registry.FindPortEndpoint(inputId).has_value() && !registry.FindPortGroupEndpoint(inputGroupId).has_value();
+		!registry.FindConnectionBundleId(connectionBundleId).has_value() && !registry.FindPortEndpoint(inputId).has_value() && !registry.FindPortGroupEndpoint(inputGroupId).has_value();
 }
 
 bool StartupCircuitDocumentTest()

@@ -145,7 +145,8 @@ namespace
 		if (!expanded)
 		{
 			ImGui::Separator();
-			ImGui::TextDisabled("Scalar links share this bus anchor until connection bundles are supported.");
+			ImGui::TextDisabled("Drag this grouped pin to a same-width compatible bus.");
+			ImGui::TextDisabled("Expand to connect or edit individual scalar lanes.");
 		}
 
 		ImGui::EndTooltip();

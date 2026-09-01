@@ -70,6 +70,10 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId moduleId, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId,
 			PortKey destinationPortKey, int attenuation, const ComponentRegistry& componentRegistry
 		);
+		[[nodiscard]] BusConnectionCreationResult CreateBusConnection(
+			CircuitDocument& document, ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup,
+			NodeId destinationNodeId, PortGroupKey destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry
+		);
 		[[nodiscard]] bool DeleteConnection(CircuitDocument& document, ModuleId moduleId, ConnectionId connectionId);
 		[[nodiscard]] ConnectionBundleCreationResult CreateConnectionBundle(
 			CircuitDocument& document, ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup,

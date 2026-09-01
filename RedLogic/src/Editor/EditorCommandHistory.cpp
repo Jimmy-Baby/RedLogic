@@ -175,11 +175,11 @@ namespace RedLogic
 		CircuitDocument before = document;
 		bool changed = false;
 
-		for (const ConnectionId connectionId : connectionIds)
-			changed |= document.RemoveConnection(moduleId, connectionId);
-
 		for (const ConnectionBundleId bundleId : connectionBundleIds)
 			changed |= document.DeleteConnectionBundle(bundleId);
+
+		for (const ConnectionId connectionId : connectionIds)
+			changed |= document.RemoveConnection(moduleId, connectionId);
 
 		for (const NodeId nodeId : nodeIds)
 			changed |= document.RemoveNode(moduleId, nodeId);
@@ -235,6 +235,22 @@ namespace RedLogic
 
 		if (result.Succeeded())
 			Record("Create connection", std::move(before), document);
+
+		return result;
+	}
+
+	BusConnectionCreationResult EditorCommandHistory::CreateBusConnection(
+		CircuitDocument& document, const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup,
+		const NodeId destinationNodeId, PortGroupKey destinationPortGroup, const int attenuation,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		const BusConnectionCreationResult result = document.CreateBusConnection(
+			moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup), attenuation, componentRegistry);
+
+		if (result.Succeeded())
+			Record("Create bus connection", std::move(before), document);
 
 		return result;
 	}

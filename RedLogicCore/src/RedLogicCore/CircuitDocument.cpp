@@ -776,6 +776,56 @@ namespace RedLogic
 		return Id.has_value() && Error == EConnectionValidationError::None;
 	}
 
+	bool BusConnectionValidationResult::Succeeded() const noexcept
+	{
+		return Error == EBusConnectionValidationError::None;
+	}
+
+	std::string BusConnectionValidationMessage(const BusConnectionValidationResult& result)
+	{
+		if (result.Error == EBusConnectionValidationError::LaneValidationFailed)
+		{
+			const std::string lane = result.Lane.has_value() ? std::to_string(*result.Lane) : std::string("unknown");
+
+			return "Lane " + lane + ": " + std::string(ConnectionValidationMessage(result.LaneError));
+		}
+
+		switch (result.Error)
+		{
+			case EBusConnectionValidationError::None:
+				return "Bus connection created";
+			case EBusConnectionValidationError::MissingModule:
+				return "Circuit module does not exist";
+			case EBusConnectionValidationError::MissingSourceNode:
+				return "Bus source node does not exist";
+			case EBusConnectionValidationError::MissingDestinationNode:
+				return "Bus destination node does not exist";
+			case EBusConnectionValidationError::MissingSourcePortGroup:
+				return "Bus source port group does not exist";
+			case EBusConnectionValidationError::MissingDestinationPortGroup:
+				return "Bus destination port group does not exist";
+			case EBusConnectionValidationError::SourcePortGroupIsNotOutput:
+				return "Bus connections must start at a grouped output";
+			case EBusConnectionValidationError::DestinationPortGroupIsNotInput:
+				return "Bus connections must end at a grouped input";
+			case EBusConnectionValidationError::WidthMismatch:
+				return "Bus widths do not match";
+			case EBusConnectionValidationError::ConnectionIdsExhausted:
+				return "Not enough scalar connection IDs remain for every bus lane";
+			case EBusConnectionValidationError::ConnectionBundleIdsExhausted:
+				return "Connection bundle ID space is exhausted";
+			case EBusConnectionValidationError::LaneValidationFailed:
+				break;
+		}
+
+		return "Bus connection is invalid";
+	}
+
+	bool BusConnectionCreationResult::Succeeded() const noexcept
+	{
+		return BundleId.has_value() && !Connections.empty() && Validation.Succeeded();
+	}
+
 	std::string_view DocumentUpdateMessage(const EDocumentUpdateError error) noexcept
 	{
 		switch (error)
@@ -1709,6 +1759,116 @@ namespace RedLogic
 		Dirty_ = true;
 
 		return { connectionId, EConnectionValidationError::None };
+	}
+
+	BusConnectionValidationResult CircuitDocument::ValidateBusConnection(
+		const ModuleId moduleId, const NodeId sourceNodeId, const PortGroupKey& sourcePortGroup,
+		const NodeId destinationNodeId, const PortGroupKey& destinationPortGroup, const int attenuation,
+		const ComponentRegistry& componentRegistry
+	) const noexcept
+	{
+		const ModuleDefinition* const module = FindModule(moduleId);
+
+		if (module == nullptr)
+			return { EBusConnectionValidationError::MissingModule };
+
+		const ComponentInstance* const sourceNode = module->Graph.FindNode(sourceNodeId);
+
+		if (sourceNode == nullptr)
+			return { EBusConnectionValidationError::MissingSourceNode };
+
+		const ComponentInstance* const destinationNode = module->Graph.FindNode(destinationNodeId);
+
+		if (destinationNode == nullptr)
+			return { EBusConnectionValidationError::MissingDestinationNode };
+
+		const ResolvedPortGroup sourceGroup = ResolvePortGroup(*this, *module, *sourceNode, sourcePortGroup, componentRegistry);
+
+		if (sourceGroup.Definition == nullptr)
+			return { EBusConnectionValidationError::MissingSourcePortGroup };
+
+		const ResolvedPortGroup destinationGroup = ResolvePortGroup(*this, *module, *destinationNode, destinationPortGroup, componentRegistry);
+
+		if (destinationGroup.Definition == nullptr)
+			return { EBusConnectionValidationError::MissingDestinationPortGroup };
+
+		if (sourceGroup.Direction != EPortDirection::Output)
+			return { EBusConnectionValidationError::SourcePortGroupIsNotOutput };
+
+		if (destinationGroup.Direction != EPortDirection::Input)
+			return { EBusConnectionValidationError::DestinationPortGroupIsNotInput };
+
+		const std::size_t width = sourceGroup.Definition->Lanes.size();
+
+		if (width != destinationGroup.Definition->Lanes.size())
+			return { EBusConnectionValidationError::WidthMismatch };
+
+		for (std::size_t lane = 0; lane < width; ++lane)
+		{
+			const EConnectionValidationError laneError = ValidateConnection(
+				moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId,
+				destinationGroup.Definition->Lanes[lane], attenuation, componentRegistry);
+
+			if (laneError != EConnectionValidationError::None)
+				return { EBusConnectionValidationError::LaneValidationFailed, lane, laneError };
+		}
+
+		const std::uint64_t remainingAfterNext = std::numeric_limits<std::uint64_t>::max() - NextConnectionIdValue_;
+
+		if (ConnectionIdsExhausted_ || width - 1 > remainingAfterNext)
+			return { EBusConnectionValidationError::ConnectionIdsExhausted };
+
+		const std::optional<ConnectionBundleId> bundleId = NextAvailableEditorId<ConnectionBundleId>(EditorMetadata_.ConnectionBundles());
+
+		if (!bundleId.has_value())
+			return { EBusConnectionValidationError::ConnectionBundleIdsExhausted };
+
+		return {};
+	}
+
+	BusConnectionCreationResult CircuitDocument::CreateBusConnection(
+		const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup,
+		const NodeId destinationNodeId, PortGroupKey destinationPortGroup, const int attenuation,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		const BusConnectionValidationResult validation = ValidateBusConnection(
+			moduleId, sourceNodeId, sourcePortGroup, destinationNodeId, destinationPortGroup, attenuation, componentRegistry);
+
+		if (!validation.Succeeded())
+			return { std::nullopt, {}, validation };
+
+		const ModuleDefinition* const module = FindModule(moduleId);
+		const ComponentInstance* const sourceNode = module->Graph.FindNode(sourceNodeId);
+		const ComponentInstance* const destinationNode = module->Graph.FindNode(destinationNodeId);
+		const ResolvedPortGroup sourceGroup = ResolvePortGroup(*this, *module, *sourceNode, sourcePortGroup, componentRegistry);
+		const ResolvedPortGroup destinationGroup = ResolvePortGroup(*this, *module, *destinationNode, destinationPortGroup, componentRegistry);
+		CircuitDocument changed = *this;
+		std::vector<ConnectionId> connections;
+		connections.reserve(sourceGroup.Definition->Lanes.size());
+
+		for (std::size_t lane = 0; lane < sourceGroup.Definition->Lanes.size(); ++lane)
+		{
+			const ConnectionCreationResult connection = changed.CreateConnection(
+				moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId,
+				destinationGroup.Definition->Lanes[lane], attenuation, componentRegistry);
+
+			if (!connection.Succeeded())
+				return { std::nullopt, {}, { EBusConnectionValidationError::LaneValidationFailed, lane, connection.Error } };
+
+			connections.push_back(*connection.Id);
+		}
+
+		const ConnectionBundleCreationResult bundle = changed.CreateConnectionBundle(
+			moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup),
+			connections, std::nullopt, true, componentRegistry);
+
+		if (!bundle.Succeeded())
+			throw std::logic_error("Validated bus connection bundle could not be added");
+
+		*this = std::move(changed);
+
+		return { bundle.Id, std::move(connections), {} };
 	}
 
 	bool CircuitDocument::AddConnection(const ModuleId moduleId, Connection connection)

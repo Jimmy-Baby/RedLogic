@@ -55,6 +55,12 @@ bool ConnectionBundleMemberCountMismatchTest();
 bool ConnectionBundleDissolvesAfterScalarDeletionTest();
 bool ConnectionBundleCommandHistoryTest();
 bool ConnectionBundlePersistenceRoundTripTest();
+bool BusConnectionAtomicCreationTest();
+bool BusConnectionValidationAndAtomicityTest();
+bool BusConnectionLaneMultiplicityAndDuplicateTest();
+bool BusConnectionFanOutAndIdAvailabilityTest();
+bool BusConnectionDynamicModuleInstanceTest();
+bool BusConnectionDeleteDissolveHistoryTest();
 bool PortGroupValidDefinitionTest();
 bool PortGroupDuplicateMembershipTest();
 bool PortGroupMissingLaneTest();
@@ -249,6 +255,12 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Connection bundle dissolution after scalar deletion", ConnectionBundleDissolvesAfterScalarDeletionTest },
 		TestHarness::TestCase{ "Connection bundle command undo and redo", ConnectionBundleCommandHistoryTest },
 		TestHarness::TestCase{ "Connection bundle version 3 round trip", ConnectionBundlePersistenceRoundTripTest },
+		TestHarness::TestCase{ "Atomic ordered 8-lane bus connection", BusConnectionAtomicCreationTest },
+		TestHarness::TestCase{ "Bus connection validation and rejection atomicity", BusConnectionValidationAndAtomicityTest },
+		TestHarness::TestCase{ "Bus connection lane multiplicity and duplicate validation", BusConnectionLaneMultiplicityAndDuplicateTest },
+		TestHarness::TestCase{ "Bus connection fan-out and ID availability", BusConnectionFanOutAndIdAvailabilityTest },
+		TestHarness::TestCase{ "Bus connection dynamic module-instance definitions", BusConnectionDynamicModuleInstanceTest },
+		TestHarness::TestCase{ "Bus connection delete, dissolve, undo, and redo", BusConnectionDeleteDissolveHistoryTest },
 		TestHarness::TestCase{ "Valid component port groups", PortGroupValidDefinitionTest },
 		TestHarness::TestCase{ "Port group duplicate membership", PortGroupDuplicateMembershipTest },
 		TestHarness::TestCase{ "Port group missing lanes", PortGroupMissingLaneTest },

@@ -294,6 +294,42 @@ namespace RedLogic
 		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
+	enum class EBusConnectionValidationError
+	{
+		None,
+		MissingModule,
+		MissingSourceNode,
+		MissingDestinationNode,
+		MissingSourcePortGroup,
+		MissingDestinationPortGroup,
+		SourcePortGroupIsNotOutput,
+		DestinationPortGroupIsNotInput,
+		WidthMismatch,
+		LaneValidationFailed,
+		ConnectionIdsExhausted,
+		ConnectionBundleIdsExhausted
+	};
+
+	struct BusConnectionValidationResult
+	{
+		EBusConnectionValidationError Error = EBusConnectionValidationError::None;
+		std::optional<std::size_t> Lane;
+		EConnectionValidationError LaneError = EConnectionValidationError::None;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+	};
+
+	[[nodiscard]] std::string BusConnectionValidationMessage(const BusConnectionValidationResult& result);
+
+	struct BusConnectionCreationResult
+	{
+		std::optional<ConnectionBundleId> BundleId;
+		std::vector<ConnectionId> Connections;
+		BusConnectionValidationResult Validation;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+	};
+
 	enum class EDocumentUpdateError
 	{
 		None,
@@ -404,6 +440,14 @@ namespace RedLogic
 		[[nodiscard]] ConnectionCreationResult CreateConnection(
 			ModuleId moduleId, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey,
 			int attenuation, const ComponentRegistry& componentRegistry
+		);
+		[[nodiscard]] BusConnectionValidationResult ValidateBusConnection(
+			ModuleId moduleId, NodeId sourceNodeId, const PortGroupKey& sourcePortGroup, NodeId destinationNodeId,
+			const PortGroupKey& destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry
+		) const noexcept;
+		[[nodiscard]] BusConnectionCreationResult CreateBusConnection(
+			ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId,
+			PortGroupKey destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
 		[[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);

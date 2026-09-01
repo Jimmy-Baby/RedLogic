@@ -74,7 +74,12 @@ namespace RedLogic
 			CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
 			const EditorIdRegistry& editorIds
 		);
+		void UpdateConnectionPreview(
+			const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds
+		);
+		void RenderConnectionBundleContextMenu(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void ShowConnectionError(std::string_view reason);
+		void ShowConnectionSuccess(std::string_view message);
 		void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
 		void RenderCreationMenu(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		void CreateTextAnnotation(CircuitDocument& document, EditorCommandHistory& commandHistory, NodePosition position);
@@ -118,9 +123,12 @@ namespace RedLogic
 		std::optional<AnnotationId> PendingAnnotationCollapse_;
 		std::optional<GroupId> PendingGroupCollapse_;
 		std::optional<PendingModuleCreation> PendingModuleCreation_;
+		std::optional<ConnectionBundleId> PendingConnectionBundleContext_;
 		std::string ConnectionFeedback_;
 		std::string ModuleCreationError_;
 		double ConnectionFeedbackExpiresAt_ = 0.0;
+		std::uint32_t ConnectionPreviewColor_ = 0;
+		bool ConnectionPreviewActive_ = false;
 		bool ConnectionFeedbackIsError_ = false;
 		ModuleId ActiveModuleId_;
 		NodeRenderer NodeRenderer_;

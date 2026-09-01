@@ -129,7 +129,11 @@ namespace RedLogic
 		PendingAnnotationCollapse_.reset();
 		PendingGroupCollapse_.reset();
 		PendingModuleCreation_.reset();
+		PendingConnectionBundleContext_.reset();
+		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
+		ConnectionPreviewColor_ = 0;
+		ConnectionPreviewActive_ = false;
 		CreateModuleRequested_ = false;
 		CreateTextAnnotationRequested_ = false;
 		GroupSelectionRequested_ = false;
@@ -184,6 +188,11 @@ namespace RedLogic
 		FrameRootOnNextRender_ = false;
 
 		editorIds.BeginFrame();
+		const bool colorConnectionPreview = ConnectionPreviewColor_ != 0;
+
+		if (colorConnectionPreview)
+			ImNodes::PushColorStyle(ImNodesCol_Link, ConnectionPreviewColor_);
+
 		ImNodes::BeginNodeEditor();
 		ModuleNodeIdsScratch_.clear();
 		RenderedNodeIdsScratch_.clear();
@@ -281,6 +290,10 @@ namespace RedLogic
 
 		ImNodes::MiniMap(0.16F, ImNodesMiniMapLocation_BottomRight);
 		ImNodes::EndNodeEditor();
+
+		if (colorConnectionPreview)
+			ImNodes::PopColorStyle();
+
 		ForcePositionReload_ = false;
 
 		HandleOrganizationInteractions(document, commandHistory, editorIds, size);
@@ -361,7 +374,9 @@ namespace RedLogic
 
 		NodeRenderer_.RenderSelectionBorders(canvasMinimum, canvasMaximum, editorIds);
 
+		UpdateConnectionPreview(document, componentRegistry, editorIds);
 		HandleConnectionInteraction(document, componentRegistry, commandHistory, editorIds);
+		RenderConnectionBundleContextMenu(document, commandHistory, editorIds);
 		const ComponentDefinition* droppedDefinition = nullptr;
 		std::optional<ComponentDefinition> droppedModuleDefinition;
 		std::optional<ModuleId> droppedModuleId;
@@ -901,13 +916,41 @@ namespace RedLogic
 		if (!ImNodes::IsLinkCreated(&startedEditorPortId, &endedEditorPortId))
 			return;
 
+		const std::optional<EditorPortGroupEndpoint> startedGroup = editorIds.FindPortGroupEndpoint(startedEditorPortId);
+		const std::optional<EditorPortGroupEndpoint> endedGroup = editorIds.FindPortGroupEndpoint(endedEditorPortId);
+
+		if (startedGroup.has_value() && endedGroup.has_value())
+		{
+			const EditorPortGroupEndpoint* source = &*startedGroup;
+			const EditorPortGroupEndpoint* destination = &*endedGroup;
+
+			if (source->Direction == EEditorPortDirection::Input && destination->Direction == EEditorPortDirection::Output)
+				std::swap(source, destination);
+
+			const BusConnectionCreationResult result = commandHistory.CreateBusConnection(
+				document, ActiveModuleId_, source->Node, source->Group, destination->Node, destination->Group, 0, componentRegistry);
+
+			if (!result.Succeeded())
+				ShowConnectionError(BusConnectionValidationMessage(result.Validation));
+			else
+				ShowConnectionSuccess("Bus connection created");
+
+			return;
+		}
+
+		if (startedGroup.has_value() || endedGroup.has_value())
+		{
+			ShowConnectionError("Expand the bus and choose an explicit scalar lane");
+
+			return;
+		}
+
 		const std::optional<EditorPortEndpoint> startedEndpoint = editorIds.FindPortEndpoint(startedEditorPortId);
 		const std::optional<EditorPortEndpoint> endedEndpoint = editorIds.FindPortEndpoint(endedEditorPortId);
 
 		if (!startedEndpoint.has_value() || !endedEndpoint.has_value())
 		{
-			const bool busPinUsed = editorIds.FindPortGroupEndpoint(startedEditorPortId).has_value() || editorIds.FindPortGroupEndpoint(endedEditorPortId).has_value();
-			ShowConnectionError(busPinUsed ? "Bus links are unavailable; expand the group to connect scalar lanes" : "Port no longer exists");
+			ShowConnectionError("Port no longer exists");
 
 			return;
 		}
@@ -925,11 +968,146 @@ namespace RedLogic
 			ShowConnectionError(ConnectionValidationMessage(result.Error));
 	}
 
+	void NodeCanvas::UpdateConnectionPreview(
+		const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds
+	)
+	{
+		int activeEditorPortId = 0;
+		int hoveredEditorPortId = 0;
+		const bool active = ImNodes::IsAnyAttributeActive(&activeEditorPortId);
+		const bool hovered = ImNodes::IsPinHovered(&hoveredEditorPortId);
+		const std::optional<EditorPortGroupEndpoint> activeGroup = active ? editorIds.FindPortGroupEndpoint(activeEditorPortId) : std::nullopt;
+		const std::optional<EditorPortGroupEndpoint> hoveredGroup = hovered ? editorIds.FindPortGroupEndpoint(hoveredEditorPortId) : std::nullopt;
+		const std::optional<EditorPortEndpoint> activeScalar = active ? editorIds.FindPortEndpoint(activeEditorPortId) : std::nullopt;
+		const std::optional<EditorPortEndpoint> hoveredScalar = hovered ? editorIds.FindPortEndpoint(hoveredEditorPortId) : std::nullopt;
+
+		if (!activeGroup.has_value() && !(activeScalar.has_value() && hoveredGroup.has_value()))
+		{
+			if (ConnectionPreviewActive_)
+				ConnectionFeedback_.clear();
+
+			ConnectionPreviewColor_ = 0;
+			ConnectionPreviewActive_ = false;
+
+			return;
+		}
+
+		ConnectionPreviewActive_ = true;
+		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+
+		if ((activeGroup.has_value() && hoveredScalar.has_value()) || (activeScalar.has_value() && hoveredGroup.has_value()))
+		{
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Warning);
+			ConnectionFeedback_ = "Expand the bus and choose an explicit scalar lane";
+			ConnectionFeedbackIsError_ = true;
+
+			return;
+		}
+
+		if (!hoveredGroup.has_value())
+		{
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().SelectionActive);
+			ConnectionFeedback_ = "Bus link: choose a grouped target";
+			ConnectionFeedbackIsError_ = false;
+
+			return;
+		}
+
+		const EditorPortGroupEndpoint* source = &*activeGroup;
+		const EditorPortGroupEndpoint* destination = &*hoveredGroup;
+
+		if (source->Direction == EEditorPortDirection::Input && destination->Direction == EEditorPortDirection::Output)
+			std::swap(source, destination);
+
+		const BusConnectionValidationResult validation = document.ValidateBusConnection(
+			ActiveModuleId_, source->Node, source->Group, destination->Node, destination->Group, 0, componentRegistry);
+		const bool directionMismatch = validation.Error == EBusConnectionValidationError::SourcePortGroupIsNotOutput ||
+			validation.Error == EBusConnectionValidationError::DestinationPortGroupIsNotInput;
+		const bool occupiedLane = validation.Error == EBusConnectionValidationError::LaneValidationFailed &&
+			validation.LaneError == EConnectionValidationError::InputAlreadyConnected;
+		const bool incompatibleSignalKind = validation.Error == EBusConnectionValidationError::LaneValidationFailed &&
+			validation.LaneError == EConnectionValidationError::IncompatibleSignalKinds;
+
+		if (validation.Succeeded())
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Success);
+		else if (validation.Error == EBusConnectionValidationError::WidthMismatch)
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Warning);
+		else if (directionMismatch)
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Error);
+		else if (occupiedLane)
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().SelectionActive);
+		else if (incompatibleSignalKind)
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().SignalHigh);
+		else
+			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Error);
+
+		ConnectionFeedback_ = validation.Succeeded() ? "Valid bus target" : BusConnectionValidationMessage(validation);
+		ConnectionFeedbackIsError_ = !validation.Succeeded();
+	}
+
+	void NodeCanvas::RenderConnectionBundleContextMenu(
+		CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+	)
+	{
+		int hoveredEditorConnectionId = 0;
+		const ImGuiIO& io = ImGui::GetIO();
+		const float thresholdSquared = io.MouseDragThreshold * io.MouseDragThreshold;
+		const bool contextClick = ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= thresholdSquared;
+
+		if (contextClick && ImNodes::IsLinkHovered(&hoveredEditorConnectionId))
+		{
+			PendingConnectionBundleContext_ = editorIds.FindConnectionBundleId(hoveredEditorConnectionId);
+
+			if (PendingConnectionBundleContext_.has_value())
+				ImGui::OpenPopup("ConnectionBundleContextMenu");
+		}
+
+		if (!ImGui::BeginPopup("ConnectionBundleContextMenu"))
+			return;
+
+		const ConnectionBundle* const bundle = PendingConnectionBundleContext_.has_value() ?
+			document.FindConnectionBundle(*PendingConnectionBundleContext_) : nullptr;
+
+		if (bundle == nullptr)
+		{
+			ImGui::CloseCurrentPopup();
+			ImGui::EndPopup();
+
+			return;
+		}
+
+		ImGui::Text("%zu-lane bus link", bundle->Members.size());
+		ImGui::Separator();
+		const ConnectionBundleId bundleId = bundle->Id;
+
+		if (ImGui::MenuItem("Dissolve bundle"))
+		{
+			static_cast<void>(commandHistory.RemoveConnectionBundle(document, bundleId));
+			ShowConnectionSuccess("Bundle dissolved; scalar lane connections retained");
+			PendingConnectionBundleContext_.reset();
+		}
+		else if (ImGui::MenuItem("Delete bus link"))
+		{
+			static_cast<void>(commandHistory.DeleteConnectionBundle(document, bundleId));
+			ShowConnectionSuccess("Bus connection deleted");
+			PendingConnectionBundleContext_.reset();
+		}
+
+		ImGui::EndPopup();
+	}
+
 	void NodeCanvas::ShowConnectionError(const std::string_view reason)
 	{
 		ConnectionFeedback_ = "Connection rejected: ";
 		ConnectionFeedback_.append(reason);
 		ConnectionFeedbackIsError_ = true;
+		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+	}
+
+	void NodeCanvas::ShowConnectionSuccess(const std::string_view message)
+	{
+		ConnectionFeedback_ = message;
+		ConnectionFeedbackIsError_ = false;
 		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
 	}
 

@@ -468,6 +468,21 @@ namespace RedLogic
 		return Changed && Error == EModuleInterfaceEditError::None;
 	}
 
+	bool ModulePortRemovalAnalysis::Succeeded() const noexcept
+	{
+		return Definition.has_value() && BoundaryNode.has_value() && Error == EModuleInterfaceEditError::None;
+	}
+
+	std::size_t ModulePortRemovalAnalysis::ExternalConnectionCount() const noexcept
+	{
+		std::size_t count = 0;
+
+		for (const ModulePortRemovalInstanceImpact& instance : Instances)
+			count += instance.ExternalConnections.size();
+
+		return count;
+	}
+
 	std::string ModuleAuthoring::SuggestEmptyModuleName(const CircuitDocument& document)
 	{
 		return UniqueModuleName(document);
@@ -837,6 +852,129 @@ namespace RedLogic
 		ModuleInterfaceEditResult result = InterfaceEditSuccess();
 		result.Port = portKey;
 		result.BoundaryNode = boundaryNode;
+
+		return result;
+	}
+
+	ModulePortRemovalAnalysis ModuleAuthoring::AnalyzeScalarPortRemoval(
+		const CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey
+	)
+	{
+		ModulePortRemovalAnalysis result;
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+		{
+			result.Error = EModuleInterfaceEditError::MissingModule;
+			result.Explanation = "The active module no longer exists.";
+
+			return result;
+		}
+
+		const ModulePortDefinition* const port = module->Interface.FindPort(portKey);
+
+		if (port == nullptr)
+		{
+			result.Error = EModuleInterfaceEditError::MissingPort;
+			result.Explanation = "The module port no longer exists.";
+
+			return result;
+		}
+
+		result.Definition = *port;
+		const bool input = port->Direction == EModulePortDirection::Input;
+		const ComponentTypeId expectedBoundaryType(input ? "redlogic.module-input" : "redlogic.module-output");
+		const ComponentInstance* boundary = nullptr;
+
+		for (const auto& [nodeId, node] : module->Graph.Nodes())
+		{
+			const bool containsPort = node.BoundaryBinding().has_value() &&
+				std::ranges::find(node.BoundaryBinding()->PortKeys, portKey) != node.BoundaryBinding()->PortKeys.end();
+
+			if (!containsPort)
+				continue;
+
+			if (boundary != nullptr || node.TypeId() != expectedBoundaryType)
+			{
+				result.Error = EModuleInterfaceEditError::TransformationFailed;
+				result.Explanation = "The port has an invalid or duplicate module boundary binding.";
+
+				return result;
+			}
+
+			boundary = &node;
+			result.BoundaryNode = nodeId;
+		}
+
+		if (boundary == nullptr)
+		{
+			result.Error = EModuleInterfaceEditError::TransformationFailed;
+			result.Explanation = "The port has no module boundary binding.";
+
+			return result;
+		}
+
+		const bool singleLane = boundary->BoundaryBinding()->PortKeys.size() == 1;
+		result.BoundaryNodeRemoved = singleLane;
+		const PortKey boundaryEndpoint = singleLane ? PortKey(input ? "output" : "input") : portKey;
+
+		for (const auto& [connectionId, connection] : module->Graph.Connections())
+		{
+			const bool attached = input ? connection.SourceNodeId() == *result.BoundaryNode && connection.SourcePortKey() == boundaryEndpoint
+			                            : connection.DestinationNodeId() == *result.BoundaryNode && connection.DestinationPortKey() == boundaryEndpoint;
+
+			if (attached)
+				result.InternalConnections.push_back(connectionId);
+		}
+
+		std::set<ModuleId> nestedLocations;
+
+		for (const ModuleInstanceLocation& instance : document.ModuleInstances(moduleId))
+		{
+			ModulePortRemovalInstanceImpact impact;
+			impact.Instance = instance;
+			const ModuleDefinition* const owner = document.FindModule(instance.OwnerModule);
+
+			if (owner != nullptr)
+			{
+				for (const auto& [connectionId, connection] : owner->Graph.Connections())
+				{
+					const bool attached = input ? connection.DestinationNodeId() == instance.InstanceNode && connection.DestinationPortKey() == portKey
+					                            : connection.SourceNodeId() == instance.InstanceNode && connection.SourcePortKey() == portKey;
+
+					if (attached)
+						impact.ExternalConnections.push_back(connectionId);
+				}
+			}
+
+			if (instance.OwnerModule != document.RootModuleId())
+				nestedLocations.insert(instance.OwnerModule);
+
+			result.Instances.push_back(std::move(impact));
+		}
+
+		result.NestedLocations.assign(nestedLocations.begin(), nestedLocations.end());
+		result.Explanation = "Removal deletes only the selected scalar lane and its attached connections.";
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::RemoveScalarPort(CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey)
+	{
+		const ModulePortRemovalAnalysis analysis = AnalyzeScalarPortRemoval(document, moduleId, portKey);
+
+		if (!analysis.Succeeded())
+			return InterfaceEditFailure(analysis.Error, analysis.Explanation);
+
+		CircuitDocument candidate = document;
+
+		if (!candidate.RemoveModulePortAndConnections(moduleId, portKey))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The module port and its connections could not be removed safely.");
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.Port = portKey;
+		result.BoundaryNode = analysis.BoundaryNode;
 
 		return result;
 	}

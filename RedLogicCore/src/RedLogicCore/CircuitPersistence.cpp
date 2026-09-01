@@ -1395,7 +1395,7 @@ namespace RedLogic
 
 		const DocumentLoadResult validation = LoadRedLogicDocument(temporaryPath, componentRegistry);
 
-		if (!validation.Succeeded() || !validation.Document->HasSameContents(document))
+		if (!validation.Succeeded() || !validation.Document->HasSamePersistedContents(document))
 		{
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
 			const std::string validationMessage = validation.Errors.empty() ? "Temporary file contents differ from the document" : validation.Errors.front().ToString();

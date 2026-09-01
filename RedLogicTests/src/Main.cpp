@@ -106,6 +106,11 @@ bool ModuleInterfaceScalarPortAdditionTest();
 bool ModuleInterfaceLiveRefreshAndPreservationTest();
 bool ModuleInterfaceCommandHistoryTest();
 bool ModuleInterfaceSaveReopenTest();
+bool ModulePortRemovalUnconnectedTest();
+bool ModulePortRemovalConnectedInstancesTest();
+bool ModulePortRemovalMultiBoundaryHistoryTest();
+bool ModulePortRemovalCancelTest();
+bool ModulePortRemovalPersistenceRuntimeTest();
 bool SimulationImmediatePropagationTest();
 bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
@@ -268,6 +273,11 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module interface live refresh and connection preservation", ModuleInterfaceLiveRefreshAndPreservationTest },
 		TestHarness::TestCase{ "Module interface undo, redo, and save boundary", ModuleInterfaceCommandHistoryTest },
 		TestHarness::TestCase{ "Module interface save and reopen", ModuleInterfaceSaveReopenTest },
+		TestHarness::TestCase{ "Unconnected module port removal", ModulePortRemovalUnconnectedTest },
+		TestHarness::TestCase{ "Connected module input and output removal across instances", ModulePortRemovalConnectedInstancesTest },
+		TestHarness::TestCase{ "Multi-port boundary removal undo and redo", ModulePortRemovalMultiBoundaryHistoryTest },
+		TestHarness::TestCase{ "Module port removal cancellation", ModulePortRemovalCancelTest },
+		TestHarness::TestCase{ "Module port removal persistence and runtime lookup", ModulePortRemovalPersistenceRuntimeTest },
 		TestHarness::TestCase{ "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
 		TestHarness::TestCase{ "Built-in probe transition timing", SimulationBuiltInProbeTransitionTimingTest },
 		TestHarness::TestCase{ "Built-in probe bounded strength history", SimulationBuiltInProbeBoundedStrengthHistoryTest },

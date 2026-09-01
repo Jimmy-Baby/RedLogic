@@ -118,6 +118,28 @@ namespace RedLogic
 		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
+	struct ModulePortRemovalInstanceImpact final
+	{
+		ModuleInstanceLocation Instance;
+		std::vector<ConnectionId> ExternalConnections;
+	};
+
+	struct ModulePortRemovalAnalysis final
+	{
+		std::optional<ModulePortDefinition> Definition;
+		std::optional<NodeId> BoundaryNode;
+		bool BoundaryNodeRemoved = false;
+		std::vector<ConnectionId> InternalConnections;
+		std::vector<ModulePortRemovalInstanceImpact> Instances;
+		std::vector<ModuleId> NestedLocations;
+		std::size_t InvalidConnectionBundleCount = 0;
+		EModuleInterfaceEditError Error = EModuleInterfaceEditError::None;
+		std::string Explanation;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+		[[nodiscard]] std::size_t ExternalConnectionCount() const noexcept;
+	};
+
 	class ModuleAuthoring final
 	{
 	public:
@@ -134,6 +156,8 @@ namespace RedLogic
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] static ModuleInterfaceEditResult AddScalarPort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] static ModulePortRemovalAnalysis AnalyzeScalarPortRemoval(const CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
+		[[nodiscard]] static ModuleInterfaceEditResult RemoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameModule(CircuitDocument& document, ModuleId moduleId, std::string name);
 		[[nodiscard]] static ModuleInterfaceEditResult SetModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName);

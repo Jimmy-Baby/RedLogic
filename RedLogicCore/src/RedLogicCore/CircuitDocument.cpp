@@ -817,6 +817,103 @@ namespace RedLogic
 		return true;
 	}
 
+	bool CircuitDocument::RemoveModulePortAndConnections(const ModuleId moduleId, const PortKey& portKey)
+	{
+		const auto module = Modules_.find(moduleId);
+
+		if (module == Modules_.end())
+			return false;
+
+		const auto port = std::ranges::find_if(module->second.Interface.Ports, [&portKey](const ModulePortDefinition& candidate)
+		{
+			return candidate.Key == portKey;
+		});
+
+		if (port == module->second.Interface.Ports.end())
+			return false;
+
+		const EModulePortDirection direction = port->Direction;
+		const ComponentTypeId expectedBoundaryType(direction == EModulePortDirection::Input ? "redlogic.module-input" : "redlogic.module-output");
+		ComponentInstance* boundaryNode = nullptr;
+		NodeId boundaryNodeId;
+
+		for (auto& [nodeId, node] : module->second.Graph.Nodes_)
+		{
+			const bool containsPort = node.BoundaryBinding_.has_value() &&
+				std::ranges::find(node.BoundaryBinding_->PortKeys, portKey) != node.BoundaryBinding_->PortKeys.end();
+
+			if (!containsPort)
+				continue;
+
+			if (boundaryNode != nullptr || node.TypeId() != expectedBoundaryType)
+				return false;
+
+			boundaryNode = &node;
+			boundaryNodeId = nodeId;
+		}
+
+		if (boundaryNode == nullptr)
+			return false;
+
+		const bool input = direction == EModulePortDirection::Input;
+		const bool singleLane = boundaryNode->BoundaryBinding_->PortKeys.size() == 1;
+		const PortKey removedEndpoint = singleLane ? PortKey(input ? "output" : "input") : portKey;
+		std::erase_if(module->second.Graph.Connections_, [&](const auto& entry)
+		{
+			const Connection& connection = entry.second;
+
+			return input ? connection.SourceNodeId() == boundaryNodeId && connection.SourcePortKey() == removedEndpoint
+			             : connection.DestinationNodeId() == boundaryNodeId && connection.DestinationPortKey() == removedEndpoint;
+		});
+
+		if (singleLane)
+		{
+			static_cast<void>(module->second.Graph.RemoveNode(boundaryNodeId));
+			static_cast<void>(EditorMetadata_.RemoveNodePosition(moduleId, boundaryNodeId));
+			EditorMetadata_.RemoveNodeFromGroups(moduleId, boundaryNodeId);
+		}
+		else
+		{
+			std::erase(boundaryNode->BoundaryBinding_->PortKeys, portKey);
+
+			if (boundaryNode->BoundaryBinding_->PortKeys.size() == 1)
+			{
+				const PortKey& remainingPort = boundaryNode->BoundaryBinding_->PortKeys.front();
+				const PortKey scalarEndpoint(input ? "output" : "input");
+
+				for (auto& [connectionId, connection] : module->second.Graph.Connections_)
+				{
+					static_cast<void>(connectionId);
+
+					if (input && connection.SourceNodeId() == boundaryNodeId && connection.SourcePortKey() == remainingPort)
+						connection.SourcePortKey_ = scalarEndpoint;
+					else if (!input && connection.DestinationNodeId() == boundaryNodeId && connection.DestinationPortKey() == remainingPort)
+						connection.DestinationPortKey_ = scalarEndpoint;
+				}
+			}
+		}
+
+		module->second.Interface.Ports.erase(port);
+
+		for (auto& [ownerModuleId, owner] : Modules_)
+		{
+			static_cast<void>(ownerModuleId);
+			std::erase_if(owner.Graph.Connections_, [&](const auto& entry)
+			{
+				const Connection& connection = entry.second;
+				const ComponentInstance* const source = owner.Graph.FindNode(connection.SourceNodeId());
+				const ComponentInstance* const destination = owner.Graph.FindNode(connection.DestinationNodeId());
+
+				return input ? destination != nullptr && destination->ReferencedModuleId() == moduleId && connection.DestinationPortKey() == portKey
+				             : source != nullptr && source->ReferencedModuleId() == moduleId && connection.SourcePortKey() == portKey;
+			});
+		}
+
+		Dirty_ = true;
+
+		return true;
+	}
+
 	bool CircuitDocument::SetModulePortDisplayName(const ModuleId id, const PortKey& portKey, std::string displayName)
 	{
 		const auto module = Modules_.find(id);
@@ -1443,6 +1540,11 @@ namespace RedLogic
 		return Name_ == other.Name_ && Format_ == other.Format_ && RootModuleId_ == other.RootModuleId_ && Modules_ == other.Modules_ && EditorMetadata_ == other.EditorMetadata_ &&
 			NextNodeIdValue_ == other.NextNodeIdValue_ && NextConnectionIdValue_ == other.NextConnectionIdValue_ && NodeIdsExhausted_ == other.NodeIdsExhausted_ &&
 			ConnectionIdsExhausted_ == other.ConnectionIdsExhausted_;
+	}
+
+	bool CircuitDocument::HasSamePersistedContents(const CircuitDocument& other) const noexcept
+	{
+		return Name_ == other.Name_ && Format_ == other.Format_ && RootModuleId_ == other.RootModuleId_ && Modules_ == other.Modules_ && EditorMetadata_ == other.EditorMetadata_;
 	}
 
 	CircuitEditorMetadata& CircuitDocument::EditorMetadata() noexcept

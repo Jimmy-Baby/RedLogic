@@ -262,11 +262,18 @@ namespace RedLogic
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
 		RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
-		const bool interfaceNodesArranged =
+		const bool interfaceDocumentChanged =
 			InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_, ComponentRegistry_, CommandHistory_, EditorIds_);
 
-		if (interfaceNodesArranged)
+		if (interfaceDocumentChanged)
+		{
+			ImNodes::ClearNodeSelection();
+			ImNodes::ClearLinkSelection();
+			EditorIds_.Reset();
 			NodeCanvas_.OnDocumentStateRestored();
+			EnsureNavigationIsValid();
+			SynchronizeSimulation();
+		}
 
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight));
 

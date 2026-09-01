@@ -432,6 +432,19 @@ namespace RedLogic
 		return result;
 	}
 
+	ModuleInterfaceEditResult EditorCommandHistory::RemoveModulePort(
+		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::RemoveScalarPort(document, moduleId, portKey);
+
+		if (result.Succeeded())
+			Record("Remove module port", std::move(before), document);
+
+		return result;
+	}
+
 	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleName(
 		CircuitDocument& document, const ModuleId moduleId, std::string name, const bool coalesce
 	)

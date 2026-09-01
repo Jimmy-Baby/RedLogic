@@ -100,6 +100,7 @@ namespace RedLogic
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] ModuleInterfaceEditResult AddModulePort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] ModuleInterfaceEditResult RemoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleName(CircuitDocument& document, ModuleId moduleId, std::string name, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortName(

@@ -298,8 +298,9 @@ namespace RedLogic
 		}
 
 		ImGui::EndChild();
+		const bool portRemoved = RenderModulePortRemovalModal(document, commandHistory);
 
-		return interfaceNodesArranged;
+		return interfaceNodesArranged || portRemoved;
 	}
 
 	void InspectorPanel::RenderSelection(
@@ -523,6 +524,22 @@ namespace RedLogic
 				if (ImGui::InputTextMultiline("##PortDescription", &description, ImVec2(-1.0F, ImGui::GetTextLineHeight() * 2.5F)))
 					SetInterfaceUpdateResult(commandHistory.ChangeModulePortDescription(document, moduleId, port.Key, std::move(description), true));
 
+				if (ImGui::Button("Remove...", ImVec2(-1.0F, 0.0F)))
+				{
+					ModulePortRemovalAnalysis analysis = ModuleAuthoring::AnalyzeScalarPortRemoval(document, moduleId, port.Key);
+
+					if (analysis.Succeeded())
+					{
+						PendingPortRemovalModule_ = moduleId;
+						PendingPortRemoval_ = std::move(analysis);
+						OpenPortRemovalModal_ = true;
+					}
+					else
+					{
+						ValidationMessage_ = analysis.Explanation;
+					}
+				}
+
 				ImGui::PopID();
 			}
 		};
@@ -561,6 +578,98 @@ namespace RedLogic
 		}
 
 		return interfaceNodesArranged;
+	}
+
+	bool InspectorPanel::RenderModulePortRemovalModal(CircuitDocument& document, EditorCommandHistory& commandHistory)
+	{
+		if (OpenPortRemovalModal_)
+		{
+			ImGui::OpenPopup("Remove module port");
+			OpenPortRemovalModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(560.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Remove module port", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return false;
+
+		if (!PendingPortRemoval_.has_value() || !PendingPortRemovalModule_.has_value() || !PendingPortRemoval_->Succeeded())
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Port removal impact is unavailable.");
+
+			if (ImGui::Button("Close", ImVec2(100.0F, 0.0F)))
+			{
+				PendingPortRemoval_.reset();
+				PendingPortRemovalModule_.reset();
+				ImGui::CloseCurrentPopup();
+			}
+
+			ImGui::EndPopup();
+
+			return false;
+		}
+
+		const ModulePortRemovalAnalysis& analysis = *PendingPortRemoval_;
+		const ModulePortDefinition& port = *analysis.Definition;
+		ImGui::TextColored(EditorTheme::Colors().Warning, "Remove %s '%s'?",
+		                   port.Direction == EModulePortDirection::Input ? "input" : "output", port.DisplayName.c_str());
+		ImGui::TextWrapped("This is one undoable change. It removes the port and every wire attached to that port; unrelated module wiring is retained.");
+		ImGui::SeparatorText("Impact");
+		ImGui::Text("Boundary node: %llu (%s)", static_cast<unsigned long long>(analysis.BoundaryNode->Value()),
+		            analysis.BoundaryNodeRemoved ? "removed" : "binding updated");
+		ImGui::Text("Internal connections: %zu", analysis.InternalConnections.size());
+		ImGui::Text("Module instances: %zu", analysis.Instances.size());
+		ImGui::Text("External connections: %zu", analysis.ExternalConnectionCount());
+		ImGui::Text("Nested module locations: %zu", analysis.NestedLocations.size());
+		ImGui::Text("Connection bundles invalidated: %zu", analysis.InvalidConnectionBundleCount);
+
+		if (!analysis.Instances.empty())
+		{
+			ImGui::SeparatorText("Instance locations");
+
+			for (const ModulePortRemovalInstanceImpact& impact : analysis.Instances)
+			{
+				const ModuleDefinition* const owner = document.FindModule(impact.Instance.OwnerModule);
+				const char* const ownerName = owner == nullptr ? "Missing module" : owner->Name.c_str();
+				ImGui::BulletText("%s / node %llu: %zu external connection%s", ownerName,
+				                  static_cast<unsigned long long>(impact.Instance.InstanceNode.Value()), impact.ExternalConnections.size(),
+				                  impact.ExternalConnections.size() == 1 ? "" : "s");
+			}
+		}
+
+		ImGui::Spacing();
+		bool removed = false;
+
+		if (ImGui::Button("Remove port", ImVec2(130.0F, 0.0F)))
+		{
+			const ModuleInterfaceEditResult result = commandHistory.RemoveModulePort(document, *PendingPortRemovalModule_, port.Key);
+
+			if (result.Succeeded())
+			{
+				removed = true;
+				PendingPortRemoval_.reset();
+				PendingPortRemovalModule_.reset();
+				ValidationMessage_.clear();
+				ImGui::CloseCurrentPopup();
+			}
+			else
+			{
+				ValidationMessage_ = result.Explanation;
+			}
+		}
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			PendingPortRemoval_.reset();
+			PendingPortRemovalModule_.reset();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+
+		return removed;
 	}
 
 	void InspectorPanel::RenderComponent(

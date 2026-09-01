@@ -33,6 +33,7 @@ namespace RedLogic
 			const EditorIdRegistry& editorIds
 		);
 		[[nodiscard]] bool RenderModuleInterface(ModuleId moduleId, CircuitDocument& document, EditorCommandHistory& commandHistory);
+		[[nodiscard]] bool RenderModulePortRemovalModal(CircuitDocument& document, EditorCommandHistory& commandHistory);
 		void RenderComponent(ModuleId moduleId, NodeId nodeId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void RenderConnection(
 			ModuleId moduleId, ConnectionId connectionId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
@@ -49,6 +50,9 @@ namespace RedLogic
 		std::size_t SelectionConnectionCount_ = std::numeric_limits<std::size_t>::max();
 		std::optional<NodeId> SelectionNode_;
 		std::optional<ConnectionId> SelectionConnection_;
+		std::optional<ModuleId> PendingPortRemovalModule_;
+		std::optional<ModulePortRemovalAnalysis> PendingPortRemoval_;
 		std::string ValidationMessage_;
+		bool OpenPortRemovalModal_ = false;
 	};
 }

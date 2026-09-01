@@ -361,6 +361,7 @@ namespace RedLogic
 		[[nodiscard]] bool IsDirty() const noexcept;
 		void MarkClean() noexcept;
 		[[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
+		[[nodiscard]] bool HasSamePersistedContents(const CircuitDocument& other) const noexcept;
 
 		[[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;
 		[[nodiscard]] const CircuitEditorMetadata& EditorMetadata() const noexcept;
@@ -370,6 +371,7 @@ namespace RedLogic
 
 		// Atomic transformations use this narrow path to preserve an existing stable connection ID.
 		[[nodiscard]] bool AddConnection(ModuleId moduleId, Connection connection);
+		[[nodiscard]] bool RemoveModulePortAndConnections(ModuleId moduleId, const PortKey& portKey);
 
 		std::string Name_;
 		DocumentFormatMetadata Format_;

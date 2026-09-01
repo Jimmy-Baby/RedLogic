@@ -69,6 +69,7 @@ namespace RedLogic
 
 		[[nodiscard]] bool RenderMenuBar();
 		void RenderModuleNavigation(float width, float height);
+		void RenderEmptyModuleCreationModal();
 		void RenderModuleDeletionModal();
 		void RenderFileModals();
 		void RenderWelcomeModal();
@@ -125,10 +126,14 @@ namespace RedLogic
 		std::filesystem::path PendingFilePath_;
 		std::string ErrorModalTitle_;
 		std::string ErrorModalMessage_;
+		std::string PendingEmptyModuleName_;
+		std::string PendingEmptyModuleDescription_;
+		std::string EmptyModuleCreationError_;
 		std::optional<ModuleId> PendingModuleDeletion_;
 		std::optional<ModuleId> ReplacementModule_;
 		bool OpenUnsavedModal_ = false;
 		bool OpenErrorModal_ = false;
+		bool OpenEmptyModuleCreationModal_ = false;
 		bool OpenModuleDeletionModal_ = false;
 		bool OpenWelcomeOnNextFrame_ = true;
 		bool OpenShortcutsOnNextFrame_ = false;

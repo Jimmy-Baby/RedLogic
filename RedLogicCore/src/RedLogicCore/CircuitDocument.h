@@ -167,6 +167,7 @@ namespace RedLogic
 	struct ModuleDefinition
 	{
 		std::string Name;
+		std::optional<std::string> Description;
 		CircuitGraph Graph;
 		ModuleInterfaceDefinition Interface;
 

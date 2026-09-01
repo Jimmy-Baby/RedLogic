@@ -98,6 +98,10 @@ bool EditorCommandOrganizationHistoryTest();
 bool ModuleExtractionBoundaryTransformationTest();
 bool ModuleExtractionRejectionTest();
 bool ModuleExtractionCommandHistoryTest();
+bool EmptyModuleCreationTest();
+bool EmptyModuleHistoryAndNavigationTest();
+bool EmptyModulePersistenceRoundTripTest();
+bool EmptyModuleCompilationAndInstanceTest();
 bool SimulationImmediatePropagationTest();
 bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
@@ -252,6 +256,10 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module extraction boundary transformation", ModuleExtractionBoundaryTransformationTest },
 		TestHarness::TestCase{ "Module extraction rejection", ModuleExtractionRejectionTest },
 		TestHarness::TestCase{ "Module extraction command history", ModuleExtractionCommandHistoryTest },
+		TestHarness::TestCase{ "Empty module creation", EmptyModuleCreationTest },
+		TestHarness::TestCase{ "Empty module undo, redo, and navigation fallback", EmptyModuleHistoryAndNavigationTest },
+		TestHarness::TestCase{ "Empty module persistence round trip", EmptyModulePersistenceRoundTripTest },
+		TestHarness::TestCase{ "Empty module compilation and zero-port instance", EmptyModuleCompilationAndInstanceTest },
 		TestHarness::TestCase{ "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
 		TestHarness::TestCase{ "Built-in probe transition timing", SimulationBuiltInProbeTransitionTimingTest },
 		TestHarness::TestCase{ "Built-in probe bounded strength history", SimulationBuiltInProbeBoundedStrengthHistoryTest },

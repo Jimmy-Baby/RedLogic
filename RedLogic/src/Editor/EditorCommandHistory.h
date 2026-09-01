@@ -92,6 +92,9 @@ namespace RedLogic
 		[[nodiscard]] bool ChangeGroup(CircuitDocument& document, GroupId groupId, EditorGroupMetadata group, bool coalesce = false);
 		[[nodiscard]] bool MoveAnnotation(CircuitDocument& document, AnnotationId annotationId, EditorBounds bounds, bool coalesce = false);
 		[[nodiscard]] bool ChangeGroupBounds(CircuitDocument& document, GroupId groupId, EditorBounds bounds, bool moveContents, bool coalesce = false);
+		[[nodiscard]] EmptyModuleCreationResult CreateEmptyModule(
+			CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {}
+		);
 		[[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(
 			CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry

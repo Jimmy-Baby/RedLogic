@@ -394,6 +394,17 @@ namespace RedLogic
 		return changed;
 	}
 
+	EmptyModuleCreationResult EditorCommandHistory::CreateEmptyModule(CircuitDocument& document, EmptyModuleCreationConfiguration configuration)
+	{
+		CircuitDocument before = document;
+		EmptyModuleCreationResult result = ModuleAuthoring::CreateEmptyModule(document, std::move(configuration));
+
+		if (result.Succeeded())
+			Record("Create empty module", std::move(before), document);
+
+		return result;
+	}
+
 	ModuleExtractionResult EditorCommandHistory::CreateModuleFromSelection(
 		CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
 		ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry

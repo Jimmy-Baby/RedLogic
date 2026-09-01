@@ -150,6 +150,14 @@ namespace RedLogic
 			return UniqueReadableName("Module", "Module", names);
 		}
 
+		bool HasModuleName(const CircuitDocument& document, const std::string_view name)
+		{
+			return std::ranges::any_of(document.Modules(), [name](const auto& entry)
+			{
+				return entry.second.Name == name;
+			});
+		}
+
 		std::optional<ModuleId> NextAvailableModuleId(const CircuitDocument& document)
 		{
 			std::uint64_t candidate = 1;
@@ -310,9 +318,59 @@ namespace RedLogic
 		return Preview.has_value() && Error == EModuleExtractionError::None;
 	}
 
+	bool EmptyModuleCreationResult::Succeeded() const noexcept
+	{
+		return Module.has_value() && Error == EEmptyModuleCreationError::None;
+	}
+
 	bool ModuleExtractionResult::Succeeded() const noexcept
 	{
 		return Module.has_value() && InstanceNode.has_value() && Error == EModuleExtractionError::None;
+	}
+
+	std::string ModuleAuthoring::SuggestEmptyModuleName(const CircuitDocument& document)
+	{
+		return UniqueModuleName(document);
+	}
+
+	EmptyModuleCreationResult ModuleAuthoring::CreateEmptyModule(CircuitDocument& document, EmptyModuleCreationConfiguration configuration)
+	{
+		const auto failure = [](const EEmptyModuleCreationError error, std::string explanation)
+		{
+			EmptyModuleCreationResult result;
+			result.Error = error;
+			result.Explanation = std::move(explanation);
+
+			return result;
+		};
+
+		const std::string name = configuration.Name.has_value() ? *configuration.Name : UniqueModuleName(document);
+
+		if (IsBlank(name))
+			return failure(EEmptyModuleCreationError::InvalidModuleName, "Enter a non-empty module name.");
+
+		if (HasModuleName(document, name))
+			return failure(EEmptyModuleCreationError::DuplicateModuleName, "A module with this name already exists.");
+
+		const std::optional<ModuleId> moduleId = NextAvailableModuleId(document);
+
+		if (!moduleId.has_value())
+			return failure(EEmptyModuleCreationError::ModuleIdsExhausted, "No stable module IDs remain in this document.");
+
+		if (configuration.Description.has_value() && configuration.Description->empty())
+			configuration.Description.reset();
+
+		ModuleDefinition module;
+		module.Name = name;
+		module.Description = std::move(configuration.Description);
+
+		if (!document.AddModule(*moduleId, std::move(module)))
+			return failure(EEmptyModuleCreationError::TransformationFailed, "The new module definition could not be added to the document.");
+
+		EmptyModuleCreationResult result;
+		result.Module = moduleId;
+
+		return result;
 	}
 
 	ModuleExtractionAnalysis ModuleAuthoring::AnalyzeModuleSelection(
@@ -344,6 +402,9 @@ namespace RedLogic
 
 		if (IsBlank(configuration.Name))
 			return failure(EModuleExtractionError::InvalidModuleName, "Enter a non-empty module name.");
+
+		if (HasModuleName(document, configuration.Name))
+			return failure(EModuleExtractionError::DuplicateModuleName, "A module with this name already exists.");
 
 		if (configuration.Inputs.size() != boundary.IncomingConnections.size() || configuration.Outputs.size() != boundary.OutgoingConnections.size())
 			return failure(EModuleExtractionError::PortConfigurationChanged, "The module port configuration no longer matches the selection boundary.");

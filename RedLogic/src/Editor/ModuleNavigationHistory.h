@@ -6,8 +6,8 @@
 
 #pragma once
 
+#include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/CompiledCircuit.h"
-#include "RedLogicCore/FoundationTypes.h"
 
 #include <cstddef>
 #include <span>
@@ -25,10 +25,12 @@ namespace RedLogic
 		[[nodiscard]] bool CanGoBack() const noexcept;
 		[[nodiscard]] bool CanGoForward() const noexcept;
 		[[nodiscard]] bool Open(ModuleId moduleId, NodeId instanceNodeId);
+		[[nodiscard]] bool OpenDefinition(ModuleId moduleId);
 		[[nodiscard]] bool GoToAncestor(std::size_t breadcrumbIndex);
 		[[nodiscard]] bool ReturnToRoot();
 		[[nodiscard]] bool GoBack() noexcept;
 		[[nodiscard]] bool GoForward() noexcept;
+		[[nodiscard]] bool Reconcile(const CircuitDocument& document);
 
 	private:
 		struct NavigationEntry final
@@ -43,5 +45,6 @@ namespace RedLogic
 
 		std::vector<NavigationEntry> Entries_;
 		std::size_t Cursor_ = 0;
+		ModuleId RootModuleId_;
 	};
 }

@@ -17,6 +17,30 @@ namespace RedLogic
 {
 	class ComponentRegistry;
 
+	enum class EEmptyModuleCreationError
+	{
+		None,
+		InvalidModuleName,
+		DuplicateModuleName,
+		ModuleIdsExhausted,
+		TransformationFailed
+	};
+
+	struct EmptyModuleCreationConfiguration
+	{
+		std::optional<std::string> Name;
+		std::optional<std::string> Description;
+	};
+
+	struct EmptyModuleCreationResult
+	{
+		std::optional<ModuleId> Module;
+		EEmptyModuleCreationError Error = EEmptyModuleCreationError::None;
+		std::string Explanation;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+	};
+
 	enum class EModuleExtractionError
 	{
 		None,
@@ -26,6 +50,7 @@ namespace RedLogic
 		MissingSelectedNode,
 		ModuleInterfaceNodeSelected,
 		InvalidModuleName,
+		DuplicateModuleName,
 		PortConfigurationChanged,
 		InvalidPortName,
 		DuplicatePortName,
@@ -73,6 +98,10 @@ namespace RedLogic
 	class ModuleAuthoring final
 	{
 	public:
+		[[nodiscard]] static std::string SuggestEmptyModuleName(const CircuitDocument& document);
+		[[nodiscard]] static EmptyModuleCreationResult CreateEmptyModule(
+			CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {}
+		);
 		[[nodiscard]] static ModuleExtractionAnalysis AnalyzeModuleSelection(
 			const CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			const ComponentRegistry& componentRegistry

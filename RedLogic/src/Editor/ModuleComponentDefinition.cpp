@@ -27,7 +27,7 @@ namespace RedLogic
 
 		definition.DisplayName = module.Name;
 		definition.Category = "Modules";
-		definition.Description = "Shared module definition. Double-click an instance to open it.";
+		definition.Description = module.Description.value_or("Shared module definition. Double-click an instance to open it.");
 		definition.Inputs.clear();
 		definition.Outputs.clear();
 		definition.Inputs.reserve(module.Interface.PortCount(EModulePortDirection::Input));

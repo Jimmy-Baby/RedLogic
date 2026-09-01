@@ -535,8 +535,10 @@ namespace RedLogic
 
 		if (currentModule != nullptr && currentModule->Graph.Nodes().empty() && !PlacementTypeId_.has_value() && !PlacementModuleId_.has_value() && !dragPreviewActive)
 		{
-			constexpr auto title = "Empty circuit";
-			constexpr auto guidance = "Choose a component, drag it here, or right-click the canvas";
+			const bool rootModule = ActiveModuleId_ == document.RootModuleId();
+			const char* const title = rootModule ? "Empty circuit" : "Empty module";
+			const char* const guidance = rootModule ? "Choose a component, drag it here, or right-click the canvas" :
+				"Add ports in the forthcoming Module Interface panel, or place ordinary components here";
 			const ImVec2 titleSize = ImGui::CalcTextSize(title);
 			const ImVec2 guidanceSize = ImGui::CalcTextSize(guidance);
 			const float centerY = (canvasMinimum.y + canvasMaximum.y) * 0.5F;

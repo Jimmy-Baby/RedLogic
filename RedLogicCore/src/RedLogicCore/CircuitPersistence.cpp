@@ -98,6 +98,7 @@ namespace RedLogic::PersistenceDetail
 	{
 		std::uint64_t id = 0;
 		std::string name;
+		std::optional<std::string> description;
 		ModuleInterfaceDto moduleInterface;
 		std::vector<NodeDto> nodes;
 		std::vector<ConnectionDto> connections;
@@ -387,6 +388,7 @@ namespace RedLogic::PersistenceDetail
 			ModuleDto moduleDto;
 			moduleDto.id = moduleId.Value();
 			moduleDto.name = module.Name;
+			moduleDto.description = module.Description;
 
 			moduleDto.moduleInterface.ports.emplace();
 
@@ -854,6 +856,7 @@ namespace RedLogic::PersistenceDetail
 
 			ModuleDefinition module;
 			module.Name = moduleDto.name;
+			module.Description = moduleDto.description;
 			std::map<std::uint64_t, ModuleBoundaryBinding> migratedBindings;
 
 			if (dto.format.version == 1)

@@ -24,6 +24,7 @@
 #include <utility>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <ImNodes.h>
 
 namespace
@@ -284,6 +285,7 @@ namespace RedLogic
 		                  NodeCanvas_.StatusIsError());
 
 		RenderFileModals();
+		RenderEmptyModuleCreationModal();
 		RenderModuleDeletionModal();
 		RenderWelcomeModal();
 		RenderShortcutModal();
@@ -396,7 +398,7 @@ namespace RedLogic
 			}
 		}
 
-		if (breadcrumbs.size() > 1)
+		if (ModuleNavigation_.ActiveModuleId() != Document_.RootModuleId())
 		{
 			ImGui::SameLine();
 
@@ -428,6 +430,73 @@ namespace RedLogic
 			ImGui::TextColored(EditorTheme::Colors().SelectionActive, "EDITING SHARED MODULE DEFINITION  |  %zu INSTANCE%s", instanceCount, instanceCount == 1 ? "" : "S");
 
 		ImGui::EndChild();
+	}
+
+	void EditorWorkspace::RenderEmptyModuleCreationModal()
+	{
+		if (OpenEmptyModuleCreationModal_)
+		{
+			ImGui::OpenPopup("New Empty Module");
+			OpenEmptyModuleCreationModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(500.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("New Empty Module", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return;
+
+		ImGui::TextWrapped("Create a shared module definition without selecting or inserting circuitry.");
+		ImGui::Spacing();
+		ImGui::SetNextItemWidth(380.0F);
+		ImGui::InputText("Name", &PendingEmptyModuleName_);
+		ImGui::SetNextItemWidth(380.0F);
+		ImGui::InputTextMultiline("Description", &PendingEmptyModuleDescription_, ImVec2(380.0F, 90.0F));
+
+		if (!EmptyModuleCreationError_.empty())
+		{
+			ImGui::Spacing();
+			ImGui::TextColored(EditorTheme::Colors().Error, "%s", EmptyModuleCreationError_.c_str());
+		}
+
+		ImGui::Spacing();
+
+		if (ImGui::Button("Create", ImVec2(100.0F, 0.0F)))
+		{
+			EmptyModuleCreationConfiguration configuration;
+			configuration.Name = PendingEmptyModuleName_;
+
+			if (!PendingEmptyModuleDescription_.empty())
+				configuration.Description = PendingEmptyModuleDescription_;
+
+			const EmptyModuleCreationResult result = CommandHistory_.CreateEmptyModule(Document_, std::move(configuration));
+
+			if (result.Succeeded())
+			{
+				ImNodes::ClearNodeSelection();
+				ImNodes::ClearLinkSelection();
+				ApplyNavigationChange(ModuleNavigation_.OpenDefinition(*result.Module));
+				PendingEmptyModuleName_.clear();
+				PendingEmptyModuleDescription_.clear();
+				EmptyModuleCreationError_.clear();
+				ImGui::CloseCurrentPopup();
+			}
+			else
+			{
+				EmptyModuleCreationError_ = result.Explanation;
+			}
+		}
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			PendingEmptyModuleName_.clear();
+			PendingEmptyModuleDescription_.clear();
+			EmptyModuleCreationError_.clear();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
 	}
 
 	void EditorWorkspace::RenderModuleDeletionModal()
@@ -556,6 +625,8 @@ namespace RedLogic
 			return false;
 
 		bool deleteRequested = false;
+		const bool hasNodeSelection = ImNodes::NumSelectedNodes() > 0;
+		const bool hasAnySelection = hasNodeSelection || ImNodes::NumSelectedLinks() > 0;
 
 		if (ImGui::BeginMenu("File"))
 		{
@@ -641,8 +712,6 @@ namespace RedLogic
 
 		if (ImGui::BeginMenu("Edit"))
 		{
-			const bool hasNodeSelection = ImNodes::NumSelectedNodes() > 0;
-			const bool hasAnySelection = hasNodeSelection || ImNodes::NumSelectedLinks() > 0;
 			const std::optional<std::string_view> undoName = CommandHistory_.UndoName();
 			const std::optional<std::string_view> redoName = CommandHistory_.RedoName();
 			const std::string undoLabel = undoName.has_value() ? "Undo " + std::string(*undoName) : "Undo";
@@ -664,11 +733,38 @@ namespace RedLogic
 			if (ImGui::MenuItem("Group Selection", nullptr, false, hasNodeSelection))
 				NodeCanvas_.RequestGroupSelection();
 
-			ImGui::Separator();
-			if (ImGui::MenuItem("Create Module from Selection...", nullptr, false, hasNodeSelection))
+			deleteRequested = ImGui::MenuItem("Delete", "Del", false, hasAnySelection);
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Modules"))
+		{
+			if (ImGui::MenuItem("New Empty Module"))
+			{
+				PendingEmptyModuleName_ = ModuleAuthoring::SuggestEmptyModuleName(Document_);
+				PendingEmptyModuleDescription_.clear();
+				EmptyModuleCreationError_.clear();
+				OpenEmptyModuleCreationModal_ = true;
+			}
+
+			if (ImGui::MenuItem("Create Module from Selection", nullptr, false, hasNodeSelection))
 				NodeCanvas_.RequestCreateModuleFromSelection();
 
-			deleteRequested = ImGui::MenuItem("Delete", "Del", false, hasAnySelection);
+			const ModuleId activeModuleId = ModuleNavigation_.ActiveModuleId();
+			const bool canDeleteCurrent = activeModuleId != Document_.RootModuleId() && Document_.FindModule(activeModuleId) != nullptr;
+
+			if (ImGui::MenuItem("Delete Current Module", nullptr, false, canDeleteCurrent))
+			{
+				PendingModuleDeletion_ = activeModuleId;
+				ReplacementModule_.reset();
+				OpenModuleDeletionModal_ = true;
+			}
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem("Return to Root", nullptr, false, activeModuleId != Document_.RootModuleId()))
+				ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
+
 			ImGui::EndMenu();
 		}
 
@@ -1301,32 +1397,7 @@ namespace RedLogic
 
 	void EditorWorkspace::EnsureNavigationIsValid()
 	{
-		const std::span<const ModuleId> breadcrumbs = ModuleNavigation_.Breadcrumbs();
-		const RuntimePath& runtimePath = ModuleNavigation_.ActiveRuntimePath();
-		bool valid = !breadcrumbs.empty() && runtimePath.Nodes.size() + 1 == breadcrumbs.size();
-
-		for (std::size_t index = 0; valid && index < breadcrumbs.size(); ++index)
-		{
-			const ModuleDefinition* const module = Document_.FindModule(breadcrumbs[index]);
-
-			if (module == nullptr)
-			{
-				valid = false;
-				break;
-			}
-
-			if (index + 1 < breadcrumbs.size())
-			{
-				const ComponentInstance* const instance = module->Graph.FindNode(runtimePath.Nodes[index]);
-				valid = instance != nullptr && instance->ReferencedModuleId() == breadcrumbs[index + 1];
-			}
-		}
-
-		if (!valid)
-		{
-			ModuleNavigation_.Reset(Document_.RootModuleId());
-			ApplyNavigationChange(true);
-		}
+		ApplyNavigationChange(ModuleNavigation_.Reconcile(Document_));
 	}
 
 	void EditorWorkspace::SynchronizeSimulation()

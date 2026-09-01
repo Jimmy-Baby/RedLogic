@@ -6,12 +6,14 @@
 
 #include "Editor/ModuleNavigationHistory.h"
 
+#include <optional>
 #include <utility>
 
 namespace RedLogic
 {
 	void ModuleNavigationHistory::Reset(const ModuleId rootModuleId)
 	{
+		RootModuleId_ = rootModuleId;
 		Entries_.assign(1, NavigationEntry{ { rootModuleId }, {} });
 		Cursor_ = 0;
 	}
@@ -55,6 +57,14 @@ namespace RedLogic
 		return Commit(std::move(entry));
 	}
 
+	bool ModuleNavigationHistory::OpenDefinition(const ModuleId moduleId)
+	{
+		if (moduleId.Value() == 0)
+			return false;
+
+		return Commit(NavigationEntry{ { moduleId }, {} });
+	}
+
 	bool ModuleNavigationHistory::GoToAncestor(const std::size_t breadcrumbIndex)
 	{
 		if (Entries_.empty() || breadcrumbIndex >= Entries_[Cursor_].Modules.size() || breadcrumbIndex + 1 == Entries_[Cursor_].Modules.size())
@@ -69,7 +79,10 @@ namespace RedLogic
 
 	bool ModuleNavigationHistory::ReturnToRoot()
 	{
-		return GoToAncestor(0);
+		if (ActiveModuleId() == RootModuleId_)
+			return false;
+
+		return Commit(NavigationEntry{ { RootModuleId_ }, {} });
 	}
 
 	bool ModuleNavigationHistory::GoBack() noexcept
@@ -90,6 +103,58 @@ namespace RedLogic
 		++Cursor_;
 
 		return true;
+	}
+
+	bool ModuleNavigationHistory::Reconcile(const CircuitDocument& document)
+	{
+		const ModuleId previousModule = ActiveModuleId();
+		const RuntimePath previousRuntime = ActiveRuntimePath();
+		std::vector<NavigationEntry> validEntries;
+		std::optional<std::size_t> reconciledCursor;
+
+		for (std::size_t entryIndex = 0; entryIndex < Entries_.size(); ++entryIndex)
+		{
+			const NavigationEntry& entry = Entries_[entryIndex];
+			bool valid = !entry.Modules.empty() && entry.Runtime.Nodes.size() + 1 == entry.Modules.size();
+
+			for (std::size_t moduleIndex = 0; valid && moduleIndex < entry.Modules.size(); ++moduleIndex)
+			{
+				const ModuleDefinition* const module = document.FindModule(entry.Modules[moduleIndex]);
+
+				if (module == nullptr)
+				{
+					valid = false;
+					break;
+				}
+
+				if (moduleIndex + 1 < entry.Modules.size())
+				{
+					const ComponentInstance* const instance = module->Graph.FindNode(entry.Runtime.Nodes[moduleIndex]);
+					valid = instance != nullptr && instance->ReferencedModuleId() == entry.Modules[moduleIndex + 1];
+				}
+			}
+
+			if (!valid)
+				continue;
+
+			validEntries.push_back(entry);
+
+			if (entryIndex <= Cursor_)
+				reconciledCursor = validEntries.size() - 1;
+		}
+
+		if (validEntries.empty() || !reconciledCursor.has_value())
+		{
+			Reset(document.RootModuleId());
+		}
+		else
+		{
+			Entries_ = std::move(validEntries);
+			Cursor_ = *reconciledCursor;
+			RootModuleId_ = document.RootModuleId();
+		}
+
+		return previousModule != ActiveModuleId() || previousRuntime != ActiveRuntimePath();
 	}
 
 	bool ModuleNavigationHistory::Commit(NavigationEntry entry)

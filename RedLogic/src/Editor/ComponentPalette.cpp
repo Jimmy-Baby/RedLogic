@@ -94,7 +94,7 @@ namespace RedLogic
 				if (!renderedModule)
 				{
 					ImGui::TextDisabled("No shared modules yet.");
-					ImGui::TextDisabled("Create one from a canvas selection.");
+					ImGui::TextDisabled("Use Modules to create one.");
 				}
 			}
 
@@ -145,7 +145,8 @@ namespace RedLogic
 
 		const std::string normalizedSearch = Normalize(searchText);
 
-		return Normalize(module.Name).contains(normalizedSearch) || std::string_view("modules").contains(normalizedSearch);
+		return Normalize(module.Name).contains(normalizedSearch) ||
+			(module.Description.has_value() && Normalize(*module.Description).contains(normalizedSearch)) || std::string_view("modules").contains(normalizedSearch);
 	}
 
 	void ComponentPalette::RenderEntry(const ComponentDefinition& definition)
@@ -234,6 +235,14 @@ namespace RedLogic
 			ImGui::BeginTooltip();
 			ImGui::TextUnformatted(module.Name.c_str());
 			ImGui::Separator();
+
+			if (module.Description.has_value())
+			{
+				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0F);
+				ImGui::TextDisabled("%s", module.Description->c_str());
+				ImGui::PopTextWrapPos();
+			}
+
 			ImGui::TextDisabled(enabled ? "Shared module. Double-click an instance to open it." : "A module cannot contain an instance of itself.");
 			ImGui::EndTooltip();
 		}

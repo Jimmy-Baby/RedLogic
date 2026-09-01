@@ -432,6 +432,20 @@ namespace RedLogic
 		return result;
 	}
 
+	ModuleInterfaceEditResult EditorCommandHistory::AddModuleBus(
+		CircuitDocument& document, const ModuleId moduleId, BusCreationConfiguration configuration
+	)
+	{
+		const EModulePortDirection direction = configuration.Direction;
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::AddBus(document, moduleId, std::move(configuration));
+
+		if (result.Succeeded())
+			Record(direction == EModulePortDirection::Input ? "Add bus input" : "Add bus output", std::move(before), document);
+
+		return result;
+	}
+
 	ModuleInterfaceEditResult EditorCommandHistory::RemoveModulePort(
 		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey
 	)
@@ -441,6 +455,58 @@ namespace RedLogic
 
 		if (result.Succeeded())
 			Record("Remove module port", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ResizeModuleBus(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::size_t width
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::ResizeBus(document, moduleId, groupKey, width);
+
+		if (result.Succeeded())
+			Record("Resize bus", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusName(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, const bool coalesce
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::RenameBus(document, moduleId, groupKey, std::move(displayName));
+
+		if (result.Succeeded())
+			Record("Rename bus", std::move(before), document, coalesce ? ModulePortGroupCoalescingKey(moduleId, groupKey, "name") : std::string());
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusValueFormat(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const EPortGroupValueFormat valueFormat
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::SetBusValueFormat(document, moduleId, groupKey, valueFormat);
+
+		if (result.Succeeded())
+			Record("Change bus value format", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult EditorCommandHistory::UngroupModuleBus(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey
+	)
+	{
+		CircuitDocument before = document;
+		ModuleInterfaceEditResult result = ModuleAuthoring::UngroupBus(document, moduleId, groupKey);
+
+		if (result.Succeeded())
+			Record("Ungroup bus", std::move(before), document);
 
 		return result;
 	}
@@ -595,5 +661,12 @@ namespace RedLogic
 	)
 	{
 		return "module-port:" + std::to_string(moduleId.Value()) + ":" + portKey.Value() + ":" + std::string(field);
+	}
+
+	std::string EditorCommandHistory::ModulePortGroupCoalescingKey(
+		const ModuleId moduleId, const PortGroupKey& groupKey, const std::string_view field
+	)
+	{
+		return "module-port-group:" + std::to_string(moduleId.Value()) + ":" + groupKey.Value() + ":" + std::string(field);
 	}
 }

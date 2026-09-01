@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -67,6 +68,30 @@ namespace
 
 		return "Unknown";
 	}
+
+	std::string_view BusValueFormatName(const RedLogic::EPortGroupValueFormat valueFormat)
+	{
+		switch (valueFormat)
+		{
+			case RedLogic::EPortGroupValueFormat::Binary:
+				return "Binary";
+			case RedLogic::EPortGroupValueFormat::Hexadecimal:
+				return "Hexadecimal";
+			case RedLogic::EPortGroupValueFormat::UnsignedDecimal:
+				return "Unsigned decimal";
+			case RedLogic::EPortGroupValueFormat::SignedDecimal:
+				return "Signed decimal";
+		}
+
+		return "Unknown";
+	}
+
+	constexpr RedLogic::EPortGroupValueFormat KBusValueFormats[]{
+		RedLogic::EPortGroupValueFormat::Binary,
+		RedLogic::EPortGroupValueFormat::Hexadecimal,
+		RedLogic::EPortGroupValueFormat::UnsignedDecimal,
+		RedLogic::EPortGroupValueFormat::SignedDecimal
+	};
 
 	std::size_t CountPortConnections(const RedLogic::CircuitGraph& graph, const RedLogic::NodeId nodeId, const RedLogic::PortKey& portKey, const bool input)
 	{
@@ -299,8 +324,10 @@ namespace RedLogic
 
 		ImGui::EndChild();
 		const bool portRemoved = RenderModulePortRemovalModal(document, commandHistory);
+		const bool busAdded = RenderAddBusModal(document, commandHistory);
+		const bool busResized = RenderBusResizeModal(document, commandHistory);
 
-		return interfaceNodesArranged || portRemoved;
+		return interfaceNodesArranged || portRemoved || busAdded || busResized;
 	}
 
 	void InspectorPanel::RenderSelection(
@@ -445,6 +472,8 @@ namespace RedLogic
 			return false;
 		}
 
+		bool interfaceDocumentChanged = false;
+
 		ImGui::TextUnformatted("Name");
 		std::string moduleName = module->Name;
 		ImGui::SetNextItemWidth(-1.0F);
@@ -471,10 +500,14 @@ namespace RedLogic
 		{
 			const ModuleDefinition* const currentModule = document.FindModule(moduleId);
 			std::vector<ModulePortDefinition> ports;
+			std::set<PortKey> groupedPorts;
+
+			for (const PortGroupDefinition& group : currentModule->Interface.PortGroups)
+				groupedPorts.insert(group.Lanes.begin(), group.Lanes.end());
 
 			for (const ModulePortDefinition& port : currentModule->Interface.Ports)
 			{
-				if (port.Direction == direction)
+				if (port.Direction == direction && !groupedPorts.contains(port.Key))
 					ports.push_back(port);
 			}
 
@@ -515,14 +548,22 @@ namespace RedLogic
 				ImGui::SetNextItemWidth(-1.0F);
 
 				if (ImGui::InputText("##PortName", &displayName))
-					SetInterfaceUpdateResult(commandHistory.ChangeModulePortName(document, moduleId, port.Key, std::move(displayName), true));
+				{
+					const ModuleInterfaceEditResult result = commandHistory.ChangeModulePortName(document, moduleId, port.Key, std::move(displayName), true);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Succeeded();
+				}
 
 				std::string description = port.Description;
 				ImGui::TextUnformatted("Description");
 				ImGui::SetNextItemWidth(-1.0F);
 
 				if (ImGui::InputTextMultiline("##PortDescription", &description, ImVec2(-1.0F, ImGui::GetTextLineHeight() * 2.5F)))
-					SetInterfaceUpdateResult(commandHistory.ChangeModulePortDescription(document, moduleId, port.Key, std::move(description), true));
+				{
+					const ModuleInterfaceEditResult result = commandHistory.ChangeModulePortDescription(document, moduleId, port.Key, std::move(description), true);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Succeeded();
+				}
 
 				if (ImGui::Button("Remove...", ImVec2(-1.0F, 0.0F)))
 				{
@@ -544,30 +585,133 @@ namespace RedLogic
 			}
 		};
 
+		const auto renderBuses = [&](const EModulePortDirection direction, const char* const heading)
+		{
+			const ModuleDefinition* const currentModule = document.FindModule(moduleId);
+			std::vector<PortGroupDefinition> groups;
+
+			for (const PortGroupDefinition& group : currentModule->Interface.PortGroups)
+			{
+				if (group.Direction == direction)
+					groups.push_back(group);
+			}
+
+			ImGui::SeparatorText(heading);
+
+			if (groups.empty())
+				ImGui::TextDisabled("No bus %s", direction == EModulePortDirection::Input ? "inputs" : "outputs");
+
+			for (const PortGroupDefinition& group : groups)
+			{
+				ImGui::PushID(group.Key.Value().c_str());
+				std::string displayName = group.DisplayName;
+				ImGui::TextUnformatted("Display name");
+				ImGui::SetNextItemWidth(-1.0F);
+
+				if (ImGui::InputText("##BusName", &displayName))
+				{
+					const ModuleInterfaceEditResult result = commandHistory.ChangeModuleBusName(document, moduleId, group.Key, std::move(displayName), true);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Succeeded();
+				}
+
+				ImGui::Text("Width: %zu lanes", group.Lanes.size());
+				ImGui::TextUnformatted("Value format");
+				ImGui::SetNextItemWidth(-1.0F);
+
+				if (ImGui::BeginCombo("##BusValueFormat", BusValueFormatName(group.DefaultValueFormat).data()))
+				{
+					for (const EPortGroupValueFormat valueFormat : KBusValueFormats)
+					{
+						const bool selected = valueFormat == group.DefaultValueFormat;
+
+						if (ImGui::Selectable(BusValueFormatName(valueFormat).data(), selected))
+						{
+							const ModuleInterfaceEditResult result = commandHistory.ChangeModuleBusValueFormat(document, moduleId, group.Key, valueFormat);
+							SetInterfaceUpdateResult(result);
+							interfaceDocumentChanged |= result.Succeeded();
+						}
+
+						if (selected)
+							ImGui::SetItemDefaultFocus();
+					}
+
+					ImGui::EndCombo();
+				}
+
+				if (ImGui::Button("Resize Bus...", ImVec2(-1.0F, 0.0F)))
+				{
+					PendingBusResizeModule_ = moduleId;
+					PendingBusResizeGroup_ = group.Key;
+					PendingBusResizeWidth_ = static_cast<int>(group.Lanes.size());
+					OpenBusResizeModal_ = true;
+				}
+
+				if (ImGui::Button("Ungroup Bus", ImVec2(-1.0F, 0.0F)))
+				{
+					const ModuleInterfaceEditResult result = commandHistory.UngroupModuleBus(document, moduleId, group.Key);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Succeeded();
+				}
+
+				ImGui::PopID();
+			}
+		};
+
+		renderBuses(EModulePortDirection::Input, "BUS INPUTS");
 		renderPorts(EModulePortDirection::Input, "SCALAR INPUTS");
 
 		if (ImGui::Button("Add Input", ImVec2(-1.0F, 0.0F)))
-			SetInterfaceUpdateResult(commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Input));
+		{
+			const ModuleInterfaceEditResult result = commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Input);
+			SetInterfaceUpdateResult(result);
+			interfaceDocumentChanged |= result.Succeeded();
+		}
 
+		if (ImGui::Button("Add Bus Input...", ImVec2(-1.0F, 0.0F)))
+		{
+			PendingBusModule_ = moduleId;
+			PendingBusCreation_ = { "A", EModulePortDirection::Input, 8, EPortGroupValueFormat::Binary };
+			OpenAddBusModal_ = true;
+		}
+
+		renderBuses(EModulePortDirection::Output, "BUS OUTPUTS");
 		renderPorts(EModulePortDirection::Output, "SCALAR OUTPUTS");
 
 		if (ImGui::Button("Add Output", ImVec2(-1.0F, 0.0F)))
-			SetInterfaceUpdateResult(commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Output));
+		{
+			const ModuleInterfaceEditResult result = commandHistory.AddModulePort(document, moduleId, EModulePortDirection::Output);
+			SetInterfaceUpdateResult(result);
+			interfaceDocumentChanged |= result.Succeeded();
+		}
+
+		if (ImGui::Button("Add Bus Output...", ImVec2(-1.0F, 0.0F)))
+		{
+			PendingBusModule_ = moduleId;
+			PendingBusCreation_ = { "Q", EModulePortDirection::Output, 8, EPortGroupValueFormat::Binary };
+			OpenAddBusModal_ = true;
+		}
 
 		ImGui::Spacing();
-		bool interfaceNodesArranged = false;
 
 		if (ImGui::Button("Arrange Interface Nodes", ImVec2(-1.0F, 0.0F)))
 		{
 			const ModuleInterfaceEditResult result = commandHistory.ArrangeModuleInterfaceNodes(document, moduleId);
 			SetInterfaceUpdateResult(result);
-			interfaceNodesArranged = result.Succeeded();
+			interfaceDocumentChanged |= result.Succeeded();
 		}
 
 		if (ImGui::CollapsingHeader("Advanced: stable keys"))
 		{
 			ImGui::TextDisabled("Module ID  %llu", static_cast<unsigned long long>(moduleId.Value()));
 			const ModuleDefinition* const currentModule = document.FindModule(moduleId);
+
+			for (const PortGroupDefinition& group : currentModule->Interface.PortGroups)
+			{
+				ImGui::TextUnformatted(group.DisplayName.c_str());
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", group.Key.Value().c_str());
+			}
 
 			for (const ModulePortDefinition& port : currentModule->Interface.Ports)
 			{
@@ -577,7 +721,196 @@ namespace RedLogic
 			}
 		}
 
-		return interfaceNodesArranged;
+		return interfaceDocumentChanged;
+	}
+
+	bool InspectorPanel::RenderAddBusModal(CircuitDocument& document, EditorCommandHistory& commandHistory)
+	{
+		if (OpenAddBusModal_)
+		{
+			ImGui::OpenPopup("Add module bus");
+			OpenAddBusModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(480.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Add module bus", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return false;
+
+		ImGui::TextUnformatted("Display name");
+		ImGui::SetNextItemWidth(-1.0F);
+		static_cast<void>(ImGui::InputText("##NewBusName", &PendingBusCreation_.DisplayName));
+		ImGui::TextUnformatted("Direction");
+		ImGui::SetNextItemWidth(-1.0F);
+		const char* const directionName = PendingBusCreation_.Direction == EModulePortDirection::Input ? "Input" : "Output";
+
+		if (ImGui::BeginCombo("##NewBusDirection", directionName))
+		{
+			for (const EModulePortDirection direction : { EModulePortDirection::Input, EModulePortDirection::Output })
+			{
+				const bool selected = direction == PendingBusCreation_.Direction;
+				const char* const name = direction == EModulePortDirection::Input ? "Input" : "Output";
+
+				if (ImGui::Selectable(name, selected))
+					PendingBusCreation_.Direction = direction;
+
+				if (selected)
+					ImGui::SetItemDefaultFocus();
+			}
+
+			ImGui::EndCombo();
+		}
+
+		int width = static_cast<int>(PendingBusCreation_.Width);
+		ImGui::TextUnformatted("Width");
+		ImGui::SetNextItemWidth(-1.0F);
+
+		if (ImGui::SliderInt("##NewBusWidth", &width, static_cast<int>(PortGroupDefinition::KMinimumWidth), static_cast<int>(PortGroupDefinition::KMaximumWidth)))
+			PendingBusCreation_.Width = static_cast<std::size_t>(width);
+
+		ImGui::TextUnformatted("Value format");
+		ImGui::SetNextItemWidth(-1.0F);
+
+		if (ImGui::BeginCombo("##NewBusValueFormat", BusValueFormatName(PendingBusCreation_.ValueFormat).data()))
+		{
+			for (const EPortGroupValueFormat valueFormat : KBusValueFormats)
+			{
+				const bool selected = valueFormat == PendingBusCreation_.ValueFormat;
+
+				if (ImGui::Selectable(BusValueFormatName(valueFormat).data(), selected))
+					PendingBusCreation_.ValueFormat = valueFormat;
+
+				if (selected)
+					ImGui::SetItemDefaultFocus();
+			}
+
+			ImGui::EndCombo();
+		}
+
+		bool added = false;
+
+		if (ImGui::Button("Add Bus", ImVec2(120.0F, 0.0F)))
+		{
+			const ModuleInterfaceEditResult result = PendingBusModule_.has_value()
+				? commandHistory.AddModuleBus(document, *PendingBusModule_, PendingBusCreation_)
+				: ModuleInterfaceEditResult{};
+			SetInterfaceUpdateResult(result);
+
+			if (result.Succeeded())
+			{
+				added = true;
+				PendingBusModule_.reset();
+				ImGui::CloseCurrentPopup();
+			}
+		}
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			PendingBusModule_.reset();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+
+		return added;
+	}
+
+	bool InspectorPanel::RenderBusResizeModal(CircuitDocument& document, EditorCommandHistory& commandHistory)
+	{
+		if (OpenBusResizeModal_)
+		{
+			ImGui::OpenPopup("Resize module bus");
+			OpenBusResizeModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(560.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Resize module bus", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return false;
+
+		if (!PendingBusResizeModule_.has_value() || !PendingBusResizeGroup_.has_value())
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "Bus resize target is unavailable.");
+
+			if (ImGui::Button("Close", ImVec2(100.0F, 0.0F)))
+				ImGui::CloseCurrentPopup();
+
+			ImGui::EndPopup();
+
+			return false;
+		}
+
+		ImGui::TextUnformatted("Width");
+		ImGui::SetNextItemWidth(-1.0F);
+		static_cast<void>(ImGui::SliderInt(
+			"##ResizeBusWidth", &PendingBusResizeWidth_, static_cast<int>(PortGroupDefinition::KMinimumWidth), static_cast<int>(PortGroupDefinition::KMaximumWidth)
+		));
+		const ModuleBusResizeAnalysis analysis = ModuleAuthoring::AnalyzeBusResize(
+			document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_)
+		);
+
+		if (!analysis.Succeeded())
+		{
+			ImGui::TextColored(EditorTheme::Colors().Error, "%s", analysis.Explanation.c_str());
+		}
+		else if (!analysis.RemovedLanes.empty())
+		{
+			ImGui::TextColored(EditorTheme::Colors().Warning, "Shrinking removes %zu highest lane%s.", analysis.RemovedLanes.size(),
+			                   analysis.RemovedLanes.size() == 1 ? "" : "s");
+			ImGui::TextWrapped("This is one undoable change. Only the highest scalar lanes and wires attached to those lanes are removed.");
+			ImGui::SeparatorText("Connection impact");
+			ImGui::Text("Internal connections: %zu", analysis.InternalConnectionCount());
+			ImGui::Text("External connections: %zu", analysis.ExternalConnectionCount());
+			ImGui::Text("Nested module locations: %zu", analysis.NestedLocationCount());
+
+			for (const ModulePortRemovalAnalysis& lane : analysis.RemovedLanes)
+				ImGui::BulletText("%s: %zu internal, %zu external", lane.Definition->DisplayName.c_str(), lane.InternalConnections.size(), lane.ExternalConnectionCount());
+		}
+		else
+		{
+			ImGui::TextWrapped("Growth appends more-significant scalar lanes. Existing lane keys and connections are retained.");
+		}
+
+		const bool unchanged = analysis.Succeeded() && analysis.Definition->Lanes.size() == static_cast<std::size_t>(PendingBusResizeWidth_);
+
+		if (!analysis.Succeeded() || unchanged)
+			ImGui::BeginDisabled();
+
+		bool resized = false;
+
+		if (ImGui::Button("Resize Bus", ImVec2(130.0F, 0.0F)))
+		{
+			const ModuleInterfaceEditResult result = commandHistory.ResizeModuleBus(
+				document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_)
+			);
+			SetInterfaceUpdateResult(result);
+
+			if (result.Succeeded())
+			{
+				resized = true;
+				PendingBusResizeModule_.reset();
+				PendingBusResizeGroup_.reset();
+				ImGui::CloseCurrentPopup();
+			}
+		}
+
+		if (!analysis.Succeeded() || unchanged)
+			ImGui::EndDisabled();
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			PendingBusResizeModule_.reset();
+			PendingBusResizeGroup_.reset();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+
+		return resized;
 	}
 
 	bool InspectorPanel::RenderModulePortRemovalModal(CircuitDocument& document, EditorCommandHistory& commandHistory)

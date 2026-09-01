@@ -51,6 +51,7 @@ namespace RedLogic
 
 		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key) const noexcept;
 		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key, EModulePortDirection direction) const noexcept;
+		[[nodiscard]] const PortGroupDefinition* FindPortGroup(const PortGroupKey& key) const noexcept;
 		[[nodiscard]] std::size_t PortCount(EModulePortDirection direction) const noexcept;
 		bool operator==(const ModuleInterfaceDefinition&) const = default;
 	};
@@ -367,6 +368,9 @@ namespace RedLogic
 		// Atomic transformations use this narrow path to preserve an existing stable connection ID.
 		[[nodiscard]] bool AddConnection(ModuleId moduleId, Connection connection);
 		[[nodiscard]] bool RemoveModulePortAndConnections(ModuleId moduleId, const PortKey& portKey);
+		[[nodiscard]] bool SetModuleBoundaryBinding(ModuleId moduleId, NodeId nodeId, ModuleBoundaryBinding binding);
+		[[nodiscard]] bool SetModuleBoundaryDisplayName(ModuleId moduleId, NodeId nodeId, std::string displayName);
+		[[nodiscard]] bool SplitModuleBoundaryBinding(ModuleId moduleId, NodeId nodeId, float verticalSpacing);
 
 		std::string Name_;
 		DocumentFormatMetadata Format_;

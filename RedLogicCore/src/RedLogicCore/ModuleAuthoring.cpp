@@ -343,17 +343,62 @@ namespace RedLogic
 			return direction == EModulePortDirection::Input ? node.TypeId().Value() == "redlogic.module-input" : node.TypeId().Value() == "redlogic.module-output";
 		}
 
-		PortKey NextAvailablePortKey(const ModuleDefinition& module)
+		PortKey NextAvailablePortKey(const ModuleInterfaceDefinition& moduleInterface, const std::string_view prefix = "port-")
 		{
 			std::size_t suffix = 1;
 
 			for (;;)
 			{
-				const PortKey candidate("port-" + std::to_string(suffix++));
+				const PortKey candidate(std::string(prefix) + std::to_string(suffix++));
 
-				if (module.Interface.FindPort(candidate) == nullptr)
+				if (moduleInterface.FindPort(candidate) == nullptr)
 					return candidate;
 			}
+		}
+
+		PortGroupKey NextAvailablePortGroupKey(const ModuleInterfaceDefinition& moduleInterface)
+		{
+			std::size_t suffix = 1;
+
+			for (;;)
+			{
+				const PortGroupKey candidate("bus-group-" + std::to_string(suffix++));
+
+				if (moduleInterface.FindPortGroup(candidate) == nullptr)
+					return candidate;
+			}
+		}
+
+		bool IsValidValueFormat(const EPortGroupValueFormat valueFormat) noexcept
+		{
+			switch (valueFormat)
+			{
+				case EPortGroupValueFormat::Binary:
+				case EPortGroupValueFormat::Hexadecimal:
+				case EPortGroupValueFormat::UnsignedDecimal:
+				case EPortGroupValueFormat::SignedDecimal:
+					return true;
+			}
+
+			return false;
+		}
+
+		std::optional<NodeId> FindGroupedBoundaryNode(const ModuleDefinition& module, const PortGroupDefinition& group)
+		{
+			std::optional<NodeId> result;
+
+			for (const auto& [nodeId, node] : module.Graph.Nodes())
+			{
+				if (!IsBoundaryNode(node, group.Direction) || !node.BoundaryBinding().has_value() || node.BoundaryBinding()->PortKeys != group.Lanes)
+					continue;
+
+				if (result.has_value())
+					return std::nullopt;
+
+				result = nodeId;
+			}
+
+			return result;
 		}
 
 		std::string NextAvailablePortDisplayName(const ModuleDefinition& module, const EModulePortDirection direction)
@@ -481,6 +526,41 @@ namespace RedLogic
 			count += instance.ExternalConnections.size();
 
 		return count;
+	}
+
+	bool ModuleBusResizeAnalysis::Succeeded() const noexcept
+	{
+		return Definition.has_value() && Error == EModuleInterfaceEditError::None;
+	}
+
+	std::size_t ModuleBusResizeAnalysis::InternalConnectionCount() const noexcept
+	{
+		std::size_t count = 0;
+
+		for (const ModulePortRemovalAnalysis& lane : RemovedLanes)
+			count += lane.InternalConnections.size();
+
+		return count;
+	}
+
+	std::size_t ModuleBusResizeAnalysis::ExternalConnectionCount() const noexcept
+	{
+		std::size_t count = 0;
+
+		for (const ModulePortRemovalAnalysis& lane : RemovedLanes)
+			count += lane.ExternalConnectionCount();
+
+		return count;
+	}
+
+	std::size_t ModuleBusResizeAnalysis::NestedLocationCount() const noexcept
+	{
+		std::set<ModuleId> locations;
+
+		for (const ModulePortRemovalAnalysis& lane : RemovedLanes)
+			locations.insert(lane.NestedLocations.begin(), lane.NestedLocations.end());
+
+		return locations.size();
 	}
 
 	std::string ModuleAuthoring::SuggestEmptyModuleName(const CircuitDocument& document)
@@ -823,7 +903,7 @@ namespace RedLogic
 		if (module == nullptr)
 			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
 
-		const PortKey portKey = NextAvailablePortKey(*module);
+		const PortKey portKey = NextAvailablePortKey(module->Interface);
 		const std::string displayName = NextAvailablePortDisplayName(*module, direction);
 		ModuleInterfaceDefinition changedInterface = module->Interface;
 		const auto insertion = std::ranges::find_if(changedInterface.Ports, [direction](const ModulePortDefinition& port)
@@ -851,6 +931,79 @@ namespace RedLogic
 		document = std::move(candidate);
 		ModuleInterfaceEditResult result = InterfaceEditSuccess();
 		result.Port = portKey;
+		result.BoundaryNode = boundaryNode;
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::AddBus(
+		CircuitDocument& document, const ModuleId moduleId, BusCreationConfiguration configuration
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		if (IsBlank(configuration.DisplayName))
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidName, "Enter a non-empty bus name.");
+
+		if (configuration.Width < PortGroupDefinition::KMinimumWidth || configuration.Width > PortGroupDefinition::KMaximumWidth)
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidWidth, "Bus width must be between 2 and 64 lanes.");
+
+		if (!IsValidValueFormat(configuration.ValueFormat))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "Select a supported bus value format.");
+
+		ModuleInterfaceDefinition changedInterface = module->Interface;
+		const PortGroupKey groupKey = NextAvailablePortGroupKey(changedInterface);
+		std::vector<PortKey> lanes;
+		lanes.reserve(configuration.Width);
+		const auto insertion = std::ranges::find_if(changedInterface.Ports, [&configuration](const ModulePortDefinition& port)
+		{
+			return configuration.Direction == EModulePortDirection::Input && port.Direction == EModulePortDirection::Output;
+		});
+		std::size_t insertionIndex = static_cast<std::size_t>(std::distance(changedInterface.Ports.begin(), insertion));
+
+		for (std::size_t lane = 0; lane < configuration.Width; ++lane)
+		{
+			const PortKey laneKey = NextAvailablePortKey(changedInterface, "bus-lane-");
+			const std::string displayName = configuration.DisplayName + std::to_string(lane);
+			const std::string description = configuration.DisplayName + " bus lane " + std::to_string(lane) + ".";
+			changedInterface.Ports.insert(
+				changedInterface.Ports.begin() + static_cast<std::ptrdiff_t>(insertionIndex++),
+				MakeModulePortDefinition(laneKey, configuration.Direction, displayName, description)
+			);
+			lanes.push_back(laneKey);
+		}
+
+		PortGroupDefinition group;
+		group.Key = groupKey;
+		group.DisplayName = configuration.DisplayName;
+		group.Description = configuration.DisplayName + " bus.";
+		group.Direction = configuration.Direction;
+		group.Lanes = lanes;
+		group.DefaultValueFormat = configuration.ValueFormat;
+		changedInterface.PortGroups.push_back(group);
+		CircuitDocument candidate = document;
+
+		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus interface could not be created.");
+
+		ComponentPropertyValues properties;
+		properties.try_emplace("label", PropertyValue(configuration.DisplayName));
+		const bool input = configuration.Direction == EModulePortDirection::Input;
+		const ComponentTypeId typeId(input ? "redlogic.module-input" : "redlogic.module-output");
+		const NodePosition position = NextBoundaryPosition(candidate, moduleId, configuration.Direction);
+		const std::optional<NodeId> boundaryNode = candidate.CreateNode(
+			moduleId, typeId, configuration.DisplayName, std::move(properties), position, std::nullopt, ModuleBoundaryBinding{ lanes }
+		);
+
+		if (!boundaryNode.has_value())
+			return InterfaceEditFailure(EModuleInterfaceEditError::NodeIdsExhausted, "No stable node IDs remain for the bus boundary node.");
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.PortGroup = groupKey;
 		result.BoundaryNode = boundaryNode;
 
 		return result;
@@ -975,6 +1128,274 @@ namespace RedLogic
 		ModuleInterfaceEditResult result = InterfaceEditSuccess();
 		result.Port = portKey;
 		result.BoundaryNode = analysis.BoundaryNode;
+
+		return result;
+	}
+
+	ModuleBusResizeAnalysis ModuleAuthoring::AnalyzeBusResize(
+		const CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::size_t width
+	)
+	{
+		ModuleBusResizeAnalysis result;
+		result.RequestedWidth = width;
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+		{
+			result.Error = EModuleInterfaceEditError::MissingModule;
+			result.Explanation = "The active module no longer exists.";
+
+			return result;
+		}
+
+		const PortGroupDefinition* const group = module->Interface.FindPortGroup(groupKey);
+
+		if (group == nullptr)
+		{
+			result.Error = EModuleInterfaceEditError::MissingPortGroup;
+			result.Explanation = "The bus no longer exists.";
+
+			return result;
+		}
+
+		result.Definition = *group;
+
+		if (width < PortGroupDefinition::KMinimumWidth || width > PortGroupDefinition::KMaximumWidth)
+		{
+			result.Error = EModuleInterfaceEditError::InvalidWidth;
+			result.Explanation = "Bus width must be between 2 and 64 lanes.";
+
+			return result;
+		}
+
+		if (!FindGroupedBoundaryNode(*module, *group).has_value())
+		{
+			result.Error = EModuleInterfaceEditError::TransformationFailed;
+			result.Explanation = "The bus has no single ordered boundary binding.";
+
+			return result;
+		}
+
+		if (width < group->Lanes.size())
+		{
+			for (std::size_t lane = width; lane < group->Lanes.size(); ++lane)
+			{
+				ModulePortRemovalAnalysis laneAnalysis = AnalyzeScalarPortRemoval(document, moduleId, group->Lanes[lane]);
+
+				if (!laneAnalysis.Succeeded())
+				{
+					result.Error = laneAnalysis.Error;
+					result.Explanation = laneAnalysis.Explanation;
+
+					return result;
+				}
+
+				result.RemovedLanes.push_back(std::move(laneAnalysis));
+			}
+		}
+
+		result.Explanation = width < group->Lanes.size()
+			? "Shrinking removes only the highest scalar lanes and their attached connections."
+			: "Resizing retains every existing scalar lane and stable key.";
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::ResizeBus(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::size_t width
+	)
+	{
+		const ModuleBusResizeAnalysis analysis = AnalyzeBusResize(document, moduleId, groupKey, width);
+
+		if (!analysis.Succeeded())
+			return InterfaceEditFailure(analysis.Error, analysis.Explanation);
+
+		if (analysis.Definition->Lanes.size() == width)
+			return {};
+
+		CircuitDocument candidate = document;
+
+		if (width < analysis.Definition->Lanes.size())
+		{
+			for (std::size_t lane = analysis.Definition->Lanes.size(); lane > width; --lane)
+			{
+				if (!candidate.RemoveModulePortAndConnections(moduleId, analysis.Definition->Lanes[lane - 1]))
+					return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The highest bus lanes could not be removed safely.");
+			}
+		}
+		else
+		{
+			const ModuleDefinition* const candidateModule = candidate.FindModule(moduleId);
+			ModuleInterfaceDefinition changedInterface = candidateModule->Interface;
+			const auto group = std::ranges::find_if(changedInterface.PortGroups, [&groupKey](const PortGroupDefinition& candidateGroup)
+			{
+				return candidateGroup.Key == groupKey;
+			});
+			const auto finalLane = std::ranges::find_if(changedInterface.Ports, [&group](const ModulePortDefinition& port)
+			{
+				return port.Key == group->Lanes.back();
+			});
+			std::size_t insertionIndex = static_cast<std::size_t>(std::distance(changedInterface.Ports.begin(), finalLane)) + 1;
+
+			for (std::size_t lane = group->Lanes.size(); lane < width; ++lane)
+			{
+				const PortKey laneKey = NextAvailablePortKey(changedInterface, "bus-lane-");
+				const std::string displayName = group->DisplayName + std::to_string(lane);
+				const std::string description = group->DisplayName + " bus lane " + std::to_string(lane) + ".";
+				changedInterface.Ports.insert(
+					changedInterface.Ports.begin() + static_cast<std::ptrdiff_t>(insertionIndex++),
+					MakeModulePortDefinition(laneKey, group->Direction, displayName, description)
+				);
+				group->Lanes.push_back(laneKey);
+			}
+
+			const std::vector<PortKey> resizedLanes = group->Lanes;
+			const std::optional<NodeId> boundaryNode = FindGroupedBoundaryNode(*candidateModule, *analysis.Definition);
+
+			if (!boundaryNode.has_value() || !candidate.SetModuleInterface(moduleId, std::move(changedInterface)) ||
+				!candidate.SetModuleBoundaryBinding(moduleId, *boundaryNode, ModuleBoundaryBinding{ resizedLanes }))
+			{
+				return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The more-significant bus lanes could not be appended.");
+			}
+		}
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.PortGroup = groupKey;
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::RenameBus(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		const PortGroupDefinition* const existingGroup = module->Interface.FindPortGroup(groupKey);
+
+		if (existingGroup == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPortGroup, "The bus no longer exists.");
+
+		if (IsBlank(displayName))
+			return InterfaceEditFailure(EModuleInterfaceEditError::InvalidName, "Enter a non-empty bus name.");
+
+		if (existingGroup->DisplayName == displayName)
+			return {};
+
+		const std::optional<NodeId> boundaryNode = FindGroupedBoundaryNode(*module, *existingGroup);
+
+		if (!boundaryNode.has_value())
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus has no single ordered boundary binding.");
+
+		ModuleInterfaceDefinition changedInterface = module->Interface;
+		const auto group = std::ranges::find_if(changedInterface.PortGroups, [&groupKey](const PortGroupDefinition& candidate)
+		{
+			return candidate.Key == groupKey;
+		});
+		group->DisplayName = displayName;
+		group->Description = displayName + " bus.";
+
+		for (std::size_t lane = 0; lane < group->Lanes.size(); ++lane)
+		{
+			const auto port = std::ranges::find_if(changedInterface.Ports, [&group, lane](const ModulePortDefinition& candidate)
+			{
+				return candidate.Key == group->Lanes[lane];
+			});
+			port->DisplayName = displayName + std::to_string(lane);
+		}
+
+		CircuitDocument candidate = document;
+
+		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)) ||
+			!candidate.SetModuleBoundaryDisplayName(moduleId, *boundaryNode, displayName))
+		{
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus display name could not be updated.");
+		}
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.PortGroup = groupKey;
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::SetBusValueFormat(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const EPortGroupValueFormat valueFormat
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		const PortGroupDefinition* const existingGroup = module->Interface.FindPortGroup(groupKey);
+
+		if (existingGroup == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPortGroup, "The bus no longer exists.");
+
+		if (!IsValidValueFormat(valueFormat))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "Select a supported bus value format.");
+
+		if (existingGroup->DefaultValueFormat == valueFormat)
+			return {};
+
+		ModuleInterfaceDefinition changedInterface = module->Interface;
+		const auto group = std::ranges::find_if(changedInterface.PortGroups, [&groupKey](const PortGroupDefinition& candidate)
+		{
+			return candidate.Key == groupKey;
+		});
+		group->DefaultValueFormat = valueFormat;
+
+		if (!document.SetModuleInterface(moduleId, std::move(changedInterface)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus value format could not be updated.");
+
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.PortGroup = groupKey;
+
+		return result;
+	}
+
+	ModuleInterfaceEditResult ModuleAuthoring::UngroupBus(
+		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey
+	)
+	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingModule, "The active module no longer exists.");
+
+		const PortGroupDefinition* const existingGroup = module->Interface.FindPortGroup(groupKey);
+
+		if (existingGroup == nullptr)
+			return InterfaceEditFailure(EModuleInterfaceEditError::MissingPortGroup, "The bus no longer exists.");
+
+		const std::optional<NodeId> boundaryNode = FindGroupedBoundaryNode(*module, *existingGroup);
+
+		if (!boundaryNode.has_value())
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus has no single ordered boundary binding.");
+
+		CircuitDocument candidate = document;
+
+		if (!candidate.SplitModuleBoundaryBinding(moduleId, *boundaryNode, KInterfaceVerticalSpacing))
+			return InterfaceEditFailure(EModuleInterfaceEditError::NodeIdsExhausted, "The grouped boundary node could not be replaced with scalar boundary nodes.");
+
+		const ModuleDefinition* const splitModule = candidate.FindModule(moduleId);
+		ModuleInterfaceDefinition changedInterface = splitModule->Interface;
+		std::erase_if(changedInterface.PortGroups, [&groupKey](const PortGroupDefinition& group)
+		{
+			return group.Key == groupKey;
+		});
+
+		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)))
+			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus grouping definition could not be removed.");
+
+		document = std::move(candidate);
+		ModuleInterfaceEditResult result = InterfaceEditSuccess();
+		result.PortGroup = groupKey;
 
 		return result;
 	}

@@ -101,16 +101,27 @@ namespace RedLogic
 		MissingModule,
 		InvalidName,
 		InvalidDescription,
+		InvalidWidth,
 		DuplicateModuleName,
 		MissingPort,
+		MissingPortGroup,
 		NodeIdsExhausted,
 		TransformationFailed
+	};
+
+	struct BusCreationConfiguration final
+	{
+		std::string DisplayName;
+		EModulePortDirection Direction = EModulePortDirection::Input;
+		std::size_t Width = PortGroupDefinition::KMinimumWidth;
+		EPortGroupValueFormat ValueFormat = EPortGroupValueFormat::Binary;
 	};
 
 	struct ModuleInterfaceEditResult
 	{
 		bool Changed = false;
 		std::optional<PortKey> Port;
+		std::optional<PortGroupKey> PortGroup;
 		std::optional<NodeId> BoundaryNode;
 		EModuleInterfaceEditError Error = EModuleInterfaceEditError::None;
 		std::string Explanation;
@@ -140,6 +151,20 @@ namespace RedLogic
 		[[nodiscard]] std::size_t ExternalConnectionCount() const noexcept;
 	};
 
+	struct ModuleBusResizeAnalysis final
+	{
+		std::optional<PortGroupDefinition> Definition;
+		std::size_t RequestedWidth = 0;
+		std::vector<ModulePortRemovalAnalysis> RemovedLanes;
+		EModuleInterfaceEditError Error = EModuleInterfaceEditError::None;
+		std::string Explanation;
+
+		[[nodiscard]] bool Succeeded() const noexcept;
+		[[nodiscard]] std::size_t InternalConnectionCount() const noexcept;
+		[[nodiscard]] std::size_t ExternalConnectionCount() const noexcept;
+		[[nodiscard]] std::size_t NestedLocationCount() const noexcept;
+	};
+
 	class ModuleAuthoring final
 	{
 	public:
@@ -156,8 +181,20 @@ namespace RedLogic
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] static ModuleInterfaceEditResult AddScalarPort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] static ModuleInterfaceEditResult AddBus(CircuitDocument& document, ModuleId moduleId, BusCreationConfiguration configuration);
 		[[nodiscard]] static ModulePortRemovalAnalysis AnalyzeScalarPortRemoval(const CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RemoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
+		[[nodiscard]] static ModuleBusResizeAnalysis AnalyzeBusResize(
+			const CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width
+		);
+		[[nodiscard]] static ModuleInterfaceEditResult ResizeBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
+		[[nodiscard]] static ModuleInterfaceEditResult RenameBus(
+			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName
+		);
+		[[nodiscard]] static ModuleInterfaceEditResult SetBusValueFormat(
+			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat
+		);
+		[[nodiscard]] static ModuleInterfaceEditResult UngroupBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameModule(CircuitDocument& document, ModuleId moduleId, std::string name);
 		[[nodiscard]] static ModuleInterfaceEditResult SetModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName);

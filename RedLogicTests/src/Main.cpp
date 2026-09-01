@@ -121,6 +121,14 @@ bool ModulePortRemovalConnectedInstancesTest();
 bool ModulePortRemovalMultiBoundaryHistoryTest();
 bool ModulePortRemovalCancelTest();
 bool ModulePortRemovalPersistenceRuntimeTest();
+bool ModuleBusCreationWidthsTest();
+bool ModuleBusGrowthTest();
+bool ModuleBusShrinkConnectionImpactTest();
+bool ModuleBusRenameAndFormatTest();
+bool ModuleBusUngroupPreservesConnectivityTest();
+bool ModuleBusCommandHistoryTest();
+bool ModuleBusSaveReopenTest();
+bool ModuleBusNestedInstanceRefreshTest();
 bool SimulationImmediatePropagationTest();
 bool SimulationDelayedPropagationTest();
 bool SimulationDeterministicEventOrderTest();
@@ -298,6 +306,14 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Multi-port boundary removal undo and redo", ModulePortRemovalMultiBoundaryHistoryTest },
 		TestHarness::TestCase{ "Module port removal cancellation", ModulePortRemovalCancelTest },
 		TestHarness::TestCase{ "Module port removal persistence and runtime lookup", ModulePortRemovalPersistenceRuntimeTest },
+		TestHarness::TestCase{ "Module bus 2, 8, 32, and 64-bit creation", ModuleBusCreationWidthsTest },
+		TestHarness::TestCase{ "Module bus growth appends more-significant lanes", ModuleBusGrowthTest },
+		TestHarness::TestCase{ "Module bus shrink connection impact", ModuleBusShrinkConnectionImpactTest },
+		TestHarness::TestCase{ "Module bus rename and value format", ModuleBusRenameAndFormatTest },
+		TestHarness::TestCase{ "Module bus ungroup preserves connectivity", ModuleBusUngroupPreservesConnectivityTest },
+		TestHarness::TestCase{ "Module bus command undo and redo", ModuleBusCommandHistoryTest },
+		TestHarness::TestCase{ "Module bus save and reopen", ModuleBusSaveReopenTest },
+		TestHarness::TestCase{ "Module bus nested instance refresh", ModuleBusNestedInstanceRefreshTest },
 		TestHarness::TestCase{ "Built-in constant source runtime", SimulationBuiltInConstantSourceTest },
 		TestHarness::TestCase{ "Built-in probe transition timing", SimulationBuiltInProbeTransitionTimingTest },
 		TestHarness::TestCase{ "Built-in probe bounded strength history", SimulationBuiltInProbeBoundedStrengthHistoryTest },

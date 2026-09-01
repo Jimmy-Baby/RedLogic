@@ -12,6 +12,7 @@
 #include "RedLogicCore/ModuleAuthoring.h"
 #include "RedLogicCore/Simulator.h"
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -76,6 +77,41 @@ namespace
 		RedLogic::Simulator simulator(compilation.TakeCircuit());
 
 		return simulator.Reset().Succeeded();
+	}
+
+	RedLogic::BusCreationConfiguration MakeBus(
+		std::string displayName, const RedLogic::EModulePortDirection direction, const std::size_t width,
+		const RedLogic::EPortGroupValueFormat valueFormat = RedLogic::EPortGroupValueFormat::Binary
+	)
+	{
+		return { std::move(displayName), direction, width, valueFormat };
+	}
+
+	const RedLogic::PortGroupDefinition* FindBus(
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleId moduleId, const RedLogic::PortGroupKey& groupKey
+	)
+	{
+		const RedLogic::ModuleDefinition* const module = document.FindModule(moduleId);
+
+		return module == nullptr ? nullptr : module->Interface.FindPortGroup(groupKey);
+	}
+
+	std::optional<RedLogic::NodeId> FindBusBoundary(
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleId moduleId, const RedLogic::PortGroupDefinition& group
+	)
+	{
+		const RedLogic::ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return std::nullopt;
+
+		for (const auto& [nodeId, node] : module->Graph.Nodes())
+		{
+			if (node.BoundaryBinding().has_value() && node.BoundaryBinding()->PortKeys == group.Lanes)
+				return nodeId;
+		}
+
+		return std::nullopt;
 	}
 }
 
@@ -511,4 +547,351 @@ bool ModulePortRemovalPersistenceRuntimeTest()
 	return simulator.Reset().Succeeded() && !simulator.ResolvedInputSignal(instancePath, *input.Port).has_value() &&
 		loaded.Document->FindModule(KRootModuleId)->Graph.Connections().empty() &&
 		loaded.Document->FindModule(KChildModuleId)->Interface.FindPort(*input.Port) == nullptr;
+}
+
+bool ModuleBusCreationWidthsTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	constexpr std::array<std::size_t, 4> widths{ 2, 8, 32, 64 };
+
+	for (std::size_t index = 0; index < widths.size(); ++index)
+	{
+		const RedLogic::EModulePortDirection direction = index % 2 == 0 ? RedLogic::EModulePortDirection::Input : RedLogic::EModulePortDirection::Output;
+		const std::string displayName = "A" + std::to_string(index);
+		const RedLogic::ModuleInterfaceEditResult added = RedLogic::ModuleAuthoring::AddBus(
+			document, KChildModuleId, MakeBus(displayName, direction, widths[index], RedLogic::EPortGroupValueFormat::Hexadecimal)
+		);
+
+		if (!added.Succeeded() || !added.PortGroup.has_value() || !added.BoundaryNode.has_value())
+			return false;
+
+		const RedLogic::PortGroupDefinition* const group = FindBus(document, KChildModuleId, *added.PortGroup);
+		const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+		const RedLogic::ComponentInstance* const boundary = child == nullptr ? nullptr : child->Graph.FindNode(*added.BoundaryNode);
+
+		if (group == nullptr || group->Lanes.size() != widths[index] || group->DisplayName != displayName || group->Direction != direction ||
+			group->DefaultValueFormat != RedLogic::EPortGroupValueFormat::Hexadecimal || boundary == nullptr || !boundary->BoundaryBinding().has_value() ||
+			boundary->BoundaryBinding()->PortKeys != group->Lanes)
+		{
+			return false;
+		}
+
+		for (std::size_t lane = 0; lane < group->Lanes.size(); ++lane)
+		{
+			const RedLogic::ModulePortDefinition* const port = child->Interface.FindPort(group->Lanes[lane]);
+
+			if (port == nullptr || port->DisplayName != displayName + std::to_string(lane) || port->Key.Value() == port->DisplayName)
+				return false;
+		}
+	}
+
+	return RedLogic::ValidateRedLogicDocument(document, registry).empty() && CompileAndReset(document, registry);
+}
+
+bool ModuleBusGrowthTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ModuleInterfaceEditResult added =
+		RedLogic::ModuleAuthoring::AddBus(document, KChildModuleId, MakeBus("D", RedLogic::EModulePortDirection::Input, 2));
+
+	if (!added.Succeeded() || !added.PortGroup.has_value())
+		return false;
+
+	const RedLogic::PortGroupDefinition* const originalGroup = FindBus(document, KChildModuleId, *added.PortGroup);
+
+	if (originalGroup == nullptr)
+		return false;
+
+	const RedLogic::PortGroupDefinition original = *originalGroup;
+	const RedLogic::ModuleInterfaceEditResult grown = RedLogic::ModuleAuthoring::ResizeBus(document, KChildModuleId, *added.PortGroup, 8);
+	const RedLogic::PortGroupDefinition* const group = FindBus(document, KChildModuleId, *added.PortGroup);
+	const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+	const std::optional<RedLogic::NodeId> boundary = group == nullptr ? std::nullopt : FindBusBoundary(document, KChildModuleId, *group);
+
+	if (!grown.Succeeded() || group == nullptr || group->Lanes.size() != 8 || group->Lanes[0] != original.Lanes[0] || group->Lanes[1] != original.Lanes[1] ||
+		!boundary.has_value())
+	{
+		return false;
+	}
+
+	for (std::size_t lane = 2; lane < group->Lanes.size(); ++lane)
+	{
+		const RedLogic::ModulePortDefinition* const port = child->Interface.FindPort(group->Lanes[lane]);
+
+		if (port == nullptr || port->DisplayName != "D" + std::to_string(lane))
+			return false;
+	}
+
+	return RedLogic::ModuleAuthoring::ResizeBus(document, KChildModuleId, *added.PortGroup, 64).Succeeded() &&
+		FindBus(document, KChildModuleId, *added.PortGroup)->Lanes.size() == 64;
+}
+
+bool ModuleBusShrinkConnectionImpactTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleInterfaceEditResult added =
+		RedLogic::ModuleAuthoring::AddBus(document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Input, 8));
+	const RedLogic::PortGroupDefinition* group = added.Succeeded() ? FindBus(document, KChildModuleId, *added.PortGroup) : nullptr;
+	const std::optional<RedLogic::NodeId> boundary = group == nullptr ? std::nullopt : FindBusBoundary(document, KChildModuleId, *group);
+	const std::optional<RedLogic::NodeId> lowJunction =
+		document.CreateNode(KChildModuleId, RedLogic::ComponentTypeId("redlogic.junction"), "Low", {}, { 300.0F, 0.0F });
+	const std::optional<RedLogic::NodeId> highJunction =
+		document.CreateNode(KChildModuleId, RedLogic::ComponentTypeId("redlogic.junction"), "High", {}, { 300.0F, 140.0F });
+	const std::optional<RedLogic::NodeId> instance = document.CreateNode(
+		KRootModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, { 300.0F, 100.0F }, KChildModuleId
+	);
+	const std::optional<RedLogic::NodeId> lowSource =
+		document.CreateNode(KRootModuleId, RedLogic::ComponentTypeId("redlogic.constant"), "Low", {}, { 0.0F, 0.0F });
+	const std::optional<RedLogic::NodeId> highSource =
+		document.CreateNode(KRootModuleId, RedLogic::ComponentTypeId("redlogic.constant"), "High", {}, { 0.0F, 140.0F });
+
+	if (group == nullptr || !boundary.has_value() || !lowJunction.has_value() || !highJunction.has_value() || !instance.has_value() || !lowSource.has_value() ||
+		!highSource.has_value())
+	{
+		return false;
+	}
+
+	const std::vector<RedLogic::PortKey> originalLanes = group->Lanes;
+	const RedLogic::ConnectionCreationResult lowInternal = document.CreateConnection(
+		KChildModuleId, *boundary, originalLanes[0], *lowJunction, RedLogic::PortKey("input"), 0, registry
+	);
+	const RedLogic::ConnectionCreationResult highInternal = document.CreateConnection(
+		KChildModuleId, *boundary, originalLanes[7], *highJunction, RedLogic::PortKey("input"), 0, registry
+	);
+	const RedLogic::ConnectionCreationResult lowExternal = document.CreateConnection(
+		KRootModuleId, *lowSource, RedLogic::PortKey("output"), *instance, originalLanes[0], 0, registry
+	);
+	const RedLogic::ConnectionCreationResult highExternal = document.CreateConnection(
+		KRootModuleId, *highSource, RedLogic::PortKey("output"), *instance, originalLanes[7], 0, registry
+	);
+
+	if (!lowInternal.Succeeded() || !highInternal.Succeeded() || !lowExternal.Succeeded() || !highExternal.Succeeded())
+		return false;
+
+	const RedLogic::ModuleBusResizeAnalysis analysis = RedLogic::ModuleAuthoring::AnalyzeBusResize(document, KChildModuleId, *added.PortGroup, 4);
+	const RedLogic::ModuleInterfaceEditResult shrunk = RedLogic::ModuleAuthoring::ResizeBus(document, KChildModuleId, *added.PortGroup, 4);
+	group = FindBus(document, KChildModuleId, *added.PortGroup);
+	const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+	const RedLogic::ModuleDefinition* const root = document.FindModule(KRootModuleId);
+
+	return analysis.Succeeded() && analysis.RemovedLanes.size() == 4 && analysis.InternalConnectionCount() == 1 && analysis.ExternalConnectionCount() == 1 &&
+		shrunk.Succeeded() && group != nullptr && group->Lanes == std::vector<RedLogic::PortKey>(originalLanes.begin(), originalLanes.begin() + 4) &&
+		child->Graph.FindConnection(*lowInternal.Id) != nullptr && child->Graph.FindConnection(*highInternal.Id) == nullptr &&
+		root->Graph.FindConnection(*lowExternal.Id) != nullptr && root->Graph.FindConnection(*highExternal.Id) == nullptr &&
+		RedLogic::ValidateRedLogicDocument(document, registry).empty();
+}
+
+bool ModuleBusRenameAndFormatTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleInterfaceEditResult added =
+		RedLogic::ModuleAuthoring::AddBus(document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Output, 8));
+
+	if (!added.Succeeded() || !added.PortGroup.has_value())
+		return false;
+
+	const RedLogic::PortGroupDefinition* const originalGroup = FindBus(document, KChildModuleId, *added.PortGroup);
+
+	if (originalGroup == nullptr)
+		return false;
+
+	const RedLogic::PortGroupDefinition original = *originalGroup;
+	const std::optional<RedLogic::NodeId> boundary = FindBusBoundary(document, KChildModuleId, original);
+	const RedLogic::ModuleInterfaceEditResult renamed = RedLogic::ModuleAuthoring::RenameBus(document, KChildModuleId, *added.PortGroup, "Result");
+	const RedLogic::ModuleInterfaceEditResult formatted = RedLogic::ModuleAuthoring::SetBusValueFormat(
+		document, KChildModuleId, *added.PortGroup, RedLogic::EPortGroupValueFormat::SignedDecimal
+	);
+	const RedLogic::PortGroupDefinition* const group = FindBus(document, KChildModuleId, *added.PortGroup);
+	const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+	const RedLogic::ComponentInstance* const renamedBoundary = boundary.has_value() ? child->Graph.FindNode(*boundary) : nullptr;
+
+	if (!renamed.Succeeded() || !formatted.Succeeded() || group == nullptr || group->Key != original.Key || group->Lanes != original.Lanes ||
+		group->DisplayName != "Result" || group->DefaultValueFormat != RedLogic::EPortGroupValueFormat::SignedDecimal || renamedBoundary == nullptr ||
+		renamedBoundary->DisplayLabel() != "Result")
+	{
+		return false;
+	}
+
+	for (std::size_t lane = 0; lane < group->Lanes.size(); ++lane)
+	{
+		const RedLogic::ModulePortDefinition* const port = child->Interface.FindPort(group->Lanes[lane]);
+
+		if (port == nullptr || port->Key != original.Lanes[lane] || port->DisplayName != "Result" + std::to_string(lane))
+			return false;
+	}
+
+	return RedLogic::ValidateRedLogicDocument(document, registry).empty();
+}
+
+bool ModuleBusUngroupPreservesConnectivityTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	RedLogic::EditorCommandHistory history;
+	history.Reset(document);
+	const RedLogic::ModuleInterfaceEditResult added =
+		history.AddModuleBus(document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Input, 4));
+
+	if (!added.Succeeded() || !added.PortGroup.has_value())
+		return false;
+
+	const RedLogic::PortGroupDefinition* const originalGroup = FindBus(document, KChildModuleId, *added.PortGroup);
+
+	if (originalGroup == nullptr)
+		return false;
+
+	const RedLogic::PortGroupDefinition original = *originalGroup;
+	const std::optional<RedLogic::NodeId> boundary = FindBusBoundary(document, KChildModuleId, original);
+	std::vector<RedLogic::ConnectionId> internalConnections;
+
+	if (!boundary.has_value())
+		return false;
+
+	for (std::size_t lane = 0; lane < original.Lanes.size(); ++lane)
+	{
+		const std::optional<RedLogic::NodeId> junction = document.CreateNode(
+			KChildModuleId, RedLogic::ComponentTypeId("redlogic.junction"), "Lane", {}, { 300.0F, static_cast<float>(lane) * 140.0F }
+		);
+
+		if (!junction.has_value())
+			return false;
+
+		const RedLogic::ConnectionCreationResult connection = document.CreateConnection(
+			KChildModuleId, *boundary, original.Lanes[lane], *junction, RedLogic::PortKey("input"), 0, registry
+		);
+
+		if (!connection.Succeeded())
+			return false;
+
+		internalConnections.push_back(*connection.Id);
+	}
+
+	const std::optional<RedLogic::NodeId> instance = document.CreateNode(
+		KRootModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, { 300.0F, 100.0F }, KChildModuleId
+	);
+	const std::optional<RedLogic::NodeId> source =
+		document.CreateNode(KRootModuleId, RedLogic::ComponentTypeId("redlogic.constant"), "Source", {}, { 0.0F, 100.0F });
+
+	if (!instance.has_value() || !source.has_value())
+		return false;
+
+	const RedLogic::ConnectionCreationResult external = document.CreateConnection(
+		KRootModuleId, *source, RedLogic::PortKey("output"), *instance, original.Lanes[3], 0, registry
+	);
+	const std::size_t historyEntries = history.EntryCount();
+	const RedLogic::ModuleInterfaceEditResult ungrouped = history.UngroupModuleBus(document, KChildModuleId, *added.PortGroup);
+	const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+
+	if (!external.Succeeded() || !ungrouped.Succeeded() || history.EntryCount() != historyEntries + 1 || child->Interface.FindPortGroup(*added.PortGroup) != nullptr ||
+		child->Interface.Ports.size() != original.Lanes.size() || document.FindModule(KRootModuleId)->Graph.FindConnection(*external.Id) == nullptr)
+	{
+		return false;
+	}
+
+	for (std::size_t lane = 0; lane < original.Lanes.size(); ++lane)
+	{
+		const std::optional<RedLogic::NodeId> scalarBoundary = FindBoundaryNode(document, KChildModuleId, original.Lanes[lane]);
+		const RedLogic::Connection* const connection = child->Graph.FindConnection(internalConnections[lane]);
+
+		if (!scalarBoundary.has_value() || connection == nullptr || connection->SourceNodeId() != *scalarBoundary || connection->SourcePortKey() != RedLogic::PortKey("output"))
+			return false;
+	}
+
+	return RedLogic::ValidateRedLogicDocument(document, registry).empty() && CompileAndReset(document, registry);
+}
+
+bool ModuleBusCommandHistoryTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	RedLogic::EditorCommandHistory history;
+	history.Reset(document);
+	const RedLogic::CircuitDocument original = document;
+	const RedLogic::ModuleInterfaceEditResult added =
+		history.AddModuleBus(document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Input, 2));
+
+	if (!added.Succeeded() || history.EntryCount() != 1 || history.UndoName() != "Add bus input")
+		return false;
+
+	const RedLogic::PortGroupKey groupKey = *added.PortGroup;
+	const RedLogic::ModuleInterfaceEditResult grown = history.ResizeModuleBus(document, KChildModuleId, groupKey, 8);
+	const RedLogic::ModuleInterfaceEditResult renamed = history.ChangeModuleBusName(document, KChildModuleId, groupKey, "Data");
+	const RedLogic::ModuleInterfaceEditResult formatted =
+		history.ChangeModuleBusValueFormat(document, KChildModuleId, groupKey, RedLogic::EPortGroupValueFormat::UnsignedDecimal);
+
+	if (!grown.Succeeded() || !renamed.Succeeded() || !formatted.Succeeded() || history.EntryCount() != 4)
+		return false;
+
+	if (!history.Undo(document) || FindBus(document, KChildModuleId, groupKey)->DefaultValueFormat != RedLogic::EPortGroupValueFormat::Binary ||
+		!history.Undo(document) || FindBus(document, KChildModuleId, groupKey)->DisplayName != "A" || !history.Undo(document) ||
+		FindBus(document, KChildModuleId, groupKey)->Lanes.size() != 2 || !history.Undo(document) || !document.HasSameContents(original))
+	{
+		return false;
+	}
+
+	return history.Redo(document) && history.Redo(document) && history.Redo(document) && history.Redo(document) &&
+		FindBus(document, KChildModuleId, groupKey)->Lanes.size() == 8 && FindBus(document, KChildModuleId, groupKey)->DisplayName == "Data" &&
+		FindBus(document, KChildModuleId, groupKey)->DefaultValueFormat == RedLogic::EPortGroupValueFormat::UnsignedDecimal;
+}
+
+bool ModuleBusSaveReopenTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleInterfaceEditResult input = RedLogic::ModuleAuthoring::AddBus(
+		document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Input, 8, RedLogic::EPortGroupValueFormat::Hexadecimal)
+	);
+	const RedLogic::ModuleInterfaceEditResult output = RedLogic::ModuleAuthoring::AddBus(
+		document, KChildModuleId, MakeBus("Q", RedLogic::EModulePortDirection::Output, 8, RedLogic::EPortGroupValueFormat::UnsignedDecimal)
+	);
+
+	if (!input.Succeeded() || !input.PortGroup.has_value() || !output.Succeeded() || !output.PortGroup.has_value())
+		return false;
+
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-bus-interface.redlogic";
+	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
+	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
+	std::error_code removeError;
+	static_cast<void>(std::filesystem::remove(path, removeError));
+	const RedLogic::PortGroupDefinition* const reopenedInput = loaded.Succeeded() ? FindBus(*loaded.Document, KChildModuleId, *input.PortGroup) : nullptr;
+	const RedLogic::PortGroupDefinition* const reopenedOutput = loaded.Succeeded() ? FindBus(*loaded.Document, KChildModuleId, *output.PortGroup) : nullptr;
+
+	return saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(document) && reopenedInput != nullptr && reopenedOutput != nullptr &&
+		reopenedInput->Lanes.size() == 8 && reopenedOutput->Lanes.size() == 8 &&
+		reopenedInput->DefaultValueFormat == RedLogic::EPortGroupValueFormat::Hexadecimal &&
+		reopenedOutput->DefaultValueFormat == RedLogic::EPortGroupValueFormat::UnsignedDecimal && !removeError;
+}
+
+bool ModuleBusNestedInstanceRefreshTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleInterfaceEditResult input =
+		RedLogic::ModuleAuthoring::AddBus(document, KChildModuleId, MakeBus("A", RedLogic::EModulePortDirection::Input, 8));
+	const RedLogic::ModuleInterfaceEditResult output =
+		RedLogic::ModuleAuthoring::AddBus(document, KChildModuleId, MakeBus("Q", RedLogic::EModulePortDirection::Output, 8));
+	const std::optional<RedLogic::NodeId> nestedInstance = document.CreateNode(
+		KWrapperModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, { 300.0F, 100.0F }, KChildModuleId
+	);
+	const std::optional<RedLogic::NodeId> wrapperInstance = document.CreateNode(
+		KRootModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Wrapper", {}, { 600.0F, 100.0F }, KWrapperModuleId
+	);
+
+	if (!input.Succeeded() || !output.Succeeded() || !nestedInstance.has_value() || !wrapperInstance.has_value() ||
+		!RedLogic::ModuleAuthoring::ResizeBus(document, KChildModuleId, *input.PortGroup, 32).Succeeded() ||
+		!RedLogic::ModuleAuthoring::RenameBus(document, KChildModuleId, *output.PortGroup, "Result").Succeeded())
+	{
+		return false;
+	}
+
+	const RedLogic::ModuleDefinition* const child = document.FindModule(KChildModuleId);
+	const RedLogic::ComponentDefinition refreshed = RedLogic::MakeModuleComponentDefinition(*child, registry);
+	const RedLogic::PortGroupDefinition* const refreshedInput = child->Interface.FindPortGroup(*input.PortGroup);
+	const RedLogic::PortGroupDefinition* const refreshedOutput = child->Interface.FindPortGroup(*output.PortGroup);
+
+	return document.ModuleInstanceCount(KChildModuleId) == 1 && refreshedInput != nullptr && refreshedOutput != nullptr && refreshedInput->Lanes.size() == 32 &&
+		refreshedOutput->DisplayName == "Result" && refreshed.PortGroups == child->Interface.PortGroups && refreshed.Inputs.size() == 32 && refreshed.Outputs.size() == 8 &&
+		RedLogic::ValidateRedLogicDocument(document, registry).empty() && CompileAndReset(document, registry);
 }

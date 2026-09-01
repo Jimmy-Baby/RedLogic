@@ -138,6 +138,16 @@ namespace RedLogic
 		return port != nullptr && port->Direction == direction ? port : nullptr;
 	}
 
+	const PortGroupDefinition* ModuleInterfaceDefinition::FindPortGroup(const PortGroupKey& key) const noexcept
+	{
+		const auto iterator = std::ranges::find_if(PortGroups, [&key](const PortGroupDefinition& group)
+		{
+			return group.Key == key;
+		});
+
+		return iterator == PortGroups.end() ? nullptr : &*iterator;
+	}
+
 	std::size_t ModuleInterfaceDefinition::PortCount(const EModulePortDirection direction) const noexcept
 	{
 		return static_cast<std::size_t>(std::ranges::count_if(Ports, [direction](const ModulePortDefinition& port)
@@ -950,6 +960,135 @@ namespace RedLogic
 				return input ? destination != nullptr && destination->ReferencedModuleId() == moduleId && connection.DestinationPortKey() == portKey
 				             : source != nullptr && source->ReferencedModuleId() == moduleId && connection.SourcePortKey() == portKey;
 			});
+		}
+
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetModuleBoundaryBinding(const ModuleId moduleId, const NodeId nodeId, ModuleBoundaryBinding binding)
+	{
+		const auto module = Modules_.find(moduleId);
+
+		if (module == Modules_.end() || binding.PortKeys.empty())
+			return false;
+
+		const auto node = module->second.Graph.Nodes_.find(nodeId);
+
+		if (node == module->second.Graph.Nodes_.end() || !node->second.BoundaryBinding_.has_value() || node->second.BoundaryBinding_ == binding)
+			return false;
+
+		node->second.BoundaryBinding_ = std::move(binding);
+		Dirty_ = true;
+
+		return true;
+	}
+
+	bool CircuitDocument::SetModuleBoundaryDisplayName(const ModuleId moduleId, const NodeId nodeId, std::string displayName)
+	{
+		const auto module = Modules_.find(moduleId);
+
+		if (module == Modules_.end() || displayName.empty())
+			return false;
+
+		const auto node = module->second.Graph.Nodes_.find(nodeId);
+
+		if (node == module->second.Graph.Nodes_.end() || !node->second.BoundaryBinding_.has_value())
+			return false;
+
+		bool changed = node->second.DisplayLabel_ != displayName;
+		node->second.DisplayLabel_ = displayName;
+		const auto label = node->second.PropertyValues_.find("label");
+
+		if (label != node->second.PropertyValues_.end() && label->second != PropertyValue(displayName))
+		{
+			label->second = PropertyValue(displayName);
+			changed = true;
+		}
+
+		if (changed)
+			Dirty_ = true;
+
+		return changed;
+	}
+
+	bool CircuitDocument::SplitModuleBoundaryBinding(const ModuleId moduleId, const NodeId nodeId, const float verticalSpacing)
+	{
+		const auto module = Modules_.find(moduleId);
+
+		if (module == Modules_.end())
+			return false;
+
+		const ComponentInstance* const sourceNode = module->second.Graph.FindNode(nodeId);
+
+		if (sourceNode == nullptr || !sourceNode->BoundaryBinding().has_value() || sourceNode->BoundaryBinding()->PortKeys.size() < 2)
+			return false;
+
+		const bool input = sourceNode->TypeId().Value() == "redlogic.module-input";
+
+		if (!input && sourceNode->TypeId().Value() != "redlogic.module-output")
+			return false;
+
+		const std::vector<PortKey> lanes = sourceNode->BoundaryBinding()->PortKeys;
+		const ComponentTypeId typeId = sourceNode->TypeId();
+		const NodePosition* const storedPosition = EditorMetadata_.FindNodePosition(moduleId, nodeId);
+		const NodePosition basePosition = storedPosition == nullptr ? NodePosition{} : *storedPosition;
+		std::vector<NodeId> scalarNodes{ nodeId };
+		scalarNodes.reserve(lanes.size());
+
+		for (std::size_t lane = 1; lane < lanes.size(); ++lane)
+		{
+			const ModulePortDefinition* const port = module->second.Interface.FindPort(lanes[lane]);
+
+			if (port == nullptr)
+				return false;
+
+			ComponentPropertyValues properties;
+			properties.try_emplace("label", PropertyValue(port->DisplayName));
+			const NodePosition position{ basePosition.X, basePosition.Y + (static_cast<float>(lane) * verticalSpacing) };
+			const std::optional<NodeId> scalarNode = CreateNode(
+				moduleId, typeId, port->DisplayName, std::move(properties), position, std::nullopt, ModuleBoundaryBinding{ { lanes[lane] } }
+			);
+
+			if (!scalarNode.has_value())
+				return false;
+
+			scalarNodes.push_back(*scalarNode);
+		}
+
+		ComponentInstance& retainedNode = module->second.Graph.Nodes_.at(nodeId);
+		const ModulePortDefinition* const retainedPort = module->second.Interface.FindPort(lanes.front());
+
+		if (retainedPort == nullptr)
+			return false;
+
+		retainedNode.BoundaryBinding_ = ModuleBoundaryBinding{ { lanes.front() } };
+		retainedNode.DisplayLabel_ = retainedPort->DisplayName;
+		const auto retainedLabel = retainedNode.PropertyValues_.find("label");
+
+		if (retainedLabel != retainedNode.PropertyValues_.end())
+			retainedLabel->second = PropertyValue(retainedPort->DisplayName);
+
+		const PortKey scalarEndpoint(input ? "output" : "input");
+
+		for (auto& [connectionId, connection] : module->second.Graph.Connections_)
+		{
+			static_cast<void>(connectionId);
+
+			for (std::size_t lane = 0; lane < lanes.size(); ++lane)
+			{
+				if (input && connection.SourceNodeId_ == nodeId && connection.SourcePortKey_ == lanes[lane])
+				{
+					connection.SourceNodeId_ = scalarNodes[lane];
+					connection.SourcePortKey_ = scalarEndpoint;
+				}
+				else if (!input && connection.DestinationNodeId_ == nodeId && connection.DestinationPortKey_ == lanes[lane])
+				{
+					connection.DestinationNodeId_ = scalarNodes[lane];
+					connection.DestinationPortKey_ = scalarEndpoint;
+				}
+			}
 		}
 
 		Dirty_ = true;

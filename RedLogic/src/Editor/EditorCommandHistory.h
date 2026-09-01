@@ -100,7 +100,18 @@ namespace RedLogic
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] ModuleInterfaceEditResult AddModulePort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
+		[[nodiscard]] ModuleInterfaceEditResult AddModuleBus(CircuitDocument& document, ModuleId moduleId, BusCreationConfiguration configuration);
 		[[nodiscard]] ModuleInterfaceEditResult RemoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
+		[[nodiscard]] ModuleInterfaceEditResult ResizeModuleBus(
+			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width
+		);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusName(
+			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, bool coalesce = false
+		);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusValueFormat(
+			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat
+		);
+		[[nodiscard]] ModuleInterfaceEditResult UngroupModuleBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleName(CircuitDocument& document, ModuleId moduleId, std::string name, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortName(
@@ -133,6 +144,7 @@ namespace RedLogic
 		[[nodiscard]] static std::string GroupCoalescingKey(GroupId groupId);
 		[[nodiscard]] static std::string ModuleInterfaceCoalescingKey(ModuleId moduleId, std::string_view field);
 		[[nodiscard]] static std::string ModulePortCoalescingKey(ModuleId moduleId, const PortKey& portKey, std::string_view field);
+		[[nodiscard]] static std::string ModulePortGroupCoalescingKey(ModuleId moduleId, const PortGroupKey& groupKey, std::string_view field);
 
 		std::vector<Entry> Entries_;
 		std::size_t Cursor_ = 0;

@@ -18,6 +18,7 @@ namespace
 	static_assert(!std::is_convertible_v<std::uint64_t, RedLogic::NodeId>);
 	static_assert(!std::is_same_v<RedLogic::NodeId, RedLogic::ConnectionId>);
 	static_assert(!std::is_same_v<RedLogic::NodeId, RedLogic::ModuleId>);
+	static_assert(!std::is_same_v<RedLogic::PortKey, RedLogic::PortGroupKey>);
 }
 
 bool SignalStrengthRangeTest()
@@ -70,9 +71,10 @@ bool FoundationIdentifierTest()
 {
 	const RedLogic::ComponentTypeId componentType("redlogic.logic.and");
 	const RedLogic::PortKey portKey("input.a");
+	const RedLogic::PortGroupKey portGroupKey("operand.a");
 	const RedLogic::SimulationTick tick(42);
 
-	return componentType.Value() == "redlogic.logic.and" && portKey.Value() == "input.a" && tick.Value() == 42;
+	return componentType.Value() == "redlogic.logic.and" && portKey.Value() == "input.a" && portGroupKey.Value() == "operand.a" && tick.Value() == 42;
 }
 
 bool DeterministicIdAllocatorTest()

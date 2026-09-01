@@ -32,12 +32,6 @@ namespace RedLogic
 
 	using ComponentPropertyValues = std::map<std::string, PropertyValue, std::less<>>;
 
-	enum class EModulePortDirection
-	{
-		Input,
-		Output
-	};
-
 	struct ModulePortDefinition
 	{
 		PortKey Key;
@@ -53,6 +47,7 @@ namespace RedLogic
 	struct ModuleInterfaceDefinition
 	{
 		std::vector<ModulePortDefinition> Ports;
+		std::vector<PortGroupDefinition> PortGroups;
 
 		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key) const noexcept;
 		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key, EModulePortDirection direction) const noexcept;

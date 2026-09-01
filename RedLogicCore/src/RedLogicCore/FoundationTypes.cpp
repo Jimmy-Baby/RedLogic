@@ -29,6 +29,14 @@ namespace RedLogic
 		return Value_;
 	}
 
+	PortGroupKey::PortGroupKey(const std::string_view value)
+		: Value_(value) {}
+
+	const std::string& PortGroupKey::Value() const noexcept
+	{
+		return Value_;
+	}
+
 	SignalStrength::SignalStrength(const int value)
 	{
 		if (value < KMinimum || value > KMaximum)

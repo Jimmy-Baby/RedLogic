@@ -8,11 +8,13 @@
 
 #include <compare>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <variant>
+#include <vector>
 
 namespace RedLogic
 {
@@ -26,6 +28,27 @@ namespace RedLogic
 	{
 		Redstone,
 		Boolean
+	};
+
+	enum class EPortDirection
+	{
+		Input,
+		Output
+	};
+
+	using EModulePortDirection = EPortDirection;
+
+	enum class EPortGroupKind
+	{
+		Bus
+	};
+
+	enum class EPortGroupValueFormat
+	{
+		Binary,
+		Hexadecimal,
+		UnsignedDecimal,
+		SignedDecimal
 	};
 
 	namespace Detail
@@ -97,6 +120,37 @@ namespace RedLogic
 
 	private:
 		std::string Value_;
+	};
+
+	class PortGroupKey final
+	{
+	public:
+		PortGroupKey() = default;
+		explicit PortGroupKey(std::string_view value);
+
+		[[nodiscard]] const std::string& Value() const noexcept;
+
+		auto operator<=>(const PortGroupKey&) const = default;
+
+	private:
+		std::string Value_;
+	};
+
+	struct PortGroupDefinition
+	{
+		static constexpr std::size_t KMinimumWidth = 2;
+		static constexpr std::size_t KMaximumWidth = 64;
+
+		PortGroupKey Key;
+		std::string DisplayName;
+		std::string Description;
+		EPortGroupKind Kind = EPortGroupKind::Bus;
+		EPortDirection Direction = EPortDirection::Input;
+		// Lane order is identity-bearing: lane zero is the least-significant lane.
+		std::vector<PortKey> Lanes;
+		EPortGroupValueFormat DefaultValueFormat = EPortGroupValueFormat::Binary;
+
+		bool operator==(const PortGroupDefinition&) const = default;
 	};
 
 	class SimulationTick final

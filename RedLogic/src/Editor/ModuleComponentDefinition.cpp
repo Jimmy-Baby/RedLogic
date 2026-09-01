@@ -30,6 +30,7 @@ namespace RedLogic
 		definition.Description = module.Description.value_or("Shared module definition. Double-click an instance to open it.");
 		definition.Inputs.clear();
 		definition.Outputs.clear();
+		definition.PortGroups = module.Interface.PortGroups;
 		definition.Inputs.reserve(module.Interface.PortCount(EModulePortDirection::Input));
 		definition.Outputs.reserve(module.Interface.PortCount(EModulePortDirection::Output));
 

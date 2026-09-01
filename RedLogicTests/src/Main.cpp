@@ -45,7 +45,17 @@ bool CircuitPersistenceInvalidEndpointTest();
 bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
 bool CircuitPersistenceVersion1MigrationTest();
-bool CircuitPersistenceVersion2InterfaceRoundTripTest();
+bool CircuitPersistenceVersion3InterfaceRoundTripTest();
+bool PortGroupValidDefinitionTest();
+bool PortGroupDuplicateMembershipTest();
+bool PortGroupMissingLaneTest();
+bool PortGroupDirectionAndSignalKindTest();
+bool PortGroupWidthLimitsTest();
+bool PortGroupAllValueFormatsTest();
+bool PortGroupVersionLoadingTest();
+bool PortGroupVersion3RoundTripAndLaneOrderTest();
+bool ModuleInstancePortGroupResolutionTest();
+bool ModulePortGroupValidationDiagnosticsTest();
 bool ModuleDisplayNamePreservesStableConnectionsTest();
 bool ModuleInterfaceBindingValidationTest();
 bool CircuitPersistenceVersion1AmbiguousMigrationTest();
@@ -212,7 +222,17 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Circuit persistence unknown components", CircuitPersistenceUnknownComponentTest },
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
-		TestHarness::TestCase{ "Circuit persistence version 2 interface round trip", CircuitPersistenceVersion2InterfaceRoundTripTest },
+		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },
+		TestHarness::TestCase{ "Valid component port groups", PortGroupValidDefinitionTest },
+		TestHarness::TestCase{ "Port group duplicate membership", PortGroupDuplicateMembershipTest },
+		TestHarness::TestCase{ "Port group missing lanes", PortGroupMissingLaneTest },
+		TestHarness::TestCase{ "Port group direction and signal compatibility", PortGroupDirectionAndSignalKindTest },
+		TestHarness::TestCase{ "Port group width limits", PortGroupWidthLimitsTest },
+		TestHarness::TestCase{ "Port group value formats", PortGroupAllValueFormatsTest },
+		TestHarness::TestCase{ "Port group version 1, 2, and 3 loading", PortGroupVersionLoadingTest },
+		TestHarness::TestCase{ "Port group version 3 round trip and lane ordering", PortGroupVersion3RoundTripAndLaneOrderTest },
+		TestHarness::TestCase{ "Module instance port group resolution", ModuleInstancePortGroupResolutionTest },
+		TestHarness::TestCase{ "Module port group validation diagnostics", ModulePortGroupValidationDiagnosticsTest },
 		TestHarness::TestCase{ "Module display rename preserves stable connections", ModuleDisplayNamePreservesStableConnectionsTest },
 		TestHarness::TestCase{ "Module boundary binding validation", ModuleInterfaceBindingValidationTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 ambiguous migration", CircuitPersistenceVersion1AmbiguousMigrationTest },

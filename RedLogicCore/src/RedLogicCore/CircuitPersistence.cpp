@@ -87,11 +87,23 @@ namespace RedLogic::PersistenceDetail
 		std::string multiplicity;
 	};
 
+	struct PortGroupDto
+	{
+		std::string key;
+		std::string displayName;
+		std::string description;
+		std::string kind;
+		std::string direction;
+		std::vector<std::string> laneKeys;
+		std::string defaultValueFormat;
+	};
+
 	struct ModuleInterfaceDto
 	{
 		std::optional<std::vector<std::string>> inputs;
 		std::optional<std::vector<std::string>> outputs;
 		std::optional<std::vector<ModulePortDto>> ports;
+		std::optional<std::vector<PortGroupDto>> portGroups;
 	};
 
 	struct ModuleDto
@@ -146,6 +158,7 @@ namespace RedLogic::PersistenceDetail
 		std::vector<PositionDto> nodePositions;
 		std::vector<AnnotationDto> annotations;
 		std::vector<GroupDto> groups;
+		std::optional<std::vector<JsonValue>> connectionBundles;
 	};
 
 	struct RedLogicDocumentDto
@@ -243,6 +256,28 @@ namespace RedLogic::PersistenceDetail
 		return multiplicity == EConnectionMultiplicity::Single ? "single" : "multiple";
 	}
 
+	std::string_view PortGroupKindName(const EPortGroupKind kind) noexcept
+	{
+		return kind == EPortGroupKind::Bus ? "bus" : "";
+	}
+
+	std::string_view PortGroupValueFormatName(const EPortGroupValueFormat format) noexcept
+	{
+		switch (format)
+		{
+			case EPortGroupValueFormat::Binary:
+				return "binary";
+			case EPortGroupValueFormat::Hexadecimal:
+				return "hexadecimal";
+			case EPortGroupValueFormat::UnsignedDecimal:
+				return "unsignedDecimal";
+			case EPortGroupValueFormat::SignedDecimal:
+				return "signedDecimal";
+		}
+
+		return "";
+	}
+
 	std::optional<EModulePortDirection> ParseDirection(const std::string_view value) noexcept
 	{
 		if (value == "input")
@@ -272,6 +307,31 @@ namespace RedLogic::PersistenceDetail
 
 		if (value == "multiple")
 			return EConnectionMultiplicity::Multiple;
+
+		return std::nullopt;
+	}
+
+	std::optional<EPortGroupKind> ParsePortGroupKind(const std::string_view value) noexcept
+	{
+		if (value == "bus")
+			return EPortGroupKind::Bus;
+
+		return std::nullopt;
+	}
+
+	std::optional<EPortGroupValueFormat> ParsePortGroupValueFormat(const std::string_view value) noexcept
+	{
+		if (value == "binary")
+			return EPortGroupValueFormat::Binary;
+
+		if (value == "hexadecimal")
+			return EPortGroupValueFormat::Hexadecimal;
+
+		if (value == "unsignedDecimal")
+			return EPortGroupValueFormat::UnsignedDecimal;
+
+		if (value == "signedDecimal")
+			return EPortGroupValueFormat::SignedDecimal;
 
 		return std::nullopt;
 	}
@@ -399,6 +459,24 @@ namespace RedLogic::PersistenceDetail
 					  std::string(MultiplicityName(port.Multiplicity)) });
 			}
 
+			moduleDto.moduleInterface.portGroups.emplace();
+
+			for (const PortGroupDefinition& group : module.Interface.PortGroups)
+			{
+				PortGroupDto groupDto;
+				groupDto.key = group.Key.Value();
+				groupDto.displayName = group.DisplayName;
+				groupDto.description = group.Description;
+				groupDto.kind = PortGroupKindName(group.Kind);
+				groupDto.direction = DirectionName(group.Direction);
+				groupDto.defaultValueFormat = PortGroupValueFormatName(group.DefaultValueFormat);
+
+				for (const PortKey& lane : group.Lanes)
+					groupDto.laneKeys.push_back(lane.Value());
+
+				moduleDto.moduleInterface.portGroups->push_back(std::move(groupDto));
+			}
+
 			for (const auto& [nodeId, node] : module.Graph.Nodes())
 			{
 				NodeDto nodeDto;
@@ -438,6 +516,8 @@ namespace RedLogic::PersistenceDetail
 
 			dto.modules.push_back(std::move(moduleDto));
 		}
+
+		dto.editor.connectionBundles.emplace();
 
 		for (const auto& [moduleId, positions] : document.EditorMetadata().NodePositions())
 		{
@@ -487,6 +567,75 @@ namespace RedLogic::PersistenceDetail
 
 			if (port.DisplayName.empty())
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".displayName", "Module interface display name must not be empty");
+		}
+
+		std::set<PortGroupKey> groupKeys;
+		std::set<PortKey> groupedPorts;
+
+		for (std::size_t groupIndex = 0; groupIndex < module.Interface.PortGroups.size(); ++groupIndex)
+		{
+			const PortGroupDefinition& group = module.Interface.PortGroups[groupIndex];
+			const std::string groupPath = path + ".moduleInterface.portGroups[" + std::to_string(groupIndex) + "]";
+
+			if (group.Key.Value().empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".key", "Port group key must not be empty");
+			else if (!groupKeys.insert(group.Key).second)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".key", "Duplicate port group key '" + group.Key.Value() + "'");
+
+			if (group.DisplayName.empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".displayName", "Port group display name must not be empty");
+
+			if (group.Description.empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".description", "Port group description must not be empty");
+
+			if (group.Kind != EPortGroupKind::Bus)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".kind", "Unsupported port group kind");
+
+			const bool validDirection = group.Direction == EPortDirection::Input || group.Direction == EPortDirection::Output;
+
+			if (!validDirection)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".direction", "Unsupported port group direction");
+
+			if (PortGroupValueFormatName(group.DefaultValueFormat).empty())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".defaultValueFormat", "Unsupported port group value format");
+
+			if (group.Lanes.size() < PortGroupDefinition::KMinimumWidth || group.Lanes.size() > PortGroupDefinition::KMaximumWidth)
+			{
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".laneKeys",
+				         "Port group width must be between " + std::to_string(PortGroupDefinition::KMinimumWidth) + " and " +
+				         std::to_string(PortGroupDefinition::KMaximumWidth) + " lanes");
+			}
+
+			std::set<PortKey> laneKeys;
+			std::optional<ESignalKind> signalKind;
+
+			for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
+			{
+				const PortKey& lane = group.Lanes[laneIndex];
+				const std::string lanePath = groupPath + ".laneKeys[" + std::to_string(laneIndex) + "]";
+				const ModulePortDefinition* const port = module.Interface.FindPort(lane);
+
+				if (!laneKeys.insert(lane).second)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Port group contains duplicate lane key '" + lane.Value() + "'");
+
+				if (!groupedPorts.insert(lane).second)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Scalar port '" + lane.Value() + "' belongs to more than one port group");
+
+				if (port == nullptr)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Port group references missing scalar port '" + lane.Value() + "'");
+
+					continue;
+				}
+
+				if (validDirection && port->Direction != group.Direction)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Port group direction does not match scalar port '" + lane.Value() + "'");
+
+				if (signalKind.has_value() && *signalKind != port->SignalKind)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, lanePath, "Port group lanes have incompatible signal kinds");
+
+				signalKind = port->SignalKind;
+			}
 		}
 
 		for (const auto& [nodeId, node] : module.Graph.Nodes())
@@ -820,9 +969,9 @@ namespace RedLogic::PersistenceDetail
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier",
 			         "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
 
-		if (dto.format.version != 1 && dto.format.version != KCurrentRedLogicFormatVersion)
+		if (dto.format.version != 1 && dto.format.version != 2 && dto.format.version != KCurrentRedLogicFormatVersion)
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version",
-			         "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 and " +
+			         "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 through " +
 			         std::to_string(KCurrentRedLogicFormatVersion));
 
 		if (dto.documentMetadata.name.empty())
@@ -886,7 +1035,8 @@ namespace RedLogic::PersistenceDetail
 			}
 			else if (!moduleDto.moduleInterface.ports.has_value())
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.ports", "Version 2 module interface must contain ordered port definitions");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.ports",
+				         "Version " + std::to_string(dto.format.version) + " module interface must contain ordered port definitions");
 			}
 			else
 			{
@@ -912,6 +1062,51 @@ namespace RedLogic::PersistenceDetail
 					{
 						module.Interface.Ports.push_back(
 							{ PortKey(portDto.key), portDto.displayName, portDto.description, *direction, *signalKind, *multiplicity });
+					}
+				}
+
+				if (dto.format.version == KCurrentRedLogicFormatVersion && !moduleDto.moduleInterface.portGroups.has_value())
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.portGroups",
+					         "Version 3 module interface must contain ordered port group definitions");
+				}
+				else if (dto.format.version == KCurrentRedLogicFormatVersion)
+				{
+					for (std::size_t groupIndex = 0; groupIndex < moduleDto.moduleInterface.portGroups->size(); ++groupIndex)
+					{
+						const PortGroupDto& groupDto = (*moduleDto.moduleInterface.portGroups)[groupIndex];
+						const std::string groupPath = modulePath + ".moduleInterface.portGroups[" + std::to_string(groupIndex) + "]";
+						const std::optional<EPortGroupKind> kind = ParsePortGroupKind(groupDto.kind);
+						const std::optional<EModulePortDirection> direction = ParseDirection(groupDto.direction);
+						const std::optional<EPortGroupValueFormat> valueFormat = ParsePortGroupValueFormat(groupDto.defaultValueFormat);
+
+						if (!kind.has_value())
+							AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".kind", "Unsupported port group kind '" + groupDto.kind + "'");
+
+						if (!direction.has_value())
+							AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".direction", "Unsupported port group direction '" + groupDto.direction + "'");
+
+						if (!valueFormat.has_value())
+						{
+							AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".defaultValueFormat",
+							         "Unsupported port group value format '" + groupDto.defaultValueFormat + "'");
+						}
+
+						if (!kind.has_value() || !direction.has_value() || !valueFormat.has_value())
+							continue;
+
+						PortGroupDefinition group;
+						group.Key = PortGroupKey(groupDto.key);
+						group.DisplayName = groupDto.displayName;
+						group.Description = groupDto.description;
+						group.Kind = *kind;
+						group.Direction = *direction;
+						group.DefaultValueFormat = *valueFormat;
+
+						for (const std::string& laneKey : groupDto.laneKeys)
+							group.Lanes.emplace_back(laneKey);
+
+						module.Interface.PortGroups.push_back(std::move(group));
 					}
 				}
 			}
@@ -1025,6 +1220,12 @@ namespace RedLogic::PersistenceDetail
 
 		if (!moduleIds.contains(dto.rootModuleId))
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.rootModuleId", "Root module " + std::to_string(dto.rootModuleId) + " is not defined");
+
+		if (dto.editor.connectionBundles.has_value() && !dto.editor.connectionBundles->empty())
+		{
+			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.connectionBundles",
+			         "Connection bundle records are reserved for the next format-3 editor metadata extension");
+		}
 
 		for (std::size_t index = 0; index < dto.editor.nodePositions.size(); ++index)
 		{

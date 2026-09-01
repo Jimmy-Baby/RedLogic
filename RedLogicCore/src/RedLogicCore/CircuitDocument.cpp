@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -52,7 +53,41 @@ namespace RedLogic
 
 			std::ranges::sort(keys);
 
-			return std::ranges::adjacent_find(keys) == keys.end();
+			if (std::ranges::adjacent_find(keys) != keys.end())
+				return false;
+
+			std::set<PortGroupKey> groupKeys;
+			std::set<PortKey> groupedPorts;
+
+			for (const PortGroupDefinition& group : moduleInterface.PortGroups)
+			{
+				const bool validDirection = group.Direction == EPortDirection::Input || group.Direction == EPortDirection::Output;
+				const bool validWidth = group.Lanes.size() >= PortGroupDefinition::KMinimumWidth && group.Lanes.size() <= PortGroupDefinition::KMaximumWidth;
+				const bool validFormat = group.DefaultValueFormat == EPortGroupValueFormat::Binary || group.DefaultValueFormat == EPortGroupValueFormat::Hexadecimal ||
+					group.DefaultValueFormat == EPortGroupValueFormat::UnsignedDecimal || group.DefaultValueFormat == EPortGroupValueFormat::SignedDecimal;
+
+				if (group.Key.Value().empty() || group.DisplayName.empty() || group.Description.empty() || group.Kind != EPortGroupKind::Bus || !validDirection || !validWidth ||
+					!validFormat || !groupKeys.insert(group.Key).second)
+					return false;
+
+				std::set<PortKey> laneKeys;
+				std::optional<ESignalKind> signalKind;
+
+				for (const PortKey& lane : group.Lanes)
+				{
+					const ModulePortDefinition* const port = moduleInterface.FindPort(lane);
+
+					if (port == nullptr || port->Direction != group.Direction || !laneKeys.insert(lane).second || !groupedPorts.insert(lane).second)
+						return false;
+
+					if (signalKind.has_value() && *signalKind != port->SignalKind)
+						return false;
+
+					signalKind = port->SignalKind;
+				}
+			}
+
+			return true;
 		}
 
 		bool ContainsPort(const ModuleInterfaceDefinition& moduleInterface, const PortKey& key, const EModulePortDirection direction)
@@ -894,6 +929,14 @@ namespace RedLogic
 		}
 
 		module->second.Interface.Ports.erase(port);
+
+		for (PortGroupDefinition& group : module->second.Interface.PortGroups)
+			std::erase(group.Lanes, portKey);
+
+		std::erase_if(module->second.Interface.PortGroups, [](const PortGroupDefinition& group)
+		{
+			return group.Lanes.size() < PortGroupDefinition::KMinimumWidth;
+		});
 
 		for (auto& [ownerModuleId, owner] : Modules_)
 		{

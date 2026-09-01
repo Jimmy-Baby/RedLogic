@@ -105,6 +105,7 @@ namespace RedLogic
 		std::string Description;
 		std::vector<PortDefinition> Inputs;
 		std::vector<PortDefinition> Outputs;
+		std::vector<PortGroupDefinition> PortGroups;
 		std::vector<PropertyDefinition> Properties;
 		ComponentVisualMetadata Visual;
 		ComponentRuntimeDescriptor Runtime;

@@ -105,6 +105,30 @@ namespace RedLogic
 
 			return false;
 		}
+
+		const PortDefinition* FindPort(const std::vector<PortDefinition>& ports, const PortKey& key) noexcept
+		{
+			const auto iterator = std::ranges::find_if(ports, [&key](const PortDefinition& port)
+			{
+				return port.Key == key;
+			});
+
+			return iterator == ports.end() ? nullptr : &*iterator;
+		}
+
+		bool IsValidValueFormat(const EPortGroupValueFormat format) noexcept
+		{
+			switch (format)
+			{
+				case EPortGroupValueFormat::Binary:
+				case EPortGroupValueFormat::Hexadecimal:
+				case EPortGroupValueFormat::UnsignedDecimal:
+				case EPortGroupValueFormat::SignedDecimal:
+					return true;
+			}
+
+			return false;
+		}
 	}
 
 	PropertyDefinition::PropertyDefinition(std::string key, std::string displayName, std::string description, PropertySchema schema, PropertyValue defaultValue)
@@ -188,6 +212,36 @@ namespace RedLogic
 		if (!validatePorts(Inputs) || !validatePorts(Outputs))
 			return false;
 
+		std::set<PortGroupKey> groupKeys;
+		std::set<PortKey> groupedPorts;
+
+		for (const PortGroupDefinition& group : PortGroups)
+		{
+			const bool validDirection = group.Direction == EPortDirection::Input || group.Direction == EPortDirection::Output;
+			const bool validWidth = group.Lanes.size() >= PortGroupDefinition::KMinimumWidth && group.Lanes.size() <= PortGroupDefinition::KMaximumWidth;
+
+			if (group.Key.Value().empty() || group.DisplayName.empty() || group.Description.empty() || group.Kind != EPortGroupKind::Bus || !validDirection || !validWidth ||
+				!IsValidValueFormat(group.DefaultValueFormat) || !groupKeys.insert(group.Key).second)
+				return false;
+
+			const std::vector<PortDefinition>& directionalPorts = group.Direction == EPortDirection::Input ? Inputs : Outputs;
+			std::set<PortKey> laneKeys;
+			std::optional<ESignalKind> signalKind;
+
+			for (const PortKey& lane : group.Lanes)
+			{
+				const PortDefinition* const port = FindPort(directionalPorts, lane);
+
+				if (port == nullptr || !laneKeys.insert(lane).second || !groupedPorts.insert(lane).second)
+					return false;
+
+				if (signalKind.has_value() && *signalKind != port->SignalKind)
+					return false;
+
+				signalKind = port->SignalKind;
+			}
+		}
+
 		std::set<std::string> propertyKeys;
 
 		return std::ranges::all_of(Properties, [&propertyKeys](const PropertyDefinition& property)
@@ -243,14 +297,18 @@ namespace RedLogic
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.probe", "Probe", "Outputs", "Exposes an exact signal value for inspection and waveform monitoring.",
 		                                                   { MakePort("input", "Input", "Signal observed by the probe.", multiple) }, {}, { MakeLabelProperty("Probe") },
 		                                                   EComponentVisualCategory::Indicator, EComponentNodeStyle::Indicator, "probe")));
-		static_cast<void>(
-			registry.Register(MakeDefinition("redlogic.hex-display-4", "4-Bit Hex Display", "Outputs", "Displays four binary inputs as one hexadecimal digit.",
-			                                 {
-				                                 MakePort("b0", "B0", "Least-significant input bit.", multiple), MakePort("b1", "B1", "Input bit one.", multiple),
-				                                 MakePort("b2", "B2", "Input bit two.", multiple), MakePort("b3", "B3", "Most-significant input bit.", multiple)
-			                                 },
-			                                 {}, { MakeBooleanProperty("showDecimal", "Show Decimal", "Show the exact decimal value beside the digit.", true), MakeLabelProperty() },
-			                                 EComponentVisualCategory::Display, EComponentNodeStyle::Display, "hex-display-4")));
+		ComponentDefinition hexadecimalDisplay =
+			MakeDefinition("redlogic.hex-display-4", "4-Bit Hex Display", "Outputs", "Displays four binary inputs as one hexadecimal digit.",
+			               {
+				               MakePort("b0", "B0", "Least-significant input bit.", multiple), MakePort("b1", "B1", "Input bit one.", multiple),
+				               MakePort("b2", "B2", "Input bit two.", multiple), MakePort("b3", "B3", "Most-significant input bit.", multiple)
+			               },
+			               {}, { MakeBooleanProperty("showDecimal", "Show Decimal", "Show the exact decimal value beside the digit.", true), MakeLabelProperty() },
+			               EComponentVisualCategory::Display, EComponentNodeStyle::Display, "hex-display-4");
+		hexadecimalDisplay.PortGroups.push_back(
+			{ PortGroupKey("value"), "Value", "Four-bit displayed value.", EPortGroupKind::Bus, EPortDirection::Input,
+			  { PortKey("b0"), PortKey("b1"), PortKey("b2"), PortKey("b3") }, EPortGroupValueFormat::Hexadecimal });
+		static_cast<void>(registry.Register(std::move(hexadecimalDisplay)));
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.module-input", "Module Input", "Module Interface", "Introduces a module input signal into its internal graph.", {},
 		                                                   { MakePort("output", "Output", "Signal supplied by the containing module input.", multiple) }, { MakeLabelProperty("Input") },
 		                                                   EComponentVisualCategory::ModuleInterface, EComponentNodeStyle::Interface, "module-input")));

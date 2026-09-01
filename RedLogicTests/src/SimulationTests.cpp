@@ -145,6 +145,58 @@ namespace
 		}
 	};
 
+	class NumericControlBehavior final : public RedLogic::IComponentRuntimeBehavior
+	{
+	public:
+		explicit NumericControlBehavior(const std::int64_t initialValue) noexcept
+			: InitialValue_(initialValue),
+			  Value_(initialValue) {}
+
+		void Reset(RedLogic::ComponentRuntimeContext&) override
+		{
+			Value_ = InitialValue_;
+		}
+
+		void Evaluate(RedLogic::ComponentRuntimeContext&) override {}
+
+		bool ApplyUserAction(RedLogic::ComponentRuntimeContext&, const RedLogic::ComponentUserAction& action) override
+		{
+			switch (action.Type)
+			{
+			case RedLogic::EComponentUserActionType::SetValue:
+				Value_ = *action.NumericPayload;
+
+				return true;
+			case RedLogic::EComponentUserActionType::Increment:
+				++Value_;
+
+				return true;
+			case RedLogic::EComponentUserActionType::Decrement:
+				--Value_;
+
+				return true;
+			case RedLogic::EComponentUserActionType::ToggleBit:
+				Value_ = static_cast<std::int64_t>(static_cast<std::uint64_t>(Value_) ^ (std::uint64_t{ 1 } << *action.NumericPayload));
+
+				return true;
+			case RedLogic::EComponentUserActionType::Toggle:
+			case RedLogic::EComponentUserActionType::Press:
+				return false;
+			}
+
+			return false;
+		}
+
+		std::optional<int> DisplayValue() const noexcept override
+		{
+			return static_cast<int>(Value_);
+		}
+
+	private:
+		std::int64_t InitialValue_ = 0;
+		std::int64_t Value_ = 0;
+	};
+
 	RedLogic::PortDefinition MakePort(const std::string_view key, const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single)
 	{
 		return { RedLogic::PortKey(key), std::string(key), "Simulation test port.", multiplicity, RedLogic::ESignalKind::Redstone };
@@ -186,6 +238,11 @@ namespace
 		SimulationFixture()
 			: Document("Simulation", { "redlogic.circuit", 1 }, KModuleId)
 		{
+			RedLogic::ComponentDefinition numericDefinition = MakeDefinition("test.numeric-control", false, false);
+			RedLogic::PropertySchema numericSchema;
+			numericSchema.ValueType = RedLogic::EPropertyValueType::Integer;
+			numericDefinition.Properties.emplace_back("initialValue", "Initial value", "Value restored by simulation reset.", std::move(numericSchema), RedLogic::PropertyValue(2));
+
 			Ready &= Registry.Register(MakeDefinition("test.constant15", false, true));
 			Ready &= Registry.Register(MakeDefinition("test.relay", true, true));
 			Ready &= Registry.Register(MakeDefinition("test.delay", true, true));
@@ -193,6 +250,7 @@ namespace
 			Ready &= Registry.Register(MakeDefinition("test.inverter", true, true));
 			Ready &= Registry.Register(MakeDefinition("test.same-tick-storm", false, false));
 			Ready &= Registry.Register(MakeDefinition("test.queue-flood", false, false));
+			Ready &= Registry.Register(std::move(numericDefinition));
 		}
 
 		[[nodiscard]] std::unique_ptr<RedLogic::Simulator> Compile(
@@ -236,6 +294,15 @@ namespace
 			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
 			                                   {
 				                                   return std::make_unique<QueueFloodBehavior>();
+			                                   });
+			Ready &= compiler.RegisterBehavior("test.numeric-control", 1,
+			                                   [](const RedLogic::ComponentInstance& instance, const RedLogic::ComponentDefinition& definition)
+			                                   {
+				                                   const auto configured = instance.PropertyValues().find("initialValue");
+				                                   const RedLogic::PropertyValue& initialValue =
+					                                   configured == instance.PropertyValues().end() ? definition.Properties.front().DefaultValue : configured->second;
+
+				                                   return std::make_unique<NumericControlBehavior>(initialValue.Get<std::int64_t>());
 			                                   });
 
 			RedLogic::CircuitCompileResult compilation = compiler.Compile(Document);
@@ -453,9 +520,9 @@ bool SimulationBuiltInProbeBoundedStrengthHistoryTest()
 	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document, KHistoryLimit) : nullptr;
 
 	if (simulator == nullptr || !simulator->Reset().Succeeded() || simulator->MaximumProbeHistoryRecords() != KHistoryLimit ||
-		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
-		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
-		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle).Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
+		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle).Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
+		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	std::span<const RedLogic::SignalChangeRecord> history = simulator->ProbeHistory(KProbeId);
@@ -512,7 +579,7 @@ bool SimulationBuiltInHexDisplay4AllCombinationsTest()
 
 		for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
 		{
-			if ((changedBits & (1 << bit)) != 0 && !simulator->ApplyUserAction(KBitSourceIds[bit], RedLogic::EComponentUserAction::Toggle).Succeeded())
+			if ((changedBits & (1 << bit)) != 0 && !simulator->ApplyUserAction(KBitSourceIds[bit], RedLogic::EComponentUserActionType::Toggle).Succeeded())
 				return false;
 		}
 
@@ -560,12 +627,12 @@ bool SimulationBuiltInLeverToLampTest()
 	const bool initiallyOn = reset.Succeeded() && reset.Tick.Value() == 0 && HasSignal(simulator->OutputSignal(KLeverId, RedLogic::PortKey("output")), 15) &&
 		HasSignal(simulator->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 15) && simulator->ComponentPoweredState(KLeverId) == true &&
 		simulator->ComponentPoweredState(KLampId) == true && !simulator->OutputSignal(KLampId, RedLogic::PortKey("output")).has_value();
-	const RedLogic::SimulationResult toggledOff = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult toggledOff = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle);
 	const bool settledOffAtCurrentTick = toggledOff.Succeeded() && toggledOff.Tick.Value() == 0 && simulator->CurrentTick().Value() == 0 &&
 		HasSignal(simulator->OutputSignal(KLeverId, RedLogic::PortKey("output")), 0) &&
 		HasSignal(simulator->ResolvedInputSignal(KLampId, RedLogic::PortKey("input")), 0) && simulator->ComponentPoweredState(KLeverId) == false &&
 		simulator->ComponentPoweredState(KLampId) == false;
-	const RedLogic::SimulationResult toggledOn = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult toggledOn = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::ModuleDefinition* const savedModule = document.FindModule(KModuleId);
 	const RedLogic::ComponentInstance* const savedLever = savedModule == nullptr ? nullptr : savedModule->Graph.FindNode(KLeverId);
 	const bool savedInitialStateUnchanged = savedLever != nullptr && savedLever->PropertyValues().at("initialState") == RedLogic::PropertyValue(true);
@@ -598,11 +665,11 @@ bool SimulationBuiltInButtonTest()
 	if (simulator == nullptr || !simulator->Reset().Succeeded() || simulator->PendingEventCount() != 0)
 		return false;
 
-	const RedLogic::SimulationResult pressed = simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press);
+	const RedLogic::SimulationResult pressed = simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press);
 	const bool pulseStarted = pressed.Succeeded() && pressed.Tick.Value() == 0 && simulator->PendingEventCount() == 1 &&
 		HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 15) && simulator->ComponentPoweredState(KLampId) == true;
 	const RedLogic::SimulationResult firstTick = simulator->AdvanceOneTick();
-	const RedLogic::SimulationResult pressedAgain = simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press);
+	const RedLogic::SimulationResult pressedAgain = simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press);
 	const bool pressExtended = firstTick.Succeeded() && pressedAgain.Succeeded() && simulator->PendingEventCount() == 2;
 	const RedLogic::SimulationResult staleReleaseTick = simulator->AdvanceOneTick();
 	const bool staleReleaseIgnored = staleReleaseTick.Succeeded() && simulator->PendingEventCount() == 1 && simulator->ComponentPoweredState(KButtonId) == true;
@@ -620,7 +687,7 @@ bool SimulationBuiltInButtonPulseLengthTest()
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit();
 
 	if (simulator == nullptr || !simulator->Reset().Succeeded() || simulator->ComponentPoweredState(KButtonId) != false ||
-		!simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded())
+		!simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press).Succeeded())
 		return false;
 
 	for (std::uint64_t elapsed = 0; elapsed < KPulseLength; ++elapsed)
@@ -645,8 +712,8 @@ bool SimulationBuiltInButtonRepeatedActivationTest()
 	constexpr std::uint64_t KPulseLength = 6;
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit(KPulseLength);
 
-	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded() ||
-		!simulator->AdvanceTicks(4).Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded())
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press).Succeeded() ||
+		!simulator->AdvanceTicks(4).Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press).Succeeded())
 		return false;
 
 	const RedLogic::SimulationResult originalRelease = simulator->AdvanceTicks(2);
@@ -667,7 +734,7 @@ bool SimulationBuiltInButtonResetTest()
 	constexpr RedLogic::NodeId KButtonId{ 1 };
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileButtonCircuit(8);
 
-	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserAction::Press).Succeeded() ||
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KButtonId, RedLogic::EComponentUserActionType::Press).Succeeded() ||
 		!simulator->AdvanceTicks(3).Succeeded())
 		return false;
 
@@ -676,6 +743,124 @@ bool SimulationBuiltInButtonResetTest()
 
 	return reset.Succeeded() && reset.Tick.Value() == 0 && afterOldRelease.Succeeded() && simulator->PendingEventCount() == 0 &&
 		HasSignal(simulator->OutputSignal(KButtonId, RedLogic::PortKey("output")), 0) && simulator->ComponentPoweredState(KButtonId) == false;
+}
+
+bool SimulationTypedNumericUserActionsTest()
+{
+	constexpr RedLogic::NodeId KNumericControlId{ 1 };
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Typed numeric actions";
+	RedLogic::ComponentPropertyValues properties;
+	properties.try_emplace("initialValue", RedLogic::PropertyValue(6));
+	fixture.Ready &= module.Graph.AddNode(
+		RedLogic::ComponentInstance(KNumericControlId, RedLogic::ComponentTypeId("test.numeric-control"), "Numeric control", std::move(properties)));
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded() || simulator->ComponentDisplayValue(KNumericControlId) != 6)
+		return false;
+
+	const RedLogic::SimulationResult setValue = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::SetValue(10));
+	const RedLogic::SimulationResult incremented = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::Increment());
+	const RedLogic::SimulationResult decremented = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::Decrement());
+	const RedLogic::SimulationResult bitToggled = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::ToggleBit(1));
+	const bool numericSequenceCompleted = simulator->ComponentDisplayValue(KNumericControlId) == 8;
+	const RedLogic::ModuleDefinition* const savedModule = fixture.Document.FindModule(KModuleId);
+	const RedLogic::ComponentInstance* const savedControl = savedModule == nullptr ? nullptr : savedModule->Graph.FindNode(KNumericControlId);
+	const bool savedInitialValueUnchanged =
+		savedControl != nullptr && savedControl->PropertyValues().at("initialValue") == RedLogic::PropertyValue(6);
+	const RedLogic::SimulationResult reset = simulator->Reset();
+
+	return setValue.Succeeded() && incremented.Succeeded() && decremented.Succeeded() && bitToggled.Succeeded() && bitToggled.Tick.Value() == 0 && numericSequenceCompleted &&
+		savedInitialValueUnchanged && reset.Succeeded() && simulator->ComponentDisplayValue(KNumericControlId) == 6;
+}
+
+bool SimulationMissingUserActionPayloadTest()
+{
+	constexpr RedLogic::NodeId KNumericControlId{ 1 };
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Missing action payload";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(KNumericControlId.Value(), "test.numeric-control"));
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::ComponentUserAction malformed{ RedLogic::EComponentUserActionType::SetValue, std::nullopt };
+	const RedLogic::SimulationResult rejected = simulator->ApplyUserAction(KNumericControlId, malformed);
+	const RedLogic::SimulationResult subsequentValidAction = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::Increment());
+
+	return rejected.Status == RedLogic::ESimulationStatus::InvalidUserActionPayload && rejected.Tick.Value() == 0 && subsequentValidAction.Succeeded() &&
+		simulator->ComponentDisplayValue(KNumericControlId) == 3;
+}
+
+bool SimulationInvalidUserActionBitIndexTest()
+{
+	constexpr RedLogic::NodeId KNumericControlId{ 1 };
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Invalid action bit index";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(KNumericControlId.Value(), "test.numeric-control"));
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::SimulationResult negative = simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::ToggleBit(-1));
+	const RedLogic::SimulationResult tooLarge =
+		simulator->ApplyUserAction(KNumericControlId, RedLogic::ComponentUserAction::ToggleBit(RedLogic::ComponentUserAction::KMaximumBitIndex + 1));
+
+	return negative.Status == RedLogic::ESimulationStatus::InvalidUserActionPayload && tooLarge.Status == RedLogic::ESimulationStatus::InvalidUserActionPayload &&
+		simulator->ComponentDisplayValue(KNumericControlId) == 2;
+}
+
+bool SimulationUnsupportedTypedUserActionTest()
+{
+	constexpr RedLogic::NodeId KConstantId{ 1 };
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Unsupported typed action";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(KConstantId.Value(), "test.constant15"));
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::SimulationResult unsupported = simulator->ApplyUserAction(KConstantId, RedLogic::ComponentUserAction::SetValue(4));
+
+	return unsupported.Status == RedLogic::ESimulationStatus::UnsupportedUserAction && HasSignal(simulator->OutputSignal(KConstantId, RedLogic::PortKey("out")), 15) &&
+		simulator->AdvanceOneTick().Succeeded();
+}
+
+bool SimulationNestedRuntimePathUserActionTest()
+{
+	constexpr RedLogic::ModuleId KRootModuleId{ 1 };
+	constexpr RedLogic::ModuleId KChildModuleId{ 2 };
+	constexpr RedLogic::NodeId KInstanceId{ 10 };
+	constexpr RedLogic::NodeId KLeverId{ 20 };
+	RedLogic::CircuitDocument document("Nested runtime action", { "redlogic.circuit", 1 }, KRootModuleId);
+	RedLogic::ModuleDefinition child;
+	child.Name = "Control";
+	RedLogic::ComponentPropertyValues leverProperties;
+	leverProperties.try_emplace("initialState", RedLogic::PropertyValue(true));
+	bool ready = child.Graph.AddNode(RedLogic::ComponentInstance(KLeverId, RedLogic::ComponentTypeId("redlogic.lever"), "Lever", std::move(leverProperties)));
+	RedLogic::ModuleDefinition root;
+	root.Name = "Root";
+	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Control", {}, KChildModuleId));
+	ready &= document.AddModule(KRootModuleId, std::move(root));
+	ready &= document.AddModule(KChildModuleId, std::move(child));
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+	const RedLogic::RuntimePath leverPath{ { KInstanceId, KLeverId } };
+
+	if (!ready || simulator == nullptr || !simulator->Reset().Succeeded() || simulator->ComponentPoweredState(leverPath) != true)
+		return false;
+
+	const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(leverPath, RedLogic::ComponentUserAction::Toggle());
+	const bool toggledOff = simulator->ComponentPoweredState(leverPath) == false;
+	const RedLogic::SimulationResult reset = simulator->Reset();
+
+	return toggled.Succeeded() && toggled.Tick.Value() == 0 && toggledOff && reset.Succeeded() && simulator->ComponentPoweredState(leverPath) == true;
 }
 
 bool SimulationBuiltInClockPeriodTest()
@@ -800,11 +985,11 @@ bool SimulationBuiltInTorchInversionTest()
 		!HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15))
 		return false;
 
-	const RedLogic::SimulationResult powered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult powered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::SimulationResult poweredSettled = simulator->AdvanceTicks(2);
 	const bool invertedLow = powered.Succeeded() && poweredSettled.Succeeded() && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15) &&
 		HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
-	const RedLogic::SimulationResult unpowered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult unpowered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::SimulationResult unpoweredSettled = simulator->AdvanceTicks(2);
 
 	return invertedLow && unpowered.Succeeded() && unpoweredSettled.Succeeded() && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0) &&
@@ -820,7 +1005,7 @@ bool SimulationBuiltInTorchTwoTickDelayTest()
 	if (simulator == nullptr || !simulator->Reset().Succeeded())
 		return false;
 
-	const RedLogic::SimulationResult changed = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult changed = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const bool unchangedAtTargetTick = changed.Succeeded() && simulator->PendingEventCount() == 1 && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
 	const RedLogic::SimulationResult firstTick = simulator->AdvanceOneTick();
 	const bool unchangedAfterOneTick = firstTick.Succeeded() && firstTick.Tick.Value() == 1 && HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 15);
@@ -836,8 +1021,8 @@ bool SimulationBuiltInTorchRapidInputReversalTest()
 	constexpr RedLogic::NodeId KTorchId{ 3 };
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
 
-	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
-		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
@@ -853,9 +1038,9 @@ bool SimulationBuiltInTorchStaleEventRejectionTest()
 	constexpr RedLogic::NodeId KTorchId{ 3 };
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
 
-	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
-		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
-		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
@@ -877,14 +1062,14 @@ bool SimulationBuiltInTorchMultipleSourceResolutionTest()
 		!HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15) || !HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0))
 		return false;
 
-	const RedLogic::SimulationResult firstOff = simulator->ApplyUserAction(KFirstSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult firstOff = simulator->ApplyUserAction(KFirstSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::SimulationResult oneTick = simulator->AdvanceOneTick();
-	const RedLogic::SimulationResult secondOn = simulator->ApplyUserAction(KSecondSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult secondOn = simulator->ApplyUserAction(KSecondSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::SimulationResult staleTick = simulator->AdvanceOneTick();
 	const bool strongestSourceKeptTorchOff = firstOff.Succeeded() && oneTick.Succeeded() && secondOn.Succeeded() && staleTick.Succeeded() &&
 		HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 15) &&
 		HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
-	const RedLogic::SimulationResult secondOff = simulator->ApplyUserAction(KSecondSourceId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult secondOff = simulator->ApplyUserAction(KSecondSourceId, RedLogic::EComponentUserActionType::Toggle);
 	const RedLogic::SimulationResult settled = simulator->AdvanceTicks(2);
 
 	return strongestSourceKeptTorchOff && secondOff.Succeeded() && settled.Succeeded() && HasSignal(simulator->ResolvedInputSignal(KTorchId, RedLogic::PortKey("input")), 0) &&
@@ -910,7 +1095,7 @@ bool SimulationBuiltInTorchDeterministicResetTest()
 	const RedLogic::SimulationResult firstReset = simulator->Reset();
 
 	if (!firstReset.Succeeded() || !hasResetState() || !simulator->AdvanceOneTick().Succeeded() ||
-		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	const RedLogic::SimulationResult secondReset = simulator->Reset();
@@ -937,7 +1122,7 @@ bool SimulationBuiltInRepeaterDelaySettingsTest()
 			simulator->ComponentPendingTransition(KRepeaterId).has_value())
 			return false;
 
-		const RedLogic::SimulationResult powered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle);
+		const RedLogic::SimulationResult powered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
 		const std::optional<RedLogic::PendingTransitionState> rise = simulator->ComponentPendingTransition(KRepeaterId);
 
 		if (!powered.Succeeded() || !rise.has_value() || rise->StartedTick.Value() != 0 || rise->ScheduledTick.Value() != simulationTicks || rise->TargetOutput.Value() != 15)
@@ -954,7 +1139,7 @@ bool SimulationBuiltInRepeaterDelaySettingsTest()
 			simulator->ComponentPendingTransition(KRepeaterId).has_value())
 			return false;
 
-		const RedLogic::SimulationResult unpowered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle);
+		const RedLogic::SimulationResult unpowered = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
 		const std::optional<RedLogic::PendingTransitionState> fall = simulator->ComponentPendingTransition(KRepeaterId);
 
 		if (!unpowered.Succeeded() || !fall.has_value() || fall->StartedTick.Value() != simulationTicks || fall->ScheduledTick.Value() != simulationTicks * 2 ||
@@ -1004,17 +1189,17 @@ bool SimulationBuiltInRepeaterCancellationTest()
 	constexpr RedLogic::NodeId KRepeaterId{ 2 };
 	const std::unique_ptr<RedLogic::Simulator> simulator = CompileRepeaterCircuit(2);
 
-	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
-		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
 		simulator->ComponentPendingTransition(KRepeaterId).has_value())
 		return false;
 
 	const RedLogic::SimulationResult cancelledEventTick = simulator->AdvanceTicks(3);
 
 	if (!cancelledEventTick.Succeeded() || cancelledEventTick.Tick.Value() != 4 || !HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0) ||
-		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() || !simulator->AdvanceTicks(2).Succeeded() ||
-		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded() ||
-		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() || !simulator->AdvanceTicks(2).Succeeded() ||
+		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	const std::optional<RedLogic::PendingTransitionState> replacement = simulator->ComponentPendingTransition(KRepeaterId);
@@ -1054,7 +1239,7 @@ bool SimulationBuiltInRepeaterPoweredInputReplacementTest()
 	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
 
 	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
-		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle).Succeeded())
+		!simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 		return false;
 
 	const std::optional<RedLogic::PendingTransitionState> replacement = simulator->ComponentPendingTransition(KRepeaterId);
@@ -1348,7 +1533,7 @@ bool SimulationBuiltInJunctionTest()
 		HasSignal(simulator->OutputSignal(KJunctionId, RedLogic::PortKey("output")), 11) &&
 		HasSignal(simulator->ResolvedInputSignal(KFirstLampId, RedLogic::PortKey("input")), 11) &&
 		HasSignal(simulator->ResolvedInputSignal(KSecondLampId, RedLogic::PortKey("input")), 6);
-	const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserAction::Toggle);
+	const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(KLeverId, RedLogic::EComponentUserActionType::Toggle);
 
 	return initial && toggled.Succeeded() && toggled.Tick.Value() == 0 && HasSignal(simulator->ResolvedInputSignal(KJunctionId, RedLogic::PortKey("input")), 9) &&
 		HasSignal(simulator->OutputSignal(KJunctionId, RedLogic::PortKey("output")), 9) &&
@@ -1699,7 +1884,7 @@ bool SimulationModuleInstancesHaveIndependentStateTest()
 		!simulator.SetConnectionAttenuation(KNotModuleId, RedLogic::ConnectionId(100), 0).Succeeded() || !simulator.AdvanceTicks(2).Succeeded())
 		return false;
 
-	return simulator.ApplyUserAction(KSourceA, RedLogic::EComponentUserAction::Toggle).Succeeded() && simulator.AdvanceTicks(2).Succeeded() &&
+	return simulator.ApplyUserAction(KSourceA, RedLogic::EComponentUserActionType::Toggle).Succeeded() && simulator.AdvanceTicks(2).Succeeded() &&
 		HasSignal(simulator.OutputSignal(KInstanceA, RedLogic::PortKey("out")), 0) && HasSignal(simulator.OutputSignal(KInstanceB, RedLogic::PortKey("out")), 0);
 }
 

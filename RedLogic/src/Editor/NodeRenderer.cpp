@@ -991,7 +991,7 @@ namespace RedLogic
 				ImGui::PushID(editorNodeId);
 
 				if (RenderLeverControl(poweredState, presentation.LeverAngle))
-					static_cast<void>(simulator->ApplyUserAction(runtimePath, EComponentUserAction::Toggle));
+					static_cast<void>(simulator->ApplyUserAction(runtimePath, ComponentUserAction::Toggle()));
 
 				ImGui::PopID();
 			}
@@ -1001,7 +1001,7 @@ namespace RedLogic
 				ImGui::PushID(editorNodeId);
 
 				if (RenderButtonControl(isPressed, presentation.ButtonDepression))
-					static_cast<void>(simulator->ApplyUserAction(runtimePath, EComponentUserAction::Press));
+					static_cast<void>(simulator->ApplyUserAction(runtimePath, ComponentUserAction::Press()));
 
 				ImGui::PopID();
 			}

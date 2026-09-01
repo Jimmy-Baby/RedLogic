@@ -21,10 +21,30 @@ namespace RedLogic
 	struct ComponentDefinition;
 	class Simulator;
 
-	enum class EComponentUserAction
+	enum class EComponentUserActionType
 	{
 		Toggle,
-		Press
+		Press,
+		SetValue,
+		Increment,
+		Decrement,
+		ToggleBit
+	};
+
+	struct ComponentUserAction final
+	{
+		static constexpr std::int64_t KMaximumBitIndex = 63;
+
+		EComponentUserActionType Type = EComponentUserActionType::Toggle;
+		std::optional<std::int64_t> NumericPayload;
+
+		[[nodiscard]] static ComponentUserAction Toggle() noexcept;
+		[[nodiscard]] static ComponentUserAction Press() noexcept;
+		[[nodiscard]] static ComponentUserAction SetValue(std::int64_t value) noexcept;
+		[[nodiscard]] static ComponentUserAction Increment() noexcept;
+		[[nodiscard]] static ComponentUserAction Decrement() noexcept;
+		[[nodiscard]] static ComponentUserAction ToggleBit(std::int64_t bitIndex) noexcept;
+		[[nodiscard]] bool HasValidPayload() const noexcept;
 	};
 
 	struct PendingTransitionState final
@@ -65,7 +85,7 @@ namespace RedLogic
 		virtual void Reset(ComponentRuntimeContext& context);
 		virtual void Evaluate(ComponentRuntimeContext& context) = 0;
 		virtual void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event);
-		[[nodiscard]] virtual bool ApplyUserAction(ComponentRuntimeContext& context, EComponentUserAction action);
+		[[nodiscard]] virtual bool ApplyUserAction(ComponentRuntimeContext& context, const ComponentUserAction& action);
 		[[nodiscard]] virtual std::optional<bool> PoweredState() const noexcept;
 		[[nodiscard]] virtual std::optional<int> DisplayValue() const noexcept;
 		[[nodiscard]] virtual std::optional<PendingTransitionState> PendingTransition() const noexcept;

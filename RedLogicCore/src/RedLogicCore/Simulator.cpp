@@ -313,7 +313,7 @@ namespace RedLogic
 		return component == Circuit_.PathComponentLookup_.end() ? std::nullopt : Circuit_.Components_[component->second].Behavior->PendingTransition();
 	}
 
-	SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserAction action)
+	SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const ComponentUserAction& action)
 	{
 		if (Status_ != ESimulationStatus::Stable)
 			return Result(Status_);
@@ -323,19 +323,10 @@ namespace RedLogic
 		if (component == Circuit_.ComponentLookup_.end())
 			return Result(ESimulationStatus::InvalidUserActionTarget);
 
-		BeginSettlingAttempt();
-		ComponentRuntimeContext context(*this, component->second);
-		const bool applied = Circuit_.Components_[component->second].Behavior->ApplyUserAction(context, action);
-
-		if (!applied)
-			return Result(ESimulationStatus::UnsupportedUserAction);
-
-		Status_ = ESimulationStatus::Stable;
-
-		return SettleCurrentTick();
+		return ApplyUserAction(component->second, action);
 	}
 
-	SimulationResult Simulator::ApplyUserAction(const RuntimePath& path, const EComponentUserAction action)
+	SimulationResult Simulator::ApplyUserAction(const RuntimePath& path, const ComponentUserAction& action)
 	{
 		if (Status_ != ESimulationStatus::Stable)
 			return Result(Status_);
@@ -345,9 +336,27 @@ namespace RedLogic
 		if (component == Circuit_.PathComponentLookup_.end())
 			return Result(ESimulationStatus::InvalidUserActionTarget);
 
+		return ApplyUserAction(component->second, action);
+	}
+
+	SimulationResult Simulator::ApplyUserAction(const NodeId nodeId, const EComponentUserActionType actionType)
+	{
+		return ApplyUserAction(nodeId, ComponentUserAction{ actionType, std::nullopt });
+	}
+
+	SimulationResult Simulator::ApplyUserAction(const RuntimePath& path, const EComponentUserActionType actionType)
+	{
+		return ApplyUserAction(path, ComponentUserAction{ actionType, std::nullopt });
+	}
+
+	SimulationResult Simulator::ApplyUserAction(const RuntimeComponentIndex component, const ComponentUserAction& action)
+	{
+		if (!action.HasValidPayload())
+			return Result(ESimulationStatus::InvalidUserActionPayload);
+
 		BeginSettlingAttempt();
-		ComponentRuntimeContext context(*this, component->second);
-		const bool applied = Circuit_.Components_[component->second].Behavior->ApplyUserAction(context, action);
+		ComponentRuntimeContext context(*this, component);
+		const bool applied = Circuit_.Components_[component].Behavior->ApplyUserAction(context, action);
 
 		if (!applied)
 			return Result(ESimulationStatus::UnsupportedUserAction);

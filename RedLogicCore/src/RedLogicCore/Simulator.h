@@ -30,6 +30,7 @@ namespace RedLogic
 		InvalidEventTarget,
 		InvalidEventTime,
 		InvalidUserActionTarget,
+		InvalidUserActionPayload,
 		UnsupportedUserAction,
 		InvalidConnectionTarget,
 		InvalidAttenuation
@@ -102,8 +103,10 @@ namespace RedLogic
 		[[nodiscard]] std::optional<int> ComponentDisplayValue(const RuntimePath& path) const noexcept;
 		[[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(NodeId nodeId) const noexcept;
 		[[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(const RuntimePath& path) const noexcept;
-		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserAction action);
-		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, EComponentUserAction action);
+		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, const ComponentUserAction& action);
+		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, const ComponentUserAction& action);
+		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserActionType actionType);
+		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, EComponentUserActionType actionType);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(const RuntimeConnectionPath& path, int attenuation);
@@ -141,6 +144,7 @@ namespace RedLogic
 		void UpdateConnectionSignal(CompiledCircuit::RuntimeConnectionIndex connection);
 		void ResolveInput(CompiledCircuit::RuntimePortIndex input);
 		void RecordProbeInput(RuntimeComponentIndex component, SignalStrength value);
+		[[nodiscard]] SimulationResult ApplyUserAction(RuntimeComponentIndex component, const ComponentUserAction& action);
 		[[nodiscard]] bool IsCurrent(const SimulationEvent& event) const noexcept;
 		[[nodiscard]] bool IsValidEventTarget(const SimulationEvent& event) const noexcept;
 		[[nodiscard]] SimulationResult Result(ESimulationStatus status) const noexcept;

@@ -67,9 +67,9 @@ namespace RedLogic
 				context.SetOutput(0, SignalStrength(IsOn_ ? 15 : 0));
 			}
 
-			bool ApplyUserAction(ComponentRuntimeContext& context, const EComponentUserAction action) override
+			bool ApplyUserAction(ComponentRuntimeContext& context, const ComponentUserAction& action) override
 			{
-				if (action != EComponentUserAction::Toggle)
+				if (action.Type != EComponentUserActionType::Toggle)
 					return false;
 
 				IsOn_ = !IsOn_;
@@ -115,9 +115,9 @@ namespace RedLogic
 				context.SetOutput(0, SignalStrength(0));
 			}
 
-			bool ApplyUserAction(ComponentRuntimeContext& context, const EComponentUserAction action) override
+			bool ApplyUserAction(ComponentRuntimeContext& context, const ComponentUserAction& action) override
 			{
-				if (action != EComponentUserAction::Press)
+				if (action.Type != EComponentUserActionType::Press)
 					return false;
 
 				IsPressed_ = true;

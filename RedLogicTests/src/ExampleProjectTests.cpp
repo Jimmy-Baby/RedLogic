@@ -113,10 +113,10 @@ namespace
 			if (!simulator.Reset().Succeeded())
 				return false;
 
-			if (inputAOn && !simulator.ApplyUserAction(inputA, RedLogic::EComponentUserAction::Toggle).Succeeded())
+			if (inputAOn && !simulator.ApplyUserAction(inputA, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 				return false;
 
-			if (inputBOn && !simulator.ApplyUserAction(inputB, RedLogic::EComponentUserAction::Toggle).Succeeded())
+			if (inputBOn && !simulator.ApplyUserAction(inputB, RedLogic::EComponentUserActionType::Toggle).Succeeded())
 				return false;
 
 			if (!simulator.AdvanceTicks(settlingTicks).Succeeded())
@@ -661,7 +661,7 @@ bool FourBitSynchronousCounterMilestoneTest()
 	RedLogic::Simulator simulator(compilation.TakeCircuit());
 	const auto run = [&]
 	{
-		if (!simulator.Reset().Succeeded() || !simulator.ApplyUserAction(reset, RedLogic::EComponentUserAction::Press).Succeeded() || !simulator.AdvanceTicks(6).Succeeded() ||
+		if (!simulator.Reset().Succeeded() || !simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() || !simulator.AdvanceTicks(6).Succeeded() ||
 			simulator.ComponentDisplayValue(display) != 0)
 			return false;
 
@@ -710,7 +710,7 @@ bool FourBitSynchronousCounterLongRunTest()
 
 	RedLogic::Simulator simulator(compilation.TakeCircuit());
 
-	if (!simulator.Reset().Succeeded() || !simulator.ApplyUserAction(reset, RedLogic::EComponentUserAction::Press).Succeeded() || !simulator.AdvanceTicks(6).Succeeded() ||
+	if (!simulator.Reset().Succeeded() || !simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() || !simulator.AdvanceTicks(6).Succeeded() ||
 		simulator.ComponentDisplayValue(display) != 0)
 		return false;
 
@@ -726,7 +726,7 @@ bool FourBitSynchronousCounterLongRunTest()
 
 	const bool completedLongRun = simulator.CurrentTick().Value() == 90'112 && simulator.ComponentDisplayValue(display) == 0;
 
-	return completedLongRun && simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserAction::Press).Succeeded() &&
+	return completedLongRun && simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() &&
 		simulator.AdvanceTicks(6).Succeeded() && simulator.ComponentDisplayValue(display) == 0;
 }
 
@@ -761,7 +761,7 @@ bool FourBitSynchronousCounterSaveReopenTest()
 		if (passed)
 		{
 			RedLogic::Simulator simulator(compilation.TakeCircuit());
-			passed = simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserAction::Press).Succeeded() &&
+			passed = simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() &&
 				simulator.AdvanceTicks(6).Succeeded() && simulator.ComponentDisplayValue(display) == 0;
 
 			for (int count = 1; passed && count <= 16; ++count)

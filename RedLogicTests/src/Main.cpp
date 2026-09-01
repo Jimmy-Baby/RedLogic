@@ -185,6 +185,11 @@ bool SimulationBuiltInButtonTest();
 bool SimulationBuiltInButtonPulseLengthTest();
 bool SimulationBuiltInButtonRepeatedActivationTest();
 bool SimulationBuiltInButtonResetTest();
+bool SimulationTypedNumericUserActionsTest();
+bool SimulationMissingUserActionPayloadTest();
+bool SimulationInvalidUserActionBitIndexTest();
+bool SimulationUnsupportedTypedUserActionTest();
+bool SimulationNestedRuntimePathUserActionTest();
 bool SimulationBuiltInClockPeriodTest();
 bool SimulationBuiltInClockInitialPhaseTest();
 bool SimulationBuiltInClockResetTest();
@@ -375,6 +380,11 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },
 		TestHarness::TestCase{ "Built-in button repeated activation", SimulationBuiltInButtonRepeatedActivationTest },
 		TestHarness::TestCase{ "Built-in button reset", SimulationBuiltInButtonResetTest },
+		TestHarness::TestCase{ "Typed numeric user actions", SimulationTypedNumericUserActionsTest },
+		TestHarness::TestCase{ "Missing user-action payload", SimulationMissingUserActionPayloadTest },
+		TestHarness::TestCase{ "Invalid user-action bit index", SimulationInvalidUserActionBitIndexTest },
+		TestHarness::TestCase{ "Unsupported typed user action", SimulationUnsupportedTypedUserActionTest },
+		TestHarness::TestCase{ "Nested runtime-path user action", SimulationNestedRuntimePathUserActionTest },
 		TestHarness::TestCase{ "Built-in clock period", SimulationBuiltInClockPeriodTest },
 		TestHarness::TestCase{ "Built-in clock initial phase", SimulationBuiltInClockInitialPhaseTest },
 		TestHarness::TestCase{ "Built-in clock reset", SimulationBuiltInClockResetTest },

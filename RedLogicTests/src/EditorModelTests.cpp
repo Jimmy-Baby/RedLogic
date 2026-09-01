@@ -147,7 +147,7 @@ bool VisualShowcaseDocumentTest()
 	const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-	if (root == nullptr || root->Graph.Nodes().size() != 6 || root->Graph.Connections().size() != 3)
+	if (root == nullptr || root->Graph.Nodes().size() != 18 || root->Graph.Connections().size() != 51 || document.EditorMetadata().ConnectionBundles().size() != 6)
 		return false;
 
 	bool hasOffLever = false;
@@ -156,6 +156,7 @@ bool VisualShowcaseDocumentTest()
 	bool hasInactiveConnection = false;
 	bool hasFullConnection = false;
 	bool hasAttenuatedConnection = false;
+	std::size_t collapsedEightBitBundles = 0;
 
 	for (const auto& [nodeId, component] : root->Graph.Nodes())
 	{
@@ -189,8 +190,15 @@ bool VisualShowcaseDocumentTest()
 			hasAttenuatedConnection = connection.Attenuation() == 5;
 	}
 
+	for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+	{
+		static_cast<void>(bundleId);
+		collapsedEightBitBundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("A") &&
+			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+	}
+
 	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection &&
-		hasAttenuatedConnection;
+		hasAttenuatedConnection && collapsedEightBitBundles == 6;
 }
 
 bool ModuleNavigationHistoryTest()

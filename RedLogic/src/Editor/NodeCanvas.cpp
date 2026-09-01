@@ -52,6 +52,34 @@ namespace
 
 		return ImNodes::IsEditorHovered() && !ImNodes::IsNodeHovered(&hoveredId) && !ImNodes::IsLinkHovered(&hoveredId) && !ImNodes::IsPinHovered(&hoveredId);
 	}
+
+	const RedLogic::PortGroupDefinition* ResolvePortGroup(
+		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& componentRegistry,
+		const RedLogic::ComponentInstance& component, const RedLogic::PortGroupKey& groupKey
+	)
+	{
+		if (component.ReferencedModuleId().has_value())
+		{
+			const RedLogic::ModuleDefinition* const referencedModule = document.FindModule(*component.ReferencedModuleId());
+
+			return referencedModule == nullptr ? nullptr : referencedModule->Interface.FindPortGroup(groupKey);
+		}
+
+		if (component.BoundaryBinding().has_value())
+			return ownerModule.Interface.FindPortGroup(groupKey);
+
+		const RedLogic::ComponentDefinition* const definition = componentRegistry.Find(component.TypeId());
+
+		if (definition == nullptr)
+			return nullptr;
+
+		const auto group = std::ranges::find_if(definition->PortGroups, [&groupKey](const RedLogic::PortGroupDefinition& candidate)
+		{
+			return candidate.Key == groupKey;
+		});
+
+		return group == definition->PortGroups.end() ? nullptr : &*group;
+	}
 }
 
 namespace RedLogic
@@ -270,11 +298,17 @@ namespace RedLogic
 				if (representative == nullptr)
 					continue;
 
+				const ComponentInstance* const sourceNode = module->Graph.FindNode(bundle.SourceNode);
+				const PortGroupDefinition* const sourceGroup = sourceNode == nullptr ? nullptr : ResolvePortGroup(document, *module, componentRegistry, *sourceNode, bundle.SourcePortGroup);
+
+				if (sourceGroup == nullptr)
+					continue;
+
 				const bool affected = std::ranges::any_of(bundle.Members, [&](const ConnectionId connectionId)
 				{
 					return diagnostics.AffectsConnection(ActiveModuleId_, connectionId);
 				});
-				ConnectionRenderer_.RenderCollapsedBundle(bundle, *representative, editorIds, affected);
+				ConnectionRenderer_.RenderCollapsedBundle(bundle, *sourceGroup, module->Graph, editorIds, simulator, affected);
 				collapsedMembers.insert(bundle.Members.begin(), bundle.Members.end());
 			}
 
@@ -369,7 +403,7 @@ namespace RedLogic
 		if (module != nullptr)
 		{
 			NodeRenderer_.PrunePresentationState(module->Graph);
-			ConnectionRenderer_.RenderOverlays(module->Graph, editorIds, simulator, canvasMinimum, canvasMaximum);
+			ConnectionRenderer_.RenderOverlays(module->Graph, document.EditorMetadata(), editorIds, simulator, canvasMinimum, canvasMaximum);
 		}
 
 		NodeRenderer_.RenderSelectionBorders(canvasMinimum, canvasMaximum, editorIds);

@@ -97,6 +97,31 @@ namespace RedLogic
 					Fail("Could not set an example module interface");
 			}
 
+			void SetBusInterface(
+				const ModuleId moduleId, const std::string_view groupName, const EModulePortDirection direction,
+				const std::size_t width, const EPortGroupValueFormat valueFormat
+			)
+			{
+				ModuleInterfaceDefinition moduleInterface;
+				std::vector<PortKey> lanes;
+				lanes.reserve(width);
+
+				for (std::size_t lane = 0; lane < width; ++lane)
+				{
+					PortKey key(std::string(groupName) + std::to_string(lane));
+					lanes.push_back(key);
+					moduleInterface.Ports.push_back(
+						{ key, key.Value(), "Visual showcase bus lane.", direction, ESignalKind::Redstone,
+						  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+				}
+
+				moduleInterface.PortGroups.push_back(
+					{ PortGroupKey(groupName), std::string(groupName), "Visual showcase bus.", EPortGroupKind::Bus, direction, std::move(lanes), valueFormat });
+
+				if (!Document_.SetModuleInterface(moduleId, std::move(moduleInterface)))
+					Fail("Could not set an example bus interface");
+			}
+
 			[[nodiscard]] NodeId AddNode(
 				const ModuleId moduleId, const std::string_view typeId, std::string label, const NodePosition position, ComponentPropertyValues properties = {},
 				const std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
@@ -126,6 +151,17 @@ namespace RedLogic
 				return AddNode(moduleId, typeId, std::string(label), position, std::move(properties), referencedModuleId, std::move(boundaryBinding));
 			}
 
+			[[nodiscard]] NodeId AddBusBoundaryNode(
+				const ModuleId moduleId, const std::string_view typeId, const std::string_view label, const NodePosition position,
+				std::vector<PortKey> lanes
+			)
+			{
+				ComponentPropertyValues properties;
+				properties.try_emplace("label", PropertyValue(label));
+
+				return AddNode(moduleId, typeId, std::string(label), position, std::move(properties), std::nullopt, ModuleBoundaryBinding{ std::move(lanes) });
+			}
+
 			void Connect(
 				const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourcePort, const NodeId destinationNodeId, const std::string_view destinationPort,
 				const int attenuation = 0
@@ -136,6 +172,21 @@ namespace RedLogic
 
 				if (!result.Succeeded())
 					Fail("Could not create an example connection: " + std::string(ConnectionValidationMessage(result.Error)));
+			}
+
+			void ConnectBus(
+				const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourceGroup, const NodeId destinationNodeId,
+				const std::string_view destinationGroup, const std::optional<std::string>& displayLabel = std::nullopt
+			)
+			{
+				const BusConnectionCreationResult result = Document_.CreateBusConnection(
+					moduleId, sourceNodeId, PortGroupKey(sourceGroup), destinationNodeId, PortGroupKey(destinationGroup), 0, ComponentRegistry_);
+
+				if (!result.Succeeded())
+					Fail("Could not create an example bus connection: " + BusConnectionValidationMessage(result.Validation));
+
+				if (displayLabel.has_value() && !Document_.SetConnectionBundleLabel(*result.BundleId, displayLabel))
+					Fail("Could not label an example bus connection");
 			}
 
 			void Annotate(const ModuleId moduleId, std::string text, std::string description, const EditorBounds bounds)
@@ -746,6 +797,77 @@ namespace RedLogic
 			return assembly.Finish();
 		}
 
+		std::vector<PortKey> BusLaneKeys(const std::string_view groupName, const std::size_t width)
+		{
+			std::vector<PortKey> lanes;
+			lanes.reserve(width);
+
+			for (std::size_t lane = 0; lane < width; ++lane)
+				lanes.emplace_back(std::string(groupName) + std::to_string(lane));
+
+			return lanes;
+		}
+
+		[[nodiscard]] ModuleId BuildBusSourceModule(
+			DocumentAssembly& assembly, const std::string_view name, const std::uint8_t value, const EPortGroupValueFormat valueFormat,
+			const bool changing
+		)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule(std::string(name));
+			assembly.SetBusInterface(moduleId, "A", EModulePortDirection::Output, KWidth, valueFormat);
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "A[7:0]", { 640.0F, 210.0F }, BusLaneKeys("A", KWidth));
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				ComponentPropertyValues properties;
+				std::string label;
+				std::string_view typeId;
+
+				if (changing)
+				{
+					properties.try_emplace("highLength", PropertyValue(static_cast<std::int64_t>(2 + lane)));
+					properties.try_emplace("lowLength", PropertyValue(static_cast<std::int64_t>(3 + lane)));
+					properties.try_emplace("initialPhase", PropertyValue(PropertyEnumValue((lane & 1U) == 0 ? "low" : "high")));
+					label = "Clock bit " + std::to_string(lane);
+					typeId = "redlogic.clock";
+				}
+				else
+				{
+					const bool powered = (value & (std::uint8_t{ 1 } << lane)) != 0;
+					properties.try_emplace("strength", PropertyValue(powered ? 15 : 0));
+					label = "Bit " + std::to_string(lane) + (powered ? " = 1" : " = 0");
+					typeId = "redlogic.constant";
+				}
+
+				const float x = 60.0F + static_cast<float>(lane % 4) * 140.0F;
+				const float y = 50.0F + static_cast<float>(lane / 4) * 230.0F;
+				const NodeId source = assembly.AddNode(moduleId, typeId, label, { x, y }, std::move(properties));
+				assembly.Connect(moduleId, source, "output", output, "A" + std::to_string(lane));
+			}
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildBusSinkModule(DocumentAssembly& assembly)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-bit Bus Sink");
+			assembly.SetBusInterface(moduleId, "A", EModulePortDirection::Input, KWidth, EPortGroupValueFormat::Hexadecimal);
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 50.0F, 210.0F }, BusLaneKeys("A", KWidth));
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const float x = 390.0F + static_cast<float>(lane % 4) * 150.0F;
+				const float y = 50.0F + static_cast<float>(lane / 4) * 230.0F;
+				const std::string label = "A" + std::to_string(lane);
+				const NodeId lamp = assembly.AddLabelledNode(moduleId, "redlogic.lamp", label, { x, y });
+				assembly.Connect(moduleId, input, label, lamp, "input");
+			}
+
+			return moduleId;
+		}
+
 		[[nodiscard]] CircuitDocument AssembleVisualShowcase(const ComponentRegistry& componentRegistry)
 		{
 			DocumentAssembly assembly("Visual Showcase", "active-and-inactive", componentRegistry);
@@ -766,6 +888,27 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, onLever, "output", onLamp, "input");
 
 			assembly.Connect(rootModuleId, mediumSource, "output", mediumLamp, "input", 5);
+			const ModuleId sinkModule = BuildBusSinkModule(assembly);
+			const std::array sourceModules{
+				BuildBusSourceModule(assembly, "Bus Zero", 0x00, EPortGroupValueFormat::Binary, false),
+				BuildBusSourceModule(assembly, "Bus Alternating", 0x55, EPortGroupValueFormat::Hexadecimal, false),
+				BuildBusSourceModule(assembly, "Bus All Active", 0xFF, EPortGroupValueFormat::SignedDecimal, false),
+				BuildBusSourceModule(assembly, "Bus Changing", 0x00, EPortGroupValueFormat::UnsignedDecimal, true),
+				BuildBusSourceModule(assembly, "Bus Selected", 0x3C, EPortGroupValueFormat::Hexadecimal, false),
+				BuildBusSourceModule(assembly, "Bus Hovered", 0xA5, EPortGroupValueFormat::Binary, false)
+			};
+			constexpr std::array rowNames{
+				"Zero value / Binary", "Alternating bits / Hexadecimal", "All bits active / Signed decimal",
+				"Changing values / Unsigned decimal", "Selected treatment - click the bus", "Hovered treatment - point at the bus"
+			};
+
+			for (std::size_t row = 0; row < sourceModules.size(); ++row)
+			{
+				const float rowY = 600.0F + static_cast<float>(row) * 210.0F;
+				const NodeId source = AddModuleInstance(assembly, rootModuleId, sourceModules[row], rowNames[row], { 100.0F, rowY + 55.0F });
+				const NodeId sink = AddModuleInstance(assembly, rootModuleId, sinkModule, "8-bit sink", { 1100.0F, rowY + 55.0F });
+				assembly.ConnectBus(rootModuleId, source, "A", sink, "A");
+			}
 
 			return assembly.Finish();
 		}

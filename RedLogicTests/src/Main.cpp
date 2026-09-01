@@ -61,6 +61,8 @@ bool BusConnectionLaneMultiplicityAndDuplicateTest();
 bool BusConnectionFanOutAndIdAvailabilityTest();
 bool BusConnectionDynamicModuleInstanceTest();
 bool BusConnectionDeleteDissolveHistoryTest();
+bool BusValuePackingTest();
+bool BusValueFormattingTest();
 bool PortGroupValidDefinitionTest();
 bool PortGroupDuplicateMembershipTest();
 bool PortGroupMissingLaneTest();
@@ -261,6 +263,8 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Bus connection fan-out and ID availability", BusConnectionFanOutAndIdAvailabilityTest },
 		TestHarness::TestCase{ "Bus connection dynamic module-instance definitions", BusConnectionDynamicModuleInstanceTest },
 		TestHarness::TestCase{ "Bus connection delete, dissolve, undo, and redo", BusConnectionDeleteDissolveHistoryTest },
+		TestHarness::TestCase{ "Bus value packing uses powered scalar lanes", BusValuePackingTest },
+		TestHarness::TestCase{ "Bus value presentation formats", BusValueFormattingTest },
 		TestHarness::TestCase{ "Valid component port groups", PortGroupValidDefinitionTest },
 		TestHarness::TestCase{ "Port group duplicate membership", PortGroupDuplicateMembershipTest },
 		TestHarness::TestCase{ "Port group missing lanes", PortGroupMissingLaneTest },

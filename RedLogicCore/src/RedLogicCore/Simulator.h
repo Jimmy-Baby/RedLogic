@@ -92,6 +92,8 @@ namespace RedLogic
 		[[nodiscard]] std::optional<SignalStrength> OutputSignal(const RuntimePath& path, const PortKey& port) const noexcept;
 		[[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(NodeId nodeId, const PortKey& port) const noexcept;
 		[[nodiscard]] std::optional<SignalStrength> ResolvedInputSignal(const RuntimePath& path, const PortKey& port) const noexcept;
+		[[nodiscard]] std::optional<SignalStrength> ConnectionSignal(ConnectionId connectionId) const noexcept;
+		[[nodiscard]] std::optional<SignalStrength> ConnectionSignal(const RuntimeConnectionPath& path) const noexcept;
 		[[nodiscard]] std::optional<SignalStrength> ModuleOutputSignal(const PortKey& port) const noexcept;
 		[[nodiscard]] SimulationResult SetModuleInputSignal(const PortKey& port, SignalStrength value);
 		[[nodiscard]] std::optional<bool> ComponentPoweredState(NodeId nodeId) const noexcept;

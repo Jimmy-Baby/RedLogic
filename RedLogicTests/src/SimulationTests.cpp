@@ -1756,10 +1756,13 @@ bool SimulationNestedModuleTest()
 
 	RedLogic::Simulator simulator(compilation.TakeCircuit());
 	const RedLogic::RuntimePath nestedTorch{ { KRootInstance, KNestedInstance, KTorch } };
+	const RedLogic::RuntimeConnectionPath nestedOutputConnection{ { KRootInstance, KNestedInstance }, RedLogic::ConnectionId(101) };
 
 	return simulator.Reset().Succeeded() && HasSignal(simulator.ModuleOutputSignal(RedLogic::PortKey("out")), 15) && simulator.ComponentPoweredState(nestedTorch) == true &&
+		HasSignal(simulator.ConnectionSignal(nestedOutputConnection), 15) && !simulator.ConnectionSignal(RedLogic::ConnectionId(101)).has_value() &&
 		simulator.SetModuleInputSignal(RedLogic::PortKey("in"), RedLogic::SignalStrength(15)).Succeeded() && simulator.AdvanceTicks(2).Succeeded() &&
-		HasSignal(simulator.ModuleOutputSignal(RedLogic::PortKey("out")), 0) && simulator.ComponentPoweredState(nestedTorch) == false;
+		HasSignal(simulator.ModuleOutputSignal(RedLogic::PortKey("out")), 0) && simulator.ComponentPoweredState(nestedTorch) == false &&
+		HasSignal(simulator.ConnectionSignal(nestedOutputConnection), 0);
 }
 
 bool SimulationModuleInterfaceChangeDetectionTest()

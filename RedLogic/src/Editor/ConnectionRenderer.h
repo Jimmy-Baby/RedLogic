@@ -9,33 +9,42 @@
 #include "RedLogicCore/CompiledCircuit.h"
 #include "RedLogicCore/FoundationTypes.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <string>
 
 struct ImVec2;
 
 namespace RedLogic
 {
+	class CircuitEditorMetadata;
 	class CircuitGraph;
 	class Connection;
 	struct ConnectionBundle;
 	class EditorIdRegistry;
 	class Simulator;
 
-	// Owns scalar-link presentation and its transient runtime-derived caches.
+	// Owns link presentation and transient runtime-derived caches.
 	class ConnectionRenderer final
 	{
 	public:
 		void Synchronize(const RuntimePath& activeRuntimePath, std::uint64_t presentationRevision);
 		void Reset() noexcept;
-		// Scalar rendering remains an explicit seam so later bundles can compose existing connections.
 		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
-		void RenderCollapsedBundle(const ConnectionBundle& bundle, const Connection& representative, EditorIdRegistry& editorIds, bool affected);
-		void RenderOverlays(const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
-		void PrunePresentationState(const CircuitGraph& graph);
+		void RenderCollapsedBundle(
+			const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
+			const Simulator* simulator, bool affected
+		);
+		void RenderOverlays(
+			const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator,
+			const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
+		);
+		void PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata);
 
 	private:
-		struct PresentationState final
+		struct ScalarPresentationState final
 		{
 			int DeliveredStrength = 0;
 			int PulseStrength = 0;
@@ -43,13 +52,39 @@ namespace RedLogic
 			bool Initialized = false;
 		};
 
-		void RenderPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void RenderTooltip(const CircuitGraph& graph, const EditorIdRegistry& editorIds, const Simulator* simulator);
-		[[nodiscard]] const RuntimePath& RuntimePathFor(NodeId nodeId);
+		struct BundlePresentationState final
+		{
+			std::array<int, PortGroupDefinition::KMaximumWidth> LaneStrengths{};
+			std::string GroupName;
+			std::string FormattedValue;
+			std::string BinaryValue;
+			std::size_t Width = 0;
+			std::size_t PoweredLaneCount = 0;
+			std::size_t ChangedLaneCount = 0;
+			std::uint64_t PackedValue = 0;
+			std::uint8_t CommonAttenuation = 0;
+			EPortGroupValueFormat ValueFormat = EPortGroupValueFormat::Binary;
+			double PulseStartedAt = -1.0;
+			int EditorConnectionId = 0;
+			bool MixedAttenuation = false;
+			bool SimulationAvailable = false;
+			bool Initialized = false;
+			bool RenderedThisFrame = false;
+			bool Affected = false;
+		};
+
+		void RenderScalarPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+		void RenderBundleOverlay(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, bool hovered, bool selected) const;
+		void RenderBundlePulse(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+		void RenderTooltip(
+			const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* simulator
+		);
+		[[nodiscard]] const RuntimeConnectionPath& RuntimeConnectionPathFor(ConnectionId connectionId);
 
 		RuntimePath ActiveRuntimePath_;
-		std::map<NodeId, RuntimePath> RuntimePaths_;
-		std::map<ConnectionId, PresentationState> PresentationStates_;
+		std::map<ConnectionId, RuntimeConnectionPath> RuntimeConnectionPaths_;
+		std::map<ConnectionId, ScalarPresentationState> ScalarPresentationStates_;
+		std::map<ConnectionBundleId, BundlePresentationState> BundlePresentationStates_;
 		std::uint64_t PresentationRevision_ = 0;
 	};
 }

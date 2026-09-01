@@ -8,11 +8,13 @@
 
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/BusValueFormatter.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <optional>
 
 #include <imgui.h>
@@ -20,22 +22,52 @@
 
 namespace
 {
-	constexpr double KPulseDurationSeconds = 0.58;
+	constexpr double KScalarPulseDurationSeconds = 0.58;
+	constexpr double KBundlePulseDurationSeconds = 0.66;
 
-	ImVec2 EvaluateBezier(const ImVec2& start, const ImVec2& end, const float amount)
+	struct BezierPoints final
 	{
-		const float length = std::sqrt(((end.x - start.x) * (end.x - start.x)) + ((end.y - start.y) * (end.y - start.y)));
-		const ImVec2 controlOffset(length * 0.25f, 0.0f);
-		const ImVec2 controlA(start.x + controlOffset.x, start.y);
-		const ImVec2 controlB(end.x - controlOffset.x, end.y);
-		const float inverse = 1.0f - amount;
+		ImVec2 Start;
+		ImVec2 ControlA;
+		ImVec2 ControlB;
+		ImVec2 End;
+	};
+
+	BezierPoints MakeBezier(const ImVec2& start, const ImVec2& end, const float verticalOffset = 0.0F)
+	{
+		const float deltaX = end.x - start.x;
+		const float deltaY = end.y - start.y;
+		const float length = std::sqrt((deltaX * deltaX) + (deltaY * deltaY));
+		const float controlOffset = length * 0.25F;
+
+		return {
+			ImVec2(start.x, start.y + verticalOffset),
+			ImVec2(start.x + controlOffset, start.y + verticalOffset),
+			ImVec2(end.x - controlOffset, end.y + verticalOffset),
+			ImVec2(end.x, end.y + verticalOffset)
+		};
+	}
+
+	ImVec2 EvaluateBezier(const BezierPoints& points, const float amount)
+	{
+		const float inverse = 1.0F - amount;
 		const float inverseSquared = inverse * inverse;
 		const float amountSquared = amount * amount;
 
-		return ImVec2((inverseSquared * inverse * start.x) + (3.0f * inverseSquared * amount * controlA.x) + (3.0f * inverse * amountSquared * controlB.x) +
-		              (amountSquared * amount * end.x),
-		              (inverseSquared * inverse * start.y) + (3.0f * inverseSquared * amount * controlA.y) + (3.0f * inverse * amountSquared * controlB.y) +
-		              (amountSquared * amount * end.y));
+		return ImVec2(
+			(inverseSquared * inverse * points.Start.x) + (3.0F * inverseSquared * amount * points.ControlA.x) +
+				(3.0F * inverse * amountSquared * points.ControlB.x) + (amountSquared * amount * points.End.x),
+			(inverseSquared * inverse * points.Start.y) + (3.0F * inverseSquared * amount * points.ControlA.y) +
+				(3.0F * inverse * amountSquared * points.ControlB.y) + (amountSquared * amount * points.End.y)
+		);
+	}
+
+	ImVec4 Lerp(const ImVec4& left, const ImVec4& right, const float amount)
+	{
+		return ImVec4(
+			left.x + ((right.x - left.x) * amount), left.y + ((right.y - left.y) * amount),
+			left.z + ((right.z - left.z) * amount), left.w + ((right.w - left.w) * amount)
+		);
 	}
 }
 
@@ -46,21 +78,29 @@ namespace RedLogic
 		if (PresentationRevision_ != presentationRevision)
 		{
 			PresentationRevision_ = presentationRevision;
-			PresentationStates_.clear();
+			ScalarPresentationStates_.clear();
+			BundlePresentationStates_.clear();
 		}
 
 		if (ActiveRuntimePath_ != activeRuntimePath)
 		{
 			ActiveRuntimePath_ = activeRuntimePath;
-			RuntimePaths_.clear();
+			RuntimeConnectionPaths_.clear();
+		}
+
+		for (auto& [bundleId, presentation] : BundlePresentationStates_)
+		{
+			static_cast<void>(bundleId);
+			presentation.RenderedThisFrame = false;
 		}
 	}
 
 	void ConnectionRenderer::Reset() noexcept
 	{
 		ActiveRuntimePath_ = {};
-		RuntimePaths_.clear();
-		PresentationStates_.clear();
+		RuntimeConnectionPaths_.clear();
+		ScalarPresentationStates_.clear();
+		BundlePresentationStates_.clear();
 	}
 
 	void ConnectionRenderer::RenderScalar(
@@ -70,10 +110,10 @@ namespace RedLogic
 	{
 		const EditorPortEndpoint source{ connection.SourceNodeId(), connection.SourcePortKey(), EEditorPortDirection::Output };
 		const EditorPortEndpoint destination{ connection.DestinationNodeId(), connection.DestinationPortKey(), EEditorPortDirection::Input };
-		const std::optional<SignalStrength> sourceSignal =
-			simulator == nullptr ? std::nullopt : simulator->OutputSignal(RuntimePathFor(connection.SourceNodeId()), connection.SourcePortKey());
-		const int signalStrength = sourceSignal.has_value() ? sourceSignal->AttenuatedBy(connection.Attenuation()).Value() : 0;
-		PresentationState& presentation = PresentationStates_[connectionId];
+		const std::optional<SignalStrength> deliveredSignal =
+			simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(RuntimeConnectionPathFor(connectionId));
+		const int signalStrength = deliveredSignal.has_value() ? deliveredSignal->Value() : 0;
+		ScalarPresentationState& presentation = ScalarPresentationStates_[connectionId];
 
 		if (!presentation.Initialized)
 		{
@@ -97,7 +137,6 @@ namespace RedLogic
 		ImNodes::PushColorStyle(ImNodesCol_LinkHovered, EditorTheme::Color(hoveredColor));
 		ImNodes::PushColorStyle(ImNodesCol_LinkSelected, EditorTheme::Color(colors.SelectionActive));
 		ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, thickness);
-
 		ImNodes::Link(editorIds.ConnectionIdFor(connectionId), editorIds.VisiblePortIdFor(source), editorIds.VisiblePortIdFor(destination));
 		ImNodes::PopStyleVar();
 		ImNodes::PopColorStyle();
@@ -106,22 +145,101 @@ namespace RedLogic
 	}
 
 	void ConnectionRenderer::RenderCollapsedBundle(
-		const ConnectionBundle& bundle, const Connection& representative, EditorIdRegistry& editorIds, const bool affected
+		const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
+		const Simulator* const simulator, const bool affected
 	)
 	{
-		const EditorPortEndpoint source{ representative.SourceNodeId(), representative.SourcePortKey(), EEditorPortDirection::Output };
-		const EditorPortEndpoint destination{ representative.DestinationNodeId(), representative.DestinationPortKey(), EEditorPortDirection::Input };
+		const Connection* const representative = bundle.Members.empty() ? nullptr : graph.FindConnection(bundle.Members.front());
+
+		if (representative == nullptr)
+			return;
+
+		const EditorPortEndpoint source{ representative->SourceNodeId(), representative->SourcePortKey(), EEditorPortDirection::Output };
+		const EditorPortEndpoint destination{ representative->DestinationNodeId(), representative->DestinationPortKey(), EEditorPortDirection::Input };
+		BundlePresentationState& presentation = BundlePresentationStates_[bundle.Id];
+		const std::size_t width = std::min(bundle.Members.size(), PortGroupDefinition::KMaximumWidth);
+		const std::string& groupName = bundle.DisplayLabel.has_value() ? *bundle.DisplayLabel : group.DisplayName;
+		const bool metadataChanged = presentation.Width != width || presentation.ValueFormat != group.DefaultValueFormat || presentation.GroupName != groupName;
+		std::size_t changedLaneCount = 0;
+		std::size_t poweredLaneCount = 0;
+		bool simulationAvailable = simulator != nullptr;
+		bool mixedAttenuation = false;
+		std::uint8_t commonAttenuation = representative->Attenuation();
+
+		for (std::size_t lane = 0; lane < width; ++lane)
+		{
+			const ConnectionId connectionId = bundle.Members[lane];
+			const Connection* const connection = graph.FindConnection(connectionId);
+
+			if (connection == nullptr)
+			{
+				simulationAvailable = false;
+				continue;
+			}
+
+			mixedAttenuation |= connection->Attenuation() != commonAttenuation;
+			const std::optional<SignalStrength> laneSignal =
+				simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(RuntimeConnectionPathFor(connectionId));
+
+			if (!laneSignal.has_value())
+			{
+				simulationAvailable = false;
+				continue;
+			}
+
+			changedLaneCount += presentation.Initialized && presentation.LaneStrengths[lane] != laneSignal->Value() ? 1U : 0U;
+			presentation.LaneStrengths[lane] = laneSignal->Value();
+			poweredLaneCount += laneSignal->IsPowered() ? 1U : 0U;
+		}
+
+		std::uint64_t packedValue = 0;
+
+		for (std::size_t lane = 0; lane < width; ++lane)
+		{
+			if (presentation.LaneStrengths[lane] > 0)
+				packedValue |= std::uint64_t{ 1 } << lane;
+		}
+
+		const bool valueChanged = !presentation.Initialized || presentation.PackedValue != packedValue || metadataChanged || presentation.SimulationAvailable != simulationAvailable;
+
+		if (valueChanged)
+		{
+			presentation.FormattedValue = simulationAvailable ? FormatBusValue(packedValue, width, group.DefaultValueFormat) : "--";
+			presentation.BinaryValue = simulationAvailable ? FormatBusValue(packedValue, width, EPortGroupValueFormat::Binary) : "--";
+		}
+
+		if (presentation.Initialized && changedLaneCount > 0)
+		{
+			presentation.ChangedLaneCount = changedLaneCount;
+			presentation.PulseStartedAt = ImGui::GetTime();
+		}
+
+		presentation.GroupName = groupName;
+		presentation.Width = width;
+		presentation.PoweredLaneCount = poweredLaneCount;
+		presentation.PackedValue = packedValue;
+		presentation.CommonAttenuation = commonAttenuation;
+		presentation.ValueFormat = group.DefaultValueFormat;
+		presentation.EditorConnectionId = editorIds.ConnectionBundleIdFor(bundle.Id);
+		presentation.MixedAttenuation = mixedAttenuation;
+		presentation.SimulationAvailable = simulationAvailable;
+		presentation.Initialized = true;
+		presentation.RenderedThisFrame = true;
+		presentation.Affected = affected;
+
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
-		const ImVec4 baseColor = affected ? colors.Error : colors.Link;
-		const ImVec4 hoveredColor = affected ? colors.Error : colors.TextSecondary;
-		const float thickness = affected ? metrics.ActiveLinkWidth * 2.4F : metrics.ActiveLinkWidth * 1.8F;
+		const float density = width == 0 ? 0.0F : static_cast<float>(poweredLaneCount) / static_cast<float>(width);
+		const ImVec4 activeColor = EditorTheme::SignalColor(8 + static_cast<int>(density * 7.0F));
+		const ImVec4 baseColor = affected ? colors.Error : poweredLaneCount == 0 ? colors.Link : Lerp(colors.Link, activeColor, 0.35F + (density * 0.35F));
+		const ImVec4 hoveredColor = affected ? colors.Error : poweredLaneCount == 0 ? colors.TextSecondary : Lerp(baseColor, activeColor, 0.55F);
+		const float thickness = affected ? metrics.ActiveLinkWidth * 2.4F : poweredLaneCount == 0 ? metrics.ActiveLinkWidth * 1.45F : metrics.ActiveLinkWidth * 1.8F;
 
 		ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(baseColor));
 		ImNodes::PushColorStyle(ImNodesCol_LinkHovered, EditorTheme::Color(hoveredColor));
 		ImNodes::PushColorStyle(ImNodesCol_LinkSelected, EditorTheme::Color(colors.SelectionActive));
 		ImNodes::PushStyleVar(ImNodesStyleVar_LinkThickness, thickness);
-		ImNodes::Link(editorIds.ConnectionBundleIdFor(bundle.Id), editorIds.VisiblePortIdFor(source), editorIds.VisiblePortIdFor(destination));
+		ImNodes::Link(presentation.EditorConnectionId, editorIds.VisiblePortIdFor(source), editorIds.VisiblePortIdFor(destination));
 		ImNodes::PopStyleVar();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();
@@ -129,45 +247,72 @@ namespace RedLogic
 	}
 
 	void ConnectionRenderer::RenderOverlays(
-		const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* const simulator, const ImVec2& canvasMinimum,
-		const ImVec2& canvasMaximum
+		const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* const simulator,
+		const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
 	)
 	{
-		PrunePresentationState(graph);
+		PrunePresentationState(graph, editorMetadata);
+		int hoveredEditorConnectionId = 0;
+		const bool linkHovered = ImNodes::IsLinkHovered(&hoveredEditorConnectionId);
+
+		for (const auto& [bundleId, presentation] : BundlePresentationStates_)
+		{
+			static_cast<void>(bundleId);
+
+			if (!presentation.RenderedThisFrame)
+				continue;
+
+			const bool hovered = linkHovered && hoveredEditorConnectionId == presentation.EditorConnectionId;
+			const bool selected = ImNodes::IsLinkSelected(presentation.EditorConnectionId);
+			RenderBundleOverlay(presentation, canvasMinimum, canvasMaximum, hovered, selected);
+			RenderBundlePulse(presentation, canvasMinimum, canvasMaximum);
+		}
 
 		for (const auto& [connectionId, connection] : graph.Connections())
 		{
 			static_cast<void>(connection);
-			RenderPulse(connectionId, editorIds.ConnectionIdFor(connectionId), canvasMinimum, canvasMaximum);
+			RenderScalarPulse(connectionId, editorIds.ConnectionIdFor(connectionId), canvasMinimum, canvasMaximum);
 		}
 
-		RenderTooltip(graph, editorIds, simulator);
+		RenderTooltip(graph, editorMetadata, editorIds, simulator);
 	}
 
-	void ConnectionRenderer::PrunePresentationState(const CircuitGraph& graph)
+	void ConnectionRenderer::PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata)
 	{
-		auto connection = PresentationStates_.begin();
+		auto scalar = ScalarPresentationStates_.begin();
 
-		while (connection != PresentationStates_.end())
+		while (scalar != ScalarPresentationStates_.end())
 		{
-			if (graph.FindConnection(connection->first) == nullptr)
-				connection = PresentationStates_.erase(connection);
+			if (graph.FindConnection(scalar->first) == nullptr)
+				scalar = ScalarPresentationStates_.erase(scalar);
 			else
-				++connection;
+				++scalar;
+		}
+
+		auto bundle = BundlePresentationStates_.begin();
+
+		while (bundle != BundlePresentationStates_.end())
+		{
+			if (editorMetadata.FindConnectionBundle(bundle->first) == nullptr)
+				bundle = BundlePresentationStates_.erase(bundle);
+			else
+				++bundle;
 		}
 	}
 
-	void ConnectionRenderer::RenderPulse(const ConnectionId connectionId, const int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const
+	void ConnectionRenderer::RenderScalarPulse(
+		const ConnectionId connectionId, const int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
+	) const
 	{
-		const auto presentationIterator = PresentationStates_.find(connectionId);
+		const auto presentationIterator = ScalarPresentationStates_.find(connectionId);
 
-		if (presentationIterator == PresentationStates_.end())
+		if (presentationIterator == ScalarPresentationStates_.end())
 			return;
 
-		const PresentationState& presentation = presentationIterator->second;
+		const ScalarPresentationState& presentation = presentationIterator->second;
 		const double elapsed = ImGui::GetTime() - presentation.PulseStartedAt;
 
-		if (presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KPulseDurationSeconds)
+		if (presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KScalarPulseDurationSeconds)
 			return;
 
 		ImVec2 start;
@@ -176,27 +321,168 @@ namespace RedLogic
 		if (!ImNodes::GetLinkScreenSpaceEndpoints(editorConnectionId, &start, &end))
 			return;
 
-		const float progress = static_cast<float>(elapsed / KPulseDurationSeconds);
-		const float easedProgress = progress * progress * (3.0f - (2.0f * progress));
-		const float fade = 1.0f - progress;
-		const ImVec2 position = EvaluateBezier(start, end, easedProgress);
-		const ImVec2 trailPosition = EvaluateBezier(start, end, std::max(easedProgress - 0.055F, 0.0F));
+		const float progress = static_cast<float>(elapsed / KScalarPulseDurationSeconds);
+		const float easedProgress = progress * progress * (3.0F - (2.0F * progress));
+		const float fade = 1.0F - progress;
+		const BezierPoints curve = MakeBezier(start, end);
+		const ImVec2 position = EvaluateBezier(curve, easedProgress);
+		const ImVec2 trailPosition = EvaluateBezier(curve, std::max(easedProgress - 0.055F, 0.0F));
 		const ImVec4 pulseColor = EditorTheme::SignalColor(std::max(presentation.PulseStrength, 1));
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
 		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
-		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 2.0f, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.16f)), 16);
-		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 0.82f, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.45f + (fade * 0.55f))), 12);
+		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 2.0F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.16F)), 16);
+		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 0.82F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.45F + (fade * 0.55F))), 12);
 		drawList->AddCircleFilled(trailPosition, metrics.ActiveLinkWidth * 0.48F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.42F)), 10);
 		drawList->PopClipRect();
 	}
 
-	void ConnectionRenderer::RenderTooltip(const CircuitGraph& graph, const EditorIdRegistry& editorIds, const Simulator* const simulator)
+	void ConnectionRenderer::RenderBundleOverlay(
+		const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, const bool hovered,
+		const bool selected
+	) const
+	{
+		ImVec2 start;
+		ImVec2 end;
+
+		if (!ImNodes::GetLinkScreenSpaceEndpoints(presentation.EditorConnectionId, &start, &end))
+			return;
+
+		const EditorColors& colors = EditorTheme::Colors();
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const float density = presentation.Width == 0 ? 0.0F : static_cast<float>(presentation.PoweredLaneCount) / static_cast<float>(presentation.Width);
+		const ImVec4 poweredColor = EditorTheme::SignalColor(8 + static_cast<int>(density * 7.0F));
+		const ImVec4 busColor = presentation.Affected ? colors.Error : presentation.PoweredLaneCount == 0 ? colors.Link : Lerp(colors.Link, poweredColor, 0.48F + (density * 0.28F));
+		const ImVec4 emphasisColor = selected ? colors.SelectionActive : hovered ? colors.SelectionHovered : busColor;
+		const float edgeOffset = 1.35F * metrics.UiScale;
+		const BezierPoints upper = MakeBezier(start, end, -edgeOffset);
+		const BezierPoints lower = MakeBezier(start, end, edgeOffset);
+		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
+		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+
+		if (selected || hovered)
+		{
+			const BezierPoints center = MakeBezier(start, end);
+			const float haloWidth = selected ? metrics.ActiveLinkWidth * 3.1F : metrics.ActiveLinkWidth * 2.55F;
+			drawList->AddBezierCubic(center.Start, center.ControlA, center.ControlB, center.End, EditorTheme::Color(EditorTheme::WithAlpha(emphasisColor, selected ? 0.30F : 0.22F)), haloWidth);
+		}
+
+		const float edgeWidth = selected ? metrics.InactiveLinkWidth * 1.35F : hovered ? metrics.InactiveLinkWidth * 1.15F : metrics.InactiveLinkWidth * 0.82F;
+		drawList->AddBezierCubic(upper.Start, upper.ControlA, upper.ControlB, upper.End, EditorTheme::Color(emphasisColor), edgeWidth);
+		drawList->AddBezierCubic(lower.Start, lower.ControlA, lower.ControlB, lower.End, EditorTheme::Color(emphasisColor), edgeWidth);
+
+		const ImVec2 anchor = EvaluateBezier(MakeBezier(start, end), 0.5F);
+		const float spacing = 5.0F * metrics.UiScale;
+		const float paddingX = 6.0F * metrics.UiScale;
+		const float paddingY = 3.0F * metrics.UiScale;
+		char groupLabel[128];
+		const int groupLabelResult = std::snprintf(groupLabel, sizeof(groupLabel), "%s[%zu:0]", presentation.GroupName.c_str(), presentation.Width - 1);
+		const std::size_t groupLabelLength = static_cast<std::size_t>(std::clamp(groupLabelResult, 0, static_cast<int>(sizeof(groupLabel) - 1)));
+		const ImVec2 groupSize = ImGui::CalcTextSize(groupLabel, groupLabel + groupLabelLength);
+		const ImVec2 valueSize = ImGui::CalcTextSize(presentation.FormattedValue.c_str());
+		const float contentWidth = groupSize.x + spacing + valueSize.x;
+		const ImVec2 minimum(anchor.x - (contentWidth * 0.5F) - paddingX, anchor.y - groupSize.y - (9.0F * metrics.UiScale));
+		const ImVec2 maximum(minimum.x + contentWidth + (paddingX * 2.0F), minimum.y + std::max(groupSize.y, valueSize.y) + (paddingY * 2.0F));
+		const ImVec4 borderColor = selected || hovered ? emphasisColor : colors.BorderStrong;
+		drawList->AddRectFilled(minimum, maximum, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, 0.96F)), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, EditorTheme::Color(borderColor), metrics.FrameRadius, ImDrawFlags_None, selected ? metrics.PanelBorderWidth * 2.0F : metrics.PanelBorderWidth);
+		const ImVec2 textPosition(minimum.x + paddingX, minimum.y + paddingY);
+		drawList->AddText(textPosition, EditorTheme::Color(colors.TextSecondary), groupLabel, groupLabel + groupLabelLength);
+		drawList->AddText(
+			ImVec2(textPosition.x + groupSize.x + spacing, textPosition.y), EditorTheme::Color(presentation.PoweredLaneCount == 0 ? colors.TextPrimary : poweredColor),
+			presentation.FormattedValue.c_str()
+		);
+		drawList->PopClipRect();
+	}
+
+	void ConnectionRenderer::RenderBundlePulse(
+		const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
+	) const
+	{
+		const double elapsed = ImGui::GetTime() - presentation.PulseStartedAt;
+
+		if (presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KBundlePulseDurationSeconds || presentation.ChangedLaneCount == 0)
+			return;
+
+		ImVec2 start;
+		ImVec2 end;
+
+		if (!ImNodes::GetLinkScreenSpaceEndpoints(presentation.EditorConnectionId, &start, &end))
+			return;
+
+		const float progress = static_cast<float>(elapsed / KBundlePulseDurationSeconds);
+		const float easedProgress = progress * progress * (3.0F - (2.0F * progress));
+		const float fade = 1.0F - progress;
+		const float changeDensity = static_cast<float>(presentation.ChangedLaneCount) / static_cast<float>(presentation.Width);
+		const BezierPoints curve = MakeBezier(start, end);
+		const ImVec2 position = EvaluateBezier(curve, easedProgress);
+		const ImVec2 trailPosition = EvaluateBezier(curve, std::max(easedProgress - 0.07F, 0.0F));
+		const ImVec4 pulseColor = EditorTheme::SignalColor(10 + static_cast<int>(changeDensity * 5.0F));
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const float coreRadius = metrics.ActiveLinkWidth * (0.72F + (changeDensity * 0.46F));
+		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
+		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
+		drawList->AddCircleFilled(position, coreRadius * 1.75F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * (0.10F + (changeDensity * 0.10F)))), 16);
+		drawList->AddCircleFilled(position, coreRadius, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.58F + (fade * 0.30F))), 14);
+		drawList->AddCircleFilled(trailPosition, coreRadius * 0.55F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.48F)), 12);
+		drawList->PopClipRect();
+	}
+
+	void ConnectionRenderer::RenderTooltip(
+		const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* const simulator
+	)
 	{
 		int hoveredEditorConnectionId = 0;
 
 		if (!ImNodes::IsLinkHovered(&hoveredEditorConnectionId))
 			return;
+
+		const std::optional<ConnectionBundleId> bundleId = editorIds.FindConnectionBundleId(hoveredEditorConnectionId);
+
+		if (bundleId.has_value())
+		{
+			const ConnectionBundle* const bundle = editorMetadata.FindConnectionBundle(*bundleId);
+			const auto presentationIterator = BundlePresentationStates_.find(*bundleId);
+
+			if (bundle == nullptr || presentationIterator == BundlePresentationStates_.end())
+				return;
+
+			const BundlePresentationState& presentation = presentationIterator->second;
+			const ComponentInstance* const source = graph.FindNode(bundle->SourceNode);
+			const ComponentInstance* const destination = graph.FindNode(bundle->DestinationNode);
+			ImGui::BeginTooltip();
+			ImGui::Text("%s[%zu:0]", presentation.GroupName.c_str(), presentation.Width - 1);
+			ImGui::Separator();
+			ImGui::Text("Width                  %zu", presentation.Width);
+			ImGui::Text("Current value          %s", presentation.FormattedValue.c_str());
+			ImGui::Text("Full binary            %s", presentation.BinaryValue.c_str());
+			ImGui::Text("Source                 %s (%llu).%s", source == nullptr ? "Unknown" : source->DisplayLabel().c_str(),
+			            static_cast<unsigned long long>(bundle->SourceNode.Value()), bundle->SourcePortGroup.Value().c_str());
+			ImGui::Text("Destination            %s (%llu).%s", destination == nullptr ? "Unknown" : destination->DisplayLabel().c_str(),
+			            static_cast<unsigned long long>(bundle->DestinationNode.Value()), bundle->DestinationPortGroup.Value().c_str());
+
+			if (presentation.MixedAttenuation)
+				ImGui::TextUnformatted("Attenuation            Mixed");
+			else
+				ImGui::Text("Attenuation            %u", static_cast<unsigned int>(presentation.CommonAttenuation));
+
+			ImGui::Separator();
+			ImGui::TextUnformatted("Lane SignalStrength");
+
+			if (presentation.SimulationAvailable)
+			{
+				for (std::size_t lane = presentation.Width; lane > 0; --lane)
+					ImGui::Text("  [%2zu]                %d", lane - 1, presentation.LaneStrengths[lane - 1]);
+			}
+			else
+			{
+				ImGui::TextDisabled("Simulation unavailable");
+			}
+
+			ImGui::EndTooltip();
+
+			return;
+		}
 
 		const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(hoveredEditorConnectionId);
 		const Connection* const connection = connectionId.has_value() ? graph.FindConnection(*connectionId) : nullptr;
@@ -204,19 +490,16 @@ namespace RedLogic
 		if (connection == nullptr)
 			return;
 
-		const std::optional<SignalStrength> source =
-			simulator == nullptr ? std::nullopt : simulator->OutputSignal(RuntimePathFor(connection->SourceNodeId()), connection->SourcePortKey());
-		const int delivered = source.has_value() ? source->AttenuatedBy(connection->Attenuation()).Value() : 0;
-
+		const std::optional<SignalStrength> delivered =
+			simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(RuntimeConnectionPathFor(*connectionId));
 		ImGui::BeginTooltip();
 		ImGui::TextUnformatted("Connection signal");
 		ImGui::Separator();
 
-		if (source.has_value())
+		if (delivered.has_value())
 		{
-			ImGui::Text("Source strength       %d", source->Value());
 			ImGui::Text("Attenuation           %u", static_cast<unsigned int>(connection->Attenuation()));
-			ImGui::TextColored(EditorTheme::SignalColor(delivered), "Delivered strength    %d", delivered);
+			ImGui::TextColored(EditorTheme::SignalColor(delivered->Value()), "Delivered strength    %d", delivered->Value());
 		}
 		else
 		{
@@ -226,14 +509,14 @@ namespace RedLogic
 		ImGui::EndTooltip();
 	}
 
-	const RuntimePath& ConnectionRenderer::RuntimePathFor(const NodeId nodeId)
+	const RuntimeConnectionPath& ConnectionRenderer::RuntimeConnectionPathFor(const ConnectionId connectionId)
 	{
-		auto [iterator, inserted] = RuntimePaths_.try_emplace(nodeId);
+		auto [iterator, inserted] = RuntimeConnectionPaths_.try_emplace(connectionId);
 
 		if (inserted)
 		{
-			iterator->second = ActiveRuntimePath_;
-			iterator->second.Nodes.push_back(nodeId);
+			iterator->second.Instances = ActiveRuntimePath_.Nodes;
+			iterator->second.Connection = connectionId;
 		}
 
 		return iterator->second;

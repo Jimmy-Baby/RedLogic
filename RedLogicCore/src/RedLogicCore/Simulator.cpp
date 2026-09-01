@@ -224,6 +224,20 @@ namespace RedLogic
 		return input == Circuit_.PathInputLookup_.end() ? std::nullopt : std::optional(InputSignals_[input->second]);
 	}
 
+	std::optional<SignalStrength> Simulator::ConnectionSignal(const ConnectionId connectionId) const noexcept
+	{
+		const auto connection = Circuit_.ConnectionLookup_.find(connectionId);
+
+		return connection == Circuit_.ConnectionLookup_.end() ? std::nullopt : std::optional(ConnectionSignals_[connection->second]);
+	}
+
+	std::optional<SignalStrength> Simulator::ConnectionSignal(const RuntimeConnectionPath& path) const noexcept
+	{
+		const auto connection = Circuit_.PathConnectionLookup_.find(path);
+
+		return connection == Circuit_.PathConnectionLookup_.end() ? std::nullopt : std::optional(ConnectionSignals_[connection->second]);
+	}
+
 	std::optional<SignalStrength> Simulator::ModuleOutputSignal(const PortKey& port) const noexcept
 	{
 		const auto output = Circuit_.ModuleOutputLookup_.find(port);

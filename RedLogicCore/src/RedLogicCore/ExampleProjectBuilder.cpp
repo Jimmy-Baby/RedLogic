@@ -849,14 +849,14 @@ namespace RedLogic
 			return moduleId;
 		}
 
-		[[nodiscard]] ModuleId BuildBusSinkModule(DocumentAssembly& assembly)
+		[[nodiscard]] ModuleId BuildBusSinkModule(DocumentAssembly& assembly, const std::size_t width)
 		{
-			constexpr std::size_t KWidth = 8;
-			const ModuleId moduleId = assembly.AddModule("8-bit Bus Sink");
-			assembly.SetBusInterface(moduleId, "A", EModulePortDirection::Input, KWidth, EPortGroupValueFormat::Hexadecimal);
-			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 50.0F, 210.0F }, BusLaneKeys("A", KWidth));
+			const std::string widthText = std::to_string(width);
+			const ModuleId moduleId = assembly.AddModule(widthText + "-bit Bus Sink");
+			assembly.SetBusInterface(moduleId, "A", EModulePortDirection::Input, width, EPortGroupValueFormat::Hexadecimal);
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[" + std::to_string(width - 1) + ":0]", { 50.0F, 210.0F }, BusLaneKeys("A", width));
 
-			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			for (std::size_t lane = 0; lane < width; ++lane)
 			{
 				const float x = 390.0F + static_cast<float>(lane % 4) * 150.0F;
 				const float y = 50.0F + static_cast<float>(lane / 4) * 230.0F;
@@ -888,7 +888,7 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, onLever, "output", onLamp, "input");
 
 			assembly.Connect(rootModuleId, mediumSource, "output", mediumLamp, "input", 5);
-			const ModuleId sinkModule = BuildBusSinkModule(assembly);
+			const ModuleId sinkModule = BuildBusSinkModule(assembly, 8);
 			const std::array sourceModules{
 				BuildBusSourceModule(assembly, "Bus Zero", 0x00, EPortGroupValueFormat::Binary, false),
 				BuildBusSourceModule(assembly, "Bus Alternating", 0x55, EPortGroupValueFormat::Hexadecimal, false),
@@ -909,6 +909,23 @@ namespace RedLogic
 				const NodeId sink = AddModuleInstance(assembly, rootModuleId, sinkModule, "8-bit sink", { 1100.0F, rowY + 55.0F });
 				assembly.ConnectBus(rootModuleId, source, "A", sink, "A");
 			}
+
+			const ModuleId threeBitSinkModule = BuildBusSinkModule(assembly, 3);
+			ComponentPropertyValues input3Properties;
+			input3Properties.try_emplace("initialValue", PropertyValue(5));
+			input3Properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("binary")));
+			input3Properties.try_emplace("label", PropertyValue("3-bit control"));
+			const NodeId input3 = assembly.AddNode(rootModuleId, "redlogic.input-3", "3-Bit Input", { 100.0F, 1915.0F }, std::move(input3Properties));
+			const NodeId sink3 = AddModuleInstance(assembly, rootModuleId, threeBitSinkModule, "3-bit collapsed sink", { 1100.0F, 1970.0F });
+			assembly.ConnectBus(rootModuleId, input3, "value", sink3, "A");
+
+			ComponentPropertyValues input8Properties;
+			input8Properties.try_emplace("initialValue", PropertyValue(0xA5));
+			input8Properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("hexadecimal")));
+			input8Properties.try_emplace("label", PropertyValue("8-bit control"));
+			const NodeId input8 = assembly.AddNode(rootModuleId, "redlogic.input-8", "8-Bit Input", { 100.0F, 2155.0F }, std::move(input8Properties));
+			const NodeId sink8 = AddModuleInstance(assembly, rootModuleId, sinkModule, "8-bit collapsed sink", { 1100.0F, 2210.0F });
+			assembly.ConnectBus(rootModuleId, input8, "value", sink8, "A");
 
 			return assembly.Finish();
 		}

@@ -92,6 +92,7 @@ bool ComponentRegistryLookupTest();
 bool ComponentRegistryJunctionContractTest();
 bool ComponentRegistryProbeContractTest();
 bool ComponentRegistryHexDisplay4ContractTest();
+bool ComponentRegistryMultiBitInputContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
@@ -185,6 +186,15 @@ bool SimulationBuiltInButtonTest();
 bool SimulationBuiltInButtonPulseLengthTest();
 bool SimulationBuiltInButtonRepeatedActivationTest();
 bool SimulationBuiltInButtonResetTest();
+bool SimulationBuiltInInput3EveryValueTest();
+bool SimulationBuiltInInput8EveryValueTest();
+bool SimulationBuiltInInputLaneOrderingTest();
+bool SimulationBuiltInInputIncrementDecrementWrapTest();
+bool SimulationBuiltInInputToggleBitTest();
+bool SimulationBuiltInInputInvalidValueTest();
+bool SimulationBuiltInInputResetTest();
+bool SimulationBuiltInInputNestedModuleActionTest();
+bool SimulationBuiltInInputSaveReopenInitialValuesTest();
 bool SimulationTypedNumericUserActionsTest();
 bool SimulationMissingUserActionPayloadTest();
 bool SimulationInvalidUserActionBitIndexTest();
@@ -308,6 +318,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
 		TestHarness::TestCase{ "Probe registry contract", ComponentRegistryProbeContractTest },
 		TestHarness::TestCase{ "4-bit hex display registry contract", ComponentRegistryHexDisplay4ContractTest },
+		TestHarness::TestCase{ "3-bit and 8-bit input registry contracts", ComponentRegistryMultiBitInputContractTest },
 		TestHarness::TestCase{ "Editor ID registry mapping", EditorIdRegistryMappingTest },
 		TestHarness::TestCase{ "Startup circuit document", StartupCircuitDocumentTest },
 		TestHarness::TestCase{ "New circuit document", NewCircuitDocumentTest },
@@ -380,6 +391,15 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },
 		TestHarness::TestCase{ "Built-in button repeated activation", SimulationBuiltInButtonRepeatedActivationTest },
 		TestHarness::TestCase{ "Built-in button reset", SimulationBuiltInButtonResetTest },
+		TestHarness::TestCase{ "Built-in 3-bit input every value", SimulationBuiltInInput3EveryValueTest },
+		TestHarness::TestCase{ "Built-in 8-bit input every value", SimulationBuiltInInput8EveryValueTest },
+		TestHarness::TestCase{ "Built-in multi-bit input lane ordering", SimulationBuiltInInputLaneOrderingTest },
+		TestHarness::TestCase{ "Built-in multi-bit input increment and decrement wrap", SimulationBuiltInInputIncrementDecrementWrapTest },
+		TestHarness::TestCase{ "Built-in multi-bit input bit toggling", SimulationBuiltInInputToggleBitTest },
+		TestHarness::TestCase{ "Built-in multi-bit input invalid values", SimulationBuiltInInputInvalidValueTest },
+		TestHarness::TestCase{ "Built-in multi-bit input reset", SimulationBuiltInInputResetTest },
+		TestHarness::TestCase{ "Built-in multi-bit input nested-module actions", SimulationBuiltInInputNestedModuleActionTest },
+		TestHarness::TestCase{ "Built-in multi-bit input save and reopen initial values", SimulationBuiltInInputSaveReopenInitialValuesTest },
 		TestHarness::TestCase{ "Typed numeric user actions", SimulationTypedNumericUserActionsTest },
 		TestHarness::TestCase{ "Missing user-action payload", SimulationMissingUserActionPayloadTest },
 		TestHarness::TestCase{ "Invalid user-action bit index", SimulationInvalidUserActionBitIndexTest },

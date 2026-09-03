@@ -147,7 +147,7 @@ bool VisualShowcaseDocumentTest()
 	const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-	if (root == nullptr || root->Graph.Nodes().size() != 18 || root->Graph.Connections().size() != 51 || document.EditorMetadata().ConnectionBundles().size() != 6)
+	if (root == nullptr || root->Graph.Nodes().size() != 22 || root->Graph.Connections().size() != 62 || document.EditorMetadata().ConnectionBundles().size() != 8)
 		return false;
 
 	bool hasOffLever = false;
@@ -156,7 +156,10 @@ bool VisualShowcaseDocumentTest()
 	bool hasInactiveConnection = false;
 	bool hasFullConnection = false;
 	bool hasAttenuatedConnection = false;
+	bool hasInput3 = false;
+	bool hasInput8 = false;
 	std::size_t collapsedEightBitBundles = 0;
+	std::size_t collapsedThreeBitBundles = 0;
 
 	for (const auto& [nodeId, component] : root->Graph.Nodes())
 	{
@@ -171,6 +174,14 @@ bool VisualShowcaseDocumentTest()
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.constant"))
 		{
 			hasMediumSource = component.PropertyValues().at("strength") == RedLogic::PropertyValue(11);
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.input-3"))
+		{
+			hasInput3 = component.PropertyValues().at("initialValue") == RedLogic::PropertyValue(5);
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.input-8"))
+		{
+			hasInput8 = component.PropertyValues().at("initialValue") == RedLogic::PropertyValue(0xA5);
 		}
 	}
 
@@ -195,10 +206,14 @@ bool VisualShowcaseDocumentTest()
 		static_cast<void>(bundleId);
 		collapsedEightBitBundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("A") &&
 			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedEightBitBundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") &&
+			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedThreeBitBundles += bundle.Collapsed && bundle.Members.size() == 3 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") &&
+			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
 	}
 
 	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection &&
-		hasAttenuatedConnection && collapsedEightBitBundles == 6;
+		hasAttenuatedConnection && hasInput3 && hasInput8 && collapsedEightBitBundles == 7 && collapsedThreeBitBundles == 1;
 }
 
 bool ModuleNavigationHistoryTest()

@@ -9,12 +9,14 @@
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/EditorTheme.h"
+#include "RedLogicCore/BusValueFormatter.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
@@ -26,6 +28,7 @@
 #include <string_view>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <ImNodes.h>
 
 namespace
@@ -47,6 +50,10 @@ namespace
 		std::string Label;
 		bool Expanded = false;
 	};
+
+	const RedLogic::PropertyValue* FindPropertyValue(
+		const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, std::string_view key
+	);
 
 	const RedLogic::PortDefinition* FindPortDefinition(
 		const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::PortKey& portKey
@@ -233,6 +240,136 @@ namespace
 			return value.Get<std::string>();
 
 		return value.Get<RedLogic::PropertyEnumValue>().Value();
+	}
+
+	RedLogic::EPortGroupValueFormat MultiBitInputValueFormat(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition)
+	{
+		const RedLogic::PropertyValue* const value = FindPropertyValue(component, definition, "displayFormat");
+
+		if (value == nullptr || !value->Is<RedLogic::PropertyEnumValue>())
+			return RedLogic::EPortGroupValueFormat::Hexadecimal;
+
+		const std::string& format = value->Get<RedLogic::PropertyEnumValue>().Value();
+
+		if (format == "binary")
+			return RedLogic::EPortGroupValueFormat::Binary;
+
+		if (format == "unsigned-decimal")
+			return RedLogic::EPortGroupValueFormat::UnsignedDecimal;
+
+		if (format == "signed-decimal")
+			return RedLogic::EPortGroupValueFormat::SignedDecimal;
+
+		return RedLogic::EPortGroupValueFormat::Hexadecimal;
+	}
+
+	bool ParseMultiBitInputValue(const std::string_view text, const std::size_t width, std::int64_t& value)
+	{
+		if (text.empty())
+			return false;
+
+		int base = 10;
+		std::string_view digits = text;
+
+		if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
+		{
+			base = 16;
+			digits.remove_prefix(2);
+		}
+
+		std::uint64_t parsed = 0;
+		const std::from_chars_result result = std::from_chars(digits.data(), digits.data() + digits.size(), parsed, base);
+		const std::uint64_t maximum = (std::uint64_t{ 1 } << width) - 1;
+
+		if (digits.empty() || result.ec != std::errc{} || result.ptr != digits.data() + digits.size() || parsed > maximum)
+			return false;
+
+		value = static_cast<std::int64_t>(parsed);
+
+		return true;
+	}
+
+	void RenderMultiBitInputControl(
+		RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath, float& valueChangePulse, std::string& directValueEntry,
+		std::optional<int>& lastExactValue, bool& directValueEntryEditing, const std::size_t width, const RedLogic::EPortGroupValueFormat format
+	)
+	{
+		const std::optional<int> exactValue = simulator.ComponentDisplayValue(runtimePath);
+		const int value = exactValue.value_or(0);
+		const bool exactValueChanged = exactValue.has_value() && lastExactValue != exactValue;
+
+		if (exactValueChanged)
+			valueChangePulse = lastExactValue.has_value() ? 1.0f : 0.0f;
+
+		lastExactValue = exactValue;
+		valueChangePulse = SmoothTowards(valueChangePulse, 0.0f, ImGui::GetIO().DeltaTime, 8.0f);
+
+		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const std::string formatted = exactValue.has_value() ? RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, format) : "--";
+		const ImVec4 valueColor = RedLogic::EditorTheme::WithAlpha(colors.SignalHigh, 0.72f + (valueChangePulse * 0.28f));
+		ImGui::SetWindowFontScale(1.35f);
+		ImGui::TextColored(valueColor, "%s", formatted.c_str());
+		ImGui::SetWindowFontScale(1.0f);
+		const std::string binary = exactValue.has_value() ? RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Binary) : "--";
+		ImGui::TextDisabled("%s", binary.c_str());
+
+		for (std::size_t displayedBit = 0; displayedBit < width; ++displayedBit)
+		{
+			const std::size_t bit = width - displayedBit - 1;
+			const bool active = exactValue.has_value() && (value & (1 << bit)) != 0;
+			char label[16] = {};
+			std::snprintf(label, sizeof(label), "%zu:%d", bit, active ? 1 : 0);
+
+			if (active)
+				ImGui::PushStyleColor(ImGuiCol_Button, colors.SignalHigh);
+
+			if (ImGui::Button(label, ImVec2((metrics.NodeControlWidth - (metrics.ItemInnerSpacing.x * static_cast<float>(width - 1))) / static_cast<float>(width), 0.0f)))
+				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))));
+
+			if (active)
+				ImGui::PopStyleColor();
+
+			if (displayedBit + 1 < width)
+				ImGui::SameLine();
+		}
+
+		if (!directValueEntryEditing && exactValue.has_value())
+			directValueEntry = RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Hexadecimal);
+
+		std::int64_t parsedValue = 0;
+		bool entryValid = ParseMultiBitInputValue(directValueEntry, width, parsedValue);
+		ImGui::SetNextItemWidth(metrics.NodeControlWidth * 0.56f);
+
+		if (!entryValid)
+			ImGui::PushStyleColor(ImGuiCol_Border, colors.Error);
+
+		const bool committed = ImGui::InputTextWithHint("##DirectValue", "0x00 or 0", &directValueEntry, ImGuiInputTextFlags_EnterReturnsTrue);
+		directValueEntryEditing = ImGui::IsItemActive();
+
+		if (!entryValid)
+			ImGui::PopStyleColor();
+
+		if (committed)
+		{
+			entryValid = ParseMultiBitInputValue(directValueEntry, width, parsedValue);
+
+			if (entryValid)
+				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(parsedValue)));
+		}
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("-"))
+			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Decrement()));
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("+"))
+			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Increment()));
+
+		if (!entryValid)
+			ImGui::TextColored(colors.Error, "Enter 0..%llu or hexadecimal", static_cast<unsigned long long>((std::uint64_t{ 1 } << width) - 1));
 	}
 
 	const RedLogic::PropertyValue* FindPropertyValue(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, const std::string_view key)
@@ -916,7 +1053,11 @@ namespace RedLogic
 		const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
 		const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
 		const bool isHexDisplay = definition.TypeId.Value() == "redlogic.hex-display-4";
-		const std::optional<int> displayValue = isHexDisplay && simulator != nullptr ? simulator->ComponentDisplayValue(runtimePath) : std::nullopt;
+		const bool isInput3 = definition.TypeId.Value() == "redlogic.input-3";
+		const bool isInput8 = definition.TypeId.Value() == "redlogic.input-8";
+		const bool isMultiBitInput = isInput3 || isInput8;
+		const std::size_t multiBitInputWidth = isInput3 ? 3 : 8;
+		const std::optional<int> displayValue = (isHexDisplay || isMultiBitInput) && simulator != nullptr ? simulator->ComponentDisplayValue(runtimePath) : std::nullopt;
 		const bool poweredState = simulator != nullptr && simulator->ComponentPoweredState(runtimePath).value_or(signalStrength > 0);
 		const float targetLeverAngle = poweredState ? KLeverAngleRadians : -KLeverAngleRadians;
 		PresentationState& presentation = PresentationStates_[component.Id()];
@@ -927,7 +1068,7 @@ namespace RedLogic
 			presentation.LeverAngle = targetLeverAngle;
 			presentation.ButtonDepression = poweredState ? 1.0f : 0.0f;
 
-			if (displayValue.has_value())
+			if (isHexDisplay && displayValue.has_value())
 			{
 				const std::uint8_t mask = KHexSegmentMasks[static_cast<std::size_t>(*displayValue)];
 
@@ -943,7 +1084,7 @@ namespace RedLogic
 			presentation.DisplayedStrength = SmoothTowards(presentation.DisplayedStrength, static_cast<float>(signalStrength), deltaSeconds, 10.0f);
 			presentation.LeverAngle = SmoothTowards(presentation.LeverAngle, targetLeverAngle, deltaSeconds, 15.0f);
 			presentation.ButtonDepression = SmoothTowards(presentation.ButtonDepression, poweredState ? 1.0f : 0.0f, deltaSeconds, 18.0f);
-			const std::uint8_t mask = displayValue.has_value() ? KHexSegmentMasks[static_cast<std::size_t>(*displayValue)] : 0;
+			const std::uint8_t mask = isHexDisplay && displayValue.has_value() ? KHexSegmentMasks[static_cast<std::size_t>(*displayValue)] : 0;
 
 			for (std::size_t segment = 0; segment < presentation.HexSegmentBrightness.size(); ++segment)
 			{
@@ -952,7 +1093,7 @@ namespace RedLogic
 			}
 		}
 
-		if (isHexDisplay)
+		if (isHexDisplay || isMultiBitInput)
 			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0f, 5.0f));
 
 		ImNodes::BeginNode(editorNodeId);
@@ -962,7 +1103,7 @@ namespace RedLogic
 		ImGui::SameLine();
 		EditorDraw::TruncatedText(label, EditorTheme::Metrics().NodeTitleWidth);
 		ImGui::SameLine();
-		if (isHexDisplay)
+		if (isHexDisplay || isMultiBitInput)
 			RenderHexStateBadge(displayValue);
 		else
 			RenderStateBadge(signalStrength, liveSignal.has_value());
@@ -975,7 +1116,7 @@ namespace RedLogic
 		{
 			return property.Key != "label";
 		});
-		const bool hasRuntimeControl = isHexDisplay || (simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp));
+		const bool hasRuntimeControl = isHexDisplay || (simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isMultiBitInput));
 
 		if (hasPropertySummary || hasRuntimeControl || isModuleInstance)
 		{
@@ -1003,6 +1144,14 @@ namespace RedLogic
 				if (RenderButtonControl(isPressed, presentation.ButtonDepression))
 					static_cast<void>(simulator->ApplyUserAction(runtimePath, ComponentUserAction::Press()));
 
+				ImGui::PopID();
+			}
+			else if (isMultiBitInput && simulator != nullptr)
+			{
+				ImGui::PushID(editorNodeId);
+				RenderMultiBitInputControl(
+					*simulator, runtimePath, presentation.ValueChangePulse, presentation.DirectValueEntry, presentation.LastExactValue,
+					presentation.DirectValueEntryEditing, multiBitInputWidth, MultiBitInputValueFormat(component, definition));
 				ImGui::PopID();
 			}
 			else if (isClock && simulator != nullptr)
@@ -1060,7 +1209,7 @@ namespace RedLogic
 
 		ImNodes::EndNode();
 
-		if (isHexDisplay)
+		if (isHexDisplay || isMultiBitInput)
 			ImNodes::PopStyleVar();
 
 		return interaction;

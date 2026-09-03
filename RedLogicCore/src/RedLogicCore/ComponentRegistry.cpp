@@ -85,6 +85,38 @@ namespace RedLogic
 			return definition;
 		}
 
+		ComponentDefinition MakeMultiBitInputDefinition(const std::size_t width)
+		{
+			const std::string widthText = std::to_string(width);
+			std::vector<PortDefinition> outputs;
+			std::vector<PortKey> lanes;
+			outputs.reserve(width);
+			lanes.reserve(width);
+
+			for (std::size_t bit = 0; bit < width; ++bit)
+			{
+				const std::string key = "b" + std::to_string(bit);
+				const std::string displayName = "B" + std::to_string(bit);
+				const std::string description = bit == 0 ? "Least-significant value bit." : bit + 1 == width ? "Most-significant value bit." : "Value bit " + std::to_string(bit) + ".";
+				outputs.push_back(MakePort(key, displayName, description, EConnectionMultiplicity::Multiple));
+				lanes.emplace_back(key);
+			}
+
+			ComponentDefinition definition = MakeDefinition(
+				"redlogic.input-" + widthText, widthText + "-Bit Input", "Controls", "Provides an interactively controlled scalar-backed binary value.", {}, std::move(outputs),
+				{
+					MakeIntegerProperty("initialValue", "Initial Value", "Value applied when the circuit resets.", 0, 0, (std::int64_t{ 1 } << width) - 1),
+					MakeEnumerationProperty("displayFormat", "Display Format", "Format used for the prominent current value.", "hexadecimal",
+						{ PropertyEnumValue("hexadecimal"), PropertyEnumValue("binary"), PropertyEnumValue("unsigned-decimal"), PropertyEnumValue("signed-decimal") }),
+					MakeLabelProperty()
+				},
+				EComponentVisualCategory::Control, EComponentNodeStyle::Standard, "multi-bit-input");
+			definition.PortGroups.push_back(
+				{ PortGroupKey("value"), "Value", widthText + "-bit controlled value.", EPortGroupKind::Bus, EPortDirection::Output, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
+
+			return definition;
+		}
+
 		bool HasOnlyConstraintsForType(const PropertySchema& schema) noexcept
 		{
 			switch (schema.ValueType)
@@ -268,6 +300,8 @@ namespace RedLogic
 			               { MakePort("output", "Output", "Button pulse signal output.", multiple) },
 			               { MakeIntegerProperty("pulseLength", "Pulse Length", "Pulse duration in simulation ticks.", 20, 1, KMaximumConfigurableTickLength), MakeLabelProperty() },
 			               EComponentVisualCategory::Control, EComponentNodeStyle::Compact, "button")));
+		static_cast<void>(registry.Register(MakeMultiBitInputDefinition(3)));
+		static_cast<void>(registry.Register(MakeMultiBitInputDefinition(8)));
 		static_cast<void>(registry.Register(
 			MakeDefinition("redlogic.clock", "Clock", "Timing", "Generates a repeating high/low signal.", {}, { MakePort("output", "Output", "Clock signal output.", multiple) },
 			               {

@@ -15,8 +15,8 @@
 
 namespace
 {
-	constexpr std::array<std::string_view, 13> KBuiltInTypeIds{
-		"redlogic.constant", "redlogic.lever", "redlogic.button", "redlogic.clock", "redlogic.torch",
+	constexpr std::array<std::string_view, 15> KBuiltInTypeIds{
+		"redlogic.constant", "redlogic.lever", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
 		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.probe", "redlogic.hex-display-4",
 		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
 	};
@@ -200,6 +200,43 @@ bool ComponentRegistryHexDisplay4ContractTest()
 
 		if (port.Key != RedLogic::PortKey(KPortNames[index]) || port.DisplayName != expectedDisplayName || port.SignalKind != RedLogic::ESignalKind::Redstone)
 			return false;
+	}
+
+	return true;
+}
+
+bool ComponentRegistryMultiBitInputContractTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	constexpr std::array widths{ 3U, 8U };
+
+	for (const std::size_t width : widths)
+	{
+		const std::string typeId = "redlogic.input-" + std::to_string(width);
+		const RedLogic::ComponentDefinition* const input = registry.Find(RedLogic::ComponentTypeId(typeId));
+		const RedLogic::PropertyDefinition* const initialValue = input == nullptr ? nullptr : FindProperty(*input, "initialValue");
+		const RedLogic::PropertyDefinition* const displayFormat = input == nullptr ? nullptr : FindProperty(*input, "displayFormat");
+		const RedLogic::PropertyDefinition* const label = input == nullptr ? nullptr : FindProperty(*input, "label");
+
+		if (input == nullptr || input->DisplayName != std::to_string(width) + "-Bit Input" || !input->Inputs.empty() || input->Outputs.size() != width ||
+			input->PortGroups.size() != 1 || initialValue == nullptr || displayFormat == nullptr || label == nullptr)
+			return false;
+
+		const RedLogic::PortGroupDefinition& group = input->PortGroups.front();
+
+		if (group.Key != RedLogic::PortGroupKey("value") || group.DisplayName != "Value" || group.Direction != RedLogic::EPortDirection::Output ||
+			group.Lanes.size() != width || initialValue->Schema.MinimumInteger != 0 || initialValue->Schema.MaximumInteger != static_cast<std::int64_t>((1U << width) - 1) ||
+			initialValue->DefaultValue != RedLogic::PropertyValue(0) || displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration ||
+			displayFormat->Schema.EnumerationValues.size() != 4 || displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("hexadecimal")))
+			return false;
+
+		for (std::size_t bit = 0; bit < width; ++bit)
+		{
+			const RedLogic::PortKey expected("b" + std::to_string(bit));
+
+			if (input->Outputs[bit].Key != expected || group.Lanes[bit] != expected)
+				return false;
+		}
 	}
 
 	return true;

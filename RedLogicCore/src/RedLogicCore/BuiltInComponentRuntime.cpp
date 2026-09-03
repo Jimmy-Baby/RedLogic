@@ -137,6 +137,75 @@ namespace RedLogic
 			bool IsPressed_ = false;
 		};
 
+		class MultiBitInputRuntimeBehavior final : public IComponentRuntimeBehavior
+		{
+		public:
+			MultiBitInputRuntimeBehavior(const std::size_t width, const std::uint64_t initialValue) noexcept
+				: Width_(width),
+				  MaximumValue_((std::uint64_t{ 1 } << width) - 1),
+				  InitialValue_(initialValue),
+				  Value_(initialValue) {}
+
+			void Reset(ComponentRuntimeContext&) override
+			{
+				Value_ = InitialValue_;
+			}
+
+			void Evaluate(ComponentRuntimeContext& context) override
+			{
+				SetOutputs(context);
+			}
+
+			bool ApplyUserAction(ComponentRuntimeContext& context, const ComponentUserAction& action) override
+			{
+				switch (action.Type)
+				{
+					case EComponentUserActionType::SetValue:
+						if (*action.NumericPayload < 0 || static_cast<std::uint64_t>(*action.NumericPayload) > MaximumValue_)
+							return false;
+
+						Value_ = static_cast<std::uint64_t>(*action.NumericPayload);
+						break;
+					case EComponentUserActionType::Increment:
+						Value_ = (Value_ + 1) & MaximumValue_;
+						break;
+					case EComponentUserActionType::Decrement:
+						Value_ = (Value_ - 1) & MaximumValue_;
+						break;
+					case EComponentUserActionType::ToggleBit:
+						if (*action.NumericPayload < 0 || static_cast<std::size_t>(*action.NumericPayload) >= Width_)
+							return false;
+
+						Value_ ^= std::uint64_t{ 1 } << *action.NumericPayload;
+						break;
+					case EComponentUserActionType::Toggle:
+					case EComponentUserActionType::Press:
+						return false;
+				}
+
+				SetOutputs(context);
+
+				return true;
+			}
+
+			std::optional<int> DisplayValue() const noexcept override
+			{
+				return static_cast<int>(Value_);
+			}
+
+		private:
+			void SetOutputs(ComponentRuntimeContext& context) const
+			{
+				for (std::size_t bit = 0; bit < Width_; ++bit)
+					context.SetOutput(bit, SignalStrength((Value_ & (std::uint64_t{ 1 } << bit)) != 0 ? 15 : 0));
+			}
+
+			std::size_t Width_ = 0;
+			std::uint64_t MaximumValue_ = 0;
+			std::uint64_t InitialValue_ = 0;
+			std::uint64_t Value_ = 0;
+		};
+
 		class ClockRuntimeBehavior final : public IComponentRuntimeBehavior
 		{
 		public:
@@ -421,6 +490,19 @@ namespace RedLogic
 			return std::make_unique<ButtonRuntimeBehavior>(static_cast<std::uint64_t>(value->Get<std::int64_t>()));
 		}
 
+		std::unique_ptr<IComponentRuntimeBehavior> CreateMultiBitInputBehavior(
+			const ComponentInstance& instance, const ComponentDefinition& definition, const std::size_t width
+		)
+		{
+			const PropertyValue* const value = FindPropertyValue(instance, definition, "initialValue");
+			const std::int64_t maximumValue = (std::int64_t{ 1 } << width) - 1;
+
+			if (value == nullptr || !value->Is<std::int64_t>() || value->Get<std::int64_t>() < 0 || value->Get<std::int64_t>() > maximumValue)
+				return nullptr;
+
+			return std::make_unique<MultiBitInputRuntimeBehavior>(width, static_cast<std::uint64_t>(value->Get<std::int64_t>()));
+		}
+
 		std::unique_ptr<IComponentRuntimeBehavior> CreateClockBehavior(const ComponentInstance& instance, const ComponentDefinition& definition)
 		{
 			const PropertyValue* const highLengthValue = FindPropertyValue(instance, definition, "highLength");
@@ -462,6 +544,14 @@ namespace RedLogic
 		const bool constantRegistered = compiler.RegisterBehavior("redlogic.constant", 1, CreateConstantBehavior);
 		const bool leverRegistered = compiler.RegisterBehavior("redlogic.lever", 1, CreateLeverBehavior);
 		const bool buttonRegistered = compiler.RegisterBehavior("redlogic.button", 1, CreateButtonBehavior);
+		const bool input3Registered = compiler.RegisterBehavior("redlogic.input-3", 1, [](const ComponentInstance& instance, const ComponentDefinition& definition)
+		{
+			return CreateMultiBitInputBehavior(instance, definition, 3);
+		});
+		const bool input8Registered = compiler.RegisterBehavior("redlogic.input-8", 1, [](const ComponentInstance& instance, const ComponentDefinition& definition)
+		{
+			return CreateMultiBitInputBehavior(instance, definition, 8);
+		});
 		const bool clockRegistered = compiler.RegisterBehavior("redlogic.clock", 1, CreateClockBehavior);
 		const bool torchRegistered =
 			compiler.RegisterBehavior("redlogic.torch", 1, [](const ComponentInstance&, const ComponentDefinition&)
@@ -490,7 +580,7 @@ namespace RedLogic
 				return std::make_unique<HexDisplay4RuntimeBehavior>();
 			});
 
-		return constantRegistered && leverRegistered && buttonRegistered && clockRegistered && torchRegistered && repeaterRegistered && junctionRegistered && lampRegistered &&
+		return constantRegistered && leverRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered && junctionRegistered && lampRegistered &&
 			probeRegistered && hexDisplay4Registered;
 	}
 }

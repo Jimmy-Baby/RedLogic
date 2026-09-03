@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -59,7 +60,11 @@ namespace RedLogic
 			float DisplayedStrength = 0.0f;
 			float LeverAngle = 0.0f;
 			float ButtonDepression = 0.0f;
+			float ValueChangePulse = 0.0f;
 			std::array<float, 7> HexSegmentBrightness = {};
+			std::string DirectValueEntry;
+			std::optional<int> LastExactValue;
+			bool DirectValueEntryEditing = false;
 			bool Initialized = false;
 		};
 

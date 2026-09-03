@@ -78,6 +78,7 @@ namespace RedLogic
 		struct NodeIdTag;
 		struct ConnectionIdTag;
 		struct ConnectionBundleIdTag;
+		struct SignalWatchIdTag;
 		struct ModuleIdTag;
 		struct AnnotationIdTag;
 		struct GroupIdTag;
@@ -86,6 +87,7 @@ namespace RedLogic
 	using NodeId = Detail::OpaqueId<Detail::NodeIdTag>;
 	using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
 	using ConnectionBundleId = Detail::OpaqueId<Detail::ConnectionBundleIdTag>;
+	using SignalWatchId = Detail::OpaqueId<Detail::SignalWatchIdTag>;
 	using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
 	using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
 	using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
@@ -93,6 +95,7 @@ namespace RedLogic
 	static_assert(sizeof(NodeId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ConnectionBundleId) == sizeof(std::uint64_t));
+	static_assert(sizeof(SignalWatchId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
 	static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
 	static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
@@ -137,6 +140,23 @@ namespace RedLogic
 
 	private:
 		std::string Value_;
+	};
+
+	struct RuntimePath final
+	{
+		std::vector<NodeId> Nodes;
+
+		[[nodiscard]] std::string ToString() const;
+		auto operator<=>(const RuntimePath&) const = default;
+	};
+
+	struct RuntimeConnectionPath final
+	{
+		std::vector<NodeId> Instances;
+		ConnectionId Connection;
+
+		[[nodiscard]] std::string ToString() const;
+		auto operator<=>(const RuntimeConnectionPath&) const = default;
 	};
 
 	struct PortGroupDefinition
@@ -262,6 +282,7 @@ namespace RedLogic
 		[[nodiscard]] NodeId NextNodeId();
 		[[nodiscard]] ConnectionId NextConnectionId();
 		[[nodiscard]] ConnectionBundleId NextConnectionBundleId();
+		[[nodiscard]] SignalWatchId NextSignalWatchId();
 		[[nodiscard]] ModuleId NextModuleId();
 		[[nodiscard]] AnnotationId NextAnnotationId();
 		[[nodiscard]] GroupId NextGroupId();
@@ -278,6 +299,7 @@ namespace RedLogic
 		Sequence Nodes_;
 		Sequence Connections_;
 		Sequence ConnectionBundles_;
+		Sequence SignalWatches_;
 		Sequence Modules_;
 		Sequence Annotations_;
 		Sequence Groups_;

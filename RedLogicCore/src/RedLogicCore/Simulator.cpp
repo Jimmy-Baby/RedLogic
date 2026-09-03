@@ -10,10 +10,26 @@
 #include <functional>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace RedLogic
 {
+	namespace
+	{
+		template <typename Record, typename Matches>
+		void AppendBoundedRecord(std::vector<Record>& history, Record record, const std::size_t maximumRecords, Matches matches)
+		{
+			if (!history.empty() && matches(history.back(), record))
+				return;
+
+			if (history.size() >= maximumRecords)
+				history.erase(history.begin(), history.begin() + static_cast<std::ptrdiff_t>(history.size() - maximumRecords + 1));
+
+			history.push_back(std::move(record));
+		}
+	}
+
 	bool SimulationResult::Succeeded() const noexcept
 	{
 		return Status == ESimulationStatus::Stable;
@@ -43,6 +59,9 @@ namespace RedLogic
 		ComponentEvaluationCounts_.assign(Circuit_.Components_.size(), 0);
 		ComponentOutputChangeCounts_.assign(Circuit_.Components_.size(), 0);
 		ConnectionChangedThisAttempt_.assign(Circuit_.Connections_.size(), false);
+		InputWatches_.resize(Circuit_.Inputs_.size());
+		OutputWatches_.resize(Circuit_.Outputs_.size());
+		ConnectionWatches_.resize(Circuit_.Connections_.size());
 		EventGenerations_.reserve(Circuit_.Components_.size());
 
 		for (const CompiledCircuit::Component& component : Circuit_.Components_)
@@ -82,6 +101,13 @@ namespace RedLogic
 			history.clear();
 		}
 
+		for (auto& [watchId, watch] : SignalWatches_)
+		{
+			static_cast<void>(watchId);
+			watch.ScalarHistory.clear();
+			watch.BusHistory.clear();
+		}
+
 		for (std::vector<EventGeneration>& generations : EventGenerations_)
 			std::fill(generations.begin(), generations.end(), 0);
 
@@ -97,6 +123,12 @@ namespace RedLogic
 				RecordProbeInput(component, SignalStrength(0));
 			else
 				MarkComponentDirty(component);
+		}
+
+		for (const auto& [watchId, watch] : SignalWatches_)
+		{
+			if (watch.Valid)
+				RecordSignalWatchBaseline(watchId);
 		}
 
 		return SettleCurrentTick();
@@ -504,6 +536,219 @@ namespace RedLogic
 		return true;
 	}
 
+	void Simulator::ConfigureSignalWatches(const std::span<const SignalWatchDefinition> definitions)
+	{
+		std::map<SignalWatchId, SignalWatchRuntime> previousWatches = std::move(SignalWatches_);
+		SignalWatches_.clear();
+
+		for (std::vector<SignalWatchId>& watches : InputWatches_)
+			watches.clear();
+
+		for (std::vector<SignalWatchId>& watches : OutputWatches_)
+			watches.clear();
+
+		for (std::vector<SignalWatchId>& watches : ConnectionWatches_)
+			watches.clear();
+
+		for (const SignalWatchDefinition& definition : definitions)
+		{
+			if (definition.Id.Value() == 0 || SignalWatches_.contains(definition.Id))
+				continue;
+
+			SignalWatchRuntime watch;
+			watch.Definition = definition;
+			watch.InvalidReason = "Target is unavailable at its exact runtime path.";
+
+			std::visit([&](const auto& target)
+			{
+				using TargetType = std::decay_t<decltype(target)>;
+
+				if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget>)
+				{
+					watch.Source = target.Direction == EPortDirection::Input ? ESignalWatchSource::Input : ESignalWatchSource::Output;
+					const auto endpoint = target.Direction == EPortDirection::Input ? Circuit_.PathInputLookup_.find({ target.Component, target.Port }) :
+						Circuit_.PathOutputLookup_.find({ target.Component, target.Port });
+					const bool resolved = target.Direction == EPortDirection::Input ? endpoint != Circuit_.PathInputLookup_.end() : endpoint != Circuit_.PathOutputLookup_.end();
+
+					if (resolved)
+					{
+						watch.ScalarIndex = endpoint->second;
+						watch.Valid = true;
+					}
+				}
+				else if constexpr (std::same_as<TargetType, ConnectionSignalWatchTarget>)
+				{
+					watch.Source = ESignalWatchSource::Connection;
+					const auto connection = Circuit_.PathConnectionLookup_.find(target.Connection);
+
+					if (connection != Circuit_.PathConnectionLookup_.end())
+					{
+						watch.ScalarIndex = connection->second;
+						watch.Valid = true;
+					}
+				}
+				else if constexpr (std::same_as<TargetType, PortGroupSignalWatchTarget>)
+				{
+					watch.Source = target.Direction == EPortDirection::Input ? ESignalWatchSource::Input : ESignalWatchSource::Output;
+					watch.Bus = true;
+					const auto group = Circuit_.PathPortGroupLookup_.find({ target.Component, target.Group, target.Direction });
+
+					if (group != Circuit_.PathPortGroupLookup_.end())
+					{
+						watch.Lanes.assign(group->second.begin(), group->second.end());
+						watch.Valid = true;
+					}
+				}
+				else
+				{
+					watch.Source = ESignalWatchSource::Connection;
+					watch.Bus = true;
+					const auto bundle = Circuit_.PathConnectionBundleLookup_.find({ target.Instances, target.Bundle });
+
+					if (bundle != Circuit_.PathConnectionBundleLookup_.end())
+					{
+						watch.Lanes.assign(bundle->second.begin(), bundle->second.end());
+						watch.Valid = true;
+					}
+				}
+			}, definition.Target);
+
+			if (watch.Valid)
+			{
+				watch.InvalidReason.clear();
+
+				if (!watch.Bus)
+				{
+					if (watch.Source == ESignalWatchSource::Input)
+						watch.Digital = Circuit_.Inputs_[watch.ScalarIndex].SignalKind == ESignalKind::Boolean;
+					else if (watch.Source == ESignalWatchSource::Output)
+						watch.Digital = Circuit_.Outputs_[watch.ScalarIndex].SignalKind == ESignalKind::Boolean;
+					else
+						watch.Digital = Circuit_.Connections_[watch.ScalarIndex].SignalKind == ESignalKind::Boolean;
+				}
+			}
+
+			const auto previous = previousWatches.find(definition.Id);
+			const bool retainHistory = previous != previousWatches.end() && previous->second.Definition == definition && previous->second.Valid == watch.Valid &&
+				previous->second.Source == watch.Source && previous->second.ScalarIndex == watch.ScalarIndex && previous->second.Lanes == watch.Lanes;
+
+			if (retainHistory)
+			{
+				watch.ScalarHistory = std::move(previous->second.ScalarHistory);
+				watch.BusHistory = std::move(previous->second.BusHistory);
+			}
+
+			const SignalWatchId watchId = definition.Id;
+			SignalWatches_.emplace(watchId, std::move(watch));
+			SignalWatchRuntime& stored = SignalWatches_.at(watchId);
+
+			if (!stored.Valid)
+				continue;
+
+			if (stored.Bus)
+			{
+				for (const std::uint32_t lane : stored.Lanes)
+				{
+					if (stored.Source == ESignalWatchSource::Input)
+						InputWatches_[lane].push_back(watchId);
+					else if (stored.Source == ESignalWatchSource::Output)
+						OutputWatches_[lane].push_back(watchId);
+					else
+						ConnectionWatches_[lane].push_back(watchId);
+				}
+			}
+			else if (stored.Source == ESignalWatchSource::Input)
+			{
+				InputWatches_[stored.ScalarIndex].push_back(watchId);
+			}
+			else if (stored.Source == ESignalWatchSource::Output)
+			{
+				OutputWatches_[stored.ScalarIndex].push_back(watchId);
+			}
+			else
+			{
+				ConnectionWatches_[stored.ScalarIndex].push_back(watchId);
+			}
+
+			if (!retainHistory)
+				RecordSignalWatchBaseline(watchId);
+		}
+	}
+
+	bool Simulator::IsSignalWatchValid(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch != SignalWatches_.end() && watch->second.Valid;
+	}
+
+	bool Simulator::IsBusSignalWatch(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch != SignalWatches_.end() && watch->second.Bus;
+	}
+
+	bool Simulator::IsDigitalSignalWatch(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch != SignalWatches_.end() && watch->second.Digital;
+	}
+
+	std::size_t Simulator::SignalWatchLaneCount(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch == SignalWatches_.end() ? 0 : watch->second.Lanes.size();
+	}
+
+	std::string_view Simulator::SignalWatchInvalidReason(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch == SignalWatches_.end() ? std::string_view("Watch is not configured.") : std::string_view(watch->second.InvalidReason);
+	}
+
+	std::span<const SignalChangeRecord> Simulator::SignalWatchHistory(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch == SignalWatches_.end() ? std::span<const SignalChangeRecord>() : std::span(watch->second.ScalarHistory);
+	}
+
+	std::span<const BusSignalChangeRecord> Simulator::BusSignalWatchHistory(const SignalWatchId watchId) const noexcept
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		return watch == SignalWatches_.end() ? std::span<const BusSignalChangeRecord>() : std::span(watch->second.BusHistory);
+	}
+
+	void Simulator::ClearSignalWatchHistories()
+	{
+		for (const auto& [watchId, watch] : SignalWatches_)
+		{
+			static_cast<void>(watch);
+			static_cast<void>(ClearSignalWatchHistory(watchId));
+		}
+	}
+
+	bool Simulator::ClearSignalWatchHistory(const SignalWatchId watchId)
+	{
+		const auto watch = SignalWatches_.find(watchId);
+
+		if (watch == SignalWatches_.end())
+			return false;
+
+		watch->second.ScalarHistory.clear();
+		watch->second.BusHistory.clear();
+
+		if (watch->second.Valid)
+			RecordSignalWatchBaseline(watchId);
+
+		return true;
+	}
+
 	std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId, const std::uint32_t channel)
 	{
 		const auto component = Circuit_.ComponentLookup_.find(nodeId);
@@ -698,6 +943,7 @@ namespace RedLogic
 		OutputSignals_[output] = value;
 		++ComponentOutputChangeCounts_[component];
 		LastChangedNode_ = runtimeComponent.Node;
+		RecordOutputWatches(output);
 
 		for (const CompiledCircuit::RuntimeConnectionIndex connection : Circuit_.Outputs_[output].FanOut)
 		{
@@ -914,6 +1160,7 @@ namespace RedLogic
 			return;
 
 		ConnectionSignals_[connectionIndex] = next;
+		RecordConnectionWatches(connectionIndex);
 		auto& strengthCounts = InputDriverStrengthCounts_[connection.DestinationInput];
 
 		if (previous.IsPowered())
@@ -946,6 +1193,7 @@ namespace RedLogic
 			return;
 
 		InputSignals_[input] = resolved;
+		RecordInputWatches(input);
 		const RuntimeComponentIndex component = Circuit_.Inputs_[input].Component;
 
 		if (Circuit_.Components_[component].Behavior->IsPassiveSignalProbe())
@@ -967,14 +1215,115 @@ namespace RedLogic
 			return;
 
 		std::vector<SignalChangeRecord>& history = historyIterator->second;
+		AppendBoundedRecord(history, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, [](const SignalChangeRecord& left, const SignalChangeRecord& right)
+		{
+			return left.Value == right.Value;
+		});
+	}
 
-		if (!history.empty() && history.back().Value == value)
+	void Simulator::RecordInputWatches(const CompiledCircuit::RuntimePortIndex input)
+	{
+		for (const SignalWatchId watchId : InputWatches_[input])
+		{
+			const SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+
+			if (watch.Bus)
+				RecordBusWatch(watchId);
+			else
+				RecordScalarWatch(watchId, InputSignals_[input]);
+		}
+	}
+
+	void Simulator::RecordOutputWatches(const CompiledCircuit::RuntimePortIndex output)
+	{
+		for (const SignalWatchId watchId : OutputWatches_[output])
+		{
+			const SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+
+			if (watch.Bus)
+				RecordBusWatch(watchId);
+			else
+				RecordScalarWatch(watchId, OutputSignals_[output]);
+		}
+	}
+
+	void Simulator::RecordConnectionWatches(const CompiledCircuit::RuntimeConnectionIndex connection)
+	{
+		for (const SignalWatchId watchId : ConnectionWatches_[connection])
+		{
+			const SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+
+			if (watch.Bus)
+				RecordBusWatch(watchId);
+			else
+				RecordScalarWatch(watchId, ConnectionSignals_[connection]);
+		}
+	}
+
+	void Simulator::RecordScalarWatch(const SignalWatchId watchId, const SignalStrength value)
+	{
+		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+		AppendBoundedRecord(watch.ScalarHistory, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_,
+			[](const SignalChangeRecord& left, const SignalChangeRecord& right)
+			{
+				return left.Value == right.Value;
+			});
+	}
+
+	void Simulator::RecordBusWatch(const SignalWatchId watchId)
+	{
+		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+		BusSignalChangeRecord record;
+		record.Tick = CurrentTick_;
+
+		if (watch.Definition.IncludeLaneDetails)
+			record.Lanes.reserve(watch.Lanes.size());
+
+		for (std::size_t lane = 0; lane < watch.Lanes.size(); ++lane)
+		{
+			SignalStrength strength(0);
+
+			if (watch.Source == ESignalWatchSource::Input)
+				strength = InputSignals_[watch.Lanes[lane]];
+			else if (watch.Source == ESignalWatchSource::Output)
+				strength = OutputSignals_[watch.Lanes[lane]];
+			else
+				strength = ConnectionSignals_[watch.Lanes[lane]];
+
+			if (strength.IsPowered())
+				record.Value |= std::uint64_t{ 1 } << lane;
+
+			if (watch.Definition.IncludeLaneDetails)
+				record.Lanes.push_back(strength);
+		}
+
+		AppendBoundedRecord(watch.BusHistory, std::move(record), MaximumProbeHistoryRecords_, [](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
+		{
+			return left.Value == right.Value && left.Lanes == right.Lanes;
+		});
+	}
+
+	void Simulator::RecordSignalWatchBaseline(const SignalWatchId watchId)
+	{
+		const SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+
+		if (watch.Bus)
+		{
+			RecordBusWatch(watchId);
+
 			return;
+		}
 
-		if (history.size() == MaximumProbeHistoryRecords_)
-			history.erase(history.begin());
+		SignalStrength value(0);
 
-		history.push_back({ CurrentTick_, value });
+		if (watch.Source == ESignalWatchSource::Input)
+			value = InputSignals_[watch.ScalarIndex];
+		else if (watch.Source == ESignalWatchSource::Output)
+			value = OutputSignals_[watch.ScalarIndex];
+		else
+			value = ConnectionSignals_[watch.ScalarIndex];
+
+		RecordScalarWatch(watchId, value);
 	}
 
 	bool Simulator::IsCurrent(const SimulationEvent& event) const noexcept

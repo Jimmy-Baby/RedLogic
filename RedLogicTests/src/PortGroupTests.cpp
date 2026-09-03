@@ -204,9 +204,10 @@ bool PortGroupVersionLoadingTest()
 	const RedLogic::ModuleDefinition* const migratedVersion1Root = version1.Succeeded() ? version1.Document->FindModule(RedLogic::ModuleId(1)) : nullptr;
 	const RedLogic::ModuleDefinition* const migratedVersion2Root = version2.Succeeded() ? version2.Document->FindModule(RedLogic::ModuleId(1)) : nullptr;
 
-	return version1.Succeeded() && version1.Document->Format().Version == 3 && migratedVersion1Root != nullptr && migratedVersion1Root->Interface.PortGroups.empty() &&
-		version2.Succeeded() && version2.Document->Format().Version == 3 && migratedVersion2Root != nullptr && migratedVersion2Root->Interface.PortGroups.empty() &&
-		version3.Succeeded() && version3.Document->Format().Version == 3;
+	return version1.Succeeded() && version1.Document->Format().Version == RedLogic::KCurrentRedLogicFormatVersion && migratedVersion1Root != nullptr &&
+		migratedVersion1Root->Interface.PortGroups.empty() && version2.Succeeded() && version2.Document->Format().Version == RedLogic::KCurrentRedLogicFormatVersion &&
+		migratedVersion2Root != nullptr && migratedVersion2Root->Interface.PortGroups.empty() && version3.Succeeded() &&
+		version3.Document->Format().Version == RedLogic::KCurrentRedLogicFormatVersion;
 }
 
 bool PortGroupVersion3RoundTripAndLaneOrderTest()
@@ -219,7 +220,7 @@ bool PortGroupVersion3RoundTripAndLaneOrderTest()
 	const RedLogic::ModuleDefinition* const root = loaded.Succeeded() ? loaded.Document->FindModule(RedLogic::ModuleId(1)) : nullptr;
 	const RedLogic::PortGroupDefinition* const group = root != nullptr && root->Interface.PortGroups.size() == 1 ? &root->Interface.PortGroups.front() : nullptr;
 
-	return saved.Succeeded() && saved.Json->find("\"version\": 3") != std::string::npos && saved.Json->find("\"connectionBundles\": []") != std::string::npos &&
+	return saved.Succeeded() && saved.Json->find("\"version\": 4") != std::string::npos && saved.Json->find("\"connectionBundles\": []") != std::string::npos &&
 		loaded.Succeeded() && loaded.Document->HasSameContents(source) && group != nullptr && group->Lanes.size() == 4 && group->Lanes[0] == RedLogic::PortKey("lane0") &&
 		group->Lanes[1] == RedLogic::PortKey("lane1") && group->Lanes[2] == RedLogic::PortKey("lane2") && group->Lanes[3] == RedLogic::PortKey("lane3") &&
 		group->DefaultValueFormat == RedLogic::EPortGroupValueFormat::SignedDecimal;

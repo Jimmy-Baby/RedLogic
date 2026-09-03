@@ -6,8 +6,10 @@
 
 #include "Editor/SignalMonitorPanel.h"
 
+#include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorTheme.h"
 #include "RedLogicCore/CircuitDocument.h"
+#include "RedLogicCore/MultiBitValueFormatter.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -72,6 +74,17 @@ namespace RedLogic
 			return record == history.begin() ? std::optional<SignalStrength>() : std::optional(std::prev(record)->Value);
 		}
 
+		const BusSignalChangeRecord* BusValueAtTick(const std::span<const BusSignalChangeRecord> history, const std::uint64_t tick)
+		{
+			const auto record = std::upper_bound(history.begin(), history.end(), tick,
+			                                     [](const std::uint64_t candidateTick, const BusSignalChangeRecord& candidate)
+			                                     {
+				                                     return candidateTick < candidate.Tick.Value();
+			                                     });
+
+			return record == history.begin() ? nullptr : &*std::prev(record);
+		}
+
 		double GridInterval(const float pixelsPerTick)
 		{
 			const double targetTicks = 64.0 / static_cast<double>(pixelsPerTick);
@@ -105,7 +118,7 @@ namespace RedLogic
 
 		void DrawTrace(
 			ImDrawList& drawList, const std::span<const SignalChangeRecord> history, const double viewStartTick, const double viewEndTick, const float plotLeft,
-			const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight
+			const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight, const bool digital = false
 		)
 		{
 			if (history.empty())
@@ -136,8 +149,8 @@ namespace RedLogic
 				const double transitionTick = static_cast<double>(record->Tick.Value());
 				const float fromX = std::clamp(TickX(segmentStart, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
 				const float toX = std::clamp(TickX(transitionTick, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
-				const float oldY = StrengthY(value.Value(), rowTop, rowHeight);
-				const float newY = StrengthY(record->Value.Value(), rowTop, rowHeight);
+				const float oldY = StrengthY(digital && value.IsPowered() ? SignalStrength::KMaximum : value.Value(), rowTop, rowHeight);
+				const float newY = StrengthY(digital && record->Value.IsPowered() ? SignalStrength::KMaximum : record->Value.Value(), rowTop, rowHeight);
 				const ImU32 oldColor = EditorTheme::Color(EditorTheme::SignalColor(value.Value()));
 				const ImU32 newColor = EditorTheme::Color(EditorTheme::SignalColor(record->Value.Value()));
 				const float oldWidth = value.IsPowered() ? EditorTheme::Metrics().WaveformActiveWidth : EditorTheme::Metrics().WaveformInactiveWidth;
@@ -150,10 +163,62 @@ namespace RedLogic
 			}
 
 			const float fromX = std::clamp(TickX(segmentStart, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
-			const float y = StrengthY(value.Value(), rowTop, rowHeight);
+			const float y = StrengthY(digital && value.IsPowered() ? SignalStrength::KMaximum : value.Value(), rowTop, rowHeight);
 			const ImU32 color = EditorTheme::Color(EditorTheme::SignalColor(value.Value()));
 			const float width = value.IsPowered() ? EditorTheme::Metrics().WaveformActiveWidth : EditorTheme::Metrics().WaveformInactiveWidth;
 			drawList.AddLine(ImVec2(fromX, y), ImVec2(plotRight, y), color, width);
+		}
+
+		void DrawBusTrace(
+			ImDrawList& drawList, const std::span<const BusSignalChangeRecord> history, const double viewStartTick, const double viewEndTick,
+			const float plotLeft, const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight,
+			const std::size_t laneCount, const EPortGroupValueFormat valueFormat
+		)
+		{
+			if (history.empty())
+				return;
+
+			const auto afterStart = std::upper_bound(history.begin(), history.end(), viewStartTick,
+			                                         [](const double tick, const BusSignalChangeRecord& record)
+			                                         {
+				                                         return tick < static_cast<double>(record.Tick.Value());
+			                                         });
+			auto record = afterStart;
+			const BusSignalChangeRecord* value = nullptr;
+			double segmentStart = viewStartTick;
+
+			if (afterStart != history.begin())
+			{
+				value = &*std::prev(afterStart);
+			}
+			else
+			{
+				value = &history.front();
+				segmentStart = static_cast<double>(history.front().Tick.Value());
+				record = std::next(history.begin());
+			}
+
+			const auto drawBand = [&](const double start, const double end, const BusSignalChangeRecord& band)
+			{
+				const float fromX = std::clamp(TickX(start, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
+				const float toX = std::clamp(TickX(end, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
+				const ImU32 fill = EditorTheme::Color(band.Value == 0 ? EditorTheme::Colors().SignalLow : EditorTheme::Colors().SignalHigh);
+				drawList.AddRectFilled(ImVec2(fromX, rowTop + 4.0F), ImVec2(toX, rowTop + rowHeight - 4.0F), fill);
+				const std::string text = FormatMultiBitValue(band.Value, laneCount, valueFormat);
+
+				if (toX - fromX > ImGui::CalcTextSize(text.c_str()).x + 8.0F)
+					drawList.AddText(ImVec2(fromX + 4.0F, rowTop + ((rowHeight - ImGui::GetTextLineHeight()) * 0.5F)), EditorTheme::Color(EditorTheme::Colors().TextPrimary), text.c_str());
+			};
+
+			while (record != history.end() && static_cast<double>(record->Tick.Value()) <= viewEndTick)
+			{
+				drawBand(segmentStart, static_cast<double>(record->Tick.Value()), *value);
+				value = &*record;
+				segmentStart = static_cast<double>(record->Tick.Value());
+				++record;
+			}
+
+			drawBand(segmentStart, viewEndTick, *value);
 		}
 
 		std::uint64_t TickUnderCursor(const float mouseX, const float plotLeft, const float pixelsPerTick, const double viewStartTick)
@@ -166,11 +231,13 @@ namespace RedLogic
 		}
 	}
 
-	void SignalMonitorPanel::Render(const ImVec2& size, const CircuitDocument& document, Simulator* const simulator)
+	void SignalMonitorPanel::Render(const ImVec2& size, CircuitDocument& document, EditorCommandHistory& commandHistory, Simulator* const simulator)
 	{
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		const std::span<const RuntimePath> probePaths = simulator == nullptr ? std::span<const RuntimePath>() : simulator->ProbePaths();
+		const CircuitEditorMetadata::SignalWatchTable& signalWatches = document.EditorMetadata().SignalWatches();
+		const std::size_t traceCount = probePaths.size() + signalWatches.size();
 		ImGui::BeginChild("SignalMonitorPanel", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
 		const char* const toggleLabel = Expanded_ ? "v  SIGNAL MONITOR" : ">  SIGNAL MONITOR";
@@ -181,7 +248,7 @@ namespace RedLogic
 		if (!Expanded_)
 		{
 			ImGui::SameLine();
-			ImGui::TextDisabled("%zu probe%s", probePaths.size(), probePaths.size() == 1 ? "" : "s");
+			ImGui::TextDisabled("%zu trace%s", traceCount, traceCount == 1 ? "" : "s");
 			ImGui::EndChild();
 
 			return;
@@ -189,13 +256,15 @@ namespace RedLogic
 
 		ImGui::SameLine();
 
-		if (ImGui::Button("Probes"))
+		if (ImGui::Button("Traces"))
 			ImGui::OpenPopup("ProbeVisibility");
+
+		std::optional<SignalWatchId> removeWatch;
 
 		if (ImGui::BeginPopup("ProbeVisibility"))
 		{
-			if (probePaths.empty())
-				ImGui::TextDisabled("No probes in the compiled circuit");
+			if (traceCount == 0)
+				ImGui::TextDisabled("No probes or direct watches");
 
 			for (const RuntimePath& path : probePaths)
 			{
@@ -212,6 +281,11 @@ namespace RedLogic
 						HiddenProbes_.insert(path);
 				}
 
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Clear") && simulator != nullptr)
+					static_cast<void>(simulator->ClearProbeHistory(path));
+
 				if (ImGui::IsItemHovered())
 				{
 					ImGui::BeginTooltip();
@@ -222,7 +296,49 @@ namespace RedLogic
 				ImGui::PopID();
 			}
 
+			if (!probePaths.empty() && !signalWatches.empty())
+				ImGui::Separator();
+
+			for (const auto& [watchId, watch] : signalWatches)
+			{
+				const std::string label = watch.DisplayName.empty() ? "Watch " + std::to_string(watchId.Value()) : watch.DisplayName;
+				bool visible = !HiddenWatches_.contains(watchId);
+				ImGui::PushID(static_cast<int>(watchId.Value()));
+
+				if (ImGui::Checkbox(label.c_str(), &visible))
+				{
+					if (visible)
+						HiddenWatches_.erase(watchId);
+					else
+						HiddenWatches_.insert(watchId);
+				}
+
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Clear") && simulator != nullptr)
+					static_cast<void>(simulator->ClearSignalWatchHistory(watchId));
+
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Remove"))
+					removeWatch = watchId;
+
+				if (simulator != nullptr && !simulator->IsSignalWatchValid(watchId))
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(colors.Warning, "invalid");
+				}
+
+				ImGui::PopID();
+			}
+
 			ImGui::EndPopup();
+		}
+
+		if (removeWatch.has_value())
+		{
+			static_cast<void>(commandHistory.RemoveSignalWatch(document, *removeWatch));
+			HiddenWatches_.erase(*removeWatch);
 		}
 
 		ImGui::SameLine();
@@ -233,6 +349,7 @@ namespace RedLogic
 		if (ImGui::Button("Clear"))
 		{
 			simulator->ClearProbeHistory();
+			simulator->ClearSignalWatchHistories();
 			InspectionTick_.reset();
 		}
 
@@ -249,6 +366,8 @@ namespace RedLogic
 
 		VisiblePathsScratch_.clear();
 		VisiblePathsScratch_.reserve(probePaths.size());
+		VisibleWatchesScratch_.clear();
+		VisibleWatchesScratch_.reserve(signalWatches.size());
 
 		for (const RuntimePath& path : probePaths)
 		{
@@ -256,7 +375,16 @@ namespace RedLogic
 				VisiblePathsScratch_.push_back(&path);
 		}
 
+		for (const auto& [watchId, watch] : signalWatches)
+		{
+			static_cast<void>(watch);
+
+			if (!HiddenWatches_.contains(watchId))
+				VisibleWatchesScratch_.push_back(watchId);
+		}
+
 		const std::span<const RuntimePath* const> visiblePaths = VisiblePathsScratch_;
+		const std::span<const SignalWatchId> visibleWatches = VisibleWatchesScratch_;
 
 		if (simulator == nullptr)
 		{
@@ -268,21 +396,21 @@ namespace RedLogic
 			return;
 		}
 
-		if (probePaths.empty())
+		if (traceCount == 0)
 		{
 			ImGui::Spacing();
 			ImGui::TextDisabled("No signal traces yet.");
-			ImGui::TextDisabled("Add a Probe component to record exact transitions.");
+			ImGui::TextDisabled("Right-click a pin or link to watch it directly.");
 			ImGui::EndChild();
 
 			return;
 		}
 
-		if (visiblePaths.empty())
+		if (visiblePaths.empty() && visibleWatches.empty())
 		{
 			ImGui::Spacing();
-			ImGui::TextDisabled("All probes are hidden.");
-			ImGui::TextDisabled("Use Probes to restore a trace.");
+			ImGui::TextDisabled("All traces are hidden.");
+			ImGui::TextDisabled("Use Traces to restore one.");
 			ImGui::EndChild();
 
 			return;
@@ -297,7 +425,8 @@ namespace RedLogic
 		const float plotRight = origin.x + available.x;
 		const float plotWidth = std::max(plotRight - plotLeft, 1.0F);
 		const float rowHeight = std::max(metrics.WaveformMinimumRowHeight, 28.0F);
-		const float traceHeight = rowHeight * static_cast<float>(visiblePaths.size());
+		const std::size_t visibleTraceCount = visiblePaths.size() + visibleWatches.size();
+		const float traceHeight = rowHeight * static_cast<float>(visibleTraceCount);
 		const float contentHeight = std::max(available.y, traceHeight + KTimelineHeight);
 		const float pixelsPerTick = KBasePixelsPerTick * Zoom_;
 		const double visibleTickCount = static_cast<double>(plotWidth) / static_cast<double>(pixelsPerTick);
@@ -366,6 +495,50 @@ namespace RedLogic
 			DrawTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight);
 		}
 
+		for (std::size_t watchRow = 0; watchRow < visibleWatches.size(); ++watchRow)
+		{
+			const SignalWatchId watchId = visibleWatches[watchRow];
+			const SignalWatchDefinition* const watch = document.EditorMetadata().FindSignalWatch(watchId);
+			const std::size_t row = visiblePaths.size() + watchRow;
+			const float rowTop = origin.y + (rowHeight * static_cast<float>(row));
+			const float rowBottom = rowTop + rowHeight;
+			const bool valid = simulator->IsSignalWatchValid(watchId);
+			const bool bus = simulator->IsBusSignalWatch(watchId);
+			const std::string label = watch == nullptr || watch->DisplayName.empty() ? "Watch " + std::to_string(watchId.Value()) : watch->DisplayName;
+			std::string valueText = "--";
+
+			if (valid && bus && watch != nullptr)
+			{
+				const std::span<const BusSignalChangeRecord> history = simulator->BusSignalWatchHistory(watchId);
+				const BusSignalChangeRecord* const currentValue = BusValueAtTick(history, simulator->CurrentTick().Value());
+				const std::size_t laneCount = simulator->SignalWatchLaneCount(watchId);
+
+				if (currentValue != nullptr)
+					valueText = FormatMultiBitValue(currentValue->Value, laneCount, watch->ValueFormat);
+
+				DrawBusTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight, laneCount, watch->ValueFormat);
+			}
+			else if (valid)
+			{
+				const std::span<const SignalChangeRecord> history = simulator->SignalWatchHistory(watchId);
+				const std::optional<SignalStrength> currentValue = ValueAtTick(history, simulator->CurrentTick().Value());
+				const bool digital = simulator->IsDigitalSignalWatch(watchId);
+
+				if (currentValue.has_value())
+					valueText = digital ? (currentValue->IsPowered() ? "1" : "0") : std::to_string(currentValue->Value());
+
+				DrawTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight, digital);
+			}
+
+			const std::string labelText = valid ? label + "  " + valueText : label + "  [invalid target]";
+			const ImU32 labelColor = EditorTheme::Color(valid ? colors.TextSecondary : colors.Warning);
+			drawList->AddText(ImVec2(origin.x + metrics.ItemInnerSpacing.x, rowTop + ((rowHeight - ImGui::GetTextLineHeight()) * 0.5F)), labelColor, labelText.c_str());
+			drawList->AddLine(ImVec2(plotLeft, rowBottom), ImVec2(plotRight, rowBottom), EditorTheme::Color(colors.Grid));
+
+			if (!bus)
+				drawList->AddLine(ImVec2(plotLeft, StrengthY(0, rowTop, rowHeight)), ImVec2(plotRight, StrengthY(0, rowTop, rowHeight)), EditorTheme::Color(colors.Grid));
+		}
+
 		const float currentTickX = TickX(currentTick, viewStartTick, plotLeft, pixelsPerTick);
 
 		if (currentTickX >= plotLeft && currentTickX <= plotRight)
@@ -398,6 +571,56 @@ namespace RedLogic
 					ImGui::TextColored(EditorTheme::SignalColor(value->Value()), "%s: %d", label.c_str(), value->Value());
 				else
 					ImGui::TextDisabled("%s: --", label.c_str());
+			}
+
+			for (const SignalWatchId watchId : visibleWatches)
+			{
+				const SignalWatchDefinition* const watch = document.EditorMetadata().FindSignalWatch(watchId);
+				const std::string label = watch == nullptr || watch->DisplayName.empty() ? "Watch " + std::to_string(watchId.Value()) : watch->DisplayName;
+
+				if (!simulator->IsSignalWatchValid(watchId))
+				{
+					ImGui::TextColored(colors.Warning, "%s: invalid target", label.c_str());
+
+					continue;
+				}
+
+				if (simulator->IsBusSignalWatch(watchId) && watch != nullptr)
+				{
+					const BusSignalChangeRecord* const value = BusValueAtTick(simulator->BusSignalWatchHistory(watchId), *hoveredTick);
+
+					if (value == nullptr)
+					{
+						ImGui::TextDisabled("%s: --", label.c_str());
+
+						continue;
+					}
+
+					const std::string formatted = FormatMultiBitValue(value->Value, simulator->SignalWatchLaneCount(watchId), watch->ValueFormat);
+					ImGui::Text("%s: %s", label.c_str(), formatted.c_str());
+
+					if (!value->Lanes.empty())
+					{
+						std::string lanes = "lanes:";
+
+						for (std::size_t lane = 0; lane < value->Lanes.size(); ++lane)
+							lanes += " [" + std::to_string(lane) + "]=" + std::to_string(value->Lanes[lane].Value());
+
+						ImGui::TextDisabled("%s", lanes.c_str());
+					}
+				}
+				else
+				{
+					const std::optional<SignalStrength> value = ValueAtTick(simulator->SignalWatchHistory(watchId), *hoveredTick);
+
+					if (value.has_value())
+					{
+						const int displayedValue = simulator->IsDigitalSignalWatch(watchId) ? (value->IsPowered() ? 1 : 0) : value->Value();
+						ImGui::TextColored(EditorTheme::SignalColor(value->Value()), "%s: %d", label.c_str(), displayedValue);
+					}
+					else
+						ImGui::TextDisabled("%s: --", label.c_str());
+				}
 			}
 
 			ImGui::TextDisabled("Middle-drag to pan; click to pin cursor");

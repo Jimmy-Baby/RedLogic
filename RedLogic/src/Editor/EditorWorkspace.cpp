@@ -253,6 +253,7 @@ namespace RedLogic
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y + navigationHeight));
 		NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, canvasHeight), Document_, ModuleNavigation_.ActiveModuleId(), ModuleNavigation_.ActiveRuntimePath(), ComponentRegistry_,
 		                   CommandHistory_, EditorIds_, Simulator_.get(), SimulationToolbar_.PresentationRevision(), CurrentDiagnostics(), deleteRequested);
+		SynchronizeSignalWatches();
 
 		const std::optional<NodeCanvas::ModuleOpenRequest> openModuleRequest = NodeCanvas_.ConsumeOpenModuleRequest();
 
@@ -287,7 +288,7 @@ namespace RedLogic
 		const float diagnosticsWidth = availableSize.x * 0.48F;
 		DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), EditorDiagnostics_, Simulator_.get());
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + diagnosticsWidth, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
-		SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight), Document_, Simulator_.get());
+		SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight), Document_, CommandHistory_, Simulator_.get());
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
 		const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
 		const std::string_view moduleName = activeModule == nullptr ? "missing module" : activeModule->Name;
@@ -1508,6 +1509,33 @@ namespace RedLogic
 		SimulationError_.clear();
 		Diagnostics_.Clear();
 		Simulator_ = std::move(simulator);
+		ConfiguredSignalWatches_.clear();
+		SynchronizeSignalWatches();
+	}
+
+	void EditorWorkspace::SynchronizeSignalWatches()
+	{
+		std::vector<SignalWatchDefinition> definitions;
+		definitions.reserve(Document_.EditorMetadata().SignalWatches().size());
+
+		for (const auto& [watchId, definition] : Document_.EditorMetadata().SignalWatches())
+		{
+			static_cast<void>(watchId);
+			definitions.push_back(definition);
+		}
+
+		if (Simulator_ == nullptr)
+		{
+			ConfiguredSignalWatches_.clear();
+
+			return;
+		}
+
+		if (definitions == ConfiguredSignalWatches_)
+			return;
+
+		Simulator_->ConfigureSignalWatches(definitions);
+		ConfiguredSignalWatches_ = std::move(definitions);
 	}
 
 	const SimulationDiagnostics& EditorWorkspace::CurrentDiagnostics() const noexcept

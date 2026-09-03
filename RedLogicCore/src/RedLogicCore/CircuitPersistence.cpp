@@ -174,6 +174,21 @@ namespace RedLogic::PersistenceDetail
 		bool collapsed = true;
 	};
 
+	struct SignalWatchDto
+	{
+		std::uint64_t id = 0;
+		std::string targetKind;
+		std::vector<std::uint64_t> runtimePath;
+		std::optional<std::string> portKey;
+		std::optional<std::string> portGroupKey;
+		std::optional<std::string> direction;
+		std::optional<std::uint64_t> connectionId;
+		std::optional<std::uint64_t> connectionBundleId;
+		std::string displayName;
+		std::string valueFormat;
+		bool includeLaneDetails = true;
+	};
+
 	struct EditorDto
 	{
 		std::vector<PositionDto> nodePositions;
@@ -181,6 +196,7 @@ namespace RedLogic::PersistenceDetail
 		std::vector<GroupDto> groups;
 		std::optional<std::vector<PortGroupExpansionDto>> portGroupExpansions;
 		std::optional<std::vector<ConnectionBundleDto>> connectionBundles;
+		std::optional<std::vector<SignalWatchDto>> signalWatches;
 	};
 
 	struct RedLogicDocumentDto
@@ -621,6 +637,59 @@ namespace RedLogic::PersistenceDetail
 			dto.editor.connectionBundles->push_back(std::move(bundleDto));
 		}
 
+		dto.editor.signalWatches.emplace();
+
+		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
+		{
+			SignalWatchDto watchDto;
+			watchDto.id = watchId.Value();
+			watchDto.displayName = watch.DisplayName;
+			watchDto.valueFormat = PortGroupValueFormatName(watch.ValueFormat);
+			watchDto.includeLaneDetails = watch.IncludeLaneDetails;
+
+			std::visit([&watchDto](const auto& target)
+			{
+				using TargetType = std::decay_t<decltype(target)>;
+
+				if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget>)
+				{
+					watchDto.targetKind = "componentPort";
+					watchDto.portKey = target.Port.Value();
+					watchDto.direction = DirectionName(target.Direction);
+
+					for (const NodeId nodeId : target.Component.Nodes)
+						watchDto.runtimePath.push_back(nodeId.Value());
+				}
+				else if constexpr (std::same_as<TargetType, ConnectionSignalWatchTarget>)
+				{
+					watchDto.targetKind = "connection";
+					watchDto.connectionId = target.Connection.Connection.Value();
+
+					for (const NodeId nodeId : target.Connection.Instances)
+						watchDto.runtimePath.push_back(nodeId.Value());
+				}
+				else if constexpr (std::same_as<TargetType, PortGroupSignalWatchTarget>)
+				{
+					watchDto.targetKind = "portGroup";
+					watchDto.portGroupKey = target.Group.Value();
+					watchDto.direction = DirectionName(target.Direction);
+
+					for (const NodeId nodeId : target.Component.Nodes)
+						watchDto.runtimePath.push_back(nodeId.Value());
+				}
+				else
+				{
+					watchDto.targetKind = "connectionBundle";
+					watchDto.connectionBundleId = target.Bundle.Value();
+
+					for (const NodeId nodeId : target.Instances)
+						watchDto.runtimePath.push_back(nodeId.Value());
+				}
+			}, watch.Target);
+
+			dto.editor.signalWatches->push_back(std::move(watchDto));
+		}
+
 		return dto;
 	}
 
@@ -1043,7 +1112,7 @@ namespace RedLogic::PersistenceDetail
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier",
 			         "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
 
-		if (dto.format.version != 1 && dto.format.version != 2 && dto.format.version != KCurrentRedLogicFormatVersion)
+		if (dto.format.version < 1 || dto.format.version > KCurrentRedLogicFormatVersion)
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version",
 			         "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 through " +
 			         std::to_string(KCurrentRedLogicFormatVersion));
@@ -1139,12 +1208,12 @@ namespace RedLogic::PersistenceDetail
 					}
 				}
 
-				if (dto.format.version == KCurrentRedLogicFormatVersion && !moduleDto.moduleInterface.portGroups.has_value())
+				if (dto.format.version >= 3 && !moduleDto.moduleInterface.portGroups.has_value())
 				{
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.portGroups",
-					         "Version 3 module interface must contain ordered port group definitions");
+					         "Version " + std::to_string(dto.format.version) + " module interface must contain ordered port group definitions");
 				}
-				else if (dto.format.version == KCurrentRedLogicFormatVersion)
+				else if (dto.format.version >= 3)
 				{
 					for (std::size_t groupIndex = 0; groupIndex < moduleDto.moduleInterface.portGroups->size(); ++groupIndex)
 					{
@@ -1295,6 +1364,9 @@ namespace RedLogic::PersistenceDetail
 		if (!moduleIds.contains(dto.rootModuleId))
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.rootModuleId", "Root module " + std::to_string(dto.rootModuleId) + " is not defined");
 
+		if (dto.format.version >= 4 && !dto.editor.signalWatches.has_value())
+			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.signalWatches", "Version 4 editor metadata must contain signal watches");
+
 		if (dto.editor.connectionBundles.has_value())
 		{
 			for (std::size_t index = 0; index < dto.editor.connectionBundles->size(); ++index)
@@ -1332,6 +1404,95 @@ namespace RedLogic::PersistenceDetail
 
 				if (!document.EditorMetadata().AddConnectionBundle(std::move(bundle)))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate connection bundle ID or scalar membership");
+			}
+		}
+
+		if (dto.editor.signalWatches.has_value())
+		{
+			for (std::size_t index = 0; index < dto.editor.signalWatches->size(); ++index)
+			{
+				const SignalWatchDto& watchDto = (*dto.editor.signalWatches)[index];
+				const std::string path = "$.editor.signalWatches[" + std::to_string(index) + "]";
+				const std::optional<EPortGroupValueFormat> valueFormat = ParsePortGroupValueFormat(watchDto.valueFormat);
+
+				if (watchDto.id == 0)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Signal watch ID must be greater than zero");
+
+					continue;
+				}
+
+				if (!valueFormat.has_value())
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".valueFormat", "Signal watch value format is invalid");
+
+					continue;
+				}
+
+				std::vector<NodeId> runtimePath;
+				bool validRuntimePath = true;
+
+				for (const std::uint64_t nodeId : watchDto.runtimePath)
+				{
+					if (nodeId == 0)
+						validRuntimePath = false;
+
+					runtimePath.emplace_back(nodeId);
+				}
+
+				if (!validRuntimePath)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".runtimePath", "Signal watch runtime path cannot contain a zero node ID");
+
+					continue;
+				}
+
+				std::optional<SignalWatchTarget> target;
+
+				if (watchDto.targetKind == "componentPort")
+				{
+					const std::optional<EPortDirection> direction = watchDto.direction.has_value() ? ParseDirection(*watchDto.direction) : std::nullopt;
+
+					if (runtimePath.empty() || !watchDto.portKey.has_value() || watchDto.portKey->empty() || !direction.has_value())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Component-port watch requires a component runtime path, port key, and direction");
+					else
+						target = ComponentPortSignalWatchTarget{ RuntimePath{ std::move(runtimePath) }, PortKey(*watchDto.portKey), *direction };
+				}
+				else if (watchDto.targetKind == "connection")
+				{
+					if (!watchDto.connectionId.has_value() || *watchDto.connectionId == 0)
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".connectionId", "Connection watch requires a nonzero connection ID");
+					else
+						target = ConnectionSignalWatchTarget{ RuntimeConnectionPath{ std::move(runtimePath), ConnectionId(*watchDto.connectionId) } };
+				}
+				else if (watchDto.targetKind == "portGroup")
+				{
+					const std::optional<EPortDirection> direction = watchDto.direction.has_value() ? ParseDirection(*watchDto.direction) : std::nullopt;
+
+					if (runtimePath.empty() || !watchDto.portGroupKey.has_value() || watchDto.portGroupKey->empty() || !direction.has_value())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Port-group watch requires a component runtime path, group key, and direction");
+					else
+						target = PortGroupSignalWatchTarget{ RuntimePath{ std::move(runtimePath) }, PortGroupKey(*watchDto.portGroupKey), *direction };
+				}
+				else if (watchDto.targetKind == "connectionBundle")
+				{
+					if (!watchDto.connectionBundleId.has_value() || *watchDto.connectionBundleId == 0)
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".connectionBundleId", "Connection-bundle watch requires a nonzero bundle ID");
+					else
+						target = ConnectionBundleSignalWatchTarget{ std::move(runtimePath), ConnectionBundleId(*watchDto.connectionBundleId) };
+				}
+				else
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".targetKind", "Signal watch target kind is invalid");
+				}
+
+				if (!target.has_value())
+					continue;
+
+				SignalWatchDefinition definition{ SignalWatchId(watchDto.id), std::move(*target), watchDto.displayName, *valueFormat, watchDto.includeLaneDetails };
+
+				if (!document.EditorMetadata().AddSignalWatch(std::move(definition)))
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate signal watch ID " + std::to_string(watchDto.id));
 			}
 		}
 
@@ -1659,6 +1820,52 @@ namespace RedLogic
 
 			if (validationError != EConnectionBundleValidationError::None)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path, std::string(ConnectionBundleValidationMessage(validationError)));
+		}
+
+		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
+		{
+			const std::string path = "$.editor.signalWatches[id=" + std::to_string(watchId.Value()) + "]";
+
+			if (watchId.Value() == 0 || watch.Id != watchId)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Signal watch ID must be a consistent nonzero identifier");
+
+			const bool validFormat = watch.ValueFormat == EPortGroupValueFormat::Binary || watch.ValueFormat == EPortGroupValueFormat::Hexadecimal ||
+				watch.ValueFormat == EPortGroupValueFormat::UnsignedDecimal || watch.ValueFormat == EPortGroupValueFormat::SignedDecimal;
+
+			if (!validFormat)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".valueFormat", "Signal watch value format is invalid");
+
+			std::visit([&](const auto& target)
+			{
+				using TargetType = std::decay_t<decltype(target)>;
+				const auto pathContainsZero = [](const std::vector<NodeId>& nodes)
+				{
+					return std::ranges::any_of(nodes, [](const NodeId nodeId)
+					{
+						return nodeId.Value() == 0;
+					});
+				};
+
+				if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget>)
+				{
+					if (target.Component.Nodes.empty() || pathContainsZero(target.Component.Nodes) || target.Port.Value().empty())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Component-port watch target is structurally invalid");
+				}
+				else if constexpr (std::same_as<TargetType, ConnectionSignalWatchTarget>)
+				{
+					if (pathContainsZero(target.Connection.Instances) || target.Connection.Connection.Value() == 0)
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Connection watch target is structurally invalid");
+				}
+				else if constexpr (std::same_as<TargetType, PortGroupSignalWatchTarget>)
+				{
+					if (target.Component.Nodes.empty() || pathContainsZero(target.Component.Nodes) || target.Group.Value().empty())
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Port-group watch target is structurally invalid");
+				}
+				else if (pathContainsZero(target.Instances) || target.Bundle.Value() == 0)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Connection-bundle watch target is structurally invalid");
+				}
+			}, watch.Target);
 		}
 
 		for (const auto& [groupId, group] : document.EditorMetadata().Groups())

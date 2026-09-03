@@ -179,6 +179,12 @@ bool SimulationModuleInstancesHaveIndependentStateTest();
 bool SimulationNestedModuleTest();
 bool SimulationModuleInterfaceChangeDetectionTest();
 bool SimulationRecursiveModuleDefinitionTest();
+bool SignalWatchExactTransitionAndResetTest();
+bool SignalWatchNestedExactPathTest();
+bool SignalWatchBusAssemblyAndLaneDetailTest();
+bool SignalWatchBoundedHistoryTest();
+bool SignalWatchStaleTargetNoFallbackTest();
+bool SignalWatchPersistenceAndTopologyTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInProbeTransitionTimingTest();
 bool SimulationBuiltInProbeBoundedStrengthHistoryTest();
@@ -447,7 +453,13 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module instances have independent runtime state", SimulationModuleInstancesHaveIndependentStateTest },
 		TestHarness::TestCase{ "Nested module simulation", SimulationNestedModuleTest },
 		TestHarness::TestCase{ "Module interface change detection", SimulationModuleInterfaceChangeDetectionTest },
-		TestHarness::TestCase{ "Simulation recursive module definition", SimulationRecursiveModuleDefinitionTest }
+		TestHarness::TestCase{ "Simulation recursive module definition", SimulationRecursiveModuleDefinitionTest },
+		TestHarness::TestCase{ "Signal watch exact transitions, clear, and reset", SignalWatchExactTransitionAndResetTest },
+		TestHarness::TestCase{ "Signal watch nested exact runtime path", SignalWatchNestedExactPathTest },
+		TestHarness::TestCase{ "Signal watch bus assembly and lane detail", SignalWatchBusAssemblyAndLaneDetailTest },
+		TestHarness::TestCase{ "Signal watch bounded history", SignalWatchBoundedHistoryTest },
+		TestHarness::TestCase{ "Signal watch stale target without fallback", SignalWatchStaleTargetNoFallbackTest },
+		TestHarness::TestCase{ "Signal watch persistence without topology mutation", SignalWatchPersistenceAndTopologyTest }
 	};
 
 	return TestHarness::Run(tests);

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/CompiledCircuit.h"
 #include "RedLogicCore/SimulationDiagnostics.h"
 #include "RedLogicCore/SimulationEvent.h"
@@ -17,6 +18,8 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace RedLogic
@@ -62,6 +65,15 @@ namespace RedLogic
 		SignalStrength Value{ 0 };
 
 		auto operator<=>(const SignalChangeRecord&) const = default;
+	};
+
+	struct BusSignalChangeRecord final
+	{
+		SimulationTick Tick;
+		std::uint64_t Value = 0;
+		std::vector<SignalStrength> Lanes;
+
+		auto operator<=>(const BusSignalChangeRecord&) const = default;
 	};
 
 	class Simulator final
@@ -116,6 +128,16 @@ namespace RedLogic
 		[[nodiscard]] std::span<const SignalChangeRecord> ProbeHistory(const RuntimePath& path) const noexcept;
 		void ClearProbeHistory();
 		[[nodiscard]] bool ClearProbeHistory(const RuntimePath& path);
+		void ConfigureSignalWatches(std::span<const SignalWatchDefinition> definitions);
+		[[nodiscard]] bool IsSignalWatchValid(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] bool IsBusSignalWatch(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] bool IsDigitalSignalWatch(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] std::size_t SignalWatchLaneCount(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] std::string_view SignalWatchInvalidReason(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] std::span<const SignalChangeRecord> SignalWatchHistory(SignalWatchId watchId) const noexcept;
+		[[nodiscard]] std::span<const BusSignalChangeRecord> BusSignalWatchHistory(SignalWatchId watchId) const noexcept;
+		void ClearSignalWatchHistories();
+		[[nodiscard]] bool ClearSignalWatchHistory(SignalWatchId watchId);
 
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(const RuntimePath& path, std::uint32_t channel);
@@ -144,6 +166,12 @@ namespace RedLogic
 		void UpdateConnectionSignal(CompiledCircuit::RuntimeConnectionIndex connection);
 		void ResolveInput(CompiledCircuit::RuntimePortIndex input);
 		void RecordProbeInput(RuntimeComponentIndex component, SignalStrength value);
+		void RecordInputWatches(CompiledCircuit::RuntimePortIndex input);
+		void RecordOutputWatches(CompiledCircuit::RuntimePortIndex output);
+		void RecordConnectionWatches(CompiledCircuit::RuntimeConnectionIndex connection);
+		void RecordScalarWatch(SignalWatchId watchId, SignalStrength value);
+		void RecordBusWatch(SignalWatchId watchId);
+		void RecordSignalWatchBaseline(SignalWatchId watchId);
 		[[nodiscard]] SimulationResult ApplyUserAction(RuntimeComponentIndex component, const ComponentUserAction& action);
 		[[nodiscard]] bool IsCurrent(const SimulationEvent& event) const noexcept;
 		[[nodiscard]] bool IsValidEventTarget(const SimulationEvent& event) const noexcept;
@@ -156,6 +184,28 @@ namespace RedLogic
 		};
 
 		[[nodiscard]] std::optional<CycleTrace> FindChangedFeedbackCycle() const;
+
+		enum class ESignalWatchSource
+		{
+			None,
+			Input,
+			Output,
+			Connection
+		};
+
+		struct SignalWatchRuntime final
+		{
+			SignalWatchDefinition Definition;
+			ESignalWatchSource Source = ESignalWatchSource::None;
+			std::uint32_t ScalarIndex = 0;
+			std::vector<std::uint32_t> Lanes;
+			std::vector<SignalChangeRecord> ScalarHistory;
+			std::vector<BusSignalChangeRecord> BusHistory;
+			std::string InvalidReason;
+			bool Valid = false;
+			bool Bus = false;
+			bool Digital = false;
+		};
 
 		CompiledCircuit Circuit_;
 		std::vector<SignalStrength> InputSignals_;
@@ -182,5 +232,9 @@ namespace RedLogic
 		SimulationDiagnostics Diagnostics_;
 		std::vector<RuntimePath> ProbePaths_;
 		std::map<RuntimePath, std::vector<SignalChangeRecord>> ProbeHistories_;
+		std::map<SignalWatchId, SignalWatchRuntime> SignalWatches_;
+		std::vector<std::vector<SignalWatchId>> InputWatches_;
+		std::vector<std::vector<SignalWatchId>> OutputWatches_;
+		std::vector<std::vector<SignalWatchId>> ConnectionWatches_;
 	};
 }

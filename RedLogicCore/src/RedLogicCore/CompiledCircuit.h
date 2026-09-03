@@ -22,23 +22,6 @@ namespace RedLogic
 	class CircuitCompiler;
 	class Simulator;
 
-	struct RuntimePath final
-	{
-		std::vector<NodeId> Nodes;
-
-		[[nodiscard]] std::string ToString() const;
-		auto operator<=>(const RuntimePath&) const = default;
-	};
-
-	struct RuntimeConnectionPath final
-	{
-		std::vector<NodeId> Instances;
-		ConnectionId Connection;
-
-		[[nodiscard]] std::string ToString() const;
-		auto operator<=>(const RuntimeConnectionPath&) const = default;
-	};
-
 	class CompiledCircuit final
 	{
 	public:
@@ -71,6 +54,23 @@ namespace RedLogic
 			auto operator<=>(const EndpointKey&) const = default;
 		};
 
+		struct PortGroupEndpointKey
+		{
+			RuntimePath Component;
+			PortGroupKey Group;
+			EPortDirection Direction = EPortDirection::Input;
+
+			auto operator<=>(const PortGroupEndpointKey&) const = default;
+		};
+
+		struct ConnectionBundlePathKey
+		{
+			std::vector<NodeId> Instances;
+			ConnectionBundleId Bundle;
+
+			auto operator<=>(const ConnectionBundlePathKey&) const = default;
+		};
+
 		struct Component
 		{
 			NodeId Node;
@@ -87,12 +87,14 @@ namespace RedLogic
 		struct Input
 		{
 			RuntimeComponentIndex Component = 0;
+			ESignalKind SignalKind = ESignalKind::Redstone;
 		};
 
 		struct Output
 		{
 			RuntimeComponentIndex Component = 0;
 			std::vector<RuntimeConnectionIndex> FanOut;
+			ESignalKind SignalKind = ESignalKind::Redstone;
 		};
 
 		struct Connection
@@ -103,6 +105,7 @@ namespace RedLogic
 			RuntimePortIndex SourceOutput = 0;
 			RuntimePortIndex DestinationInput = 0;
 			std::uint8_t Attenuation = 0;
+			ESignalKind SignalKind = ESignalKind::Redstone;
 		};
 
 		std::vector<Component> Components_;
@@ -118,6 +121,8 @@ namespace RedLogic
 		std::map<RuntimeConnectionPath, RuntimeConnectionIndex> PathConnectionLookup_;
 		std::map<std::pair<RuntimePath, PortKey>, RuntimePortIndex> PathInputLookup_;
 		std::map<std::pair<RuntimePath, PortKey>, RuntimePortIndex> PathOutputLookup_;
+		std::map<PortGroupEndpointKey, std::vector<RuntimePortIndex>> PathPortGroupLookup_;
+		std::map<ConnectionBundlePathKey, std::vector<RuntimeConnectionIndex>> PathConnectionBundleLookup_;
 		std::map<PortKey, RuntimePortIndex> ModuleInputLookup_;
 		std::map<PortKey, RuntimePortIndex> ModuleOutputLookup_;
 	};

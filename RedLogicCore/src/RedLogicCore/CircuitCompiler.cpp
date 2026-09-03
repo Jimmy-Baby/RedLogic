@@ -269,6 +269,41 @@ namespace RedLogic
 			failure.emplace(Failure(error, std::move(summary), std::move(diagnostic)));
 		};
 
+		const auto registerPortGroups = [&](const RuntimePath& runtimePath, const std::vector<PortGroupDefinition>& groups)
+		{
+			for (const PortGroupDefinition& group : groups)
+			{
+				std::vector<CompiledCircuit::RuntimePortIndex> lanes;
+				lanes.reserve(group.Lanes.size());
+				bool resolved = true;
+
+				for (const PortKey& lane : group.Lanes)
+				{
+					if (group.Direction == EPortDirection::Input)
+					{
+						const auto input = compiled.PathInputLookup_.find({ runtimePath, lane });
+
+						if (input == compiled.PathInputLookup_.end())
+							resolved = false;
+						else
+							lanes.push_back(input->second);
+					}
+					else
+					{
+						const auto output = compiled.PathOutputLookup_.find({ runtimePath, lane });
+
+						if (output == compiled.PathOutputLookup_.end())
+							resolved = false;
+						else
+							lanes.push_back(output->second);
+					}
+				}
+
+				if (resolved && !lanes.empty())
+					compiled.PathPortGroupLookup_.try_emplace({ runtimePath, group.Key, group.Direction }, std::move(lanes));
+			}
+		};
+
 		const auto bindInterfaceNodes = [&](
 			const ModuleDefinition& module, const ModuleId currentModuleId, const EModulePortDirection portDirection, const std::string_view nodeType,
 			const std::string_view direction
@@ -432,6 +467,8 @@ namespace RedLogic
 							compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, port }, output);
 					}
 
+					registerPortGroups(runtimePath, document.FindModule(*instance.ReferencedModuleId())->Interface.PortGroups);
+
 					continue;
 				}
 
@@ -516,8 +553,10 @@ namespace RedLogic
 						const PortKey& boundPort = instance.BoundaryBinding()->PortKeys[lane];
 						const PortKey inputKey = boundaryLaneCount == 1 ? PortKey("input") : boundPort;
 						const PortKey outputKey = boundaryLaneCount == 1 ? PortKey("output") : boundPort;
-						compiled.Inputs_.push_back({ componentIndex });
-						compiled.Outputs_.push_back({ componentIndex, {} });
+						const ModulePortDefinition* const modulePort = module->Interface.FindPort(boundPort);
+						const ESignalKind signalKind = modulePort == nullptr ? ESignalKind::Redstone : modulePort->SignalKind;
+						compiled.Inputs_.push_back({ componentIndex, signalKind });
+						compiled.Outputs_.push_back({ componentIndex, {}, signalKind });
 						compiled.PathInputLookup_.emplace(std::make_pair(runtimePath, inputKey), inputIndex);
 						compiled.PathOutputLookup_.emplace(std::make_pair(runtimePath, outputKey), outputIndex);
 
@@ -527,13 +566,25 @@ namespace RedLogic
 							compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, outputKey }, outputIndex);
 						}
 					}
+
+					for (const PortGroupDefinition& ownerGroup : module->Interface.PortGroups)
+					{
+						if (ownerGroup.Lanes != instance.BoundaryBinding()->PortKeys)
+							continue;
+
+						PortGroupDefinition boundaryGroup = ownerGroup;
+						boundaryGroup.Direction = isModuleInput ? EPortDirection::Output : EPortDirection::Input;
+						registerPortGroups(runtimePath, { boundaryGroup });
+
+						break;
+					}
 				}
 				else
 				{
 					for (const PortDefinition& port : definition->Inputs)
 					{
 						const auto inputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Inputs_.size());
-						compiled.Inputs_.push_back({ componentIndex });
+						compiled.Inputs_.push_back({ componentIndex, port.SignalKind });
 						compiled.PathInputLookup_.emplace(std::make_pair(runtimePath, port.Key), inputIndex);
 
 						if (instancePath.empty())
@@ -543,12 +594,14 @@ namespace RedLogic
 					for (const PortDefinition& port : definition->Outputs)
 					{
 						const auto outputIndex = static_cast<CompiledCircuit::RuntimePortIndex>(compiled.Outputs_.size());
-						compiled.Outputs_.push_back({ componentIndex, {} });
+						compiled.Outputs_.push_back({ componentIndex, {}, port.SignalKind });
 						compiled.PathOutputLookup_.emplace(std::make_pair(runtimePath, port.Key), outputIndex);
 
 						if (instancePath.empty())
 							compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, port.Key }, outputIndex);
 					}
+
+					registerPortGroups(runtimePath, definition->PortGroups);
 				}
 
 				compiled.Components_.push_back(std::move(component));
@@ -588,13 +641,37 @@ namespace RedLogic
 
 				const auto connectionIndex = static_cast<CompiledCircuit::RuntimeConnectionIndex>(compiled.Connections_.size());
 				RuntimeConnectionPath runtimeConnectionPath{ instancePath, connectionId };
-				compiled.Connections_.push_back({ connectionId, currentModuleId, runtimeConnectionPath, source->second, destination->second, connection.Attenuation() });
+				compiled.Connections_.push_back(
+					{ connectionId, currentModuleId, runtimeConnectionPath, source->second, destination->second, connection.Attenuation(), compiled.Outputs_[source->second].SignalKind });
 				compiled.PathConnectionLookup_.emplace(runtimeConnectionPath, connectionIndex);
 
 				if (instancePath.empty())
 					compiled.ConnectionLookup_.emplace(connectionId, connectionIndex);
 
 				compiled.Outputs_[source->second].FanOut.push_back(connectionIndex);
+			}
+
+			for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+			{
+				if (bundle.Module != currentModuleId)
+					continue;
+
+				std::vector<CompiledCircuit::RuntimeConnectionIndex> lanes;
+				lanes.reserve(bundle.Members.size());
+				bool resolved = true;
+
+				for (const ConnectionId connectionId : bundle.Members)
+				{
+					const auto connection = compiled.PathConnectionLookup_.find({ instancePath, connectionId });
+
+					if (connection == compiled.PathConnectionLookup_.end())
+						resolved = false;
+					else
+						lanes.push_back(connection->second);
+				}
+
+				if (resolved && !lanes.empty())
+					compiled.PathConnectionBundleLookup_.try_emplace({ instancePath, bundleId }, std::move(lanes));
 			}
 
 			ModuleInterfacePorts interfacePorts;

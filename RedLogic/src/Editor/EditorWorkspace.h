@@ -94,6 +94,7 @@ namespace RedLogic
 		void ApplyNavigationChange(bool changed);
 		void EnsureNavigationIsValid();
 		void SynchronizeSimulation();
+		void SynchronizeSignalWatches();
 		[[nodiscard]] const SimulationDiagnostics& CurrentDiagnostics() const noexcept;
 		[[nodiscard]] std::size_t EditorWarningCount() const noexcept;
 		[[nodiscard]] std::size_t EditorErrorCount() const noexcept;
@@ -104,6 +105,7 @@ namespace RedLogic
 		EditorCommandHistory CommandHistory_;
 		std::unique_ptr<Simulator> Simulator_;
 		std::optional<CircuitDocument> SimulatedDocument_;
+		std::vector<SignalWatchDefinition> ConfiguredSignalWatches_;
 		std::string SimulationError_;
 		SimulationDiagnostics Diagnostics_;
 		ImNodesEditorContext* EditorContext_ = nullptr;

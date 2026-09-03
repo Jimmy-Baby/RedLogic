@@ -78,7 +78,10 @@ namespace RedLogic
 		void UpdateConnectionPreview(
 			const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds
 		);
-		void RenderConnectionBundleContextMenu(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void RenderSignalWatchContextMenus(
+			CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+			const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath
+		);
 		void ShowConnectionError(std::string_view reason);
 		void ShowConnectionSuccess(std::string_view message);
 		void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
@@ -126,6 +129,9 @@ namespace RedLogic
 		std::optional<PendingModuleCreation> PendingModuleCreation_;
 		std::optional<ConnectionBundleId> PendingConnectionBundleContext_;
 		std::optional<ConnectionId> PendingConnectionBundleLaneContext_;
+		std::optional<ConnectionId> PendingSignalConnectionContext_;
+		std::optional<EditorPortEndpoint> PendingSignalPortContext_;
+		std::optional<EditorPortGroupEndpoint> PendingSignalPortGroupContext_;
 		std::optional<EditorPortGroupEndpoint> SelectedPortGroup_;
 		std::string ConnectionFeedback_;
 		std::string ModuleCreationError_;

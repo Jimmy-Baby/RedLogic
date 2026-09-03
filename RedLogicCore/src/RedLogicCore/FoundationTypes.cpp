@@ -99,6 +99,7 @@ namespace RedLogic
 		: Nodes_{ firstValue, false },
 		  Connections_{ firstValue, false },
 		  ConnectionBundles_{ firstValue, false },
+		  SignalWatches_{ firstValue, false },
 		  Modules_{ firstValue, false },
 		  Annotations_{ firstValue, false },
 		  Groups_{ firstValue, false } {}
@@ -116,6 +117,11 @@ namespace RedLogic
 	ConnectionBundleId IdAllocator::NextConnectionBundleId()
 	{
 		return ConnectionBundleId(Next(ConnectionBundles_));
+	}
+
+	SignalWatchId IdAllocator::NextSignalWatchId()
+	{
+		return SignalWatchId(Next(SignalWatches_));
 	}
 
 	ModuleId IdAllocator::NextModuleId()

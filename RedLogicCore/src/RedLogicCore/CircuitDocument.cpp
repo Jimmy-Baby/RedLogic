@@ -688,6 +688,30 @@ namespace RedLogic
 		return ConnectionBundles_;
 	}
 
+	bool CircuitEditorMetadata::AddSignalWatch(SignalWatchDefinition definition)
+	{
+		const SignalWatchId id = definition.Id;
+
+		return id.Value() != 0 && SignalWatches_.try_emplace(id, std::move(definition)).second;
+	}
+
+	const SignalWatchDefinition* CircuitEditorMetadata::FindSignalWatch(const SignalWatchId id) const noexcept
+	{
+		const auto iterator = SignalWatches_.find(id);
+
+		return iterator == SignalWatches_.end() ? nullptr : &iterator->second;
+	}
+
+	bool CircuitEditorMetadata::RemoveSignalWatch(const SignalWatchId id)
+	{
+		return SignalWatches_.erase(id) != 0;
+	}
+
+	const CircuitEditorMetadata::SignalWatchTable& CircuitEditorMetadata::SignalWatches() const noexcept
+	{
+		return SignalWatches_;
+	}
+
 	std::string_view ConnectionBundleValidationMessage(const EConnectionBundleValidationError error) noexcept
 	{
 		switch (error)
@@ -2416,6 +2440,38 @@ namespace RedLogic
 		Dirty_ = true;
 
 		return id;
+	}
+
+	std::optional<SignalWatchId> CircuitDocument::CreateSignalWatch(
+		SignalWatchTarget target, std::string displayName, const EPortGroupValueFormat valueFormat, const bool includeLaneDetails
+	)
+	{
+		const std::optional<SignalWatchId> id = NextAvailableEditorId<SignalWatchId>(EditorMetadata_.SignalWatches());
+
+		if (!id.has_value())
+			return std::nullopt;
+
+		SignalWatchDefinition definition;
+		definition.Id = *id;
+		definition.Target = std::move(target);
+		definition.DisplayName = std::move(displayName);
+		definition.ValueFormat = valueFormat;
+		definition.IncludeLaneDetails = includeLaneDetails;
+
+		if (!EditorMetadata_.AddSignalWatch(std::move(definition)))
+			return std::nullopt;
+
+		Dirty_ = true;
+
+		return id;
+	}
+
+	bool CircuitDocument::RemoveSignalWatch(const SignalWatchId watchId)
+	{
+		const bool changed = EditorMetadata_.RemoveSignalWatch(watchId);
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
 	}
 
 	std::optional<GroupId> CircuitDocument::CreateGroup(

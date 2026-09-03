@@ -363,6 +363,30 @@ namespace RedLogic
 		return changed;
 	}
 
+	std::optional<SignalWatchId> EditorCommandHistory::AddSignalWatch(
+		CircuitDocument& document, SignalWatchTarget target, std::string displayName, const EPortGroupValueFormat valueFormat, const bool includeLaneDetails
+	)
+	{
+		CircuitDocument before = document;
+		const std::optional<SignalWatchId> id = document.CreateSignalWatch(std::move(target), std::move(displayName), valueFormat, includeLaneDetails);
+
+		if (id.has_value())
+			Record("Add signal watch", std::move(before), document);
+
+		return id;
+	}
+
+	bool EditorCommandHistory::RemoveSignalWatch(CircuitDocument& document, const SignalWatchId watchId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.RemoveSignalWatch(watchId);
+
+		if (changed)
+			Record("Remove signal watch", std::move(before), document);
+
+		return changed;
+	}
+
 	EDocumentUpdateError EditorCommandHistory::ChangeComponentProperty(
 		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey,
 		PropertyValue value, const ComponentRegistry& componentRegistry, const bool coalesce

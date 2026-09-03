@@ -236,6 +236,52 @@ namespace RedLogic
 		bool operator==(const ConnectionBundle&) const = default;
 	};
 
+	struct ComponentPortSignalWatchTarget final
+	{
+		RuntimePath Component;
+		PortKey Port;
+		EPortDirection Direction = EPortDirection::Input;
+
+		auto operator<=>(const ComponentPortSignalWatchTarget&) const = default;
+	};
+
+	struct ConnectionSignalWatchTarget final
+	{
+		RuntimeConnectionPath Connection;
+
+		auto operator<=>(const ConnectionSignalWatchTarget&) const = default;
+	};
+
+	struct PortGroupSignalWatchTarget final
+	{
+		RuntimePath Component;
+		PortGroupKey Group;
+		EPortDirection Direction = EPortDirection::Input;
+
+		auto operator<=>(const PortGroupSignalWatchTarget&) const = default;
+	};
+
+	struct ConnectionBundleSignalWatchTarget final
+	{
+		std::vector<NodeId> Instances;
+		ConnectionBundleId Bundle;
+
+		auto operator<=>(const ConnectionBundleSignalWatchTarget&) const = default;
+	};
+
+	using SignalWatchTarget = std::variant<ComponentPortSignalWatchTarget, ConnectionSignalWatchTarget, PortGroupSignalWatchTarget, ConnectionBundleSignalWatchTarget>;
+
+	struct SignalWatchDefinition final
+	{
+		SignalWatchId Id;
+		SignalWatchTarget Target;
+		std::string DisplayName;
+		EPortGroupValueFormat ValueFormat = EPortGroupValueFormat::Hexadecimal;
+		bool IncludeLaneDetails = true;
+
+		bool operator==(const SignalWatchDefinition&) const = default;
+	};
+
 	enum class EConnectionBundleValidationError
 	{
 		None,
@@ -359,6 +405,7 @@ namespace RedLogic
 		using AnnotationTable = std::map<AnnotationId, EditorAnnotation>;
 		using GroupTable = std::map<GroupId, EditorGroupMetadata>;
 		using ConnectionBundleTable = std::map<ConnectionBundleId, ConnectionBundle>;
+		using SignalWatchTable = std::map<SignalWatchId, SignalWatchDefinition>;
 
 		struct PortGroupExpansion final
 		{
@@ -398,6 +445,10 @@ namespace RedLogic
 		[[nodiscard]] bool SetConnectionBundle(ConnectionBundle bundle);
 		[[nodiscard]] bool RemoveConnectionBundle(ConnectionBundleId id);
 		[[nodiscard]] const ConnectionBundleTable& ConnectionBundles() const noexcept;
+		[[nodiscard]] bool AddSignalWatch(SignalWatchDefinition definition);
+		[[nodiscard]] const SignalWatchDefinition* FindSignalWatch(SignalWatchId id) const noexcept;
+		[[nodiscard]] bool RemoveSignalWatch(SignalWatchId id);
+		[[nodiscard]] const SignalWatchTable& SignalWatches() const noexcept;
 		bool operator==(const CircuitEditorMetadata&) const = default;
 
 	private:
@@ -406,6 +457,7 @@ namespace RedLogic
 		AnnotationTable Annotations_;
 		GroupTable Groups_;
 		ConnectionBundleTable ConnectionBundles_;
+		SignalWatchTable SignalWatches_;
 	};
 
 	class CircuitDocument final
@@ -479,6 +531,11 @@ namespace RedLogic
 		[[nodiscard]] EDocumentUpdateError SetConnectionBundleAttenuation(ConnectionBundleId bundleId, int attenuation);
 		[[nodiscard]] bool SetConnectionBundleCollapsed(ConnectionBundleId bundleId, bool collapsed);
 		[[nodiscard]] std::size_t PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry);
+		[[nodiscard]] std::optional<SignalWatchId> CreateSignalWatch(
+			SignalWatchTarget target, std::string displayName = {}, EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal,
+			bool includeLaneDetails = true
+		);
+		[[nodiscard]] bool RemoveSignalWatch(SignalWatchId watchId);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
 		[[nodiscard]] std::optional<GroupId> CreateGroup(
 			ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,

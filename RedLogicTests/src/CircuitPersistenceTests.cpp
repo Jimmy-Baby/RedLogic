@@ -347,7 +347,7 @@ bool CircuitPersistenceVersion3InterfaceRoundTripTest()
 	const RedLogic::DocumentLoadResult reloaded =
 		saved.Succeeded() ? RedLogic::DeserializeRedLogicDocument(*saved.Json, registry) : RedLogic::DocumentLoadResult{};
 
-	return migrated.Succeeded() && saved.Succeeded() && saved.Json->find("\"version\": 3") != std::string::npos &&
+	return migrated.Succeeded() && saved.Succeeded() && saved.Json->find("\"version\": 4") != std::string::npos &&
 		saved.Json->find("\"ports\"") != std::string::npos && saved.Json->find("\"portGroups\"") != std::string::npos && saved.Json->find("\"boundaryBinding\"") != std::string::npos &&
 		saved.Json->find("\"inputs\"") == std::string::npos && reloaded.Succeeded() && reloaded.Document->HasSameContents(*migrated.Document);
 }

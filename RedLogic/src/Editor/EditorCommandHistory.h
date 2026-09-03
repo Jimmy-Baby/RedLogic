@@ -92,6 +92,11 @@ namespace RedLogic
 		[[nodiscard]] bool ChangePortGroupExpanded(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded
 		);
+		[[nodiscard]] std::optional<SignalWatchId> AddSignalWatch(
+			CircuitDocument& document, SignalWatchTarget target, std::string displayName = {},
+			EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, bool includeLaneDetails = true
+		);
+		[[nodiscard]] bool RemoveSignalWatch(CircuitDocument& document, SignalWatchId watchId);
 		[[nodiscard]] EDocumentUpdateError ChangeComponentProperty(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
 			const ComponentRegistry& componentRegistry, bool coalesce = false

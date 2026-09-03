@@ -80,6 +80,17 @@ namespace
 
 		return group == definition->PortGroups.end() ? nullptr : &*group;
 	}
+
+	std::optional<RedLogic::SignalWatchId> FindSignalWatch(const RedLogic::CircuitDocument& document, const RedLogic::SignalWatchTarget& target)
+	{
+		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
+		{
+			if (watch.Target == target)
+				return watchId;
+		}
+
+		return std::nullopt;
+	}
 }
 
 namespace RedLogic
@@ -159,6 +170,9 @@ namespace RedLogic
 		PendingModuleCreation_.reset();
 		PendingConnectionBundleContext_.reset();
 		PendingConnectionBundleLaneContext_.reset();
+		PendingSignalConnectionContext_.reset();
+		PendingSignalPortContext_.reset();
+		PendingSignalPortGroupContext_.reset();
 		SelectedPortGroup_.reset();
 		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
@@ -460,7 +474,7 @@ namespace RedLogic
 
 		UpdateConnectionPreview(document, componentRegistry, editorIds);
 		HandleConnectionInteraction(document, componentRegistry, commandHistory, editorIds);
-		RenderConnectionBundleContextMenu(document, commandHistory, editorIds);
+		RenderSignalWatchContextMenus(document, componentRegistry, commandHistory, editorIds, activeRuntimePath);
 		const ComponentDefinition* droppedDefinition = nullptr;
 		std::optional<ComponentDefinition> droppedModuleDefinition;
 		std::optional<ModuleId> droppedModuleId;
@@ -1148,11 +1162,13 @@ namespace RedLogic
 		ConnectionFeedbackIsError_ = !validation.Succeeded();
 	}
 
-	void NodeCanvas::RenderConnectionBundleContextMenu(
-		CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+	void NodeCanvas::RenderSignalWatchContextMenus(
+		CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
+		const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath
 	)
 	{
 		int hoveredEditorConnectionId = 0;
+		int hoveredEditorPortId = 0;
 		const ImGuiIO& io = ImGui::GetIO();
 		const float thresholdSquared = io.MouseDragThreshold * io.MouseDragThreshold;
 		const bool contextClick = ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] <= thresholdSquared;
@@ -1161,6 +1177,7 @@ namespace RedLogic
 		{
 			PendingConnectionBundleContext_ = editorIds.FindConnectionBundleId(hoveredEditorConnectionId);
 			PendingConnectionBundleLaneContext_.reset();
+			PendingSignalConnectionContext_.reset();
 
 			if (!PendingConnectionBundleContext_.has_value())
 			{
@@ -1177,6 +1194,91 @@ namespace RedLogic
 
 			if (PendingConnectionBundleContext_.has_value())
 				ImGui::OpenPopup("ConnectionBundleContextMenu");
+			else
+			{
+				PendingSignalConnectionContext_ = editorIds.FindConnectionId(hoveredEditorConnectionId);
+
+				if (PendingSignalConnectionContext_.has_value())
+					ImGui::OpenPopup("SignalConnectionContextMenu");
+			}
+		}
+		else if (contextClick && ImNodes::IsPinHovered(&hoveredEditorPortId))
+		{
+			PendingSignalPortGroupContext_ = editorIds.FindPortGroupEndpoint(hoveredEditorPortId);
+			PendingSignalPortContext_ = PendingSignalPortGroupContext_.has_value() ? std::nullopt : editorIds.FindPortEndpoint(hoveredEditorPortId);
+
+			if (PendingSignalPortGroupContext_.has_value() || PendingSignalPortContext_.has_value())
+				ImGui::OpenPopup("SignalPortContextMenu");
+		}
+
+		if (ImGui::BeginPopup("SignalPortContextMenu"))
+		{
+			std::optional<SignalWatchTarget> target;
+			EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal;
+			std::string displayName;
+
+			if (PendingSignalPortGroupContext_.has_value())
+			{
+				const EditorPortGroupEndpoint& endpoint = *PendingSignalPortGroupContext_;
+				RuntimePath componentPath = activeRuntimePath;
+				componentPath.Nodes.push_back(endpoint.Node);
+				const EPortDirection direction = endpoint.Direction == EEditorPortDirection::Input ? EPortDirection::Input : EPortDirection::Output;
+				target = PortGroupSignalWatchTarget{ std::move(componentPath), endpoint.Group, direction };
+				displayName = endpoint.Group.Value();
+				const ModuleDefinition* const module = document.FindModule(ActiveModuleId_);
+				const ComponentInstance* const component = module == nullptr ? nullptr : module->Graph.FindNode(endpoint.Node);
+				const PortGroupDefinition* const group = component == nullptr ? nullptr : ResolvePortGroup(document, *module, componentRegistry, *component, endpoint.Group);
+
+				if (group != nullptr)
+				{
+					valueFormat = group->DefaultValueFormat;
+					displayName = group->DisplayName;
+				}
+			}
+			else if (PendingSignalPortContext_.has_value())
+			{
+				const EditorPortEndpoint& endpoint = *PendingSignalPortContext_;
+				RuntimePath componentPath = activeRuntimePath;
+				componentPath.Nodes.push_back(endpoint.Node);
+				const EPortDirection direction = endpoint.Direction == EEditorPortDirection::Input ? EPortDirection::Input : EPortDirection::Output;
+				target = ComponentPortSignalWatchTarget{ std::move(componentPath), endpoint.Port, direction };
+				displayName = endpoint.Port.Value();
+			}
+
+			const std::optional<SignalWatchId> existing = target.has_value() ? FindSignalWatch(document, *target) : std::nullopt;
+			const char* const action = existing.has_value() ? "Remove Watch" : PendingSignalPortGroupContext_.has_value() ? "Watch Bus" : "Watch Signal";
+
+			if (target.has_value() && ImGui::MenuItem(action))
+			{
+				if (existing.has_value())
+					static_cast<void>(commandHistory.RemoveSignalWatch(document, *existing));
+				else
+					static_cast<void>(commandHistory.AddSignalWatch(document, std::move(*target), std::move(displayName), valueFormat));
+
+				PendingSignalPortContext_.reset();
+				PendingSignalPortGroupContext_.reset();
+			}
+
+			ImGui::EndPopup();
+		}
+
+		if (ImGui::BeginPopup("SignalConnectionContextMenu"))
+		{
+			const std::optional<SignalWatchTarget> target = PendingSignalConnectionContext_.has_value() ?
+				std::optional<SignalWatchTarget>(ConnectionSignalWatchTarget{ RuntimeConnectionPath{ activeRuntimePath.Nodes, *PendingSignalConnectionContext_ } }) : std::nullopt;
+			const std::optional<SignalWatchId> existing = target.has_value() ? FindSignalWatch(document, *target) : std::nullopt;
+
+			if (target.has_value() && ImGui::MenuItem(existing.has_value() ? "Remove Watch" : "Watch Signal"))
+			{
+				if (existing.has_value())
+					static_cast<void>(commandHistory.RemoveSignalWatch(document, *existing));
+				else
+					static_cast<void>(commandHistory.AddSignalWatch(document, *target, "Connection " + std::to_string(PendingSignalConnectionContext_->Value())));
+
+				PendingSignalConnectionContext_.reset();
+			}
+
+			ImGui::EndPopup();
 		}
 
 		if (!ImGui::BeginPopup("ConnectionBundleContextMenu"))
@@ -1194,6 +1296,46 @@ namespace RedLogic
 		}
 
 		ImGui::Text("%zu-lane bus link", bundle->Members.size());
+		const SignalWatchTarget watchTarget = ConnectionBundleSignalWatchTarget{ activeRuntimePath.Nodes, bundle->Id };
+		const std::optional<SignalWatchId> existingWatch = FindSignalWatch(document, watchTarget);
+
+		if (ImGui::MenuItem(existingWatch.has_value() ? "Remove Watch##Bus" : "Watch Bus##Bus"))
+		{
+			if (existingWatch.has_value())
+				static_cast<void>(commandHistory.RemoveSignalWatch(document, *existingWatch));
+			else
+			{
+				EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal;
+				std::string displayName = bundle->DisplayLabel.value_or("Bus " + std::to_string(bundle->Id.Value()));
+				const ModuleDefinition* const module = document.FindModule(bundle->Module);
+				const ComponentInstance* const source = module == nullptr ? nullptr : module->Graph.FindNode(bundle->SourceNode);
+				const PortGroupDefinition* const group = source == nullptr ? nullptr : ResolvePortGroup(document, *module, componentRegistry, *source, bundle->SourcePortGroup);
+
+				if (group != nullptr)
+					valueFormat = group->DefaultValueFormat;
+
+				static_cast<void>(commandHistory.AddSignalWatch(document, watchTarget, std::move(displayName), valueFormat));
+			}
+		}
+
+		if (PendingConnectionBundleLaneContext_.has_value())
+		{
+			const SignalWatchTarget laneWatchTarget = ConnectionSignalWatchTarget
+			{
+				RuntimeConnectionPath{ activeRuntimePath.Nodes, *PendingConnectionBundleLaneContext_ }
+			};
+			const std::optional<SignalWatchId> existingLaneWatch = FindSignalWatch(document, laneWatchTarget);
+
+			if (ImGui::MenuItem(existingLaneWatch.has_value() ? "Remove Watch##Lane" : "Watch Signal##Lane"))
+			{
+				if (existingLaneWatch.has_value())
+					static_cast<void>(commandHistory.RemoveSignalWatch(document, *existingLaneWatch));
+				else
+					static_cast<void>(commandHistory.AddSignalWatch(
+						document, laneWatchTarget, "Connection " + std::to_string(PendingConnectionBundleLaneContext_->Value())));
+			}
+		}
+
 		ImGui::Separator();
 		const ConnectionBundleId bundleId = bundle->Id;
 		const bool collapsed = bundle->Collapsed;

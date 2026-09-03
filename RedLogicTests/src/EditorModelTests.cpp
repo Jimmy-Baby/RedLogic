@@ -147,7 +147,7 @@ bool VisualShowcaseDocumentTest()
 	const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-	if (root == nullptr || root->Graph.Nodes().size() != 22 || root->Graph.Connections().size() != 62 || document.EditorMetadata().ConnectionBundles().size() != 8)
+	if (root == nullptr || root->Graph.Nodes().size() != 23 || root->Graph.Connections().size() != 70 || document.EditorMetadata().ConnectionBundles().size() != 9)
 		return false;
 
 	bool hasOffLever = false;
@@ -158,8 +158,10 @@ bool VisualShowcaseDocumentTest()
 	bool hasAttenuatedConnection = false;
 	bool hasInput3 = false;
 	bool hasInput8 = false;
+	bool hasDisplay8 = false;
 	std::size_t collapsedEightBitBundles = 0;
 	std::size_t collapsedThreeBitBundles = 0;
+	std::size_t collapsedDisplay8Bundles = 0;
 
 	for (const auto& [nodeId, component] : root->Graph.Nodes())
 	{
@@ -182,6 +184,10 @@ bool VisualShowcaseDocumentTest()
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.input-8"))
 		{
 			hasInput8 = component.PropertyValues().at("initialValue") == RedLogic::PropertyValue(0xA5);
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.display-8"))
+		{
+			hasDisplay8 = component.PropertyValues().at("displayFormat") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("SignedDecimal"));
 		}
 	}
 
@@ -210,10 +216,12 @@ bool VisualShowcaseDocumentTest()
 			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
 		collapsedThreeBitBundles += bundle.Collapsed && bundle.Members.size() == 3 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") &&
 			bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedDisplay8Bundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") &&
+			bundle.DestinationPortGroup == RedLogic::PortGroupKey("value") ? 1U : 0U;
 	}
 
 	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection &&
-		hasAttenuatedConnection && hasInput3 && hasInput8 && collapsedEightBitBundles == 7 && collapsedThreeBitBundles == 1;
+		hasAttenuatedConnection && hasInput3 && hasInput8 && hasDisplay8 && collapsedEightBitBundles == 7 && collapsedThreeBitBundles == 1 && collapsedDisplay8Bundles == 1;
 }
 
 bool ModuleNavigationHistoryTest()

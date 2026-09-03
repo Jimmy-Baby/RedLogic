@@ -8,7 +8,7 @@
 
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/EditorTheme.h"
-#include "RedLogicCore/BusValueFormatter.h"
+#include "RedLogicCore/MultiBitValueFormatter.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/Simulator.h"
 
@@ -199,20 +199,14 @@ namespace RedLogic
 			poweredLaneCount += laneSignal->IsPowered() ? 1U : 0U;
 		}
 
-		std::uint64_t packedValue = 0;
-
-		for (std::size_t lane = 0; lane < width; ++lane)
-		{
-			if (presentation.LaneStrengths[lane] > 0)
-				packedValue |= std::uint64_t{ 1 } << lane;
-		}
+		const std::uint64_t packedValue = PackPoweredLanes(std::span<const int>(presentation.LaneStrengths.data(), width));
 
 		const bool valueChanged = !presentation.Initialized || presentation.PackedValue != packedValue || metadataChanged || presentation.SimulationAvailable != simulationAvailable;
 
 		if (valueChanged)
 		{
-			presentation.FormattedValue = simulationAvailable ? FormatBusValue(packedValue, width, group.DefaultValueFormat) : "--";
-			presentation.BinaryValue = simulationAvailable ? FormatBusValue(packedValue, width, EPortGroupValueFormat::Binary) : "--";
+			presentation.FormattedValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, group.DefaultValueFormat) : "--";
+			presentation.BinaryValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, EPortGroupValueFormat::Binary) : "--";
 		}
 
 		if (presentation.Initialized && changedLaneCount > 0)

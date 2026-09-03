@@ -10,7 +10,7 @@
 #include "Editor/EditorTheme.h"
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
-#include "RedLogicCore/BusValueFormatter.h"
+#include "RedLogicCore/MultiBitValueFormatter.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -66,23 +66,6 @@ namespace
 				return "Redstone";
 			case RedLogic::ESignalKind::Boolean:
 				return "Boolean";
-		}
-
-		return "Unknown";
-	}
-
-	std::string_view BusValueFormatName(const RedLogic::EPortGroupValueFormat valueFormat)
-	{
-		switch (valueFormat)
-		{
-			case RedLogic::EPortGroupValueFormat::Binary:
-				return "Binary";
-			case RedLogic::EPortGroupValueFormat::Hexadecimal:
-				return "Hexadecimal";
-			case RedLogic::EPortGroupValueFormat::UnsignedDecimal:
-				return "Unsigned decimal";
-			case RedLogic::EPortGroupValueFormat::SignedDecimal:
-				return "Signed decimal";
 		}
 
 		return "Unknown";
@@ -712,13 +695,13 @@ namespace RedLogic
 				ImGui::TextUnformatted("Value format");
 				ImGui::SetNextItemWidth(-1.0F);
 
-				if (ImGui::BeginCombo("##BusValueFormat", BusValueFormatName(group.DefaultValueFormat).data()))
+				if (ImGui::BeginCombo("##BusValueFormat", MultiBitValueFormatName(group.DefaultValueFormat).data()))
 				{
 					for (const EPortGroupValueFormat valueFormat : KBusValueFormats)
 					{
 						const bool selected = valueFormat == group.DefaultValueFormat;
 
-						if (ImGui::Selectable(BusValueFormatName(valueFormat).data(), selected))
+						if (ImGui::Selectable(MultiBitValueFormatName(valueFormat).data(), selected))
 						{
 							const ModuleInterfaceEditResult result = commandHistory.ChangeModuleBusValueFormat(document, moduleId, group.Key, valueFormat);
 							SetInterfaceUpdateResult(result);
@@ -864,13 +847,13 @@ namespace RedLogic
 		ImGui::TextUnformatted("Value format");
 		ImGui::SetNextItemWidth(-1.0F);
 
-		if (ImGui::BeginCombo("##NewBusValueFormat", BusValueFormatName(PendingBusCreation_.ValueFormat).data()))
+		if (ImGui::BeginCombo("##NewBusValueFormat", MultiBitValueFormatName(PendingBusCreation_.ValueFormat).data()))
 		{
 			for (const EPortGroupValueFormat valueFormat : KBusValueFormats)
 			{
 				const bool selected = valueFormat == PendingBusCreation_.ValueFormat;
 
-				if (ImGui::Selectable(BusValueFormatName(valueFormat).data(), selected))
+				if (ImGui::Selectable(MultiBitValueFormatName(valueFormat).data(), selected))
 					PendingBusCreation_.ValueFormat = valueFormat;
 
 				if (selected)
@@ -1292,8 +1275,8 @@ namespace RedLogic
 		}
 
 		const std::uint64_t packedValue = simulationAvailable ? PackPoweredLanes(laneStrengths) : 0;
-		const std::string currentValue = simulationAvailable ? FormatBusValue(packedValue, group->Lanes.size(), group->DefaultValueFormat) : "--";
-		const std::string binaryValue = simulationAvailable ? FormatBusValue(packedValue, group->Lanes.size(), EPortGroupValueFormat::Binary) : "--";
+		const std::string currentValue = simulationAvailable ? FormatMultiBitValue(packedValue, group->Lanes.size(), group->DefaultValueFormat) : "--";
+		const std::string binaryValue = simulationAvailable ? FormatMultiBitValue(packedValue, group->Lanes.size(), EPortGroupValueFormat::Binary) : "--";
 		ImGui::TextUnformatted(group->DisplayName.c_str());
 		ImGui::TextDisabled("Port group");
 		ImGui::SeparatorText("Definition");
@@ -1305,7 +1288,7 @@ namespace RedLogic
 		ImGui::TextDisabled("%s", group->Direction == EPortDirection::Input ? "Input" : "Output");
 		ImGui::Text("Value format");
 		ImGui::SameLine();
-		ImGui::TextDisabled("%s", BusValueFormatName(group->DefaultValueFormat).data());
+		ImGui::TextDisabled("%s", MultiBitValueFormatName(group->DefaultValueFormat).data());
 		ImGui::SeparatorText("Runtime value");
 		ImGui::Text("Current value");
 		ImGui::SameLine();
@@ -1392,7 +1375,7 @@ namespace RedLogic
 		const std::size_t width = bundle->Members.size();
 		const EPortGroupValueFormat valueFormat = sourceGroup == nullptr ? EPortGroupValueFormat::Binary : sourceGroup->DefaultValueFormat;
 		const std::uint64_t packedValue = simulationAvailable ? PackPoweredLanes(laneStrengths) : 0;
-		const std::string currentValue = simulationAvailable ? FormatBusValue(packedValue, width, valueFormat) : "--";
+		const std::string currentValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, valueFormat) : "--";
 		const ConnectionBundleAttenuation attenuation = document.ConnectionBundleAttenuationFor(bundleId);
 		ImGui::TextUnformatted("Connection Bundle");
 		ImGui::TextDisabled("Scalar-backed bus link");

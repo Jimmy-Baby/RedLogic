@@ -72,6 +72,7 @@ bool BusConnectionDynamicModuleInstanceTest();
 bool BusConnectionDeleteDissolveHistoryTest();
 bool BusValuePackingTest();
 bool BusValueFormattingTest();
+bool Display8ValueFormattingAllCombinationsTest();
 bool PortGroupValidDefinitionTest();
 bool PortGroupDuplicateMembershipTest();
 bool PortGroupMissingLaneTest();
@@ -92,6 +93,7 @@ bool ComponentRegistryLookupTest();
 bool ComponentRegistryJunctionContractTest();
 bool ComponentRegistryProbeContractTest();
 bool ComponentRegistryHexDisplay4ContractTest();
+bool ComponentRegistryDisplay8ContractTest();
 bool ComponentRegistryMultiBitInputContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
@@ -181,6 +183,7 @@ bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInProbeTransitionTimingTest();
 bool SimulationBuiltInProbeBoundedStrengthHistoryTest();
 bool SimulationBuiltInHexDisplay4AllCombinationsTest();
+bool SimulationBuiltInDisplay8AllCombinationsAndFormatsTest();
 bool SimulationBuiltInLeverToLampTest();
 bool SimulationBuiltInButtonTest();
 bool SimulationBuiltInButtonPulseLengthTest();
@@ -298,6 +301,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Bus connection delete, dissolve, undo, and redo", BusConnectionDeleteDissolveHistoryTest },
 		TestHarness::TestCase{ "Bus value packing uses powered scalar lanes", BusValuePackingTest },
 		TestHarness::TestCase{ "Bus value presentation formats", BusValueFormattingTest },
+		TestHarness::TestCase{ "8-bit display value formatting for all combinations", Display8ValueFormattingAllCombinationsTest },
 		TestHarness::TestCase{ "Valid component port groups", PortGroupValidDefinitionTest },
 		TestHarness::TestCase{ "Port group duplicate membership", PortGroupDuplicateMembershipTest },
 		TestHarness::TestCase{ "Port group missing lanes", PortGroupMissingLaneTest },
@@ -318,6 +322,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Wire Junction registry contract", ComponentRegistryJunctionContractTest },
 		TestHarness::TestCase{ "Probe registry contract", ComponentRegistryProbeContractTest },
 		TestHarness::TestCase{ "4-bit hex display registry contract", ComponentRegistryHexDisplay4ContractTest },
+		TestHarness::TestCase{ "8-bit display registry contract", ComponentRegistryDisplay8ContractTest },
 		TestHarness::TestCase{ "3-bit and 8-bit input registry contracts", ComponentRegistryMultiBitInputContractTest },
 		TestHarness::TestCase{ "Editor ID registry mapping", EditorIdRegistryMappingTest },
 		TestHarness::TestCase{ "Startup circuit document", StartupCircuitDocumentTest },
@@ -386,6 +391,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in probe transition timing", SimulationBuiltInProbeTransitionTimingTest },
 		TestHarness::TestCase{ "Built-in probe bounded strength history", SimulationBuiltInProbeBoundedStrengthHistoryTest },
 		TestHarness::TestCase{ "Built-in 4-bit hex display all input combinations", SimulationBuiltInHexDisplay4AllCombinationsTest },
+		TestHarness::TestCase{ "Built-in 8-bit display all input combinations and formats", SimulationBuiltInDisplay8AllCombinationsAndFormatsTest },
 		TestHarness::TestCase{ "Built-in lever-to-lamp runtime", SimulationBuiltInLeverToLampTest },
 		TestHarness::TestCase{ "Built-in button runtime", SimulationBuiltInButtonTest },
 		TestHarness::TestCase{ "Built-in button pulse length", SimulationBuiltInButtonPulseLengthTest },

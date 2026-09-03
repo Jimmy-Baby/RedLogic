@@ -227,7 +227,7 @@ namespace RedLogic
 		if (iconKey == "probe")
 			return EEditorIcon::Probe;
 
-		if (iconKey == "hex-display-4")
+		if (iconKey == "hex-display-4" || iconKey == "display-8")
 			return EEditorIcon::HexDisplay;
 
 		switch (definition.Visual.Category)

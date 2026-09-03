@@ -601,6 +601,89 @@ bool SimulationBuiltInHexDisplay4AllCombinationsTest()
 	return true;
 }
 
+bool SimulationBuiltInDisplay8AllCombinationsAndFormatsTest()
+{
+	constexpr std::array KBitSourceIds{
+		RedLogic::NodeId(1), RedLogic::NodeId(2), RedLogic::NodeId(3), RedLogic::NodeId(4),
+		RedLogic::NodeId(5), RedLogic::NodeId(6), RedLogic::NodeId(7), RedLogic::NodeId(8)
+	};
+	constexpr std::array KDisplayIds{ RedLogic::NodeId(9), RedLogic::NodeId(10), RedLogic::NodeId(11), RedLogic::NodeId(12) };
+	constexpr std::array<std::string_view, 4> KFormats{ "Hexadecimal", "Binary", "UnsignedDecimal", "SignedDecimal" };
+	RedLogic::CircuitDocument document("8-bit display", { "redlogic.circuit", 1 }, KModuleId);
+	RedLogic::ModuleDefinition module;
+	module.Name = "8-bit display";
+	bool ready = true;
+
+	for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+	{
+		RedLogic::ComponentPropertyValues properties;
+		properties.try_emplace("initialState", RedLogic::PropertyValue(false));
+		ready &=
+			module.Graph.AddNode(RedLogic::ComponentInstance(KBitSourceIds[bit], RedLogic::ComponentTypeId("redlogic.lever"), "B" + std::to_string(bit), std::move(properties)));
+	}
+
+	for (std::size_t formatIndex = 0; formatIndex < KFormats.size(); ++formatIndex)
+	{
+		RedLogic::ComponentPropertyValues properties;
+		properties.try_emplace("displayFormat", RedLogic::PropertyValue(RedLogic::PropertyEnumValue(KFormats[formatIndex])));
+		ready &= module.Graph.AddNode(
+			RedLogic::ComponentInstance(KDisplayIds[formatIndex], RedLogic::ComponentTypeId("redlogic.display-8"), std::string(KFormats[formatIndex]), std::move(properties)));
+	}
+
+	std::uint64_t connectionId = 1;
+
+	for (const RedLogic::NodeId displayId : KDisplayIds)
+	{
+		for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+		{
+			ready &= module.Graph.AddConnection(RedLogic::Connection(
+				RedLogic::ConnectionId(connectionId++), KBitSourceIds[bit], RedLogic::PortKey("output"), displayId,
+				RedLogic::PortKey("b" + std::to_string(bit)), 14 - static_cast<int>(bit)));
+		}
+	}
+
+	ready &= document.AddModule(KModuleId, std::move(module));
+	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	int previousValue = 0;
+
+	for (int expectedValue = 0; expectedValue < 256; ++expectedValue)
+	{
+		const int changedBits = previousValue ^ expectedValue;
+
+		for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+		{
+			if ((changedBits & (1 << bit)) != 0 && !simulator->ApplyUserAction(KBitSourceIds[bit], RedLogic::EComponentUserActionType::Toggle).Succeeded())
+				return false;
+		}
+
+		for (const RedLogic::NodeId displayId : KDisplayIds)
+		{
+			if (simulator->ComponentDisplayValue(displayId) != expectedValue || simulator->OutputSignal(displayId, RedLogic::PortKey("output")).has_value() ||
+				simulator->ComponentPoweredState(displayId).has_value())
+				return false;
+
+			for (std::size_t bit = 0; bit < KBitSourceIds.size(); ++bit)
+			{
+				const int expectedStrength = (expectedValue & (1 << bit)) != 0 ? static_cast<int>(bit) + 1 : 0;
+
+				if (!HasSignal(simulator->ResolvedInputSignal(displayId, RedLogic::PortKey("b" + std::to_string(bit))), expectedStrength))
+					return false;
+			}
+		}
+
+		if (simulator->PendingEventCount() != 0 || simulator->CurrentTick() != RedLogic::SimulationTick(0))
+			return false;
+
+		previousValue = expectedValue;
+	}
+
+	return true;
+}
+
 bool SimulationBuiltInLeverToLampTest()
 {
 	constexpr RedLogic::NodeId KLeverId{ 1 };

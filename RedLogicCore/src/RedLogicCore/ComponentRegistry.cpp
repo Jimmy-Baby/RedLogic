@@ -117,6 +117,37 @@ namespace RedLogic
 			return definition;
 		}
 
+		ComponentDefinition MakeMultiBitDisplayDefinition(const std::size_t width)
+		{
+			const std::string widthText = std::to_string(width);
+			std::vector<PortDefinition> inputs;
+			std::vector<PortKey> lanes;
+			inputs.reserve(width);
+			lanes.reserve(width);
+
+			for (std::size_t bit = 0; bit < width; ++bit)
+			{
+				const std::string key = "b" + std::to_string(bit);
+				const std::string displayName = "B" + std::to_string(bit);
+				const std::string description = bit == 0 ? "Least-significant value bit." : bit + 1 == width ? "Most-significant value bit." : "Value bit " + std::to_string(bit) + ".";
+				inputs.push_back(MakePort(key, displayName, description, EConnectionMultiplicity::Multiple));
+				lanes.emplace_back(key);
+			}
+
+			ComponentDefinition definition = MakeDefinition(
+				"redlogic.display-" + widthText, widthText + "-Bit Display", "Outputs", "Displays a scalar-backed binary value without affecting simulation.", std::move(inputs), {},
+				{
+					MakeEnumerationProperty("displayFormat", "Display Format", "Format used for the prominent current value.", "Hexadecimal",
+						{ PropertyEnumValue("Hexadecimal"), PropertyEnumValue("Binary"), PropertyEnumValue("UnsignedDecimal"), PropertyEnumValue("SignedDecimal") }),
+					MakeLabelProperty()
+				},
+				EComponentVisualCategory::Display, EComponentNodeStyle::Display, "display-" + widthText);
+			definition.PortGroups.push_back(
+				{ PortGroupKey("value"), "Value", widthText + "-bit displayed value.", EPortGroupKind::Bus, EPortDirection::Input, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
+
+			return definition;
+		}
+
 		bool HasOnlyConstraintsForType(const PropertySchema& schema) noexcept
 		{
 			switch (schema.ValueType)
@@ -343,6 +374,7 @@ namespace RedLogic
 			{ PortGroupKey("value"), "Value", "Four-bit displayed value.", EPortGroupKind::Bus, EPortDirection::Input,
 			  { PortKey("b0"), PortKey("b1"), PortKey("b2"), PortKey("b3") }, EPortGroupValueFormat::Hexadecimal });
 		static_cast<void>(registry.Register(std::move(hexadecimalDisplay)));
+		static_cast<void>(registry.Register(MakeMultiBitDisplayDefinition(8)));
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.module-input", "Module Input", "Module Interface", "Introduces a module input signal into its internal graph.", {},
 		                                                   { MakePort("output", "Output", "Signal supplied by the containing module input.", multiple) }, { MakeLabelProperty("Input") },
 		                                                   EComponentVisualCategory::ModuleInterface, EComponentNodeStyle::Interface, "module-input")));

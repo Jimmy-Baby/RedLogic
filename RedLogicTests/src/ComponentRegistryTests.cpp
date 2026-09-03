@@ -15,9 +15,9 @@
 
 namespace
 {
-	constexpr std::array<std::string_view, 15> KBuiltInTypeIds{
+	constexpr std::array<std::string_view, 16> KBuiltInTypeIds{
 		"redlogic.constant", "redlogic.lever", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
-		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.probe", "redlogic.hex-display-4",
+		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
 		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
 	};
 
@@ -199,6 +199,42 @@ bool ComponentRegistryHexDisplay4ContractTest()
 		const std::string expectedDisplayName = "B" + std::to_string(index);
 
 		if (port.Key != RedLogic::PortKey(KPortNames[index]) || port.DisplayName != expectedDisplayName || port.SignalKind != RedLogic::ESignalKind::Redstone)
+			return false;
+	}
+
+	return true;
+}
+
+bool ComponentRegistryDisplay8ContractTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ComponentDefinition* const display = registry.Find(RedLogic::ComponentTypeId("redlogic.display-8"));
+	const RedLogic::PropertyDefinition* const displayFormat = display == nullptr ? nullptr : FindProperty(*display, "displayFormat");
+	constexpr std::array<std::string_view, 4> KFormats{ "Hexadecimal", "Binary", "UnsignedDecimal", "SignedDecimal" };
+
+	if (display == nullptr || display->DisplayName != "8-Bit Display" || display->Inputs.size() != 8 || !display->Outputs.empty() || display->PortGroups.size() != 1 ||
+		displayFormat == nullptr || displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration ||
+		displayFormat->Schema.EnumerationValues.size() != KFormats.size() || displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("Hexadecimal")) ||
+		display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display || display->Runtime.BehaviorKey != "redlogic.display-8")
+		return false;
+
+	const RedLogic::PortGroupDefinition& group = display->PortGroups.front();
+
+	if (group.Key != RedLogic::PortGroupKey("value") || group.DisplayName != "Value" || group.Direction != RedLogic::EPortDirection::Input || group.Lanes.size() != 8)
+		return false;
+
+	for (std::size_t bit = 0; bit < 8; ++bit)
+	{
+		const RedLogic::PortKey expectedKey("b" + std::to_string(bit));
+
+		if (display->Inputs[bit].Key != expectedKey || display->Inputs[bit].DisplayName != "B" + std::to_string(bit) ||
+			display->Inputs[bit].SignalKind != RedLogic::ESignalKind::Redstone || group.Lanes[bit] != expectedKey)
+			return false;
+	}
+
+	for (std::size_t formatIndex = 0; formatIndex < KFormats.size(); ++formatIndex)
+	{
+		if (displayFormat->Schema.EnumerationValues[formatIndex] != RedLogic::PropertyEnumValue(KFormats[formatIndex]))
 			return false;
 	}
 

@@ -9,14 +9,13 @@
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/EditorTheme.h"
-#include "RedLogicCore/BusValueFormatter.h"
+#include "RedLogicCore/MultiBitValueFormatter.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
@@ -242,51 +241,17 @@ namespace
 		return value.Get<RedLogic::PropertyEnumValue>().Value();
 	}
 
-	RedLogic::EPortGroupValueFormat MultiBitInputValueFormat(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition)
+	RedLogic::EPortGroupValueFormat ComponentMultiBitValueFormat(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition)
 	{
 		const RedLogic::PropertyValue* const value = FindPropertyValue(component, definition, "displayFormat");
 
 		if (value == nullptr || !value->Is<RedLogic::PropertyEnumValue>())
 			return RedLogic::EPortGroupValueFormat::Hexadecimal;
 
-		const std::string& format = value->Get<RedLogic::PropertyEnumValue>().Value();
+		const std::optional<RedLogic::EPortGroupValueFormat> format =
+			RedLogic::ParseMultiBitValueFormat(value->Get<RedLogic::PropertyEnumValue>().Value());
 
-		if (format == "binary")
-			return RedLogic::EPortGroupValueFormat::Binary;
-
-		if (format == "unsigned-decimal")
-			return RedLogic::EPortGroupValueFormat::UnsignedDecimal;
-
-		if (format == "signed-decimal")
-			return RedLogic::EPortGroupValueFormat::SignedDecimal;
-
-		return RedLogic::EPortGroupValueFormat::Hexadecimal;
-	}
-
-	bool ParseMultiBitInputValue(const std::string_view text, const std::size_t width, std::int64_t& value)
-	{
-		if (text.empty())
-			return false;
-
-		int base = 10;
-		std::string_view digits = text;
-
-		if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
-		{
-			base = 16;
-			digits.remove_prefix(2);
-		}
-
-		std::uint64_t parsed = 0;
-		const std::from_chars_result result = std::from_chars(digits.data(), digits.data() + digits.size(), parsed, base);
-		const std::uint64_t maximum = (std::uint64_t{ 1 } << width) - 1;
-
-		if (digits.empty() || result.ec != std::errc{} || result.ptr != digits.data() + digits.size() || parsed > maximum)
-			return false;
-
-		value = static_cast<std::int64_t>(parsed);
-
-		return true;
+		return format.value_or(RedLogic::EPortGroupValueFormat::Hexadecimal);
 	}
 
 	void RenderMultiBitInputControl(
@@ -306,12 +271,12 @@ namespace
 
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
-		const std::string formatted = exactValue.has_value() ? RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, format) : "--";
+		const std::string formatted = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, format) : "--";
 		const ImVec4 valueColor = RedLogic::EditorTheme::WithAlpha(colors.SignalHigh, 0.72f + (valueChangePulse * 0.28f));
 		ImGui::SetWindowFontScale(1.35f);
 		ImGui::TextColored(valueColor, "%s", formatted.c_str());
 		ImGui::SetWindowFontScale(1.0f);
-		const std::string binary = exactValue.has_value() ? RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Binary) : "--";
+		const std::string binary = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Binary) : "--";
 		ImGui::TextDisabled("%s", binary.c_str());
 
 		for (std::size_t displayedBit = 0; displayedBit < width; ++displayedBit)
@@ -335,10 +300,10 @@ namespace
 		}
 
 		if (!directValueEntryEditing && exactValue.has_value())
-			directValueEntry = RedLogic::FormatBusValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Hexadecimal);
+			directValueEntry = RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Hexadecimal);
 
-		std::int64_t parsedValue = 0;
-		bool entryValid = ParseMultiBitInputValue(directValueEntry, width, parsedValue);
+		std::uint64_t parsedValue = 0;
+		bool entryValid = RedLogic::ParseMultiBitValue(directValueEntry, width, parsedValue);
 		ImGui::SetNextItemWidth(metrics.NodeControlWidth * 0.56f);
 
 		if (!entryValid)
@@ -352,10 +317,10 @@ namespace
 
 		if (committed)
 		{
-			entryValid = ParseMultiBitInputValue(directValueEntry, width, parsedValue);
+			entryValid = RedLogic::ParseMultiBitValue(directValueEntry, width, parsedValue);
 
 			if (entryValid)
-				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(parsedValue)));
+				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(static_cast<std::int64_t>(parsedValue))));
 		}
 
 		ImGui::SameLine();
@@ -588,6 +553,58 @@ namespace
 				std::snprintf(decimalText, sizeof(decimalText), "DEC %d", *exactValue);
 
 			drawList->AddText(ImVec2(textX, middle + metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextSecondary), decimalText);
+		}
+	}
+
+	void RenderDisplay8Surface(const std::optional<int> exactValue, const RedLogic::EPortGroupValueFormat format)
+	{
+		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 2.45f);
+		ImGui::Dummy(size);
+
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 maximum = ImGui::GetItemRectMax();
+		const std::uint64_t value = static_cast<std::uint64_t>(exactValue.value_or(0));
+		const std::string primary = exactValue.has_value() ? RedLogic::FormatMultiBitValue(value, 8, format) : "--";
+		const RedLogic::EPortGroupValueFormat secondaryFormat =
+			format == RedLogic::EPortGroupValueFormat::Binary ? RedLogic::EPortGroupValueFormat::Hexadecimal : RedLogic::EPortGroupValueFormat::Binary;
+		const std::string secondary = exactValue.has_value() ? RedLogic::FormatMultiBitValue(value, 8, secondaryFormat) : "--";
+		const bool anyBitActive = exactValue.has_value() && value != 0;
+		const ImVec4 primaryColor = anyBitActive ? RedLogic::EditorTheme::SignalColor(15) : colors.TextPrimary;
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+
+		const float primaryFontSize = ImGui::GetFontSize() * (format == RedLogic::EPortGroupValueFormat::Binary ? 1.24f : 1.55f);
+		const ImVec2 primarySize = ImGui::GetFont()->CalcTextSizeA(primaryFontSize, size.x, 0.0f, primary.c_str());
+		const ImVec2 primaryPosition(minimum.x + ((size.x - primarySize.x) * 0.5f), minimum.y + metrics.ItemInnerSpacing.y);
+		drawList->AddText(ImGui::GetFont(), primaryFontSize, primaryPosition, RedLogic::EditorTheme::Color(primaryColor), primary.c_str());
+
+		const ImVec2 secondarySize = ImGui::CalcTextSize(secondary.c_str());
+		const ImVec2 secondaryPosition(minimum.x + ((size.x - secondarySize.x) * 0.5f), primaryPosition.y + primarySize.y + metrics.ItemInnerSpacing.y * 0.35f);
+		drawList->AddText(secondaryPosition, RedLogic::EditorTheme::Color(colors.TextSecondary), secondary.c_str());
+
+		const float gap = metrics.ItemInnerSpacing.x * 0.45f;
+		const float bitWidth = (size.x - (metrics.ItemInnerSpacing.x * 2.0f) - (gap * 7.0f)) / 8.0f;
+		const float bitTop = maximum.y - ImGui::GetTextLineHeight() - (metrics.ItemInnerSpacing.y * 1.3f);
+
+		for (std::size_t displayedBit = 0; displayedBit < 8; ++displayedBit)
+		{
+			const std::size_t bit = 7 - displayedBit;
+			const bool active = exactValue.has_value() && (value & (std::uint64_t{ 1 } << bit)) != 0;
+			const float left = minimum.x + metrics.ItemInnerSpacing.x + static_cast<float>(displayedBit) * (bitWidth + gap);
+			const ImVec2 bitMinimum(left, bitTop);
+			const ImVec2 bitMaximum(left + bitWidth, maximum.y - metrics.ItemInnerSpacing.y * 0.55f);
+			const ImVec4 fill = active ? RedLogic::EditorTheme::WithAlpha(colors.SignalHigh, 0.78f) : RedLogic::EditorTheme::WithAlpha(colors.SignalOff, 0.24f);
+			const ImVec4 border = active ? RedLogic::EditorTheme::SignalColor(15) : RedLogic::EditorTheme::WithAlpha(colors.SignalOff, 0.58f);
+			const char* const bitText = active ? "1" : "0";
+			const ImVec2 bitTextSize = ImGui::CalcTextSize(bitText);
+			drawList->AddRectFilled(bitMinimum, bitMaximum, RedLogic::EditorTheme::Color(fill), metrics.FrameRadius * 0.45f);
+			drawList->AddRect(bitMinimum, bitMaximum, RedLogic::EditorTheme::Color(border), metrics.FrameRadius * 0.45f);
+			drawList->AddText(
+				ImVec2(left + ((bitWidth - bitTextSize.x) * 0.5f), bitTop + ((bitMaximum.y - bitTop - bitTextSize.y) * 0.5f)),
+				RedLogic::EditorTheme::Color(active ? colors.TextPrimary : colors.TextDisabled), bitText);
 		}
 	}
 
@@ -1053,11 +1070,13 @@ namespace RedLogic
 		const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
 		const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
 		const bool isHexDisplay = definition.TypeId.Value() == "redlogic.hex-display-4";
+		const bool isDisplay8 = definition.TypeId.Value() == "redlogic.display-8";
 		const bool isInput3 = definition.TypeId.Value() == "redlogic.input-3";
 		const bool isInput8 = definition.TypeId.Value() == "redlogic.input-8";
 		const bool isMultiBitInput = isInput3 || isInput8;
 		const std::size_t multiBitInputWidth = isInput3 ? 3 : 8;
-		const std::optional<int> displayValue = (isHexDisplay || isMultiBitInput) && simulator != nullptr ? simulator->ComponentDisplayValue(runtimePath) : std::nullopt;
+		const bool isMultiBitValueComponent = isHexDisplay || isDisplay8 || isMultiBitInput;
+		const std::optional<int> displayValue = isMultiBitValueComponent && simulator != nullptr ? simulator->ComponentDisplayValue(runtimePath) : std::nullopt;
 		const bool poweredState = simulator != nullptr && simulator->ComponentPoweredState(runtimePath).value_or(signalStrength > 0);
 		const float targetLeverAngle = poweredState ? KLeverAngleRadians : -KLeverAngleRadians;
 		PresentationState& presentation = PresentationStates_[component.Id()];
@@ -1093,7 +1112,7 @@ namespace RedLogic
 			}
 		}
 
-		if (isHexDisplay || isMultiBitInput)
+		if (isMultiBitValueComponent)
 			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0f, 5.0f));
 
 		ImNodes::BeginNode(editorNodeId);
@@ -1103,7 +1122,7 @@ namespace RedLogic
 		ImGui::SameLine();
 		EditorDraw::TruncatedText(label, EditorTheme::Metrics().NodeTitleWidth);
 		ImGui::SameLine();
-		if (isHexDisplay || isMultiBitInput)
+		if (isMultiBitValueComponent)
 			RenderHexStateBadge(displayValue);
 		else
 			RenderStateBadge(signalStrength, liveSignal.has_value());
@@ -1116,7 +1135,7 @@ namespace RedLogic
 		{
 			return property.Key != "label";
 		});
-		const bool hasRuntimeControl = isHexDisplay || (simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isMultiBitInput));
+		const bool hasRuntimeControl = isHexDisplay || isDisplay8 || (simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isMultiBitInput));
 
 		if (hasPropertySummary || hasRuntimeControl || isModuleInstance)
 		{
@@ -1151,7 +1170,7 @@ namespace RedLogic
 				ImGui::PushID(editorNodeId);
 				RenderMultiBitInputControl(
 					*simulator, runtimePath, presentation.ValueChangePulse, presentation.DirectValueEntry, presentation.LastExactValue,
-					presentation.DirectValueEntryEditing, multiBitInputWidth, MultiBitInputValueFormat(component, definition));
+					presentation.DirectValueEntryEditing, multiBitInputWidth, ComponentMultiBitValueFormat(component, definition));
 				ImGui::PopID();
 			}
 			else if (isClock && simulator != nullptr)
@@ -1172,6 +1191,10 @@ namespace RedLogic
 				const PropertyValue* const showDecimalValue = FindPropertyValue(component, definition, "showDecimal");
 				const bool showDecimal = showDecimalValue != nullptr && showDecimalValue->Is<bool>() && showDecimalValue->Get<bool>();
 				RenderHexDisplaySurface(presentation.HexSegmentBrightness, displayValue, showDecimal);
+			}
+			else if (isDisplay8)
+			{
+				RenderDisplay8Surface(displayValue, ComponentMultiBitValueFormat(component, definition));
 			}
 			else if (isRepeater && simulator != nullptr)
 			{
@@ -1209,7 +1232,7 @@ namespace RedLogic
 
 		ImNodes::EndNode();
 
-		if (isHexDisplay || isMultiBitInput)
+		if (isMultiBitValueComponent)
 			ImNodes::PopStyleVar();
 
 		return interaction;

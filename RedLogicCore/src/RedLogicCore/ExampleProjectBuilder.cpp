@@ -924,7 +924,12 @@ namespace RedLogic
 			input8Properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("hexadecimal")));
 			input8Properties.try_emplace("label", PropertyValue("8-bit control"));
 			const NodeId input8 = assembly.AddNode(rootModuleId, "redlogic.input-8", "8-Bit Input", { 100.0F, 2155.0F }, std::move(input8Properties));
-			const NodeId sink8 = AddModuleInstance(assembly, rootModuleId, sinkModule, "8-bit collapsed sink", { 1100.0F, 2210.0F });
+			ComponentPropertyValues display8Properties;
+			display8Properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("SignedDecimal")));
+			display8Properties.try_emplace("label", PropertyValue("8-bit signed display"));
+			const NodeId display8 = assembly.AddNode(rootModuleId, "redlogic.display-8", "8-Bit Display", { 650.0F, 2135.0F }, std::move(display8Properties));
+			const NodeId sink8 = AddModuleInstance(assembly, rootModuleId, sinkModule, "8-bit collapsed sink", { 1200.0F, 2210.0F });
+			assembly.ConnectBus(rootModuleId, input8, "value", display8, "value");
 			assembly.ConnectBus(rootModuleId, input8, "value", sink8, "A");
 
 			return assembly.Finish();

@@ -350,9 +350,12 @@ namespace RedLogic
 			}
 		};
 
-		class HexDisplay4RuntimeBehavior final : public IComponentRuntimeBehavior
+		class MultiBitDisplayRuntimeBehavior final : public IComponentRuntimeBehavior
 		{
 		public:
+			explicit MultiBitDisplayRuntimeBehavior(const std::size_t width) noexcept
+				: Width_(width) {}
+
 			void Reset(ComponentRuntimeContext&) override
 			{
 				Value_ = 0;
@@ -362,10 +365,10 @@ namespace RedLogic
 			{
 				Value_ = 0;
 
-				for (std::size_t bit = 0; bit < 4; ++bit)
+				for (std::size_t bit = 0; bit < Width_; ++bit)
 				{
 					if (context.Input(bit).IsPowered())
-						Value_ |= 1 << bit;
+						Value_ |= 1U << bit;
 				}
 			}
 
@@ -375,6 +378,7 @@ namespace RedLogic
 			}
 
 		private:
+			std::size_t Width_ = 0;
 			int Value_ = 0;
 		};
 
@@ -577,10 +581,15 @@ namespace RedLogic
 		const bool hexDisplay4Registered =
 			compiler.RegisterBehavior("redlogic.hex-display-4", 1, [](const ComponentInstance&, const ComponentDefinition&)
 			{
-				return std::make_unique<HexDisplay4RuntimeBehavior>();
+				return std::make_unique<MultiBitDisplayRuntimeBehavior>(4);
+			});
+		const bool display8Registered =
+			compiler.RegisterBehavior("redlogic.display-8", 1, [](const ComponentInstance&, const ComponentDefinition&)
+			{
+				return std::make_unique<MultiBitDisplayRuntimeBehavior>(8);
 			});
 
 		return constantRegistered && leverRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered && junctionRegistered && lampRegistered &&
-			probeRegistered && hexDisplay4Registered;
+			probeRegistered && hexDisplay4Registered && display8Registered;
 	}
 }

@@ -25,6 +25,8 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <ImNodes.h>
+#include <SDL_clipboard.h>
+#include <SDL_stdinc.h>
 
 namespace
 {
@@ -127,6 +129,21 @@ namespace RedLogic
 		DuplicateSelectionRequested_ = true;
 	}
 
+	void NodeCanvas::RequestCopySelection() noexcept
+	{
+		CopySelectionRequested_ = true;
+	}
+
+	void NodeCanvas::RequestCutSelection() noexcept
+	{
+		CutSelectionRequested_ = true;
+	}
+
+	void NodeCanvas::RequestPaste() noexcept
+	{
+		PasteRequested_ = true;
+	}
+
 	void NodeCanvas::RequestCreationMenu() noexcept
 	{
 		CreationMenuRequested_ = true;
@@ -191,6 +208,8 @@ namespace RedLogic
 		PendingAnnotationCollapse_.reset();
 		PendingGroupCollapse_.reset();
 		PendingModuleCreation_.reset();
+		PendingPasteSelection_.reset();
+		PendingPasteSelectionDeferred_ = false;
 		PendingConnectionBundleContext_.reset();
 		PendingConnectionBundleLaneContext_.reset();
 		PendingSignalConnectionContext_.reset();
@@ -205,6 +224,9 @@ namespace RedLogic
 		CreateTextAnnotationRequested_ = false;
 		GroupSelectionRequested_ = false;
 		DuplicateSelectionRequested_ = false;
+		CopySelectionRequested_ = false;
+		CutSelectionRequested_ = false;
+		PasteRequested_ = false;
 		CreationMenuRequested_ = false;
 		OpenModuleCreationModal_ = false;
 		OpenOrganizationEditModal_ = false;
@@ -439,6 +461,18 @@ namespace RedLogic
 			DuplicateSelectionRequested_ = false;
 		}
 
+		if (CopySelectionRequested_)
+		{
+			CopySelection(document, commandHistory, editorIds);
+			CopySelectionRequested_ = false;
+		}
+
+		if (CutSelectionRequested_)
+		{
+			CutSelection(document, commandHistory, editorIds);
+			CutSelectionRequested_ = false;
+		}
+
 		const bool canvasKeyboardAvailable = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
 
 		if (canvasKeyboardAvailable && ImNodes::IsEditorHovered() && ImGui::IsKeyPressed(ImGuiKey_F))
@@ -473,6 +507,15 @@ namespace RedLogic
 
 		const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
 		const ImVec2 canvasMaximum = ImGui::GetItemRectMax();
+
+		if (PasteRequested_)
+		{
+			const ImVec2 panning = ImNodes::EditorContextGetPanning();
+			const NodePosition pasteOrigin = ImNodes::IsEditorHovered() ? ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum) :
+				NodePosition{ (size.x * 0.5F) - panning.x - (KGhostWidth * 0.5F), (size.y * 0.5F) - panning.y - (KGhostHeight * 0.5F) };
+			PasteSelection(document, pasteOrigin, componentRegistry, commandHistory);
+			PasteRequested_ = false;
+		}
 
 		NodeRenderer_.RenderModuleBorders(canvasMinimum, canvasMaximum, ModuleNodeIdsScratch_);
 
@@ -632,6 +675,54 @@ namespace RedLogic
 				ImNodes::SelectNode(editorIds.NodeIdFor(nodeId));
 
 			PendingSelectionNodes_.clear();
+		}
+
+		if (PendingPasteSelectionDeferred_)
+		{
+			PendingPasteSelectionDeferred_ = false;
+		}
+		else if (PendingPasteSelection_.has_value())
+		{
+			const bool pastedObjectsReady = std::ranges::all_of(PendingPasteSelection_->Nodes, [this](const NodeId nodeId)
+			{
+				return std::ranges::find(RenderedNodeIdsScratch_, nodeId) != RenderedNodeIdsScratch_.end();
+			});
+
+			if (pastedObjectsReady)
+			{
+				ImNodes::ClearNodeSelection();
+				ImNodes::ClearLinkSelection();
+
+				for (const NodeId nodeId : PendingPasteSelection_->Nodes)
+					ImNodes::SelectNode(editorIds.NodeIdFor(nodeId));
+
+				for (const AnnotationId annotationId : PendingPasteSelection_->Annotations)
+					ImNodes::SelectNode(editorIds.AnnotationIdFor(annotationId));
+
+				for (const GroupId groupId : PendingPasteSelection_->Groups)
+					ImNodes::SelectNode(editorIds.GroupIdFor(groupId));
+
+				std::set<ConnectionId> collapsedBundleMembers;
+
+				for (const ConnectionBundleId bundleId : PendingPasteSelection_->ConnectionBundles)
+				{
+					const ConnectionBundle* const bundle = document.FindConnectionBundle(bundleId);
+
+					if (bundle != nullptr && bundle->Collapsed)
+					{
+						collapsedBundleMembers.insert(bundle->Members.begin(), bundle->Members.end());
+						ImNodes::SelectLink(editorIds.ConnectionBundleIdFor(bundleId));
+					}
+				}
+
+				for (const ConnectionId connectionId : PendingPasteSelection_->Connections)
+				{
+					if (!collapsedBundleMembers.contains(connectionId))
+						ImNodes::SelectLink(editorIds.ConnectionIdFor(connectionId));
+				}
+
+				PendingPasteSelection_.reset();
+			}
 		}
 
 		if (PendingOrganizationSelection_.has_value())
@@ -882,6 +973,104 @@ namespace RedLogic
 		ConnectionFeedback_ = duplicated.Nodes.size() == 1 ? "Duplicated 1 component; simulation will reset" : "Duplicated " + std::to_string(duplicated.Nodes.size()) + " components; simulation will reset";
 		ConnectionFeedbackIsError_ = false;
 		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+	}
+
+	ClipboardSelection NodeCanvas::CaptureClipboardSelection(const EditorIdRegistry& editorIds)
+	{
+		ClipboardSelection selection;
+		SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+
+		if (!SelectedNodeIdsScratch_.empty())
+			ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+
+		for (const int editorNodeId : SelectedNodeIdsScratch_)
+		{
+			const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+			const std::optional<AnnotationId> annotationId = editorIds.FindAnnotationId(editorNodeId);
+			const std::optional<GroupId> groupId = editorIds.FindGroupId(editorNodeId);
+
+			if (nodeId.has_value())
+				selection.Nodes.push_back(*nodeId);
+
+			if (annotationId.has_value())
+				selection.Annotations.push_back(*annotationId);
+
+			if (groupId.has_value())
+				selection.Groups.push_back(*groupId);
+		}
+
+		return selection;
+	}
+
+	void NodeCanvas::CopySelection(const CircuitDocument& document, const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds)
+	{
+		const ClipboardSelection selection = CaptureClipboardSelection(editorIds);
+		const ClipboardSerializationResult serialized = commandHistory.CopySelection(document, ActiveModuleId_, selection);
+
+		if (!serialized.Succeeded())
+		{
+			ShowConnectionError(serialized.Explanation);
+
+			return;
+		}
+
+		if (SDL_SetClipboardText(serialized.Text->c_str()) != 0)
+		{
+			ShowConnectionError("Could not write the selection to the system clipboard");
+
+			return;
+		}
+
+		ShowConnectionSuccess("Selection copied");
+	}
+
+	void NodeCanvas::CutSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds)
+	{
+		const ClipboardSelection selection = CaptureClipboardSelection(editorIds);
+		const ClipboardSerializationResult result = commandHistory.CutSelection(document, ActiveModuleId_, selection, [](const std::string_view text)
+		{
+			return SDL_SetClipboardText(std::string(text).c_str()) == 0;
+		});
+
+		if (!result.Succeeded())
+		{
+			ShowConnectionError(result.Explanation);
+
+			return;
+		}
+
+		ImNodes::ClearNodeSelection();
+		ImNodes::ClearLinkSelection();
+		ShowConnectionSuccess("Selection cut");
+	}
+
+	void NodeCanvas::PasteSelection(
+		CircuitDocument& document, const NodePosition origin, const ComponentRegistry& componentRegistry,
+		EditorCommandHistory& commandHistory
+	)
+	{
+		char* const clipboardText = SDL_GetClipboardText();
+
+		if (clipboardText == nullptr)
+		{
+			ShowConnectionError("Could not read the system clipboard");
+
+			return;
+		}
+
+		const ClipboardPasteResult result = commandHistory.PasteSelection(document, ActiveModuleId_, clipboardText, origin, componentRegistry);
+		SDL_free(clipboardText);
+
+		if (!result.Succeeded())
+		{
+			ShowConnectionError(result.Explanation);
+
+			return;
+		}
+
+		PendingPasteSelection_ = result;
+		PendingPasteSelectionDeferred_ = true;
+		ShowConnectionSuccess("Selection pasted; simulation will reset");
 	}
 
 	void NodeCanvas::PrepareModuleCreation(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds)
@@ -1891,6 +2080,19 @@ namespace RedLogic
 		if (!ImGui::BeginPopup("CanvasCreationMenu"))
 			return;
 
+		const ClipboardSelection clipboardSelection = CaptureClipboardSelection(editorIds);
+		const bool hasClipboardSelection = !clipboardSelection.Nodes.empty() || !clipboardSelection.Annotations.empty() || !clipboardSelection.Groups.empty();
+
+		if (ImGui::MenuItem("Copy", "Ctrl+C", false, hasClipboardSelection))
+			CopySelection(document, commandHistory, editorIds);
+
+		if (ImGui::MenuItem("Cut", "Ctrl+X", false, hasClipboardSelection))
+			CutSelection(document, commandHistory, editorIds);
+
+		if (ImGui::MenuItem("Paste", "Ctrl+V", false, ContextMenuPosition_.has_value()) && ContextMenuPosition_.has_value())
+			PasteSelection(document, *ContextMenuPosition_, componentRegistry, commandHistory);
+
+		ImGui::Separator();
 		ImGui::TextDisabled("Create");
 		ImGui::Separator();
 

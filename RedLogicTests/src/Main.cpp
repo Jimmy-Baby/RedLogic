@@ -134,6 +134,18 @@ bool EditorCommandMoveAndRevisionTest();
 bool EditorCommandSaveBoundaryHistoryTest();
 bool EditorCommandDuplicateHistoryTest();
 bool EditorCommandOrganizationHistoryTest();
+bool SelectionClipboardNodeTest();
+bool SelectionClipboardInternalLinkTest();
+bool SelectionClipboardBusBundleTest();
+bool SelectionClipboardAnnotationTest();
+bool SelectionClipboardGroupTest();
+bool SelectionClipboardModuleInstanceTest();
+bool SelectionClipboardIdRemappingTest();
+bool SelectionClipboardRepeatedPasteTest();
+bool SelectionClipboardCutFailureSafetyTest();
+bool SelectionClipboardUndoRedoTest();
+bool SelectionClipboardUnknownPlaceholderTest();
+bool SelectionClipboardMissingModuleAtomicityTest();
 bool ModuleExtractionBoundaryTransformationTest();
 bool ModuleExtractionRejectionTest();
 bool ModuleExtractionCommandHistoryTest();
@@ -384,6 +396,18 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Editor undo and redo across a save boundary", EditorCommandSaveBoundaryHistoryTest },
 		TestHarness::TestCase{ "Editor command duplicate selection", EditorCommandDuplicateHistoryTest },
 		TestHarness::TestCase{ "Editor graph organization history", EditorCommandOrganizationHistoryTest },
+		TestHarness::TestCase{ "Selection clipboard components", SelectionClipboardNodeTest },
+		TestHarness::TestCase{ "Selection clipboard internal scalar links", SelectionClipboardInternalLinkTest },
+		TestHarness::TestCase{ "Selection clipboard bus bundles", SelectionClipboardBusBundleTest },
+		TestHarness::TestCase{ "Selection clipboard annotations", SelectionClipboardAnnotationTest },
+		TestHarness::TestCase{ "Selection clipboard groups", SelectionClipboardGroupTest },
+		TestHarness::TestCase{ "Selection clipboard module instances", SelectionClipboardModuleInstanceTest },
+		TestHarness::TestCase{ "Selection clipboard ID remapping", SelectionClipboardIdRemappingTest },
+		TestHarness::TestCase{ "Selection clipboard repeated paste", SelectionClipboardRepeatedPasteTest },
+		TestHarness::TestCase{ "Selection clipboard cut failure safety", SelectionClipboardCutFailureSafetyTest },
+		TestHarness::TestCase{ "Selection clipboard undo and redo", SelectionClipboardUndoRedoTest },
+		TestHarness::TestCase{ "Selection clipboard unknown component placeholders", SelectionClipboardUnknownPlaceholderTest },
+		TestHarness::TestCase{ "Selection clipboard missing module atomicity", SelectionClipboardMissingModuleAtomicityTest },
 		TestHarness::TestCase{ "Module extraction boundary transformation", ModuleExtractionBoundaryTransformationTest },
 		TestHarness::TestCase{ "Module extraction rejection", ModuleExtractionRejectionTest },
 		TestHarness::TestCase{ "Module extraction command history", ModuleExtractionCommandHistoryTest },

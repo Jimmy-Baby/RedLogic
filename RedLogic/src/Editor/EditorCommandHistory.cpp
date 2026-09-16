@@ -166,6 +166,70 @@ namespace RedLogic
 		return result;
 	}
 
+	ClipboardSerializationResult EditorCommandHistory::CopySelection(
+		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection
+	) const
+	{
+		return SelectionClipboard::Serialize(document, moduleId, selection);
+	}
+
+	ClipboardSerializationResult EditorCommandHistory::CutSelection(
+		CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
+		const std::function<bool(std::string_view)>& clipboardWriter
+	)
+	{
+		ClipboardSerializationResult result = SelectionClipboard::Serialize(document, moduleId, selection);
+
+		if (!result.Succeeded())
+			return result;
+
+		if (!clipboardWriter(*result.Text))
+		{
+			result.Text.reset();
+			result.Explanation = "Could not write the selection to the system clipboard";
+
+			return result;
+		}
+
+		CircuitDocument before = document;
+		bool changed = false;
+
+		for (const NodeId nodeId : selection.Nodes)
+			changed |= document.RemoveNode(moduleId, nodeId);
+
+		for (const AnnotationId annotationId : selection.Annotations)
+			changed |= document.RemoveAnnotation(annotationId);
+
+		for (const GroupId groupId : selection.Groups)
+			changed |= document.RemoveGroup(groupId);
+
+		if (!changed)
+		{
+			result.Text.reset();
+			result.Explanation = "Clipboard selection no longer exists";
+
+			return result;
+		}
+
+		Record("Cut selection", std::move(before), document);
+
+		return result;
+	}
+
+	ClipboardPasteResult EditorCommandHistory::PasteSelection(
+		CircuitDocument& document, const ModuleId moduleId, const std::string_view text, const NodePosition origin,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		ClipboardPasteResult result = SelectionClipboard::Paste(document, moduleId, text, origin, componentRegistry);
+
+		if (result.Succeeded())
+			Record("Paste selection", std::move(before), document);
+
+		return result;
+	}
+
 	bool EditorCommandHistory::DeleteItems(
 		CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
 		const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds,

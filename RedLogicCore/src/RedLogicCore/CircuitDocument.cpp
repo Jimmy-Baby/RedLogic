@@ -1620,7 +1620,8 @@ namespace RedLogic
 
 	std::optional<NodeId> CircuitDocument::CreateNode(
 		const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-		const NodePosition position, const std::optional<ModuleId> referencedModuleId, std::optional<ModuleBoundaryBinding> boundaryBinding
+		const NodePosition position, const std::optional<ModuleId> referencedModuleId, std::optional<ModuleBoundaryBinding> boundaryBinding,
+		std::optional<UnknownComponentPlaceholder> unknownPlaceholder
 	)
 	{
 		const auto moduleIterator = Modules_.find(moduleId);
@@ -1636,7 +1637,7 @@ namespace RedLogic
 			++NextNodeIdValue_;
 
 		const bool added = moduleIterator->second.Graph.AddNode(
-			ComponentInstance(nodeId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), referencedModuleId, std::nullopt, std::move(boundaryBinding)));
+			ComponentInstance(nodeId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), referencedModuleId, std::move(unknownPlaceholder), std::move(boundaryBinding)));
 
 		if (!added)
 			throw std::logic_error("Circuit document node allocator produced a duplicate ID");
@@ -1712,15 +1713,23 @@ namespace RedLogic
 			{
 				const ComponentDefinition* const sourceDefinition = componentRegistry.Find(sourceNode->TypeId());
 
-				if (sourceDefinition == nullptr)
+				if (sourceDefinition == nullptr && !sourceNode->IsUnknownPlaceholder())
 					return EConnectionValidationError::MissingSourceComponentDefinition;
 
-				const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
+				if (sourceDefinition == nullptr)
+				{
+					if (sourcePortKey.Value().empty())
+						return EConnectionValidationError::MissingSourcePort;
+				}
+				else
+				{
+					const PortDefinition* const sourcePort = FindPort(sourceDefinition->Outputs, sourcePortKey);
 
-				if (sourcePort == nullptr)
-					return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr ? EConnectionValidationError::MissingSourcePort : EConnectionValidationError::SourcePortIsNotOutput;
+					if (sourcePort == nullptr)
+						return FindPort(sourceDefinition->Inputs, sourcePortKey) == nullptr ? EConnectionValidationError::MissingSourcePort : EConnectionValidationError::SourcePortIsNotOutput;
 
-				sourceSignalKind = sourcePort->SignalKind;
+					sourceSignalKind = sourcePort->SignalKind;
+				}
 			}
 		}
 
@@ -1766,16 +1775,24 @@ namespace RedLogic
 			{
 				const ComponentDefinition* const destinationDefinition = componentRegistry.Find(destinationNode->TypeId());
 
-				if (destinationDefinition == nullptr)
+				if (destinationDefinition == nullptr && !destinationNode->IsUnknownPlaceholder())
 					return EConnectionValidationError::MissingDestinationComponentDefinition;
 
-				const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
+				if (destinationDefinition == nullptr)
+				{
+					if (destinationPortKey.Value().empty())
+						return EConnectionValidationError::MissingDestinationPort;
+				}
+				else
+				{
+					const PortDefinition* const destinationPort = FindPort(destinationDefinition->Inputs, destinationPortKey);
 
-				if (destinationPort == nullptr)
-					return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr ? EConnectionValidationError::MissingDestinationPort : EConnectionValidationError::DestinationPortIsNotInput;
+					if (destinationPort == nullptr)
+						return FindPort(destinationDefinition->Outputs, destinationPortKey) == nullptr ? EConnectionValidationError::MissingDestinationPort : EConnectionValidationError::DestinationPortIsNotInput;
 
-				destinationSignalKind = destinationPort->SignalKind;
-				destinationMultiplicity = destinationPort->Multiplicity;
+					destinationSignalKind = destinationPort->SignalKind;
+					destinationMultiplicity = destinationPort->Multiplicity;
+				}
 			}
 		}
 

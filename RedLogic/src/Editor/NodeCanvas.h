@@ -42,6 +42,9 @@ namespace RedLogic
 		void RequestCreateTextAnnotation() noexcept;
 		void RequestGroupSelection() noexcept;
 		void RequestDuplicateSelection() noexcept;
+		void RequestCopySelection() noexcept;
+		void RequestCutSelection() noexcept;
+		void RequestPaste() noexcept;
 		void RequestCreationMenu() noexcept;
 		void RequestFitAll() noexcept;
 		void RequestFitSelection() noexcept;
@@ -72,6 +75,13 @@ namespace RedLogic
 		) const;
 		void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
+		[[nodiscard]] ClipboardSelection CaptureClipboardSelection(const EditorIdRegistry& editorIds);
+		void CopySelection(const CircuitDocument& document, const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void CutSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void PasteSelection(
+			CircuitDocument& document, NodePosition origin, const ComponentRegistry& componentRegistry,
+			EditorCommandHistory& commandHistory
+		);
 		void PrepareModuleCreation(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds);
 		void RenderModuleCreationModal(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void HandleConnectionInteraction(
@@ -132,6 +142,7 @@ namespace RedLogic
 		std::optional<AnnotationId> PendingAnnotationCollapse_;
 		std::optional<GroupId> PendingGroupCollapse_;
 		std::optional<PendingModuleCreation> PendingModuleCreation_;
+		std::optional<ClipboardPasteResult> PendingPasteSelection_;
 		std::optional<ConnectionBundleId> PendingConnectionBundleContext_;
 		std::optional<ConnectionId> PendingConnectionBundleLaneContext_;
 		std::optional<ConnectionId> PendingSignalConnectionContext_;
@@ -163,11 +174,15 @@ namespace RedLogic
 		bool CreateTextAnnotationRequested_ = false;
 		bool GroupSelectionRequested_ = false;
 		bool DuplicateSelectionRequested_ = false;
+		bool CopySelectionRequested_ = false;
+		bool CutSelectionRequested_ = false;
+		bool PasteRequested_ = false;
 		bool CreationMenuRequested_ = false;
 		bool OpenModuleCreationModal_ = false;
 		bool OpenOrganizationEditModal_ = false;
 		bool FitAllRequested_ = false;
 		bool FitSelectionRequested_ = false;
 		bool CenterOnNodeRequested_ = false;
+		bool PendingPasteSelectionDeferred_ = false;
 	};
 }

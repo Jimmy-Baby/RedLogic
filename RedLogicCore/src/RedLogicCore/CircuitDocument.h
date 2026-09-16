@@ -522,7 +522,8 @@ namespace RedLogic
 		[[nodiscard]] std::optional<NodeId> CreateNode(
 			ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
 			NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt,
-			std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
+			std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt,
+			std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt
 		);
 		[[nodiscard]] EConnectionValidationError ValidateConnection(
 			ModuleId moduleId, NodeId sourceNodeId, const PortKey& sourcePortKey, NodeId destinationNodeId,

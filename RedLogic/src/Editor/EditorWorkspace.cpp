@@ -746,6 +746,18 @@ namespace RedLogic
 				Redo();
 
 			ImGui::Separator();
+
+			if (ImGui::MenuItem("Copy", "Ctrl+C", false, hasNodeSelection))
+				NodeCanvas_.RequestCopySelection();
+
+			if (ImGui::MenuItem("Cut", "Ctrl+X", false, hasNodeSelection))
+				NodeCanvas_.RequestCutSelection();
+
+			if (ImGui::MenuItem("Paste", "Ctrl+V"))
+				NodeCanvas_.RequestPaste();
+
+			ImGui::Separator();
+
 			if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, hasNodeSelection))
 				NodeCanvas_.RequestDuplicateSelection();
 
@@ -1073,6 +1085,7 @@ namespace RedLogic
 			std::pair{ "New / Open / Save", "Ctrl+N  Ctrl+O  Ctrl+S" },
 			std::pair{ "Save As", "Ctrl+Shift+S" },
 			std::pair{ "Undo / Redo", "Ctrl+Z  Ctrl+Y" },
+			std::pair{ "Copy / Cut / Paste", "Ctrl+C  Ctrl+X  Ctrl+V" },
 			std::pair{ "Duplicate selection", "Ctrl+D" },
 			std::pair{ "Delete selection", "Delete" },
 			std::pair{ "Fit selection / all", "F  Home" },
@@ -1378,6 +1391,27 @@ namespace RedLogic
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z))
 		{
 			Undo();
+
+			return;
+		}
+
+		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_C))
+		{
+			NodeCanvas_.RequestCopySelection();
+
+			return;
+		}
+
+		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X))
+		{
+			NodeCanvas_.RequestCutSelection();
+
+			return;
+		}
+
+		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V))
+		{
+			NodeCanvas_.RequestPaste();
 
 			return;
 		}

@@ -9,8 +9,10 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ModuleAuthoring.h"
+#include "RedLogicCore/SelectionClipboard.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -57,6 +59,15 @@ namespace RedLogic
 		);
 		[[nodiscard]] DuplicateComponentsResult DuplicateComponents(
 			CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, NodePosition offset,
+			const ComponentRegistry& componentRegistry
+		);
+		[[nodiscard]] ClipboardSerializationResult CopySelection(const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection) const;
+		[[nodiscard]] ClipboardSerializationResult CutSelection(
+			CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
+			const std::function<bool(std::string_view)>& clipboardWriter
+		);
+		[[nodiscard]] ClipboardPasteResult PasteSelection(
+			CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin,
 			const ComponentRegistry& componentRegistry
 		);
 		[[nodiscard]] bool DeleteItems(

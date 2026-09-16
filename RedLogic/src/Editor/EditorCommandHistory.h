@@ -61,10 +61,13 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, NodePosition offset,
 			const ComponentRegistry& componentRegistry
 		);
-		[[nodiscard]] ClipboardSerializationResult CopySelection(const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection) const;
+		[[nodiscard]] ClipboardSerializationResult CopySelection(
+			const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
+			const ComponentRegistry& componentRegistry
+		) const;
 		[[nodiscard]] ClipboardSerializationResult CutSelection(
 			CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
-			const std::function<bool(std::string_view)>& clipboardWriter
+			const ComponentRegistry& componentRegistry, const std::function<bool(std::string_view)>& clipboardWriter
 		);
 		[[nodiscard]] ClipboardPasteResult PasteSelection(
 			CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin,

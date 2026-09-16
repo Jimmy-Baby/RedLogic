@@ -463,13 +463,13 @@ namespace RedLogic
 
 		if (CopySelectionRequested_)
 		{
-			CopySelection(document, commandHistory, editorIds);
+			CopySelection(document, componentRegistry, commandHistory, editorIds);
 			CopySelectionRequested_ = false;
 		}
 
 		if (CutSelectionRequested_)
 		{
-			CutSelection(document, commandHistory, editorIds);
+			CutSelection(document, componentRegistry, commandHistory, editorIds);
 			CutSelectionRequested_ = false;
 		}
 
@@ -1002,10 +1002,13 @@ namespace RedLogic
 		return selection;
 	}
 
-	void NodeCanvas::CopySelection(const CircuitDocument& document, const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds)
+	void NodeCanvas::CopySelection(
+		const CircuitDocument& document, const ComponentRegistry& componentRegistry,
+		const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+	)
 	{
 		const ClipboardSelection selection = CaptureClipboardSelection(editorIds);
-		const ClipboardSerializationResult serialized = commandHistory.CopySelection(document, ActiveModuleId_, selection);
+		const ClipboardSerializationResult serialized = commandHistory.CopySelection(document, ActiveModuleId_, selection, componentRegistry);
 
 		if (!serialized.Succeeded())
 		{
@@ -1024,10 +1027,13 @@ namespace RedLogic
 		ShowConnectionSuccess("Selection copied");
 	}
 
-	void NodeCanvas::CutSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds)
+	void NodeCanvas::CutSelection(
+		CircuitDocument& document, const ComponentRegistry& componentRegistry,
+		EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+	)
 	{
 		const ClipboardSelection selection = CaptureClipboardSelection(editorIds);
-		const ClipboardSerializationResult result = commandHistory.CutSelection(document, ActiveModuleId_, selection, [](const std::string_view text)
+		const ClipboardSerializationResult result = commandHistory.CutSelection(document, ActiveModuleId_, selection, componentRegistry, [](const std::string_view text)
 		{
 			return SDL_SetClipboardText(std::string(text).c_str()) == 0;
 		});
@@ -2084,10 +2090,10 @@ namespace RedLogic
 		const bool hasClipboardSelection = !clipboardSelection.Nodes.empty() || !clipboardSelection.Annotations.empty() || !clipboardSelection.Groups.empty();
 
 		if (ImGui::MenuItem("Copy", "Ctrl+C", false, hasClipboardSelection))
-			CopySelection(document, commandHistory, editorIds);
+			CopySelection(document, componentRegistry, commandHistory, editorIds);
 
 		if (ImGui::MenuItem("Cut", "Ctrl+X", false, hasClipboardSelection))
-			CutSelection(document, commandHistory, editorIds);
+			CutSelection(document, componentRegistry, commandHistory, editorIds);
 
 		if (ImGui::MenuItem("Paste", "Ctrl+V", false, ContextMenuPosition_.has_value()) && ContextMenuPosition_.has_value())
 			PasteSelection(document, *ContextMenuPosition_, componentRegistry, commandHistory);

@@ -167,18 +167,19 @@ namespace RedLogic
 	}
 
 	ClipboardSerializationResult EditorCommandHistory::CopySelection(
-		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection
+		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
+		const ComponentRegistry& componentRegistry
 	) const
 	{
-		return SelectionClipboard::Serialize(document, moduleId, selection);
+		return SelectionClipboard::Serialize(document, moduleId, selection, componentRegistry);
 	}
 
 	ClipboardSerializationResult EditorCommandHistory::CutSelection(
 		CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
-		const std::function<bool(std::string_view)>& clipboardWriter
+		const ComponentRegistry& componentRegistry, const std::function<bool(std::string_view)>& clipboardWriter
 	)
 	{
-		ClipboardSerializationResult result = SelectionClipboard::Serialize(document, moduleId, selection);
+		ClipboardSerializationResult result = SelectionClipboard::Serialize(document, moduleId, selection, componentRegistry);
 
 		if (!result.Succeeded())
 			return result;

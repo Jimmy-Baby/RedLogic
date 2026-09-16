@@ -19,7 +19,7 @@ namespace RedLogic
 	class ComponentRegistry;
 
 	inline constexpr std::string_view KRedLogicClipboardFormatIdentifier = "redlogic.selection";
-	inline constexpr std::uint32_t KCurrentRedLogicClipboardFormatVersion = 1;
+	inline constexpr std::uint32_t KCurrentRedLogicClipboardFormatVersion = 2;
 
 	struct ClipboardSelection final
 	{
@@ -41,6 +41,7 @@ namespace RedLogic
 
 	struct ClipboardPasteResult final
 	{
+		std::vector<ModuleId> Modules;
 		std::vector<NodeId> Nodes;
 		std::vector<ConnectionId> Connections;
 		std::vector<ConnectionBundleId> ConnectionBundles;
@@ -57,7 +58,10 @@ namespace RedLogic
 	class SelectionClipboard final
 	{
 	public:
-		[[nodiscard]] static ClipboardSerializationResult Serialize(const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection);
+		[[nodiscard]] static ClipboardSerializationResult Serialize(
+			const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
+			const ComponentRegistry& componentRegistry
+		);
 		[[nodiscard]] static ClipboardPasteResult Paste(
 			CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin,
 			const ComponentRegistry& componentRegistry

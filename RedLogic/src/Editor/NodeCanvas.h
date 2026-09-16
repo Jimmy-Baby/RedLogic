@@ -76,8 +76,14 @@ namespace RedLogic
 		void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		[[nodiscard]] ClipboardSelection CaptureClipboardSelection(const EditorIdRegistry& editorIds);
-		void CopySelection(const CircuitDocument& document, const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
-		void CutSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void CopySelection(
+			const CircuitDocument& document, const ComponentRegistry& componentRegistry,
+			const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+		);
+		void CutSelection(
+			CircuitDocument& document, const ComponentRegistry& componentRegistry,
+			EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
+		);
 		void PasteSelection(
 			CircuitDocument& document, NodePosition origin, const ComponentRegistry& componentRegistry,
 			EditorCommandHistory& commandHistory

@@ -145,7 +145,15 @@ bool SelectionClipboardRepeatedPasteTest();
 bool SelectionClipboardCutFailureSafetyTest();
 bool SelectionClipboardUndoRedoTest();
 bool SelectionClipboardUnknownPlaceholderTest();
-bool SelectionClipboardMissingModuleAtomicityTest();
+bool SelectionClipboardOneDependencyTransferTest();
+bool SelectionClipboardNestedDependencyTransferTest();
+bool SelectionClipboardSharedDependencyTransferTest();
+bool SelectionClipboardSameNameConflictTest();
+bool SelectionClipboardIdenticalDependencyReuseTest();
+bool SelectionClipboardDependencyUnknownComponentTest();
+bool SelectionClipboardRecursiveDependencyRejectionTest();
+bool SelectionClipboardDependencyUndoRedoTest();
+bool SelectionClipboardDependencySaveReopenTest();
 bool ModuleExtractionBoundaryTransformationTest();
 bool ModuleExtractionRejectionTest();
 bool ModuleExtractionCommandHistoryTest();
@@ -407,7 +415,15 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Selection clipboard cut failure safety", SelectionClipboardCutFailureSafetyTest },
 		TestHarness::TestCase{ "Selection clipboard undo and redo", SelectionClipboardUndoRedoTest },
 		TestHarness::TestCase{ "Selection clipboard unknown component placeholders", SelectionClipboardUnknownPlaceholderTest },
-		TestHarness::TestCase{ "Selection clipboard missing module atomicity", SelectionClipboardMissingModuleAtomicityTest },
+		TestHarness::TestCase{ "Selection clipboard one module dependency", SelectionClipboardOneDependencyTransferTest },
+		TestHarness::TestCase{ "Selection clipboard nested dependency closure", SelectionClipboardNestedDependencyTransferTest },
+		TestHarness::TestCase{ "Selection clipboard shared dependency", SelectionClipboardSharedDependencyTransferTest },
+		TestHarness::TestCase{ "Selection clipboard same-name conflict", SelectionClipboardSameNameConflictTest },
+		TestHarness::TestCase{ "Selection clipboard identical dependency reuse", SelectionClipboardIdenticalDependencyReuseTest },
+		TestHarness::TestCase{ "Selection clipboard dependency unknown component", SelectionClipboardDependencyUnknownComponentTest },
+		TestHarness::TestCase{ "Selection clipboard recursive dependency rejection", SelectionClipboardRecursiveDependencyRejectionTest },
+		TestHarness::TestCase{ "Selection clipboard dependency undo and redo", SelectionClipboardDependencyUndoRedoTest },
+		TestHarness::TestCase{ "Selection clipboard dependency save and reopen", SelectionClipboardDependencySaveReopenTest },
 		TestHarness::TestCase{ "Module extraction boundary transformation", ModuleExtractionBoundaryTransformationTest },
 		TestHarness::TestCase{ "Module extraction rejection", ModuleExtractionRejectionTest },
 		TestHarness::TestCase{ "Module extraction command history", ModuleExtractionCommandHistoryTest },

@@ -6,6 +6,7 @@
 
 #include "RedLogicCore/SelectionClipboard.h"
 
+#include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <glaze/glaze.hpp>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <ranges>
 #include <set>
 #include <type_traits>
 #include <utility>
@@ -101,6 +103,7 @@ namespace RedLogic::SelectionClipboardDetail
 	struct PayloadDto final
 	{
 		FormatDto format;
+		std::optional<std::string> moduleLibrary;
 		std::vector<NodeDto> nodes;
 		std::vector<ConnectionDto> connections;
 		std::vector<ConnectionBundleDto> connectionBundles;
@@ -185,11 +188,555 @@ namespace RedLogic::SelectionClipboardDetail
 
 		return result;
 	}
+
+	bool VisitModuleDependencies(
+		const CircuitDocument& document, const ModuleId moduleId, std::map<ModuleId, int>& states,
+		std::vector<ModuleId>& order, std::string& explanation
+	)
+	{
+		const int state = states[moduleId];
+
+		if (state == 2)
+			return true;
+
+		if (state == 1)
+		{
+			explanation = "Clipboard module dependencies contain a recursive cycle";
+
+			return false;
+		}
+
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+		{
+			explanation = "Clipboard references a module that is not present in the source project";
+
+			return false;
+		}
+
+		states[moduleId] = 1;
+
+		for (const auto& [nodeId, node] : module->Graph.Nodes())
+		{
+			static_cast<void>(nodeId);
+
+			if (node.ReferencedModuleId().has_value() && !VisitModuleDependencies(document, *node.ReferencedModuleId(), states, order, explanation))
+				return false;
+		}
+
+		states[moduleId] = 2;
+		order.push_back(moduleId);
+
+		return true;
+	}
+
+	std::optional<std::vector<ModuleId>> DependencyOrder(
+		const CircuitDocument& document, const std::set<ModuleId>& roots, std::string& explanation
+	)
+	{
+		std::map<ModuleId, int> states;
+		std::vector<ModuleId> order;
+
+		for (const ModuleId root : roots)
+		{
+			if (!VisitModuleDependencies(document, root, states, order, explanation))
+				return std::nullopt;
+		}
+
+		return order;
+	}
+
+	void CopyModuleEditorMetadata(const CircuitDocument& source, const std::set<ModuleId>& moduleIds, CircuitDocument& destination)
+	{
+		for (const auto& [moduleId, positions] : source.EditorMetadata().NodePositions())
+		{
+			if (!moduleIds.contains(moduleId))
+				continue;
+
+			for (const auto& [nodeId, position] : positions)
+				destination.EditorMetadata().SetNodePosition(moduleId, nodeId, position);
+		}
+
+		for (const auto& [annotationId, annotation] : source.EditorMetadata().Annotations())
+		{
+			if (moduleIds.contains(annotation.Module))
+				static_cast<void>(destination.EditorMetadata().AddAnnotation(annotationId, annotation));
+		}
+
+		for (const auto& [groupId, group] : source.EditorMetadata().Groups())
+		{
+			if (moduleIds.contains(group.Module))
+				static_cast<void>(destination.EditorMetadata().AddGroup(groupId, group));
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : source.EditorMetadata().PortGroupExpansions())
+		{
+			if (moduleIds.contains(expansion.Module))
+				static_cast<void>(destination.EditorMetadata().SetPortGroupExpanded(expansion.Module, expansion.Node, expansion.Group, true));
+		}
+
+		for (const auto& [bundleId, bundle] : source.EditorMetadata().ConnectionBundles())
+		{
+			static_cast<void>(bundleId);
+
+			if (moduleIds.contains(bundle.Module))
+				static_cast<void>(destination.EditorMetadata().AddConnectionBundle(bundle));
+		}
+	}
+
+	std::optional<std::string> SerializeModuleLibrary(
+		const CircuitDocument& document, const std::vector<ModuleId>& order,
+		const ComponentRegistry& componentRegistry, std::string& explanation
+	)
+	{
+		if (order.empty())
+			return std::nullopt;
+
+		const std::set<ModuleId> moduleIds(order.begin(), order.end());
+		CircuitDocument library("Clipboard module library", document.Format(), order.front());
+
+		for (const auto& [moduleId, module] : document.Modules())
+		{
+			if (moduleIds.contains(moduleId) && !library.AddModule(moduleId, module))
+			{
+				explanation = "Could not construct the clipboard module library";
+
+				return std::nullopt;
+			}
+		}
+
+		CopyModuleEditorMetadata(document, moduleIds, library);
+
+		const DocumentJsonSaveResult serialized = SerializeRedLogicDocument(library, componentRegistry);
+
+		if (!serialized.Succeeded())
+		{
+			explanation = serialized.Errors.empty() ? "Clipboard module dependencies are invalid" : serialized.Errors.front().ToString();
+
+			return std::nullopt;
+		}
+
+		return serialized.Json;
+	}
+
+	template <typename Table, typename Predicate>
+	auto FilteredValues(const Table& table, Predicate predicate)
+	{
+		using Value = typename Table::value_type::second_type;
+		std::vector<const Value*> values;
+
+		for (const auto& [id, value] : table)
+		{
+			static_cast<void>(id);
+
+			if (predicate(value))
+				values.push_back(&value);
+		}
+
+		return values;
+	}
+
+	bool HasSameModuleContents(
+		const CircuitDocument& sourceDocument, const ModuleId sourceId, const CircuitDocument& destinationDocument,
+		const ModuleId destinationId, const std::map<ModuleId, ModuleId>& moduleIds
+	)
+	{
+		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
+		const ModuleDefinition* const destination = destinationDocument.FindModule(destinationId);
+
+		if (source == nullptr || destination == nullptr || source->Name != destination->Name || source->Description != destination->Description ||
+			source->Interface != destination->Interface || source->Graph.Nodes().size() != destination->Graph.Nodes().size() ||
+			source->Graph.Connections().size() != destination->Graph.Connections().size())
+			return false;
+
+		std::map<NodeId, NodeId> nodeIds;
+		auto sourceNode = source->Graph.Nodes().begin();
+		auto destinationNode = destination->Graph.Nodes().begin();
+
+		for (; sourceNode != source->Graph.Nodes().end(); ++sourceNode, ++destinationNode)
+		{
+			const ComponentInstance& left = sourceNode->second;
+			const ComponentInstance& right = destinationNode->second;
+			std::optional<ModuleId> referencedModule;
+
+			if (left.ReferencedModuleId().has_value())
+			{
+				const auto mapped = moduleIds.find(*left.ReferencedModuleId());
+
+				if (mapped == moduleIds.end())
+					return false;
+
+				referencedModule = mapped->second;
+			}
+
+			if (left.TypeId() != right.TypeId() || left.DisplayLabel() != right.DisplayLabel() || left.PropertyValues() != right.PropertyValues() ||
+				referencedModule != right.ReferencedModuleId() || left.UnknownPlaceholder() != right.UnknownPlaceholder() || left.BoundaryBinding() != right.BoundaryBinding())
+				return false;
+
+			nodeIds.emplace(sourceNode->first, destinationNode->first);
+
+			const NodePosition* const leftPosition = sourceDocument.EditorMetadata().FindNodePosition(sourceId, sourceNode->first);
+			const NodePosition* const rightPosition = destinationDocument.EditorMetadata().FindNodePosition(destinationId, destinationNode->first);
+
+			if ((leftPosition == nullptr) != (rightPosition == nullptr) || (leftPosition != nullptr && *leftPosition != *rightPosition))
+				return false;
+		}
+
+		std::map<ConnectionId, ConnectionId> connectionIds;
+		auto sourceConnection = source->Graph.Connections().begin();
+		auto destinationConnection = destination->Graph.Connections().begin();
+
+		for (; sourceConnection != source->Graph.Connections().end(); ++sourceConnection, ++destinationConnection)
+		{
+			const Connection& left = sourceConnection->second;
+			const Connection& right = destinationConnection->second;
+
+			if (nodeIds.at(left.SourceNodeId()) != right.SourceNodeId() || left.SourcePortKey() != right.SourcePortKey() ||
+				nodeIds.at(left.DestinationNodeId()) != right.DestinationNodeId() || left.DestinationPortKey() != right.DestinationPortKey() ||
+				left.Attenuation() != right.Attenuation())
+				return false;
+
+			connectionIds.emplace(sourceConnection->first, destinationConnection->first);
+		}
+
+		const auto sourceAnnotations = FilteredValues(sourceDocument.EditorMetadata().Annotations(), [sourceId](const EditorAnnotation& annotation)
+		{
+			return annotation.Module == sourceId;
+		});
+		const auto destinationAnnotations = FilteredValues(destinationDocument.EditorMetadata().Annotations(), [destinationId](const EditorAnnotation& annotation)
+		{
+			return annotation.Module == destinationId;
+		});
+
+		if (sourceAnnotations.size() != destinationAnnotations.size())
+			return false;
+
+		for (std::size_t index = 0; index < sourceAnnotations.size(); ++index)
+		{
+			const EditorAnnotation& left = *sourceAnnotations[index];
+			const EditorAnnotation& right = *destinationAnnotations[index];
+
+			if (left.Text != right.Text || left.Description != right.Description || left.Bounds != right.Bounds || left.DescriptionCollapsed != right.DescriptionCollapsed)
+				return false;
+		}
+
+		const auto sourceGroups = FilteredValues(sourceDocument.EditorMetadata().Groups(), [sourceId](const EditorGroupMetadata& group)
+		{
+			return group.Module == sourceId;
+		});
+		const auto destinationGroups = FilteredValues(destinationDocument.EditorMetadata().Groups(), [destinationId](const EditorGroupMetadata& group)
+		{
+			return group.Module == destinationId;
+		});
+
+		if (sourceGroups.size() != destinationGroups.size())
+			return false;
+
+		for (std::size_t index = 0; index < sourceGroups.size(); ++index)
+		{
+			const EditorGroupMetadata& left = *sourceGroups[index];
+			const EditorGroupMetadata& right = *destinationGroups[index];
+			std::vector<NodeId> mappedNodes;
+
+			for (const NodeId nodeId : left.Nodes)
+				mappedNodes.push_back(nodeIds.at(nodeId));
+
+			if (left.Label != right.Label || left.Description != right.Description || left.Bounds != right.Bounds || mappedNodes != right.Nodes ||
+				left.DescriptionCollapsed != right.DescriptionCollapsed)
+				return false;
+		}
+
+		const auto sourceBundles = FilteredValues(sourceDocument.EditorMetadata().ConnectionBundles(), [sourceId](const ConnectionBundle& bundle)
+		{
+			return bundle.Module == sourceId;
+		});
+		const auto destinationBundles = FilteredValues(destinationDocument.EditorMetadata().ConnectionBundles(), [destinationId](const ConnectionBundle& bundle)
+		{
+			return bundle.Module == destinationId;
+		});
+
+		if (sourceBundles.size() != destinationBundles.size())
+			return false;
+
+		for (std::size_t index = 0; index < sourceBundles.size(); ++index)
+		{
+			const ConnectionBundle& left = *sourceBundles[index];
+			const ConnectionBundle& right = *destinationBundles[index];
+			std::vector<ConnectionId> mappedMembers;
+
+			for (const ConnectionId connectionId : left.Members)
+				mappedMembers.push_back(connectionIds.at(connectionId));
+
+			if (nodeIds.at(left.SourceNode) != right.SourceNode || left.SourcePortGroup != right.SourcePortGroup ||
+				nodeIds.at(left.DestinationNode) != right.DestinationNode || left.DestinationPortGroup != right.DestinationPortGroup ||
+				mappedMembers != right.Members || left.DisplayLabel != right.DisplayLabel || left.Collapsed != right.Collapsed)
+				return false;
+		}
+
+		std::set<std::pair<NodeId, PortGroupKey>> sourceExpansions;
+		std::set<std::pair<NodeId, PortGroupKey>> destinationExpansions;
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : sourceDocument.EditorMetadata().PortGroupExpansions())
+		{
+			if (expansion.Module == sourceId)
+				sourceExpansions.emplace(nodeIds.at(expansion.Node), expansion.Group);
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : destinationDocument.EditorMetadata().PortGroupExpansions())
+		{
+			if (expansion.Module == destinationId)
+				destinationExpansions.emplace(expansion.Node, expansion.Group);
+		}
+
+		return sourceExpansions == destinationExpansions;
+	}
+
+	bool ModuleDependsOn(const CircuitDocument& document, const ModuleId moduleId, const ModuleId dependency, std::set<ModuleId>& visited)
+	{
+		if (moduleId == dependency)
+			return true;
+
+		if (!visited.insert(moduleId).second)
+			return false;
+
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return false;
+
+		for (const auto& [nodeId, node] : module->Graph.Nodes())
+		{
+			static_cast<void>(nodeId);
+
+			if (node.ReferencedModuleId().has_value() && ModuleDependsOn(document, *node.ReferencedModuleId(), dependency, visited))
+				return true;
+		}
+
+		return false;
+	}
+
+	std::optional<ModuleId> NextModuleId(const CircuitDocument& document)
+	{
+		std::uint64_t candidate = 1;
+
+		for (const auto& [moduleId, module] : document.Modules())
+		{
+			static_cast<void>(module);
+
+			if (moduleId.Value() < candidate)
+				continue;
+
+			if (moduleId.Value() > candidate)
+				break;
+
+			if (candidate == std::numeric_limits<std::uint64_t>::max())
+				return std::nullopt;
+
+			++candidate;
+		}
+
+		return ModuleId(candidate);
+	}
+
+	std::string UniqueModuleName(const CircuitDocument& document, std::string baseName)
+	{
+		std::set<std::string, std::less<>> names;
+
+		for (const auto& [moduleId, module] : document.Modules())
+		{
+			static_cast<void>(moduleId);
+			names.insert(module.Name);
+		}
+
+		if (baseName.empty())
+			baseName = "Module";
+
+		std::string candidate = baseName;
+		std::size_t suffix = 2;
+
+		while (names.contains(candidate))
+			candidate = baseName + " " + std::to_string(suffix++);
+
+		return candidate;
+	}
+
+	bool ImportModule(
+		const CircuitDocument& sourceDocument, const ModuleId sourceId, CircuitDocument& destinationDocument,
+		const ModuleId destinationId, const std::string& name, const std::map<ModuleId, ModuleId>& moduleIds,
+		const ComponentRegistry& componentRegistry, std::string& explanation
+	)
+	{
+		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
+
+		if (source == nullptr)
+		{
+			explanation = "Clipboard module library is incomplete";
+
+			return false;
+		}
+
+		ModuleDefinition imported;
+		imported.Name = name;
+		imported.Description = source->Description;
+		imported.Interface = source->Interface;
+
+		if (!destinationDocument.AddModule(destinationId, std::move(imported)))
+		{
+			explanation = "Could not allocate an ID for an imported module";
+
+			return false;
+		}
+
+		std::map<NodeId, NodeId> nodeIds;
+
+		for (const auto& [nodeId, node] : source->Graph.Nodes())
+		{
+			std::optional<ModuleId> referencedModule;
+
+			if (node.ReferencedModuleId().has_value())
+			{
+				const auto mapped = moduleIds.find(*node.ReferencedModuleId());
+
+				if (mapped == moduleIds.end())
+				{
+					explanation = "Clipboard module import order is invalid";
+
+					return false;
+				}
+
+				referencedModule = mapped->second;
+			}
+
+			const NodePosition* const sourcePosition = sourceDocument.EditorMetadata().FindNodePosition(sourceId, nodeId);
+			const std::optional<NodeId> created = destinationDocument.CreateNode(
+				destinationId, node.TypeId(), node.DisplayLabel(), node.PropertyValues(), sourcePosition == nullptr ? NodePosition() : *sourcePosition,
+				referencedModule, node.BoundaryBinding(), node.UnknownPlaceholder());
+
+			if (!created.has_value())
+			{
+				explanation = "Could not allocate an ID for an imported module component";
+
+				return false;
+			}
+
+			if (sourcePosition == nullptr)
+				static_cast<void>(destinationDocument.EditorMetadata().RemoveNodePosition(destinationId, *created));
+
+			nodeIds.emplace(nodeId, *created);
+		}
+
+		std::map<ConnectionId, ConnectionId> connectionIds;
+
+		for (const auto& [connectionId, connection] : source->Graph.Connections())
+		{
+			const ConnectionCreationResult created = destinationDocument.CreateConnection(
+				destinationId, nodeIds.at(connection.SourceNodeId()), connection.SourcePortKey(), nodeIds.at(connection.DestinationNodeId()),
+				connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
+
+			if (!created.Succeeded())
+			{
+				explanation = "An imported module connection is invalid";
+
+				return false;
+			}
+
+			connectionIds.emplace(connectionId, *created.Id);
+		}
+
+		for (const auto& [bundleId, bundle] : sourceDocument.EditorMetadata().ConnectionBundles())
+		{
+			static_cast<void>(bundleId);
+
+			if (bundle.Module != sourceId)
+				continue;
+
+			std::vector<ConnectionId> members;
+
+			for (const ConnectionId connectionId : bundle.Members)
+				members.push_back(connectionIds.at(connectionId));
+
+			const ConnectionBundleCreationResult created = destinationDocument.CreateConnectionBundle(
+				destinationId, nodeIds.at(bundle.SourceNode), bundle.SourcePortGroup, nodeIds.at(bundle.DestinationNode), bundle.DestinationPortGroup,
+				std::move(members), bundle.DisplayLabel, bundle.Collapsed, componentRegistry);
+
+			if (!created.Succeeded())
+			{
+				explanation = "An imported module connection bundle is invalid";
+
+				return false;
+			}
+		}
+
+		for (const auto& [annotationId, annotation] : sourceDocument.EditorMetadata().Annotations())
+		{
+			static_cast<void>(annotationId);
+
+			if (annotation.Module != sourceId)
+				continue;
+
+			const std::optional<AnnotationId> created = destinationDocument.CreateAnnotation(
+				destinationId, annotation.Text, annotation.Description, annotation.Bounds);
+
+			if (!created.has_value())
+			{
+				explanation = "Could not allocate an ID for an imported module annotation";
+
+				return false;
+			}
+
+			EditorAnnotation changed = *destinationDocument.EditorMetadata().FindAnnotation(*created);
+			changed.DescriptionCollapsed = annotation.DescriptionCollapsed;
+			static_cast<void>(destinationDocument.UpdateAnnotation(*created, std::move(changed)));
+		}
+
+		for (const auto& [groupId, group] : sourceDocument.EditorMetadata().Groups())
+		{
+			static_cast<void>(groupId);
+
+			if (group.Module != sourceId)
+				continue;
+
+			std::vector<NodeId> members;
+
+			for (const NodeId nodeId : group.Nodes)
+				members.push_back(nodeIds.at(nodeId));
+
+			const std::optional<GroupId> created = destinationDocument.CreateGroup(
+				destinationId, group.Label, group.Description, group.Bounds, std::move(members));
+
+			if (!created.has_value())
+			{
+				explanation = "Could not allocate an ID for an imported module group";
+
+				return false;
+			}
+
+			EditorGroupMetadata changed = *destinationDocument.EditorMetadata().FindGroup(*created);
+			changed.DescriptionCollapsed = group.DescriptionCollapsed;
+			static_cast<void>(destinationDocument.UpdateGroup(*created, std::move(changed)));
+		}
+
+		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : sourceDocument.EditorMetadata().PortGroupExpansions())
+		{
+			if (expansion.Module == sourceId && !destinationDocument.SetPortGroupExpanded(destinationId, nodeIds.at(expansion.Node), expansion.Group, true))
+			{
+				explanation = "An imported module port-group layout is invalid";
+
+				return false;
+			}
+		}
+
+		return true;
+	}
 }
 
 namespace RedLogic
 {
-	ClipboardSerializationResult SelectionClipboard::Serialize(const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection)
+	ClipboardSerializationResult SelectionClipboard::Serialize(
+		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
+		const ComponentRegistry& componentRegistry
+	)
 	{
 		using namespace SelectionClipboardDetail;
 
@@ -263,6 +810,7 @@ namespace RedLogic
 
 		PayloadDto payload;
 		payload.format = { std::string(KRedLogicClipboardFormatIdentifier), KCurrentRedLogicClipboardFormatVersion };
+		std::set<ModuleId> dependencyRoots;
 
 		for (const NodeId nodeId : selectedNodes)
 		{
@@ -288,7 +836,32 @@ namespace RedLogic
 			for (const auto& [key, value] : node.PropertyValues())
 				dto.properties.push_back(ToDto(key, value));
 
+			if (node.ReferencedModuleId().has_value())
+				dependencyRoots.insert(*node.ReferencedModuleId());
+
 			payload.nodes.push_back(std::move(dto));
+		}
+
+		if (!dependencyRoots.empty())
+		{
+			std::string explanation;
+			const std::optional<std::vector<ModuleId>> dependencyOrder = DependencyOrder(document, dependencyRoots, explanation);
+
+			if (!dependencyOrder.has_value())
+			{
+				result.Explanation = std::move(explanation);
+
+				return result;
+			}
+
+			payload.moduleLibrary = SerializeModuleLibrary(document, *dependencyOrder, componentRegistry, explanation);
+
+			if (!payload.moduleLibrary.has_value())
+			{
+				result.Explanation = std::move(explanation);
+
+				return result;
+			}
 		}
 
 		std::set<ConnectionId> includedConnections;
@@ -401,6 +974,86 @@ namespace RedLogic
 
 		CircuitDocument changed = document;
 		ClipboardPasteResult result;
+		std::map<ModuleId, ModuleId> moduleIds;
+		std::set<ModuleId> dependencyRoots;
+
+		for (const NodeDto& dto : payload.nodes)
+		{
+			if (dto.referencedModuleId.has_value())
+			{
+				if (*dto.referencedModuleId == 0)
+					return Failure("Clipboard references an invalid module ID");
+
+				dependencyRoots.emplace(*dto.referencedModuleId);
+			}
+		}
+
+		if (dependencyRoots.empty() != !payload.moduleLibrary.has_value())
+			return Failure("Clipboard module dependency library is incomplete");
+
+		if (payload.moduleLibrary.has_value())
+		{
+			DocumentLoadResult loaded = DeserializeRedLogicDocument(*payload.moduleLibrary, componentRegistry);
+
+			if (!loaded.Succeeded())
+				return Failure(loaded.Errors.empty() ? "Clipboard module dependency library is invalid" : loaded.Errors.front().ToString());
+
+			std::string explanation;
+			const std::optional<std::vector<ModuleId>> importOrder = DependencyOrder(*loaded.Document, dependencyRoots, explanation);
+
+			if (!importOrder.has_value())
+				return Failure(std::move(explanation));
+
+			const std::set<ModuleId> included(importOrder->begin(), importOrder->end());
+
+			if (included.size() != loaded.Document->Modules().size())
+				return Failure("Clipboard module dependency library contains modules outside the required closure");
+
+			for (const ModuleId sourceId : *importOrder)
+			{
+				std::optional<ModuleId> reused;
+
+				for (const auto& [candidateId, candidate] : changed.Modules())
+				{
+					static_cast<void>(candidate);
+					std::set<ModuleId> visited;
+
+					if (!ModuleDependsOn(changed, candidateId, moduleId, visited) &&
+						HasSameModuleContents(*loaded.Document, sourceId, changed, candidateId, moduleIds))
+					{
+						reused = candidateId;
+
+						break;
+					}
+				}
+
+				if (reused.has_value())
+				{
+					moduleIds.emplace(sourceId, *reused);
+
+					continue;
+				}
+
+				const std::optional<ModuleId> importedId = NextModuleId(changed);
+				const ModuleDefinition* const source = loaded.Document->FindModule(sourceId);
+
+				if (!importedId.has_value() || source == nullptr)
+					return Failure("Could not allocate an ID for an imported module");
+
+				const bool nameCollision = std::ranges::any_of(changed.Modules(), [source](const auto& entry)
+				{
+					return entry.second.Name == source->Name;
+				});
+				const std::string importedName = nameCollision ? UniqueModuleName(changed, source->Name) : source->Name;
+
+				if (!ImportModule(*loaded.Document, sourceId, changed, *importedId, importedName, moduleIds, componentRegistry, explanation))
+					return Failure(std::move(explanation));
+
+				moduleIds.emplace(sourceId, *importedId);
+				result.Modules.push_back(*importedId);
+			}
+		}
+
 		std::map<std::uint64_t, NodeId> nodeIds;
 		std::map<std::uint64_t, ConnectionId> connectionIds;
 		std::set<std::uint64_t> annotationIds;
@@ -421,10 +1074,17 @@ namespace RedLogic
 					return Failure("Clipboard contains an invalid or duplicate component property");
 			}
 
-			const std::optional<ModuleId> referencedModuleId = dto.referencedModuleId.has_value() ? std::optional(ModuleId(*dto.referencedModuleId)) : std::nullopt;
+			std::optional<ModuleId> referencedModuleId;
 
-			if (referencedModuleId.has_value() && (referencedModuleId->Value() == 0 || changed.FindModule(*referencedModuleId) == nullptr))
-				return Failure("Clipboard references a module that is not present in this project");
+			if (dto.referencedModuleId.has_value())
+			{
+				const auto mapped = moduleIds.find(ModuleId(*dto.referencedModuleId));
+
+				if (mapped == moduleIds.end())
+					return Failure("Clipboard references a module that is not present in its dependency library");
+
+				referencedModuleId = mapped->second;
+			}
 
 			std::optional<ModuleBoundaryBinding> boundaryBinding;
 
@@ -547,6 +1207,12 @@ namespace RedLogic
 			static_cast<void>(changed.UpdateGroup(*groupId, std::move(group)));
 			result.Groups.push_back(*groupId);
 		}
+
+		std::string explanation;
+		const std::set<ModuleId> pastedRoot{ moduleId };
+
+		if (!DependencyOrder(changed, pastedRoot, explanation).has_value())
+			return Failure(std::move(explanation));
 
 		document = std::move(changed);
 

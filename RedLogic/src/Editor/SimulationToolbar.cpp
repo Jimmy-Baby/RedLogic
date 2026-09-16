@@ -63,6 +63,12 @@ namespace RedLogic
 		if (stepRequested)
 			Step(simulator);
 
+		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
+		const bool settleRequested = EditorDraw::IconButton("##SettleSimulation", EEditorIcon::Settle, "Run until stable", false, canStep);
+
+		if (settleRequested)
+			Settle(simulator);
+
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 1.7F);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextUnformatted("Speed");
@@ -183,6 +189,36 @@ namespace RedLogic
 
 		if (!result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+	}
+
+	void SimulationToolbar::Settle(Simulator* const simulator)
+	{
+		if (simulator == nullptr)
+			return;
+
+		const QuiescenceResult result = Playback_.Settle(*simulator, { KMaximumSettleTicks, KMaximumSettleWork });
+		++PresentationRevision_;
+
+		switch (result.StopReason)
+		{
+			case EQuiescenceStopReason::Quiescent:
+				StatusMessage_ = "Settled at tick " + std::to_string(result.Simulation.Tick.Value()) + " after " + std::to_string(result.TicksAdvanced) + " ticks and " +
+					std::to_string(result.WorkPerformed) + " work units";
+				break;
+			case EQuiescenceStopReason::TickLimitReached:
+				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": tick limit reached; recurring activity may remain";
+				break;
+			case EQuiescenceStopReason::WorkLimitReached:
+				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": work limit reached; activity remains";
+				break;
+			case EQuiescenceStopReason::BreakpointTriggered:
+				StatusMessage_.clear();
+				break;
+			case EQuiescenceStopReason::SimulationFailed:
+			default:
+				StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+				break;
+		}
 	}
 
 	void SimulationToolbar::Reset(Simulator* const simulator)

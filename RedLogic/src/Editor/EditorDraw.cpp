@@ -63,6 +63,13 @@ namespace
 		drawList.AddLine(geometry.Point(0.29f, -0.34f), geometry.Point(0.29f, 0.34f), color, stroke);
 	}
 
+	void DrawSettle(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
+	{
+		drawList.AddTriangleFilled(geometry.Point(-0.39f, -0.28f), geometry.Point(-0.03f, 0.0f), geometry.Point(-0.39f, 0.28f), color);
+		drawList.AddTriangleFilled(geometry.Point(-0.04f, -0.28f), geometry.Point(0.32f, 0.0f), geometry.Point(-0.04f, 0.28f), color);
+		drawList.AddLine(geometry.Point(0.39f, -0.31f), geometry.Point(0.39f, 0.31f), color, stroke);
+	}
+
 	void DrawReset(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const float stroke)
 	{
 		drawList.PathArcTo(geometry.Center, geometry.Size * 0.30f, -2.55f, 2.00f, 20);
@@ -272,6 +279,9 @@ namespace RedLogic
 				break;
 			case EEditorIcon::Step:
 				DrawStep(drawList, geometry, color, stroke);
+				break;
+			case EEditorIcon::Settle:
+				DrawSettle(drawList, geometry, color, stroke);
 				break;
 			case EEditorIcon::Reset:
 				DrawReset(drawList, geometry, color, stroke);

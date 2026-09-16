@@ -46,6 +46,7 @@ namespace RedLogic
 		void Pause() noexcept;
 		[[nodiscard]] SimulationResult Reset(Simulator& simulator);
 		[[nodiscard]] SimulationResult Step(Simulator& simulator);
+		[[nodiscard]] QuiescenceResult Settle(Simulator& simulator, QuiescenceLimits limits);
 		[[nodiscard]] SimulationFrameAdvance AdvanceFrame(Simulator& simulator, double elapsedSeconds);
 		void OnSimulatorReplaced() noexcept;
 

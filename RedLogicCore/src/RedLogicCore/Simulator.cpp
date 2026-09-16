@@ -180,22 +180,16 @@ namespace RedLogic
 		if (Status_ != ESimulationStatus::Stable)
 			return Result(Status_);
 
-		if (CurrentTick_.Value() == std::numeric_limits<SimulationTick::ValueType>::max())
+		if (HasImmediateWork())
 		{
-			SimulationDiagnostic diagnostic;
-			diagnostic.Code = ESimulationDiagnosticCode::TickOverflow;
-			diagnostic.Summary = "Simulation tick overflow";
-			diagnostic.Explanation = "The simulation reached the largest representable tick and stopped before time wrapped.";
-			diagnostic.Tick = CurrentTick_;
-			diagnostic.AffectedModules.push_back(Circuit_.Module_);
-			ReportFailure(ESimulationStatus::TickOverflow, std::move(diagnostic));
+			const SimulationResult settlement = SettleCurrentTick();
 
-			return Result(Status_);
+			if (!settlement.Succeeded() || TriggeredBreakpoint_.has_value())
+				return settlement;
 		}
 
-		CurrentTick_ = SimulationTick(CurrentTick_.Value() + 1);
-		Status_ = ESimulationStatus::Stable;
-		BeginSettlingAttempt();
+		if (!BeginNextTick())
+			return Result(Status_);
 
 		return SettleCurrentTick();
 	}
@@ -213,6 +207,99 @@ namespace RedLogic
 		}
 
 		return result;
+	}
+
+	QuiescenceResult Simulator::AdvanceUntilQuiescent(const QuiescenceLimits limits)
+	{
+		QuiescenceResult result;
+		result.Simulation = Result(Status_);
+
+		if (Status_ != ESimulationStatus::Stable)
+		{
+			result.StopReason = EQuiescenceStopReason::SimulationFailed;
+
+			return result;
+		}
+
+		if (TriggeredBreakpoint_.has_value())
+		{
+			result.StopReason = EQuiescenceStopReason::BreakpointTriggered;
+
+			return result;
+		}
+
+		for (;;)
+		{
+			if (HasImmediateWork())
+			{
+				if (result.WorkPerformed >= limits.MaximumWork)
+				{
+					result.StopReason = EQuiescenceStopReason::WorkLimitReached;
+
+					return result;
+				}
+
+				const std::size_t previousWork = WorkPerformed_;
+				const std::size_t previousPropagationWork = PropagationWorkPerformed_;
+				bool workLimitReached = false;
+				result.Simulation = SettleCurrentTick(limits.MaximumWork - result.WorkPerformed, workLimitReached);
+				result.WorkPerformed += WorkPerformed_ - previousWork;
+				result.PropagationWorkPerformed += PropagationWorkPerformed_ - previousPropagationWork;
+
+				if (!result.Simulation.Succeeded())
+				{
+					result.StopReason = EQuiescenceStopReason::SimulationFailed;
+
+					return result;
+				}
+
+				if (TriggeredBreakpoint_.has_value())
+				{
+					result.StopReason = EQuiescenceStopReason::BreakpointTriggered;
+
+					return result;
+				}
+
+				if (workLimitReached)
+				{
+					result.StopReason = EQuiescenceStopReason::WorkLimitReached;
+
+					return result;
+				}
+			}
+
+			if (EventQueue_.Empty())
+			{
+				result.StopReason = EQuiescenceStopReason::Quiescent;
+
+				return result;
+			}
+
+			if (result.WorkPerformed >= limits.MaximumWork)
+			{
+				result.StopReason = EQuiescenceStopReason::WorkLimitReached;
+
+				return result;
+			}
+
+			if (result.TicksAdvanced >= limits.MaximumTicks)
+			{
+				result.StopReason = EQuiescenceStopReason::TickLimitReached;
+
+				return result;
+			}
+
+			if (!BeginNextTick())
+			{
+				result.Simulation = Result(Status_);
+				result.StopReason = EQuiescenceStopReason::SimulationFailed;
+
+				return result;
+			}
+
+			++result.TicksAdvanced;
+			result.Simulation = Result(Status_);
+		}
 	}
 
 	SimulationTick Simulator::CurrentTick() const noexcept
@@ -1123,10 +1210,27 @@ namespace RedLogic
 
 	SimulationResult Simulator::SettleCurrentTick()
 	{
+		bool workLimitReached = false;
+
+		return SettleCurrentTick(std::numeric_limits<std::size_t>::max(), workLimitReached);
+	}
+
+	SimulationResult Simulator::SettleCurrentTick(const std::size_t maximumAdditionalWork, bool& workLimitReached)
+	{
+		const std::size_t startingWork = WorkPerformed_;
+		workLimitReached = false;
+
 		while (Status_ == ESimulationStatus::Stable)
 		{
 			if (!DirtyComponents_.empty())
 			{
+				if (WorkPerformed_ < MaximumWorkPerTick_ && WorkPerformed_ - startingWork >= maximumAdditionalWork)
+				{
+					workLimitReached = true;
+
+					break;
+				}
+
 				if (!ConsumeWork())
 					break;
 
@@ -1145,6 +1249,13 @@ namespace RedLogic
 
 			if (nextEvent == nullptr || nextEvent->ScheduledTick != CurrentTick_)
 				break;
+
+			if (WorkPerformed_ < MaximumWorkPerTick_ && WorkPerformed_ - startingWork >= maximumAdditionalWork)
+			{
+				workLimitReached = true;
+
+				break;
+			}
 
 			if (!ConsumeWork())
 				break;
@@ -1176,10 +1287,42 @@ namespace RedLogic
 			}
 		}
 
-		if (Status_ == ESimulationStatus::Stable)
+		if (Status_ == ESimulationStatus::Stable && !workLimitReached && !HasImmediateWork())
 			EvaluateBreakpoints();
 
 		return Result(Status_);
+	}
+
+	bool Simulator::BeginNextTick()
+	{
+		if (CurrentTick_.Value() == std::numeric_limits<SimulationTick::ValueType>::max())
+		{
+			SimulationDiagnostic diagnostic;
+			diagnostic.Code = ESimulationDiagnosticCode::TickOverflow;
+			diagnostic.Summary = "Simulation tick overflow";
+			diagnostic.Explanation = "The simulation reached the largest representable tick and stopped before time wrapped.";
+			diagnostic.Tick = CurrentTick_;
+			diagnostic.AffectedModules.push_back(Circuit_.Module_);
+			ReportFailure(ESimulationStatus::TickOverflow, std::move(diagnostic));
+
+			return false;
+		}
+
+		CurrentTick_ = SimulationTick(CurrentTick_.Value() + 1);
+		Status_ = ESimulationStatus::Stable;
+		BeginSettlingAttempt();
+
+		return true;
+	}
+
+	bool Simulator::HasImmediateWork() const noexcept
+	{
+		if (!DirtyComponents_.empty())
+			return true;
+
+		const SimulationEvent* const nextEvent = EventQueue_.Peek();
+
+		return nextEvent != nullptr && nextEvent->ScheduledTick == CurrentTick_;
 	}
 
 	void Simulator::EvaluateBreakpoints()

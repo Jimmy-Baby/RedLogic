@@ -522,6 +522,39 @@ bool BreakpointRunAndSingleStepTest()
 	return runStoppedExactly && stepStoppedExactly && resumedStep.Succeeded() && simulator->CurrentTick() == SimulationTick(2);
 }
 
+bool BreakpointRunUntilStableInterruptionTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document = MakeConnectedDocument();
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Settle breakpoint");
+	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
+	std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+	if (!breakpointId.has_value() || simulator == nullptr)
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+
+	if (!simulator->Reset().Succeeded())
+		return false;
+
+	const std::optional<EventGeneration> generation = simulator->BeginEventGeneration(RuntimePath{ { NodeId(1) } }, 0);
+
+	if (!generation.has_value() || !simulator->ScheduleEvent(RuntimePath{ { NodeId(1) } }, SimulationTick(3), 0, *generation, SignalStrength(1)).Succeeded())
+		return false;
+
+	SimulationPlayback playback;
+	playback.Pause();
+	const QuiescenceResult settled = playback.Settle(*simulator, { 10, 100 });
+	const std::span<const SignalChangeRecord> history = simulator->SignalWatchHistory(*watchId);
+
+	return settled.StopReason == EQuiescenceStopReason::BreakpointTriggered && settled.Simulation.Succeeded() && settled.TicksAdvanced == 3 &&
+		simulator->CurrentTick() == SimulationTick(3) && playback.RunState() == ESimulationRunState::Paused && simulator->TriggeredBreakpoint().has_value() &&
+		simulator->TriggeredBreakpoint()->Id == *breakpointId && !history.empty() && history.back().Tick == SimulationTick(3) && history.back().Value == SignalStrength(7);
+}
+
 bool BreakpointPersistenceRoundTripTest()
 {
 	using namespace RedLogic;

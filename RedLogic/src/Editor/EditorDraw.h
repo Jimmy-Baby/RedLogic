@@ -21,6 +21,7 @@ namespace RedLogic
 		Play,
 		Pause,
 		Step,
+		Settle,
 		Reset,
 		Lever,
 		Button,

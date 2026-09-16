@@ -59,6 +59,30 @@ namespace RedLogic
 		[[nodiscard]] bool Succeeded() const noexcept;
 	};
 
+	enum class EQuiescenceStopReason
+	{
+		Quiescent,
+		TickLimitReached,
+		WorkLimitReached,
+		SimulationFailed,
+		BreakpointTriggered
+	};
+
+	struct QuiescenceLimits final
+	{
+		std::uint64_t MaximumTicks = 0;
+		std::size_t MaximumWork = 0;
+	};
+
+	struct QuiescenceResult final
+	{
+		EQuiescenceStopReason StopReason = EQuiescenceStopReason::Quiescent;
+		SimulationResult Simulation;
+		std::uint64_t TicksAdvanced = 0;
+		std::size_t WorkPerformed = 0;
+		std::size_t PropagationWorkPerformed = 0;
+	};
+
 	struct SignalChangeRecord final
 	{
 		SimulationTick Tick;
@@ -101,6 +125,7 @@ namespace RedLogic
 		[[nodiscard]] SimulationResult Reset();
 		[[nodiscard]] SimulationResult AdvanceOneTick();
 		[[nodiscard]] SimulationResult AdvanceTicks(std::uint64_t tickCount);
+		[[nodiscard]] QuiescenceResult AdvanceUntilQuiescent(QuiescenceLimits limits);
 		[[nodiscard]] SimulationTick CurrentTick() const noexcept;
 		[[nodiscard]] ESimulationStatus Status() const noexcept;
 		[[nodiscard]] std::size_t MaximumWorkPerTick() const noexcept;
@@ -173,6 +198,9 @@ namespace RedLogic
 		void ScheduleEventAfter(RuntimeComponentIndex component, std::uint64_t delayTicks, std::uint32_t channel, EventGeneration generation, SignalStrength payload);
 
 		[[nodiscard]] SimulationResult SettleCurrentTick();
+		[[nodiscard]] SimulationResult SettleCurrentTick(std::size_t maximumAdditionalWork, bool& workLimitReached);
+		[[nodiscard]] bool BeginNextTick();
+		[[nodiscard]] bool HasImmediateWork() const noexcept;
 		[[nodiscard]] bool ConsumeWork() noexcept;
 		[[nodiscard]] bool QueueEvent(SimulationEvent event, RuntimeComponentIndex reportingComponent);
 		void BeginSettlingAttempt();

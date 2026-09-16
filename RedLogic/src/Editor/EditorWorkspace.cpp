@@ -826,6 +826,9 @@ namespace RedLogic
 			if (ImGui::MenuItem("Step", "F10", false, simulationAvailable && !SimulationToolbar_.IsRunning()))
 				SimulationToolbar_.Step(Simulator_.get());
 
+			if (ImGui::MenuItem("Settle", nullptr, false, simulationAvailable && !SimulationToolbar_.IsRunning()))
+				SimulationToolbar_.Settle(Simulator_.get());
+
 			if (ImGui::MenuItem("Reset", "F12", false, simulationAvailable))
 				SimulationToolbar_.Reset(Simulator_.get());
 

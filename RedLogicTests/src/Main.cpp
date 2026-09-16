@@ -189,6 +189,7 @@ bool BreakpointEveryConditionTest();
 bool BreakpointNestedPathAndInvalidTargetTest();
 bool BreakpointImmediatePausedActionTest();
 bool BreakpointRunAndSingleStepTest();
+bool BreakpointRunUntilStableInterruptionTest();
 bool BreakpointPersistenceRoundTripTest();
 bool BreakpointEnableDisableManagementTest();
 bool SimulationBuiltInConstantSourceTest();
@@ -215,6 +216,14 @@ bool SimulationMissingUserActionPayloadTest();
 bool SimulationInvalidUserActionBitIndexTest();
 bool SimulationUnsupportedTypedUserActionTest();
 bool SimulationNestedRuntimePathUserActionTest();
+bool SimulationRunUntilStableImmediateCircuitTest();
+bool SimulationRunUntilStableDelayedTorchTest();
+bool SimulationRunUntilStableRepeaterChainTest();
+bool SimulationRunUntilStableAlreadyStableTest();
+bool SimulationRunUntilStableRecurringClockTest();
+bool SimulationRunUntilStableWorkLimitTest();
+bool SimulationRunUntilStableTickLimitTest();
+bool SimulationRunUntilStableFailureTest();
 bool SimulationBuiltInClockPeriodTest();
 bool SimulationBuiltInClockInitialPhaseTest();
 bool SimulationBuiltInClockResetTest();
@@ -423,6 +432,14 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Invalid user-action bit index", SimulationInvalidUserActionBitIndexTest },
 		TestHarness::TestCase{ "Unsupported typed user action", SimulationUnsupportedTypedUserActionTest },
 		TestHarness::TestCase{ "Nested runtime-path user action", SimulationNestedRuntimePathUserActionTest },
+		TestHarness::TestCase{ "Run until stable immediate combinational circuit", SimulationRunUntilStableImmediateCircuitTest },
+		TestHarness::TestCase{ "Run until stable delayed torch circuit", SimulationRunUntilStableDelayedTorchTest },
+		TestHarness::TestCase{ "Run until stable repeater chain", SimulationRunUntilStableRepeaterChainTest },
+		TestHarness::TestCase{ "Run until stable already-stable circuit", SimulationRunUntilStableAlreadyStableTest },
+		TestHarness::TestCase{ "Run until stable recurring clock tick limit", SimulationRunUntilStableRecurringClockTest },
+		TestHarness::TestCase{ "Run until stable work limit", SimulationRunUntilStableWorkLimitTest },
+		TestHarness::TestCase{ "Run until stable tick limit", SimulationRunUntilStableTickLimitTest },
+		TestHarness::TestCase{ "Run until stable simulation failure", SimulationRunUntilStableFailureTest },
 		TestHarness::TestCase{ "Built-in clock period", SimulationBuiltInClockPeriodTest },
 		TestHarness::TestCase{ "Built-in clock initial phase", SimulationBuiltInClockInitialPhaseTest },
 		TestHarness::TestCase{ "Built-in clock reset", SimulationBuiltInClockResetTest },
@@ -470,6 +487,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Breakpoint nested paths and invalid targets", BreakpointNestedPathAndInvalidTargetTest },
 		TestHarness::TestCase{ "Breakpoint immediate paused action", BreakpointImmediatePausedActionTest },
 		TestHarness::TestCase{ "Breakpoint run and single-step modes", BreakpointRunAndSingleStepTest },
+		TestHarness::TestCase{ "Breakpoint run-until-stable interruption", BreakpointRunUntilStableInterruptionTest },
 		TestHarness::TestCase{ "Breakpoint persistence round trip", BreakpointPersistenceRoundTripTest },
 		TestHarness::TestCase{ "Breakpoint enable, disable, clear, delete, undo, and redo", BreakpointEnableDisableManagementTest }
 	};

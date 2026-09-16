@@ -52,6 +52,13 @@ namespace RedLogic
 		return result;
 	}
 
+	QuiescenceResult SimulationPlayback::Settle(Simulator& simulator, const QuiescenceLimits limits)
+	{
+		Pause();
+
+		return simulator.AdvanceUntilQuiescent(limits);
+	}
+
 	SimulationFrameAdvance SimulationPlayback::AdvanceFrame(Simulator& simulator, const double elapsedSeconds)
 	{
 		SimulationFrameAdvance advance;

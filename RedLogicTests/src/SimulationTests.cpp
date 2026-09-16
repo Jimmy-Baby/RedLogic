@@ -128,6 +128,31 @@ namespace
 		RedLogic::EventGeneration Generation_ = 0;
 	};
 
+	class DelayedEventStormBehavior final : public RedLogic::IComponentRuntimeBehavior
+	{
+	public:
+		[[nodiscard]] std::uint32_t EventChannelCount() const noexcept override
+		{
+			return 1;
+		}
+
+		void Reset(RedLogic::ComponentRuntimeContext& context) override
+		{
+			Generation_ = context.BeginEventGeneration(0);
+			context.ScheduleEventAfter(1, 0, Generation_, RedLogic::SignalStrength(0));
+		}
+
+		void Evaluate(RedLogic::ComponentRuntimeContext&) override {}
+
+		void HandleEvent(RedLogic::ComponentRuntimeContext& context, const RedLogic::SimulationEvent&) override
+		{
+			context.ScheduleEventAfter(0, 0, Generation_, RedLogic::SignalStrength(0));
+		}
+
+	private:
+		RedLogic::EventGeneration Generation_ = 0;
+	};
+
 	class QueueFloodBehavior final : public RedLogic::IComponentRuntimeBehavior
 	{
 	public:
@@ -249,6 +274,7 @@ namespace
 			Ready &= Registry.Register(MakeDefinition("test.event-output", false, true));
 			Ready &= Registry.Register(MakeDefinition("test.inverter", true, true));
 			Ready &= Registry.Register(MakeDefinition("test.same-tick-storm", false, false));
+			Ready &= Registry.Register(MakeDefinition("test.delayed-storm", false, false));
 			Ready &= Registry.Register(MakeDefinition("test.queue-flood", false, false));
 			Ready &= Registry.Register(std::move(numericDefinition));
 		}
@@ -289,6 +315,11 @@ namespace
 			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
 			                                   {
 				                                   return std::make_unique<SameTickEventStormBehavior>();
+			                                   });
+			Ready &= compiler.RegisterBehavior("test.delayed-storm", 1,
+			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			                                   {
+				                                   return std::make_unique<DelayedEventStormBehavior>();
 			                                   });
 			Ready &= compiler.RegisterBehavior("test.queue-flood", 1,
 			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
@@ -1380,6 +1411,180 @@ bool SimulationPlaybackTimingTest()
 	const RedLogic::SimulationFrameAdvance maximum = playback.AdvanceFrame(*simulator, 0.0);
 
 	return maximum.TicksAdvanced == RedLogic::SimulationPlayback::KMaximumCatchUpTicksPerFrame && simulator->CurrentTick().Value() == 18;
+}
+
+bool SimulationRunUntilStableImmediateCircuitTest()
+{
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Immediate settle";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+	fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.relay"));
+	fixture.Ready &= module.Graph.AddNode(MakeNode(3, "test.relay"));
+	fixture.Ready &= Connect(module, 1, 1, 2);
+	fixture.Ready &= Connect(module, 2, 2, 3);
+
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::QuiescenceResult settled = simulator->AdvanceUntilQuiescent({ 8, 64 });
+
+	return settled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && settled.Simulation.Succeeded() && settled.TicksAdvanced == 0 &&
+		settled.WorkPerformed == 0 && simulator->CurrentTick() == RedLogic::SimulationTick(0) && simulator->PendingEventCount() == 0 &&
+		HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 15);
+}
+
+bool SimulationRunUntilStableDelayedTorchTest()
+{
+	constexpr RedLogic::NodeId KSourceId{ 1 };
+	constexpr RedLogic::NodeId KTorchId{ 3 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileTorchCircuit(false);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
+	const RedLogic::QuiescenceResult settled = simulator->AdvanceUntilQuiescent({ 8, 64 });
+
+	return toggled.Succeeded() && settled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && settled.Simulation.Succeeded() &&
+		settled.TicksAdvanced == 2 && simulator->CurrentTick() == RedLogic::SimulationTick(2) && simulator->PendingEventCount() == 0 &&
+		HasSignal(simulator->OutputSignal(KTorchId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationRunUntilStableRepeaterChainTest()
+{
+	constexpr RedLogic::NodeId KSourceId{ 1 };
+	constexpr RedLogic::NodeId KFinalRepeaterId{ 4 };
+	RedLogic::CircuitDocument document("Repeater chain settle", { "redlogic.circuit", 1 }, KModuleId);
+	RedLogic::ModuleDefinition module;
+	module.Name = "Repeater chain settle";
+	RedLogic::ComponentPropertyValues sourceProperties;
+	sourceProperties.try_emplace("initialState", RedLogic::PropertyValue(false));
+	RedLogic::ComponentPropertyValues repeaterProperties;
+	repeaterProperties.try_emplace("delay", RedLogic::PropertyValue(std::int64_t{ 1 }));
+	bool ready = module.Graph.AddNode(
+		RedLogic::ComponentInstance(KSourceId, RedLogic::ComponentTypeId("redlogic.lever"), "Source", std::move(sourceProperties)));
+
+	for (std::uint64_t node = 2; node <= KFinalRepeaterId.Value(); ++node)
+	{
+		ready &= module.Graph.AddNode(
+			RedLogic::ComponentInstance(RedLogic::NodeId(node), RedLogic::ComponentTypeId("redlogic.repeater"), "Repeater", repeaterProperties));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(node - 1), RedLogic::NodeId(node - 1), RedLogic::PortKey("output"),
+			RedLogic::NodeId(node), RedLogic::PortKey("input"), 0));
+	}
+
+	ready &= document.AddModule(KModuleId, std::move(module));
+	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::SimulationResult toggled = simulator->ApplyUserAction(KSourceId, RedLogic::EComponentUserActionType::Toggle);
+	const RedLogic::QuiescenceResult settled = simulator->AdvanceUntilQuiescent({ 16, 128 });
+
+	return toggled.Succeeded() && settled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && settled.TicksAdvanced == 6 &&
+		simulator->CurrentTick() == RedLogic::SimulationTick(6) && simulator->PendingEventCount() == 0 &&
+		HasSignal(simulator->OutputSignal(KFinalRepeaterId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationRunUntilStableAlreadyStableTest()
+{
+	RedLogic::CircuitDocument document("Already stable", { "redlogic.circuit", 1 }, KModuleId);
+	RedLogic::ModuleDefinition module;
+	module.Name = "Already stable";
+
+	if (!document.AddModule(KModuleId, std::move(module)))
+		return false;
+
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileBuiltInCircuit(document);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::QuiescenceResult settled = simulator->AdvanceUntilQuiescent({ 0, 0 });
+
+	return settled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && settled.Simulation.Succeeded() && settled.TicksAdvanced == 0 &&
+		settled.WorkPerformed == 0 && simulator->CurrentTick() == RedLogic::SimulationTick(0);
+}
+
+bool SimulationRunUntilStableRecurringClockTest()
+{
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileClockCircuit(2, 3, "low");
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::QuiescenceResult limited = simulator->AdvanceUntilQuiescent({ 7, 100 });
+
+	return limited.StopReason == RedLogic::EQuiescenceStopReason::TickLimitReached && limited.Simulation.Succeeded() && limited.TicksAdvanced == 7 &&
+		simulator->CurrentTick() == RedLogic::SimulationTick(7) && simulator->PendingEventCount() == 1 && simulator->Status() == RedLogic::ESimulationStatus::Stable &&
+		simulator->Diagnostics().Empty();
+}
+
+bool SimulationRunUntilStableWorkLimitTest()
+{
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Settle work limit";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+	fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.delay"));
+	fixture.Ready &= module.Graph.AddNode(MakeNode(3, "test.relay"));
+	fixture.Ready &= Connect(module, 1, 1, 2);
+	fixture.Ready &= Connect(module, 2, 2, 3);
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::QuiescenceResult limited = simulator->AdvanceUntilQuiescent({ 4, 1 });
+	const bool stoppedPartiallySettled = limited.StopReason == RedLogic::EQuiescenceStopReason::WorkLimitReached && limited.Simulation.Succeeded() &&
+		limited.TicksAdvanced == 2 && limited.WorkPerformed == 1 && simulator->CurrentTick() == RedLogic::SimulationTick(2) &&
+		HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 0) && simulator->Status() == RedLogic::ESimulationStatus::Stable;
+	const RedLogic::QuiescenceResult resumed = simulator->AdvanceUntilQuiescent({ 0, 8 });
+
+	return stoppedPartiallySettled && resumed.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && resumed.TicksAdvanced == 0 &&
+		HasSignal(simulator->OutputSignal(RedLogic::NodeId(3), RedLogic::PortKey("out")), 15);
+}
+
+bool SimulationRunUntilStableTickLimitTest()
+{
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Settle tick limit";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.constant15"));
+	fixture.Ready &= module.Graph.AddNode(MakeNode(2, "test.delay"));
+	fixture.Ready &= Connect(module, 1, 1, 2);
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
+
+	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const RedLogic::QuiescenceResult limited = simulator->AdvanceUntilQuiescent({ 1, 16 });
+
+	return limited.StopReason == RedLogic::EQuiescenceStopReason::TickLimitReached && limited.Simulation.Succeeded() && limited.TicksAdvanced == 1 &&
+		limited.WorkPerformed == 0 && simulator->CurrentTick() == RedLogic::SimulationTick(1) && simulator->PendingEventCount() == 1 &&
+		HasSignal(simulator->OutputSignal(RedLogic::NodeId(2), RedLogic::PortKey("out")), 0);
+}
+
+bool SimulationRunUntilStableFailureTest()
+{
+	SimulationFixture fixture;
+	RedLogic::ModuleDefinition module;
+	module.Name = "Settle failure";
+	fixture.Ready &= module.Graph.AddNode(MakeNode(1, "test.delayed-storm"));
+	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module), nullptr, 16);
+
+	if (!fixture.Ready || simulator == nullptr)
+		return false;
+
+	const RedLogic::SimulationResult reset = simulator->Reset();
+	const RedLogic::QuiescenceResult stopped = simulator->AdvanceUntilQuiescent({ 8, 64 });
+
+	return reset.Succeeded() && stopped.StopReason == RedLogic::EQuiescenceStopReason::SimulationFailed &&
+		stopped.Simulation.Status == RedLogic::ESimulationStatus::InstabilityDetected && stopped.TicksAdvanced == 1 &&
+		simulator->CurrentTick() == RedLogic::SimulationTick(1) && simulator->Diagnostics().ErrorCount() == 1;
 }
 
 bool SimulationImmediatePropagationTest()

@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "Editor/EditorCommandHistory.h"
+#include "Editor/SimulationPlayback.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -32,6 +34,17 @@ namespace
 		}
 
 		void Evaluate(RedLogic::ComponentRuntimeContext&) override {}
+
+		std::uint32_t EventChannelCount() const noexcept override
+		{
+			return 1;
+		}
+
+		void HandleEvent(RedLogic::ComponentRuntimeContext& context, const RedLogic::SimulationEvent& event) override
+		{
+			Value_ = event.Payload.Value();
+			Publish(context);
+		}
 
 		bool ApplyUserAction(RedLogic::ComponentRuntimeContext& context, const RedLogic::ComponentUserAction& action) override
 		{
@@ -167,6 +180,74 @@ namespace
 		}
 
 		simulator.ConfigureSignalWatches(definitions);
+
+		std::vector<RedLogic::BreakpointDefinition> breakpoints;
+
+		for (const auto& [breakpointId, definition] : document.EditorMetadata().Breakpoints())
+		{
+			static_cast<void>(breakpointId);
+			breakpoints.push_back(definition);
+		}
+
+		simulator.ConfigureBreakpoints(breakpoints);
+	}
+
+	bool TriggerImmediateBreakpoint(
+		const RedLogic::EBreakpointCondition condition, const bool bus, const std::uint64_t nextValue,
+		const std::optional<std::uint64_t> comparison = std::nullopt, const std::optional<std::uint64_t> mask = std::nullopt
+	)
+	{
+		using namespace RedLogic;
+		const ComponentRegistry registry = MakeRegistry();
+		CircuitDocument document = MakeConnectedDocument();
+		const std::optional<SignalWatchId> watchId = bus ?
+			document.CreateSignalWatch(PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Bus") :
+			document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scalar");
+
+		if (!watchId.has_value())
+			return false;
+
+		const std::optional<BreakpointId> breakpointId = document.CreateBreakpoint(*watchId, condition, comparison, mask, true, "Immediate");
+		std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+		if (!breakpointId.has_value() || simulator == nullptr)
+			return false;
+
+		ConfigureDocumentWatches(*simulator, document);
+
+		if (!simulator->Reset().Succeeded())
+			return false;
+
+		const SimulationResult action = simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(static_cast<std::int64_t>(nextValue)));
+		const std::optional<BreakpointTrigger>& trigger = simulator->TriggeredBreakpoint();
+		const bool retainedRecord = bus ? !simulator->BusSignalWatchHistory(*watchId).empty() && simulator->BusSignalWatchHistory(*watchId).back().Value == nextValue :
+			!simulator->SignalWatchHistory(*watchId).empty() && simulator->SignalWatchHistory(*watchId).back().Value == SignalStrength((nextValue & 1) == 0 ? 0 : 7);
+
+		return action.Succeeded() && trigger.has_value() && trigger->Id == *breakpointId && trigger->Watch == *watchId && trigger->Tick == SimulationTick(0) && retainedRecord;
+	}
+
+	bool TriggerFallingBreakpoint(const RedLogic::EBreakpointCondition condition)
+	{
+		using namespace RedLogic;
+		const ComponentRegistry registry = MakeRegistry();
+		CircuitDocument document = MakeConnectedDocument();
+		const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+			ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scalar");
+		std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+		if (!watchId.has_value() || simulator == nullptr)
+			return false;
+
+		ConfigureDocumentWatches(*simulator, document);
+
+		if (!simulator->Reset().Succeeded() || !simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(1)).Succeeded())
+			return false;
+
+		const std::optional<BreakpointId> breakpointId = document.CreateBreakpoint(*watchId, condition);
+		ConfigureDocumentWatches(*simulator, document);
+		const SimulationResult action = simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(0));
+
+		return breakpointId.has_value() && action.Succeeded() && simulator->TriggeredBreakpoint().has_value() && simulator->TriggeredBreakpoint()->Id == *breakpointId;
 	}
 }
 
@@ -320,4 +401,190 @@ bool SignalWatchPersistenceAndTopologyTest()
 	return saved.Succeeded() && saved.Json->find("\"signalWatches\"") != std::string::npos && loaded.Succeeded() && loaded.Document->HasSamePersistedContents(document) &&
 		loaded.Document->EditorMetadata().SignalWatches().size() == 5 && loadedRoot != nullptr && loadedRoot->Graph.Nodes().size() == nodeCount &&
 		loadedRoot->Graph.Connections().size() == connectionCount;
+}
+
+bool BreakpointEveryConditionTest()
+{
+	using namespace RedLogic;
+
+	return TriggerImmediateBreakpoint(EBreakpointCondition::ValueChanged, false, 1) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::BecamePowered, false, 1) &&
+		TriggerFallingBreakpoint(EBreakpointCondition::BecameUnpowered) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::RisingEdge, false, 1) &&
+		TriggerFallingBreakpoint(EBreakpointCondition::FallingEdge) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::ScalarStrengthEquals, false, 1, 7) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::ScalarStrengthGreaterThanOrEqual, false, 1, 5) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::BusValueEquals, true, 3, 3) &&
+		TriggerImmediateBreakpoint(EBreakpointCondition::BusValueEqualsMasked, true, 3, 1, 1);
+}
+
+bool BreakpointNestedPathAndInvalidTargetTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document("Nested breakpoints", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, KRootModule);
+	ModuleDefinition child;
+	child.Name = "child";
+	static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(1), ComponentTypeId("test.watch-source"), "Source")));
+	ModuleDefinition root;
+	root.Name = "root";
+	static_cast<void>(root.Graph.AddNode(ComponentInstance(NodeId(10), ComponentTypeId("module"), "A", {}, KChildModule)));
+	static_cast<void>(root.Graph.AddNode(ComponentInstance(NodeId(11), ComponentTypeId("module"), "B", {}, KChildModule)));
+	static_cast<void>(document.AddModule(KRootModule, std::move(root)));
+	static_cast<void>(document.AddModule(KChildModule, std::move(child)));
+	const std::optional<SignalWatchId> nestedWatch = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(10), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Nested");
+	const std::optional<SignalWatchId> staleWatch = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(99), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Stale");
+	const std::optional<BreakpointId> nestedBreakpoint = nestedWatch.has_value() ? document.CreateBreakpoint(*nestedWatch, EBreakpointCondition::ValueChanged) : std::nullopt;
+	const std::optional<BreakpointId> staleBreakpoint = staleWatch.has_value() ? document.CreateBreakpoint(*staleWatch, EBreakpointCondition::ValueChanged) : std::nullopt;
+	const std::optional<BreakpointId> missingWatchBreakpoint = document.CreateBreakpoint(SignalWatchId(999), EBreakpointCondition::ValueChanged);
+	std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+	if (!nestedBreakpoint.has_value() || !staleBreakpoint.has_value() || !missingWatchBreakpoint.has_value() || simulator == nullptr)
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+	static_cast<void>(simulator->Reset());
+	const SimulationResult unrelated = simulator->ApplyUserAction(RuntimePath{ { NodeId(11), NodeId(1) } }, ComponentUserAction::SetValue(1));
+	const bool unrelatedDidNotTrigger = !simulator->TriggeredBreakpoint().has_value();
+	const SimulationResult target = simulator->ApplyUserAction(RuntimePath{ { NodeId(10), NodeId(1) } }, ComponentUserAction::SetValue(1));
+
+	return unrelated.Succeeded() && unrelatedDidNotTrigger && target.Succeeded() && simulator->TriggeredBreakpoint().has_value() &&
+		simulator->TriggeredBreakpoint()->Id == *nestedBreakpoint && !simulator->IsBreakpointValid(*staleBreakpoint) &&
+		!simulator->BreakpointInvalidReason(*staleBreakpoint).empty() && !simulator->IsBreakpointValid(*missingWatchBreakpoint) && simulator->Status() == ESimulationStatus::Stable;
+}
+
+bool BreakpointImmediatePausedActionTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document = MakeConnectedDocument();
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Immediate");
+	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
+	std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+	if (!breakpointId.has_value() || simulator == nullptr)
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+	static_cast<void>(simulator->Reset());
+	SimulationPlayback playback;
+	playback.Pause();
+	const SimulationResult action = simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(1));
+	const SimulationFrameAdvance frame = playback.AdvanceFrame(*simulator, 1.0);
+
+	return action.Succeeded() && simulator->TriggeredBreakpoint().has_value() && simulator->CurrentTick() == SimulationTick(0) && frame.TicksAdvanced == 0 &&
+		playback.RunState() == ESimulationRunState::Paused;
+}
+
+bool BreakpointRunAndSingleStepTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document = MakeConnectedDocument();
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scheduled");
+	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
+	std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+	if (!breakpointId.has_value() || simulator == nullptr)
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+	static_cast<void>(simulator->Reset());
+	const std::optional<EventGeneration> generation = simulator->BeginEventGeneration(RuntimePath{ { NodeId(1) } }, 0);
+
+	if (!generation.has_value() || !simulator->ScheduleEvent(RuntimePath{ { NodeId(1) } }, SimulationTick(3), 0, *generation, SignalStrength(1)).Succeeded())
+		return false;
+
+	SimulationPlayback playback;
+	playback.SetSpeed(ESimulationPlaybackSpeed::Maximum);
+	playback.Run();
+	const SimulationFrameAdvance run = playback.AdvanceFrame(*simulator, 0.0);
+	const bool runStoppedExactly = run.TicksAdvanced == 3 && simulator->CurrentTick() == SimulationTick(3) && playback.RunState() == ESimulationRunState::Paused &&
+		simulator->TriggeredBreakpoint().has_value();
+	simulator->ClearBreakpointTrigger();
+	static_cast<void>(simulator->Reset());
+	const std::optional<EventGeneration> stepGeneration = simulator->BeginEventGeneration(RuntimePath{ { NodeId(1) } }, 0);
+
+	if (!stepGeneration.has_value() || !simulator->ScheduleEvent(RuntimePath{ { NodeId(1) } }, SimulationTick(1), 0, *stepGeneration, SignalStrength(1)).Succeeded())
+		return false;
+
+	const SimulationResult step = playback.Step(*simulator);
+	const SimulationResult blockedStep = playback.Step(*simulator);
+	const bool stepStoppedExactly = step.Succeeded() && blockedStep.Succeeded() && simulator->CurrentTick() == SimulationTick(1) &&
+		playback.RunState() == ESimulationRunState::Paused && simulator->TriggeredBreakpoint().has_value();
+	simulator->ClearBreakpointTrigger();
+	const SimulationResult resumedStep = playback.Step(*simulator);
+
+	return runStoppedExactly && stepStoppedExactly && resumedStep.Succeeded() && simulator->CurrentTick() == SimulationTick(2);
+}
+
+bool BreakpointPersistenceRoundTripTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document = MakeConnectedDocument();
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+		PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Bus");
+	const std::optional<BreakpointId> breakpointId = watchId.has_value() ?
+		document.CreateBreakpoint(*watchId, EBreakpointCondition::BusValueEqualsMasked, 2, 3, false, "Masked bus") : std::nullopt;
+
+	if (!breakpointId.has_value())
+		return false;
+
+	const DocumentJsonSaveResult saved = SerializeRedLogicDocument(document, registry);
+	const DocumentLoadResult loaded = saved.Succeeded() ? DeserializeRedLogicDocument(*saved.Json, registry) : DocumentLoadResult{};
+	const BreakpointDefinition* const breakpoint = loaded.Succeeded() ? loaded.Document->EditorMetadata().FindBreakpoint(*breakpointId) : nullptr;
+
+	return saved.Succeeded() && saved.Json->find("\"breakpoints\"") != std::string::npos && loaded.Succeeded() && breakpoint != nullptr &&
+		breakpoint->Target == *watchId && breakpoint->Condition == EBreakpointCondition::BusValueEqualsMasked && breakpoint->ComparisonValue == 2 &&
+		breakpoint->Mask == 3 && !breakpoint->Enabled && breakpoint->Label == "Masked bus";
+}
+
+bool BreakpointEnableDisableManagementTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = MakeRegistry();
+	CircuitDocument document = MakeConnectedDocument();
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
+		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Managed");
+	EditorCommandHistory history;
+	history.Reset(document);
+	const std::optional<BreakpointId> breakpointId = watchId.has_value() ?
+		history.AddBreakpoint(document, *watchId, EBreakpointCondition::BecamePowered, std::nullopt, std::nullopt, false, "Managed") : std::nullopt;
+	std::unique_ptr<Simulator> simulator = Compile(document, registry);
+
+	if (!breakpointId.has_value() || simulator == nullptr)
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+	static_cast<void>(simulator->Reset());
+	static_cast<void>(simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(1)));
+
+	if (simulator->TriggeredBreakpoint().has_value())
+		return false;
+
+	BreakpointDefinition enabled = *document.EditorMetadata().FindBreakpoint(*breakpointId);
+	enabled.Enabled = true;
+
+	if (!history.ChangeBreakpoint(document, enabled))
+		return false;
+
+	ConfigureDocumentWatches(*simulator, document);
+	static_cast<void>(simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(0)));
+	static_cast<void>(simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(1)));
+
+	if (!simulator->TriggeredBreakpoint().has_value())
+		return false;
+
+	simulator->ClearBreakpointTrigger();
+
+	if (simulator->TriggeredBreakpoint().has_value() || !history.RemoveBreakpoint(document, *breakpointId) || document.EditorMetadata().FindBreakpoint(*breakpointId) != nullptr)
+		return false;
+
+	return history.Undo(document) && document.EditorMetadata().FindBreakpoint(*breakpointId) != nullptr && history.Redo(document) &&
+		document.EditorMetadata().FindBreakpoint(*breakpointId) == nullptr;
 }

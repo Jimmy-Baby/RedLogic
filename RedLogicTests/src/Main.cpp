@@ -185,6 +185,12 @@ bool SignalWatchBusAssemblyAndLaneDetailTest();
 bool SignalWatchBoundedHistoryTest();
 bool SignalWatchStaleTargetNoFallbackTest();
 bool SignalWatchPersistenceAndTopologyTest();
+bool BreakpointEveryConditionTest();
+bool BreakpointNestedPathAndInvalidTargetTest();
+bool BreakpointImmediatePausedActionTest();
+bool BreakpointRunAndSingleStepTest();
+bool BreakpointPersistenceRoundTripTest();
+bool BreakpointEnableDisableManagementTest();
 bool SimulationBuiltInConstantSourceTest();
 bool SimulationBuiltInProbeTransitionTimingTest();
 bool SimulationBuiltInProbeBoundedStrengthHistoryTest();
@@ -459,7 +465,13 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Signal watch bus assembly and lane detail", SignalWatchBusAssemblyAndLaneDetailTest },
 		TestHarness::TestCase{ "Signal watch bounded history", SignalWatchBoundedHistoryTest },
 		TestHarness::TestCase{ "Signal watch stale target without fallback", SignalWatchStaleTargetNoFallbackTest },
-		TestHarness::TestCase{ "Signal watch persistence without topology mutation", SignalWatchPersistenceAndTopologyTest }
+		TestHarness::TestCase{ "Signal watch persistence without topology mutation", SignalWatchPersistenceAndTopologyTest },
+		TestHarness::TestCase{ "Breakpoint conditions", BreakpointEveryConditionTest },
+		TestHarness::TestCase{ "Breakpoint nested paths and invalid targets", BreakpointNestedPathAndInvalidTargetTest },
+		TestHarness::TestCase{ "Breakpoint immediate paused action", BreakpointImmediatePausedActionTest },
+		TestHarness::TestCase{ "Breakpoint run and single-step modes", BreakpointRunAndSingleStepTest },
+		TestHarness::TestCase{ "Breakpoint persistence round trip", BreakpointPersistenceRoundTripTest },
+		TestHarness::TestCase{ "Breakpoint enable, disable, clear, delete, undo, and redo", BreakpointEnableDisableManagementTest }
 	};
 
 	return TestHarness::Run(tests);

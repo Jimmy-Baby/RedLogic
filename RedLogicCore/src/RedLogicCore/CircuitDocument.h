@@ -282,6 +282,32 @@ namespace RedLogic
 		bool operator==(const SignalWatchDefinition&) const = default;
 	};
 
+	enum class EBreakpointCondition
+	{
+		ValueChanged,
+		BecamePowered,
+		BecameUnpowered,
+		RisingEdge,
+		FallingEdge,
+		ScalarStrengthEquals,
+		ScalarStrengthGreaterThanOrEqual,
+		BusValueEquals,
+		BusValueEqualsMasked
+	};
+
+	struct BreakpointDefinition final
+	{
+		BreakpointId Id;
+		SignalWatchId Target;
+		EBreakpointCondition Condition = EBreakpointCondition::ValueChanged;
+		std::optional<std::uint64_t> ComparisonValue;
+		std::optional<std::uint64_t> Mask;
+		bool Enabled = true;
+		std::optional<std::string> Label;
+
+		bool operator==(const BreakpointDefinition&) const = default;
+	};
+
 	enum class EConnectionBundleValidationError
 	{
 		None,
@@ -406,6 +432,7 @@ namespace RedLogic
 		using GroupTable = std::map<GroupId, EditorGroupMetadata>;
 		using ConnectionBundleTable = std::map<ConnectionBundleId, ConnectionBundle>;
 		using SignalWatchTable = std::map<SignalWatchId, SignalWatchDefinition>;
+		using BreakpointTable = std::map<BreakpointId, BreakpointDefinition>;
 
 		struct PortGroupExpansion final
 		{
@@ -449,6 +476,11 @@ namespace RedLogic
 		[[nodiscard]] const SignalWatchDefinition* FindSignalWatch(SignalWatchId id) const noexcept;
 		[[nodiscard]] bool RemoveSignalWatch(SignalWatchId id);
 		[[nodiscard]] const SignalWatchTable& SignalWatches() const noexcept;
+		[[nodiscard]] bool AddBreakpoint(BreakpointDefinition definition);
+		[[nodiscard]] const BreakpointDefinition* FindBreakpoint(BreakpointId id) const noexcept;
+		[[nodiscard]] bool SetBreakpoint(BreakpointDefinition definition);
+		[[nodiscard]] bool RemoveBreakpoint(BreakpointId id);
+		[[nodiscard]] const BreakpointTable& Breakpoints() const noexcept;
 		bool operator==(const CircuitEditorMetadata&) const = default;
 
 	private:
@@ -458,6 +490,7 @@ namespace RedLogic
 		GroupTable Groups_;
 		ConnectionBundleTable ConnectionBundles_;
 		SignalWatchTable SignalWatches_;
+		BreakpointTable Breakpoints_;
 	};
 
 	class CircuitDocument final
@@ -536,6 +569,12 @@ namespace RedLogic
 			bool includeLaneDetails = true
 		);
 		[[nodiscard]] bool RemoveSignalWatch(SignalWatchId watchId);
+		[[nodiscard]] std::optional<BreakpointId> CreateBreakpoint(
+			SignalWatchId target, EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue = std::nullopt,
+			std::optional<std::uint64_t> mask = std::nullopt, bool enabled = true, std::optional<std::string> label = std::nullopt
+		);
+		[[nodiscard]] bool UpdateBreakpoint(BreakpointDefinition definition);
+		[[nodiscard]] bool RemoveBreakpoint(BreakpointId breakpointId);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
 		[[nodiscard]] std::optional<GroupId> CreateGroup(
 			ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,

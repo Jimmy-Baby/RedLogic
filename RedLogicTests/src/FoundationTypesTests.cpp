@@ -90,12 +90,14 @@ bool DeterministicIdAllocatorTest()
 	const RedLogic::GroupId firstGroup = first.NextGroupId();
 	const RedLogic::ConnectionBundleId firstBundle = first.NextConnectionBundleId();
 	const RedLogic::SignalWatchId firstWatch = first.NextSignalWatchId();
+	const RedLogic::BreakpointId firstBreakpoint = first.NextBreakpointId();
 
 	return firstNode.Value() == 40 && first.NextNodeId().Value() == 41 && firstConnection.Value() == 40 && first.NextConnectionId().Value() == 41 && firstModule.Value() == 40 &&
 		first.NextModuleId().Value() == 41 && second.NextNodeId() == firstNode && second.NextConnectionId() == firstConnection && second.NextModuleId() == firstModule &&
 		firstAnnotation.Value() == 40 && first.NextAnnotationId().Value() == 41 && second.NextAnnotationId() == firstAnnotation && firstGroup.Value() == 40 &&
 		first.NextGroupId().Value() == 41 && second.NextGroupId() == firstGroup && firstBundle.Value() == 40 && first.NextConnectionBundleId().Value() == 41 &&
-		second.NextConnectionBundleId() == firstBundle && firstWatch.Value() == 40 && first.NextSignalWatchId().Value() == 41 && second.NextSignalWatchId() == firstWatch;
+		second.NextConnectionBundleId() == firstBundle && firstWatch.Value() == 40 && first.NextSignalWatchId().Value() == 41 && second.NextSignalWatchId() == firstWatch &&
+		firstBreakpoint.Value() == 40 && first.NextBreakpointId().Value() == 41 && second.NextBreakpointId() == firstBreakpoint;
 }
 
 bool IdAllocatorExhaustionTest()

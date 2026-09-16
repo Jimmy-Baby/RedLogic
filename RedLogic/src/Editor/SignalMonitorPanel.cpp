@@ -15,11 +15,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <string>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 namespace RedLogic
 {
@@ -29,6 +31,37 @@ namespace RedLogic
 		constexpr float KMaximumZoom = 8.0F;
 		constexpr float KBasePixelsPerTick = 12.0F;
 		constexpr float KTimelineHeight = 20.0F;
+		constexpr const char* KBreakpointConditionNames[] =
+		{
+			"Value changed",
+			"Became powered",
+			"Became unpowered",
+			"Rising edge",
+			"Falling edge",
+			"Scalar strength equals",
+			"Scalar strength >=",
+			"Bus value equals",
+			"Bus value equals under mask"
+		};
+
+		bool ConditionRequiresComparison(const EBreakpointCondition condition) noexcept
+		{
+			return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual ||
+				condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
+		}
+
+		std::string BreakpointLabel(const BreakpointDefinition& breakpoint, const CircuitEditorMetadata::SignalWatchTable& watches)
+		{
+			if (breakpoint.Label.has_value() && !breakpoint.Label->empty())
+				return *breakpoint.Label;
+
+			const auto watch = watches.find(breakpoint.Target);
+
+			if (watch != watches.end() && !watch->second.DisplayName.empty())
+				return watch->second.DisplayName;
+
+			return "Breakpoint " + std::to_string(breakpoint.Id.Value());
+		}
 
 		const ComponentInstance* FindProbe(const CircuitDocument& document, const RuntimePath& path)
 		{
@@ -237,7 +270,17 @@ namespace RedLogic
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		const std::span<const RuntimePath> probePaths = simulator == nullptr ? std::span<const RuntimePath>() : simulator->ProbePaths();
 		const CircuitEditorMetadata::SignalWatchTable& signalWatches = document.EditorMetadata().SignalWatches();
+		const CircuitEditorMetadata::BreakpointTable& breakpoints = document.EditorMetadata().Breakpoints();
 		const std::size_t traceCount = probePaths.size() + signalWatches.size();
+		const std::optional<BreakpointTrigger> triggerState = simulator == nullptr ? std::nullopt : simulator->TriggeredBreakpoint();
+		const BreakpointTrigger* const trigger = triggerState.has_value() ? &*triggerState : nullptr;
+
+		if (trigger != nullptr)
+		{
+			Expanded_ = true;
+			HiddenWatches_.erase(trigger->Watch);
+		}
+
 		ImGui::BeginChild("SignalMonitorPanel", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
 		const char* const toggleLabel = Expanded_ ? "v  SIGNAL MONITOR" : ">  SIGNAL MONITOR";
@@ -260,6 +303,7 @@ namespace RedLogic
 			ImGui::OpenPopup("ProbeVisibility");
 
 		std::optional<SignalWatchId> removeWatch;
+		std::optional<SignalWatchId> addBreakpointForWatch;
 
 		if (ImGui::BeginPopup("ProbeVisibility"))
 		{
@@ -323,6 +367,11 @@ namespace RedLogic
 				if (ImGui::SmallButton("Remove"))
 					removeWatch = watchId;
 
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Breakpoint"))
+					addBreakpointForWatch = watchId;
+
 				if (simulator != nullptr && !simulator->IsSignalWatchValid(watchId))
 				{
 					ImGui::SameLine();
@@ -335,10 +384,151 @@ namespace RedLogic
 			ImGui::EndPopup();
 		}
 
+		if (addBreakpointForWatch.has_value())
+			static_cast<void>(commandHistory.AddBreakpoint(document, *addBreakpointForWatch, EBreakpointCondition::ValueChanged));
+
 		if (removeWatch.has_value())
 		{
 			static_cast<void>(commandHistory.RemoveSignalWatch(document, *removeWatch));
 			HiddenWatches_.erase(*removeWatch);
+		}
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Breakpoints"))
+			ImGui::OpenPopup("BreakpointManagement");
+
+		std::optional<BreakpointDefinition> changedBreakpoint;
+		std::optional<BreakpointId> removeBreakpoint;
+
+		if (ImGui::BeginPopup("BreakpointManagement"))
+		{
+			if (breakpoints.empty())
+				ImGui::TextDisabled("No breakpoints");
+
+			for (const auto& [breakpointId, breakpoint] : breakpoints)
+			{
+				ImGui::PushID(static_cast<int>(breakpointId.Value()));
+				bool enabled = breakpoint.Enabled;
+
+				if (ImGui::Checkbox("##Enabled", &enabled))
+				{
+					changedBreakpoint = breakpoint;
+					changedBreakpoint->Enabled = enabled;
+				}
+
+				ImGui::SameLine();
+				ImGui::TextUnformatted(BreakpointLabel(breakpoint, signalWatches).c_str());
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Edit"))
+				{
+					BreakpointEdit edit;
+					edit.Definition = breakpoint;
+					edit.Label = breakpoint.Label.value_or("");
+					edit.ComparisonValue = breakpoint.ComparisonValue.value_or(0);
+					edit.Mask = breakpoint.Mask.value_or(0);
+					edit.ConditionIndex = static_cast<int>(breakpoint.Condition);
+					BreakpointEdit_ = std::move(edit);
+				}
+
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Delete"))
+					removeBreakpoint = breakpointId;
+
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Jump"))
+				{
+					HiddenWatches_.erase(breakpoint.Target);
+					LiveFollow_ = true;
+					InspectionTick_ = trigger != nullptr && trigger->Id == breakpointId ? trigger->Tick.Value() :
+						simulator == nullptr ? 0 : simulator->CurrentTick().Value();
+					JumpToWatchRequest_ = breakpoint.Target;
+				}
+
+				if (simulator != nullptr && !simulator->IsBreakpointValid(breakpointId))
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(colors.Warning, "invalid");
+
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", std::string(simulator->BreakpointInvalidReason(breakpointId)).c_str());
+				}
+
+				ImGui::PopID();
+			}
+
+			ImGui::EndPopup();
+		}
+
+		if (changedBreakpoint.has_value())
+			static_cast<void>(commandHistory.ChangeBreakpoint(document, std::move(*changedBreakpoint)));
+
+		if (removeBreakpoint.has_value())
+			static_cast<void>(commandHistory.RemoveBreakpoint(document, *removeBreakpoint));
+
+		if (BreakpointEdit_.has_value())
+		{
+			if (!ImGui::IsPopupOpen("Edit breakpoint"))
+				ImGui::OpenPopup("Edit breakpoint");
+
+			bool open = true;
+
+			if (ImGui::BeginPopupModal("Edit breakpoint", &open, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				ImGui::InputText("Label", &BreakpointEdit_->Label);
+				ImGui::Combo("Condition", &BreakpointEdit_->ConditionIndex, KBreakpointConditionNames, static_cast<int>(std::size(KBreakpointConditionNames)));
+				const EBreakpointCondition condition = static_cast<EBreakpointCondition>(BreakpointEdit_->ConditionIndex);
+
+				if (ConditionRequiresComparison(condition))
+					ImGui::InputScalar("Comparison", ImGuiDataType_U64, &BreakpointEdit_->ComparisonValue);
+
+				if (condition == EBreakpointCondition::BusValueEqualsMasked)
+					ImGui::InputScalar("Mask", ImGuiDataType_U64, &BreakpointEdit_->Mask);
+
+				ImGui::Checkbox("Enabled", &BreakpointEdit_->Definition.Enabled);
+
+				if (ImGui::Button("Save"))
+				{
+					BreakpointDefinition definition = BreakpointEdit_->Definition;
+					definition.Condition = condition;
+					definition.Label = BreakpointEdit_->Label.empty() ? std::nullopt : std::optional(BreakpointEdit_->Label);
+					definition.ComparisonValue = ConditionRequiresComparison(condition) ? std::optional(BreakpointEdit_->ComparisonValue) : std::nullopt;
+					definition.Mask = condition == EBreakpointCondition::BusValueEqualsMasked ? std::optional(BreakpointEdit_->Mask) : std::nullopt;
+
+					if (condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual)
+						definition.ComparisonValue = std::min<std::uint64_t>(*definition.ComparisonValue, SignalStrength::KMaximum);
+
+					static_cast<void>(commandHistory.ChangeBreakpoint(document, std::move(definition)));
+					BreakpointEdit_.reset();
+					ImGui::CloseCurrentPopup();
+				}
+
+				ImGui::SameLine();
+
+				if (ImGui::Button("Cancel"))
+				{
+					BreakpointEdit_.reset();
+					ImGui::CloseCurrentPopup();
+				}
+
+				ImGui::EndPopup();
+			}
+
+			if (!open)
+				BreakpointEdit_.reset();
+		}
+
+		if (trigger != nullptr)
+		{
+			ImGui::SameLine();
+			ImGui::TextColored(colors.Warning, "%s", trigger->Explanation.c_str());
+			ImGui::SameLine();
+
+			if (ImGui::SmallButton("Clear trigger"))
+				simulator->ClearBreakpointTrigger();
 		}
 
 		ImGui::SameLine();
@@ -532,6 +722,13 @@ namespace RedLogic
 
 			const std::string labelText = valid ? label + "  " + valueText : label + "  [invalid target]";
 			const ImU32 labelColor = EditorTheme::Color(valid ? colors.TextSecondary : colors.Warning);
+
+			if (trigger != nullptr && trigger->Watch == watchId)
+			{
+				const ImVec4 highlight(colors.Warning.x, colors.Warning.y, colors.Warning.z, 0.18F);
+				drawList->AddRectFilled(ImVec2(origin.x, rowTop), ImVec2(plotRight, rowBottom), ImGui::GetColorU32(highlight));
+			}
+
 			drawList->AddText(ImVec2(origin.x + metrics.ItemInnerSpacing.x, rowTop + ((rowHeight - ImGui::GetTextLineHeight()) * 0.5F)), labelColor, labelText.c_str());
 			drawList->AddLine(ImVec2(plotLeft, rowBottom), ImVec2(plotRight, rowBottom), EditorTheme::Color(colors.Grid));
 
@@ -631,6 +828,14 @@ namespace RedLogic
 		ImGui::Dummy(ImVec2(available.x, contentHeight));
 		ImGui::EndChild();
 		ImGui::EndChild();
+	}
+
+	std::optional<SignalWatchId> SignalMonitorPanel::ConsumeJumpToWatchRequest()
+	{
+		std::optional<SignalWatchId> request = JumpToWatchRequest_;
+		JumpToWatchRequest_.reset();
+
+		return request;
 	}
 
 	bool SignalMonitorPanel::IsExpanded() const noexcept

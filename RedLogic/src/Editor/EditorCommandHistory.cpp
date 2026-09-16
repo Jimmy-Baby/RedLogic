@@ -387,6 +387,42 @@ namespace RedLogic
 		return changed;
 	}
 
+	std::optional<BreakpointId> EditorCommandHistory::AddBreakpoint(
+		CircuitDocument& document, const SignalWatchId target, const EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue,
+		std::optional<std::uint64_t> mask, const bool enabled, std::optional<std::string> label
+	)
+	{
+		CircuitDocument before = document;
+		const std::optional<BreakpointId> id = document.CreateBreakpoint(target, condition, comparisonValue, mask, enabled, std::move(label));
+
+		if (id.has_value())
+			Record("Add breakpoint", std::move(before), document);
+
+		return id;
+	}
+
+	bool EditorCommandHistory::ChangeBreakpoint(CircuitDocument& document, BreakpointDefinition definition)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.UpdateBreakpoint(std::move(definition));
+
+		if (changed)
+			Record("Change breakpoint", std::move(before), document);
+
+		return changed;
+	}
+
+	bool EditorCommandHistory::RemoveBreakpoint(CircuitDocument& document, const BreakpointId breakpointId)
+	{
+		CircuitDocument before = document;
+		const bool changed = document.RemoveBreakpoint(breakpointId);
+
+		if (changed)
+			Record("Remove breakpoint", std::move(before), document);
+
+		return changed;
+	}
+
 	EDocumentUpdateError EditorCommandHistory::ChangeComponentProperty(
 		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey,
 		PropertyValue value, const ComponentRegistry& componentRegistry, const bool coalesce

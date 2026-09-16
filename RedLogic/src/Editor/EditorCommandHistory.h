@@ -97,6 +97,13 @@ namespace RedLogic
 			EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, bool includeLaneDetails = true
 		);
 		[[nodiscard]] bool RemoveSignalWatch(CircuitDocument& document, SignalWatchId watchId);
+		[[nodiscard]] std::optional<BreakpointId> AddBreakpoint(
+			CircuitDocument& document, SignalWatchId target, EBreakpointCondition condition,
+			std::optional<std::uint64_t> comparisonValue = std::nullopt, std::optional<std::uint64_t> mask = std::nullopt,
+			bool enabled = true, std::optional<std::string> label = std::nullopt
+		);
+		[[nodiscard]] bool ChangeBreakpoint(CircuitDocument& document, BreakpointDefinition definition);
+		[[nodiscard]] bool RemoveBreakpoint(CircuitDocument& document, BreakpointId breakpointId);
 		[[nodiscard]] EDocumentUpdateError ChangeComponentProperty(
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
 			const ComponentRegistry& componentRegistry, bool coalesce = false

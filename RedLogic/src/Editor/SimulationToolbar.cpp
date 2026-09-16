@@ -136,6 +136,8 @@ namespace RedLogic
 
 		if (!advance.Result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+		else if (simulator->TriggeredBreakpoint().has_value())
+			StatusMessage_.clear();
 	}
 
 	void SimulationToolbar::Run(const Simulator* const simulator)
@@ -147,6 +149,13 @@ namespace RedLogic
 		{
 			Playback_.Pause();
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+
+			return;
+		}
+
+		if (simulator->TriggeredBreakpoint().has_value())
+		{
+			Playback_.Pause();
 
 			return;
 		}
@@ -201,6 +210,9 @@ namespace RedLogic
 
 			return explanation.empty() ? std::string_view("Simulation stopped") : explanation;
 		}
+
+		if (simulator->TriggeredBreakpoint().has_value())
+			return simulator->TriggeredBreakpoint()->Explanation;
 
 		if (!StatusMessage_.empty())
 			return StatusMessage_;

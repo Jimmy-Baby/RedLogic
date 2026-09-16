@@ -76,6 +76,16 @@ namespace RedLogic
 		auto operator<=>(const BusSignalChangeRecord&) const = default;
 	};
 
+	struct BreakpointTrigger final
+	{
+		BreakpointId Id;
+		SignalWatchId Watch;
+		SimulationTick Tick;
+		std::string Explanation;
+
+		bool operator==(const BreakpointTrigger&) const = default;
+	};
+
 	class Simulator final
 	{
 	public:
@@ -138,6 +148,11 @@ namespace RedLogic
 		[[nodiscard]] std::span<const BusSignalChangeRecord> BusSignalWatchHistory(SignalWatchId watchId) const noexcept;
 		void ClearSignalWatchHistories();
 		[[nodiscard]] bool ClearSignalWatchHistory(SignalWatchId watchId);
+		void ConfigureBreakpoints(std::span<const BreakpointDefinition> definitions);
+		[[nodiscard]] bool IsBreakpointValid(BreakpointId breakpointId) const noexcept;
+		[[nodiscard]] std::string_view BreakpointInvalidReason(BreakpointId breakpointId) const noexcept;
+		[[nodiscard]] const std::optional<BreakpointTrigger>& TriggeredBreakpoint() const noexcept;
+		void ClearBreakpointTrigger() noexcept;
 
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(const RuntimePath& path, std::uint32_t channel);
@@ -148,6 +163,7 @@ namespace RedLogic
 
 	private:
 		friend class ComponentRuntimeContext;
+		struct SignalWatchRuntime;
 
 		[[nodiscard]] SignalStrength Input(RuntimeComponentIndex component, std::size_t localInputIndex) const;
 		[[nodiscard]] SignalStrength Output(RuntimeComponentIndex component, std::size_t localOutputIndex) const;
@@ -172,6 +188,8 @@ namespace RedLogic
 		void RecordScalarWatch(SignalWatchId watchId, SignalStrength value);
 		void RecordBusWatch(SignalWatchId watchId);
 		void RecordSignalWatchBaseline(SignalWatchId watchId);
+		void EvaluateBreakpoints();
+		[[nodiscard]] std::optional<std::uint64_t> CurrentWatchValue(const SignalWatchRuntime& watch) const noexcept;
 		[[nodiscard]] SimulationResult ApplyUserAction(RuntimeComponentIndex component, const ComponentUserAction& action);
 		[[nodiscard]] bool IsCurrent(const SimulationEvent& event) const noexcept;
 		[[nodiscard]] bool IsValidEventTarget(const SimulationEvent& event) const noexcept;
@@ -207,6 +225,17 @@ namespace RedLogic
 			bool Digital = false;
 		};
 
+		struct BreakpointRuntime final
+		{
+			BreakpointDefinition Definition;
+			std::optional<SignalWatchDefinition> TargetDefinition;
+			std::string InvalidReason;
+			std::uint64_t LastValue = 0;
+			bool Valid = false;
+			bool Bus = false;
+			bool HasBaseline = false;
+		};
+
 		CompiledCircuit Circuit_;
 		std::vector<SignalStrength> InputSignals_;
 		std::vector<SignalStrength> ExternalInputSignals_;
@@ -236,5 +265,7 @@ namespace RedLogic
 		std::vector<std::vector<SignalWatchId>> InputWatches_;
 		std::vector<std::vector<SignalWatchId>> OutputWatches_;
 		std::vector<std::vector<SignalWatchId>> ConnectionWatches_;
+		std::map<BreakpointId, BreakpointRuntime> Breakpoints_;
+		std::optional<BreakpointTrigger> TriggeredBreakpoint_;
 	};
 }

@@ -147,6 +147,27 @@ namespace RedLogic
 		CenterOnNodeRequested_ = true;
 	}
 
+	void NodeCanvas::RequestSelectNode(const NodeId nodeId) noexcept
+	{
+		PendingSelectionNode_ = nodeId;
+		PendingSelectionConnection_.reset();
+		PendingSelectionConnectionBundle_.reset();
+	}
+
+	void NodeCanvas::RequestSelectConnection(const ConnectionId connectionId) noexcept
+	{
+		PendingSelectionNode_.reset();
+		PendingSelectionConnection_ = connectionId;
+		PendingSelectionConnectionBundle_.reset();
+	}
+
+	void NodeCanvas::RequestSelectConnectionBundle(const ConnectionBundleId bundleId) noexcept
+	{
+		PendingSelectionNode_.reset();
+		PendingSelectionConnection_.reset();
+		PendingSelectionConnectionBundle_ = bundleId;
+	}
+
 	void NodeCanvas::OnActiveModuleChanged() noexcept
 	{
 		OnDocumentStateRestored(true);
@@ -159,6 +180,8 @@ namespace RedLogic
 		OpenModuleRequest_.reset();
 		ContextMenuPosition_.reset();
 		PendingSelectionNode_.reset();
+		PendingSelectionConnection_.reset();
+		PendingSelectionConnectionBundle_.reset();
 		PendingSelectionNodes_.clear();
 		PendingOrganizationSelection_.reset();
 		PendingOrganizationAnnotation_.reset();
@@ -573,7 +596,24 @@ namespace RedLogic
 			ImNodes::ClearNodeSelection();
 			ImNodes::ClearLinkSelection();
 			ImNodes::SelectNode(editorNodeId);
+			CenterOnSelectedNode(editorIds, size);
 			PendingSelectionNode_.reset();
+		}
+
+		if (PendingSelectionConnection_.has_value())
+		{
+			ImNodes::ClearNodeSelection();
+			ImNodes::ClearLinkSelection();
+			ImNodes::SelectLink(editorIds.ConnectionIdFor(*PendingSelectionConnection_));
+			PendingSelectionConnection_.reset();
+		}
+
+		if (PendingSelectionConnectionBundle_.has_value())
+		{
+			ImNodes::ClearNodeSelection();
+			ImNodes::ClearLinkSelection();
+			ImNodes::SelectLink(editorIds.ConnectionBundleIdFor(*PendingSelectionConnectionBundle_));
+			PendingSelectionConnectionBundle_.reset();
 		}
 
 		const bool duplicatedNodesReady =

@@ -65,6 +65,31 @@ namespace RedLogic
 		return Commit(NavigationEntry{ { moduleId }, {} });
 	}
 
+	bool ModuleNavigationHistory::OpenRuntimePath(const CircuitDocument& document, const std::span<const NodeId> instancePath)
+	{
+		NavigationEntry entry;
+		entry.Modules.push_back(document.RootModuleId());
+		const ModuleDefinition* module = document.FindModule(document.RootModuleId());
+
+		for (const NodeId instanceNodeId : instancePath)
+		{
+			const ComponentInstance* const instance = module == nullptr ? nullptr : module->Graph.FindNode(instanceNodeId);
+
+			if (instance == nullptr || !instance->ReferencedModuleId().has_value())
+				return false;
+
+			module = document.FindModule(*instance->ReferencedModuleId());
+
+			if (module == nullptr)
+				return false;
+
+			entry.Modules.push_back(*instance->ReferencedModuleId());
+			entry.Runtime.Nodes.push_back(instanceNodeId);
+		}
+
+		return Commit(std::move(entry));
+	}
+
 	bool ModuleNavigationHistory::GoToAncestor(const std::size_t breadcrumbIndex)
 	{
 		if (Entries_.empty() || breadcrumbIndex >= Entries_[Cursor_].Modules.size() || breadcrumbIndex + 1 == Entries_[Cursor_].Modules.size())

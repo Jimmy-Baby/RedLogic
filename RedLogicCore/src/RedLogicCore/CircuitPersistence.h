@@ -19,7 +19,7 @@ namespace RedLogic
 	class ComponentRegistry;
 
 	inline constexpr std::string_view KRedLogicFormatIdentifier = "redlogic.circuit";
-	inline constexpr std::uint32_t KCurrentRedLogicFormatVersion = 4;
+	inline constexpr std::uint32_t KCurrentRedLogicFormatVersion = 5;
 
 	enum class EPersistenceErrorCode
 	{

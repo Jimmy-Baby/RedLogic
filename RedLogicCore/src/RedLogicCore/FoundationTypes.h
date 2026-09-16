@@ -79,6 +79,7 @@ namespace RedLogic
 		struct ConnectionIdTag;
 		struct ConnectionBundleIdTag;
 		struct SignalWatchIdTag;
+		struct BreakpointIdTag;
 		struct ModuleIdTag;
 		struct AnnotationIdTag;
 		struct GroupIdTag;
@@ -88,6 +89,7 @@ namespace RedLogic
 	using ConnectionId = Detail::OpaqueId<Detail::ConnectionIdTag>;
 	using ConnectionBundleId = Detail::OpaqueId<Detail::ConnectionBundleIdTag>;
 	using SignalWatchId = Detail::OpaqueId<Detail::SignalWatchIdTag>;
+	using BreakpointId = Detail::OpaqueId<Detail::BreakpointIdTag>;
 	using ModuleId = Detail::OpaqueId<Detail::ModuleIdTag>;
 	using AnnotationId = Detail::OpaqueId<Detail::AnnotationIdTag>;
 	using GroupId = Detail::OpaqueId<Detail::GroupIdTag>;
@@ -96,6 +98,7 @@ namespace RedLogic
 	static_assert(sizeof(ConnectionId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ConnectionBundleId) == sizeof(std::uint64_t));
 	static_assert(sizeof(SignalWatchId) == sizeof(std::uint64_t));
+	static_assert(sizeof(BreakpointId) == sizeof(std::uint64_t));
 	static_assert(sizeof(ModuleId) == sizeof(std::uint64_t));
 	static_assert(sizeof(AnnotationId) == sizeof(std::uint64_t));
 	static_assert(sizeof(GroupId) == sizeof(std::uint64_t));
@@ -283,6 +286,7 @@ namespace RedLogic
 		[[nodiscard]] ConnectionId NextConnectionId();
 		[[nodiscard]] ConnectionBundleId NextConnectionBundleId();
 		[[nodiscard]] SignalWatchId NextSignalWatchId();
+		[[nodiscard]] BreakpointId NextBreakpointId();
 		[[nodiscard]] ModuleId NextModuleId();
 		[[nodiscard]] AnnotationId NextAnnotationId();
 		[[nodiscard]] GroupId NextGroupId();
@@ -300,6 +304,7 @@ namespace RedLogic
 		Sequence Connections_;
 		Sequence ConnectionBundles_;
 		Sequence SignalWatches_;
+		Sequence Breakpoints_;
 		Sequence Modules_;
 		Sequence Annotations_;
 		Sequence Groups_;

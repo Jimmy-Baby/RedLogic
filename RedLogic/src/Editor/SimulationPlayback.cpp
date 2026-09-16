@@ -35,6 +35,13 @@ namespace RedLogic
 		if (RunState_ == ESimulationRunState::Running)
 			return CurrentResult(simulator);
 
+		if (simulator.TriggeredBreakpoint().has_value())
+		{
+			Pause();
+
+			return CurrentResult(simulator);
+		}
+
 		RunState_ = ESimulationRunState::Paused;
 		AccumulatedSimulationSeconds_ = 0.0;
 		const SimulationResult result = simulator.AdvanceOneTick();
@@ -52,6 +59,13 @@ namespace RedLogic
 
 		if (RunState_ != ESimulationRunState::Running)
 			return advance;
+
+		if (simulator.TriggeredBreakpoint().has_value())
+		{
+			Pause();
+
+			return advance;
+		}
 
 		if (!advance.Result.Succeeded())
 		{
@@ -85,6 +99,13 @@ namespace RedLogic
 				AccumulatedSimulationSeconds_ -= KTickDurationSeconds;
 
 			if (!advance.Result.Succeeded())
+			{
+				Pause();
+
+				break;
+			}
+
+			if (simulator.TriggeredBreakpoint().has_value())
 			{
 				Pause();
 

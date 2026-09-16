@@ -28,6 +28,39 @@ namespace RedLogic
 
 			history.push_back(std::move(record));
 		}
+
+		bool BreakpointRequiresComparisonValue(const EBreakpointCondition condition) noexcept
+		{
+			return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual ||
+				condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
+		}
+
+		std::string BreakpointConditionExplanation(const BreakpointDefinition& breakpoint, const std::uint64_t previous, const std::uint64_t current)
+		{
+			switch (breakpoint.Condition)
+			{
+				case EBreakpointCondition::ValueChanged:
+					return "value changed from " + std::to_string(previous) + " to " + std::to_string(current);
+				case EBreakpointCondition::BecamePowered:
+					return "became powered";
+				case EBreakpointCondition::BecameUnpowered:
+					return "became unpowered";
+				case EBreakpointCondition::RisingEdge:
+					return "rose from " + std::to_string(previous) + " to " + std::to_string(current);
+				case EBreakpointCondition::FallingEdge:
+					return "fell from " + std::to_string(previous) + " to " + std::to_string(current);
+				case EBreakpointCondition::ScalarStrengthEquals:
+					return "scalar strength " + std::to_string(current) + " equals " + std::to_string(*breakpoint.ComparisonValue);
+				case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
+					return "scalar strength " + std::to_string(current) + " is at least " + std::to_string(*breakpoint.ComparisonValue);
+				case EBreakpointCondition::BusValueEquals:
+					return "bus value " + std::to_string(current) + " equals " + std::to_string(*breakpoint.ComparisonValue);
+				case EBreakpointCondition::BusValueEqualsMasked:
+				default:
+					return "bus value " + std::to_string(current) + " matches " + std::to_string(*breakpoint.ComparisonValue) + " under mask " +
+						std::to_string(*breakpoint.Mask);
+			}
+		}
 	}
 
 	bool SimulationResult::Succeeded() const noexcept
@@ -78,6 +111,14 @@ namespace RedLogic
 
 	SimulationResult Simulator::Reset()
 	{
+		TriggeredBreakpoint_.reset();
+
+		for (auto& [breakpointId, breakpoint] : Breakpoints_)
+		{
+			static_cast<void>(breakpointId);
+			breakpoint.HasBaseline = false;
+		}
+
 		CurrentTick_ = SimulationTick(0);
 		Status_ = ESimulationStatus::Stable;
 		Diagnostics_.Clear();
@@ -167,7 +208,7 @@ namespace RedLogic
 		{
 			result = AdvanceOneTick();
 
-			if (!result.Succeeded())
+			if (!result.Succeeded() || TriggeredBreakpoint_.has_value())
 				break;
 		}
 
@@ -749,6 +790,102 @@ namespace RedLogic
 		return true;
 	}
 
+	void Simulator::ConfigureBreakpoints(const std::span<const BreakpointDefinition> definitions)
+	{
+		std::map<BreakpointId, BreakpointRuntime> previousBreakpoints = std::move(Breakpoints_);
+		Breakpoints_.clear();
+		bool retainTrigger = TriggeredBreakpoint_.has_value();
+
+		for (const BreakpointDefinition& definition : definitions)
+		{
+			if (definition.Id.Value() == 0 || Breakpoints_.contains(definition.Id))
+				continue;
+
+			BreakpointRuntime breakpoint;
+			breakpoint.Definition = definition;
+			const auto watch = SignalWatches_.find(definition.Target);
+
+			if (watch != SignalWatches_.end())
+				breakpoint.TargetDefinition = watch->second.Definition;
+
+			if (definition.Target.Value() == 0 || watch == SignalWatches_.end())
+				breakpoint.InvalidReason = "Target signal watch does not exist.";
+			else if (!watch->second.Valid)
+				breakpoint.InvalidReason = "Target signal watch is invalid: " + watch->second.InvalidReason;
+			else if (BreakpointRequiresComparisonValue(definition.Condition) && !definition.ComparisonValue.has_value())
+				breakpoint.InvalidReason = "Breakpoint condition requires a comparison value.";
+			else if (definition.Condition == EBreakpointCondition::BusValueEqualsMasked && !definition.Mask.has_value())
+				breakpoint.InvalidReason = "Masked bus comparison requires a mask.";
+			else if ((definition.Condition == EBreakpointCondition::ScalarStrengthEquals || definition.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
+				watch->second.Bus)
+				breakpoint.InvalidReason = "Scalar strength condition requires a scalar watch.";
+			else if ((definition.Condition == EBreakpointCondition::BusValueEquals || definition.Condition == EBreakpointCondition::BusValueEqualsMasked) && !watch->second.Bus)
+				breakpoint.InvalidReason = "Bus value condition requires a bus watch.";
+			else if (!watch->second.Bus && definition.ComparisonValue.has_value() && *definition.ComparisonValue > SignalStrength::KMaximum)
+				breakpoint.InvalidReason = "Scalar comparison value must be between 0 and 15.";
+			else
+			{
+				breakpoint.Valid = true;
+				breakpoint.Bus = watch->second.Bus;
+			}
+
+			const auto previous = previousBreakpoints.find(definition.Id);
+			const bool retainRuntime = previous != previousBreakpoints.end() && previous->second.Definition == definition && previous->second.Valid == breakpoint.Valid &&
+				previous->second.Bus == breakpoint.Bus && previous->second.InvalidReason == breakpoint.InvalidReason && previous->second.TargetDefinition == breakpoint.TargetDefinition;
+
+			if (retainRuntime)
+			{
+				breakpoint.LastValue = previous->second.LastValue;
+				breakpoint.HasBaseline = previous->second.HasBaseline;
+			}
+			else if (breakpoint.Valid)
+			{
+				const std::optional<std::uint64_t> value = CurrentWatchValue(watch->second);
+
+				if (value.has_value())
+				{
+					breakpoint.LastValue = *value;
+					breakpoint.HasBaseline = true;
+				}
+			}
+
+			if (TriggeredBreakpoint_.has_value() && TriggeredBreakpoint_->Id == definition.Id && !retainRuntime)
+				retainTrigger = false;
+
+			Breakpoints_.emplace(definition.Id, std::move(breakpoint));
+		}
+
+		if (TriggeredBreakpoint_.has_value() && !Breakpoints_.contains(TriggeredBreakpoint_->Id))
+			retainTrigger = false;
+
+		if (!retainTrigger)
+			TriggeredBreakpoint_.reset();
+	}
+
+	bool Simulator::IsBreakpointValid(const BreakpointId breakpointId) const noexcept
+	{
+		const auto breakpoint = Breakpoints_.find(breakpointId);
+
+		return breakpoint != Breakpoints_.end() && breakpoint->second.Valid;
+	}
+
+	std::string_view Simulator::BreakpointInvalidReason(const BreakpointId breakpointId) const noexcept
+	{
+		const auto breakpoint = Breakpoints_.find(breakpointId);
+
+		return breakpoint == Breakpoints_.end() ? std::string_view("Breakpoint is not configured.") : std::string_view(breakpoint->second.InvalidReason);
+	}
+
+	const std::optional<BreakpointTrigger>& Simulator::TriggeredBreakpoint() const noexcept
+	{
+		return TriggeredBreakpoint_;
+	}
+
+	void Simulator::ClearBreakpointTrigger() noexcept
+	{
+		TriggeredBreakpoint_.reset();
+	}
+
 	std::optional<EventGeneration> Simulator::BeginEventGeneration(const NodeId nodeId, const std::uint32_t channel)
 	{
 		const auto component = Circuit_.ComponentLookup_.find(nodeId);
@@ -1039,7 +1176,117 @@ namespace RedLogic
 			}
 		}
 
+		if (Status_ == ESimulationStatus::Stable)
+			EvaluateBreakpoints();
+
 		return Result(Status_);
+	}
+
+	void Simulator::EvaluateBreakpoints()
+	{
+		for (auto& [breakpointId, breakpoint] : Breakpoints_)
+		{
+			if (!breakpoint.Valid)
+				continue;
+
+			const auto watch = SignalWatches_.find(breakpoint.Definition.Target);
+			const std::optional<std::uint64_t> current = watch == SignalWatches_.end() ? std::nullopt : CurrentWatchValue(watch->second);
+
+			if (!current.has_value())
+				continue;
+
+			if (!breakpoint.HasBaseline)
+			{
+				breakpoint.LastValue = *current;
+				breakpoint.HasBaseline = true;
+
+				continue;
+			}
+
+			const std::uint64_t previous = breakpoint.LastValue;
+			breakpoint.LastValue = *current;
+			bool triggered = false;
+
+			if (breakpoint.Definition.Enabled)
+			{
+				switch (breakpoint.Definition.Condition)
+				{
+					case EBreakpointCondition::ValueChanged:
+						triggered = previous != *current;
+						break;
+					case EBreakpointCondition::BecamePowered:
+						triggered = previous == 0 && *current != 0;
+						break;
+					case EBreakpointCondition::BecameUnpowered:
+						triggered = previous != 0 && *current == 0;
+						break;
+					case EBreakpointCondition::RisingEdge:
+						triggered = *current > previous;
+						break;
+					case EBreakpointCondition::FallingEdge:
+						triggered = *current < previous;
+						break;
+					case EBreakpointCondition::ScalarStrengthEquals:
+					case EBreakpointCondition::BusValueEquals:
+						triggered = breakpoint.Definition.ComparisonValue == *current && previous != *current;
+						break;
+					case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
+						triggered = previous < *breakpoint.Definition.ComparisonValue && *current >= *breakpoint.Definition.ComparisonValue;
+						break;
+					case EBreakpointCondition::BusValueEqualsMasked:
+					{
+						const std::uint64_t mask = *breakpoint.Definition.Mask;
+						const std::uint64_t comparison = *breakpoint.Definition.ComparisonValue & mask;
+						triggered = (*current & mask) == comparison && (previous & mask) != comparison;
+						break;
+					}
+				}
+			}
+
+			if (!triggered || TriggeredBreakpoint_.has_value())
+				continue;
+
+			const SignalWatchRuntime& targetWatch = watch->second;
+			const std::string name = breakpoint.Definition.Label.has_value() && !breakpoint.Definition.Label->empty() ? *breakpoint.Definition.Label :
+				targetWatch.Definition.DisplayName.empty() ? "Breakpoint " + std::to_string(breakpointId.Value()) : targetWatch.Definition.DisplayName;
+			BreakpointTrigger trigger;
+			trigger.Id = breakpointId;
+			trigger.Watch = breakpoint.Definition.Target;
+			trigger.Tick = CurrentTick_;
+			trigger.Explanation = name + " at tick " + std::to_string(CurrentTick_.Value()) + ": " +
+				BreakpointConditionExplanation(breakpoint.Definition, previous, *current) + ".";
+			TriggeredBreakpoint_ = std::move(trigger);
+		}
+	}
+
+	std::optional<std::uint64_t> Simulator::CurrentWatchValue(const SignalWatchRuntime& watch) const noexcept
+	{
+		if (!watch.Valid)
+			return std::nullopt;
+
+		if (!watch.Bus)
+		{
+			if (watch.Source == ESignalWatchSource::Input)
+				return InputSignals_[watch.ScalarIndex].Value();
+
+			if (watch.Source == ESignalWatchSource::Output)
+				return OutputSignals_[watch.ScalarIndex].Value();
+
+			return ConnectionSignals_[watch.ScalarIndex].Value();
+		}
+
+		std::uint64_t value = 0;
+
+		for (std::size_t lane = 0; lane < watch.Lanes.size(); ++lane)
+		{
+			const bool powered = watch.Source == ESignalWatchSource::Input ? InputSignals_[watch.Lanes[lane]].IsPowered() :
+				watch.Source == ESignalWatchSource::Output ? OutputSignals_[watch.Lanes[lane]].IsPowered() : ConnectionSignals_[watch.Lanes[lane]].IsPowered();
+
+			if (powered)
+				value |= std::uint64_t{ 1 } << lane;
+		}
+
+		return value;
 	}
 
 	bool Simulator::ConsumeWork() noexcept

@@ -17,10 +17,12 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include <imgui.h>
@@ -286,9 +288,16 @@ namespace RedLogic
 
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
 		const float diagnosticsWidth = availableSize.x * 0.48F;
-		DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), EditorDiagnostics_, Simulator_.get());
+		VisibleEditorDiagnostics_ = EditorDiagnostics_;
+		VisibleEditorDiagnostics_.insert(VisibleEditorDiagnostics_.end(), BreakpointDiagnostics_.begin(), BreakpointDiagnostics_.end());
+		DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), VisibleEditorDiagnostics_, Simulator_.get());
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + diagnosticsWidth, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
 		SignalMonitorPanel_.Render(ImVec2(availableSize.x - diagnosticsWidth, bottomHeight), Document_, CommandHistory_, Simulator_.get());
+		const std::optional<SignalWatchId> jumpToWatch = SignalMonitorPanel_.ConsumeJumpToWatchRequest();
+
+		if (jumpToWatch.has_value())
+			JumpToSignalWatch(*jumpToWatch);
+
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
 		const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
 		const std::string_view moduleName = activeModule == nullptr ? "missing module" : activeModule->Name;
@@ -1510,6 +1519,7 @@ namespace RedLogic
 		Diagnostics_.Clear();
 		Simulator_ = std::move(simulator);
 		ConfiguredSignalWatches_.clear();
+		ConfiguredBreakpoints_.clear();
 		SynchronizeSignalWatches();
 	}
 
@@ -1517,6 +1527,8 @@ namespace RedLogic
 	{
 		std::vector<SignalWatchDefinition> definitions;
 		definitions.reserve(Document_.EditorMetadata().SignalWatches().size());
+		std::vector<BreakpointDefinition> breakpoints;
+		breakpoints.reserve(Document_.EditorMetadata().Breakpoints().size());
 
 		for (const auto& [watchId, definition] : Document_.EditorMetadata().SignalWatches())
 		{
@@ -1524,18 +1536,115 @@ namespace RedLogic
 			definitions.push_back(definition);
 		}
 
+		for (const auto& [breakpointId, definition] : Document_.EditorMetadata().Breakpoints())
+		{
+			static_cast<void>(breakpointId);
+			breakpoints.push_back(definition);
+		}
+
 		if (Simulator_ == nullptr)
 		{
 			ConfiguredSignalWatches_.clear();
+			ConfiguredBreakpoints_.clear();
+			BreakpointDiagnostics_.clear();
 
 			return;
 		}
 
-		if (definitions == ConfiguredSignalWatches_)
+		const bool watchesChanged = definitions != ConfiguredSignalWatches_;
+		const bool breakpointsChanged = breakpoints != ConfiguredBreakpoints_;
+
+		if (!watchesChanged && !breakpointsChanged)
 			return;
 
-		Simulator_->ConfigureSignalWatches(definitions);
-		ConfiguredSignalWatches_ = std::move(definitions);
+		if (watchesChanged)
+		{
+			Simulator_->ConfigureSignalWatches(definitions);
+			ConfiguredSignalWatches_ = std::move(definitions);
+		}
+
+		Simulator_->ConfigureBreakpoints(breakpoints);
+		ConfiguredBreakpoints_ = std::move(breakpoints);
+		BreakpointDiagnostics_.clear();
+
+		for (const BreakpointDefinition& breakpoint : ConfiguredBreakpoints_)
+		{
+			if (Simulator_->IsBreakpointValid(breakpoint.Id))
+				continue;
+
+			const std::string label = breakpoint.Label.has_value() && !breakpoint.Label->empty() ? *breakpoint.Label : "Breakpoint " + std::to_string(breakpoint.Id.Value());
+			BreakpointDiagnostics_.push_back(
+				{ EDiagnosticSeverity::Warning, label + " has an invalid target", std::string(Simulator_->BreakpointInvalidReason(breakpoint.Id)) });
+		}
+	}
+
+	void EditorWorkspace::JumpToSignalWatch(const SignalWatchId watchId)
+	{
+		const SignalWatchDefinition* const watch = Document_.EditorMetadata().FindSignalWatch(watchId);
+
+		if (watch == nullptr)
+			return;
+
+		std::vector<NodeId> instances;
+		std::optional<NodeId> node;
+		std::optional<ConnectionId> connection;
+		std::optional<ConnectionBundleId> bundle;
+
+		std::visit([&](const auto& target)
+		{
+			using TargetType = std::decay_t<decltype(target)>;
+
+			if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget> || std::same_as<TargetType, PortGroupSignalWatchTarget>)
+			{
+				if (!target.Component.Nodes.empty())
+				{
+					instances.assign(target.Component.Nodes.begin(), std::prev(target.Component.Nodes.end()));
+					node = target.Component.Nodes.back();
+				}
+			}
+			else if constexpr (std::same_as<TargetType, ConnectionSignalWatchTarget>)
+			{
+				instances = target.Connection.Instances;
+				connection = target.Connection.Connection;
+			}
+			else
+			{
+				instances = target.Instances;
+				bundle = target.Bundle;
+			}
+		}, watch->Target);
+
+		const bool navigationChanged = ModuleNavigation_.OpenRuntimePath(Document_, instances);
+
+		if (ModuleNavigation_.ActiveRuntimePath().Nodes != instances)
+			return;
+
+		ApplyNavigationChange(navigationChanged);
+		const ModuleDefinition* const module = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
+
+		if (node.has_value() && module != nullptr && module->Graph.FindNode(*node) != nullptr)
+		{
+			NodeCanvas_.RequestSelectNode(*node);
+
+			return;
+		}
+
+		if (connection.has_value() && module != nullptr && module->Graph.FindConnection(*connection) != nullptr)
+		{
+			const ConnectionBundle* const owner = Document_.EditorMetadata().FindConnectionBundleContaining(*connection);
+
+			if (owner != nullptr && owner->Module == ModuleNavigation_.ActiveModuleId() && owner->Collapsed)
+				NodeCanvas_.RequestSelectConnectionBundle(owner->Id);
+			else
+				NodeCanvas_.RequestSelectConnection(*connection);
+
+			return;
+		}
+
+		const ConnectionBundle* const targetBundle = bundle.has_value() ? Document_.EditorMetadata().FindConnectionBundle(*bundle) : nullptr;
+
+		if (targetBundle != nullptr && targetBundle->Module == ModuleNavigation_.ActiveModuleId())
+			NodeCanvas_.RequestSelectConnectionBundle(*bundle);
 	}
 
 	const SimulationDiagnostics& EditorWorkspace::CurrentDiagnostics() const noexcept
@@ -1546,7 +1655,7 @@ namespace RedLogic
 	std::size_t EditorWorkspace::EditorWarningCount() const noexcept
 	{
 		return static_cast<std::size_t>(
-			std::ranges::count_if(EditorDiagnostics_, [](const EditorDiagnostic& diagnostic)
+			std::ranges::count_if(VisibleEditorDiagnostics_, [](const EditorDiagnostic& diagnostic)
 			{
 				return diagnostic.Severity == EDiagnosticSeverity::Warning;
 			}));
@@ -1554,6 +1663,6 @@ namespace RedLogic
 
 	std::size_t EditorWorkspace::EditorErrorCount() const noexcept
 	{
-		return EditorDiagnostics_.size() - EditorWarningCount();
+		return VisibleEditorDiagnostics_.size() - EditorWarningCount();
 	}
 }

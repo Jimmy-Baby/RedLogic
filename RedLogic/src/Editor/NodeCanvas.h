@@ -46,6 +46,9 @@ namespace RedLogic
 		void RequestFitAll() noexcept;
 		void RequestFitSelection() noexcept;
 		void RequestCenterOnNode() noexcept;
+		void RequestSelectNode(NodeId nodeId) noexcept;
+		void RequestSelectConnection(ConnectionId connectionId) noexcept;
+		void RequestSelectConnectionBundle(ConnectionBundleId bundleId) noexcept;
 		void OnActiveModuleChanged() noexcept;
 		void OnDocumentStateRestored(bool frameRoot = false) noexcept;
 		void Render(
@@ -118,6 +121,8 @@ namespace RedLogic
 		std::optional<ModuleOpenRequest> OpenModuleRequest_;
 		std::optional<NodePosition> ContextMenuPosition_;
 		std::optional<NodeId> PendingSelectionNode_;
+		std::optional<ConnectionId> PendingSelectionConnection_;
+		std::optional<ConnectionBundleId> PendingSelectionConnectionBundle_;
 		std::vector<NodeId> PendingSelectionNodes_;
 		std::optional<int> PendingOrganizationSelection_;
 		std::optional<AnnotationId> PendingOrganizationAnnotation_;

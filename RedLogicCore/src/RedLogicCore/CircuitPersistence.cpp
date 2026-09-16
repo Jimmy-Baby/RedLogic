@@ -189,6 +189,17 @@ namespace RedLogic::PersistenceDetail
 		bool includeLaneDetails = true;
 	};
 
+	struct BreakpointDto
+	{
+		std::uint64_t id = 0;
+		std::uint64_t targetSignalWatchId = 0;
+		std::string condition;
+		std::optional<std::uint64_t> comparisonValue;
+		std::optional<std::uint64_t> mask;
+		bool enabled = true;
+		std::optional<std::string> label;
+	};
+
 	struct EditorDto
 	{
 		std::vector<PositionDto> nodePositions;
@@ -197,6 +208,7 @@ namespace RedLogic::PersistenceDetail
 		std::optional<std::vector<PortGroupExpansionDto>> portGroupExpansions;
 		std::optional<std::vector<ConnectionBundleDto>> connectionBundles;
 		std::optional<std::vector<SignalWatchDto>> signalWatches;
+		std::optional<std::vector<BreakpointDto>> breakpoints;
 	};
 
 	struct RedLogicDocumentDto
@@ -372,6 +384,71 @@ namespace RedLogic::PersistenceDetail
 			return EPortGroupValueFormat::SignedDecimal;
 
 		return std::nullopt;
+	}
+
+	std::string_view BreakpointConditionName(const EBreakpointCondition condition) noexcept
+	{
+		switch (condition)
+		{
+			case EBreakpointCondition::ValueChanged:
+				return "valueChanged";
+			case EBreakpointCondition::BecamePowered:
+				return "becamePowered";
+			case EBreakpointCondition::BecameUnpowered:
+				return "becameUnpowered";
+			case EBreakpointCondition::RisingEdge:
+				return "risingEdge";
+			case EBreakpointCondition::FallingEdge:
+				return "fallingEdge";
+			case EBreakpointCondition::ScalarStrengthEquals:
+				return "scalarStrengthEquals";
+			case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
+				return "scalarStrengthGreaterThanOrEqual";
+			case EBreakpointCondition::BusValueEquals:
+				return "busValueEquals";
+			case EBreakpointCondition::BusValueEqualsMasked:
+				return "busValueEqualsMasked";
+		}
+
+		return "";
+	}
+
+	std::optional<EBreakpointCondition> ParseBreakpointCondition(const std::string_view value) noexcept
+	{
+		if (value == "valueChanged")
+			return EBreakpointCondition::ValueChanged;
+
+		if (value == "becamePowered")
+			return EBreakpointCondition::BecamePowered;
+
+		if (value == "becameUnpowered")
+			return EBreakpointCondition::BecameUnpowered;
+
+		if (value == "risingEdge")
+			return EBreakpointCondition::RisingEdge;
+
+		if (value == "fallingEdge")
+			return EBreakpointCondition::FallingEdge;
+
+		if (value == "scalarStrengthEquals")
+			return EBreakpointCondition::ScalarStrengthEquals;
+
+		if (value == "scalarStrengthGreaterThanOrEqual")
+			return EBreakpointCondition::ScalarStrengthGreaterThanOrEqual;
+
+		if (value == "busValueEquals")
+			return EBreakpointCondition::BusValueEquals;
+
+		if (value == "busValueEqualsMasked")
+			return EBreakpointCondition::BusValueEqualsMasked;
+
+		return std::nullopt;
+	}
+
+	bool BreakpointConditionRequiresComparison(const EBreakpointCondition condition) noexcept
+	{
+		return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual ||
+			condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
 	}
 
 	PropertyDto ToDto(const std::string& key, const PropertyValue& value)
@@ -688,6 +765,21 @@ namespace RedLogic::PersistenceDetail
 			}, watch.Target);
 
 			dto.editor.signalWatches->push_back(std::move(watchDto));
+		}
+
+		dto.editor.breakpoints.emplace();
+
+		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
+		{
+			BreakpointDto breakpointDto;
+			breakpointDto.id = breakpointId.Value();
+			breakpointDto.targetSignalWatchId = breakpoint.Target.Value();
+			breakpointDto.condition = BreakpointConditionName(breakpoint.Condition);
+			breakpointDto.comparisonValue = breakpoint.ComparisonValue;
+			breakpointDto.mask = breakpoint.Mask;
+			breakpointDto.enabled = breakpoint.Enabled;
+			breakpointDto.label = breakpoint.Label;
+			dto.editor.breakpoints->push_back(std::move(breakpointDto));
 		}
 
 		return dto;
@@ -1367,6 +1459,9 @@ namespace RedLogic::PersistenceDetail
 		if (dto.format.version >= 4 && !dto.editor.signalWatches.has_value())
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.signalWatches", "Version 4 editor metadata must contain signal watches");
 
+		if (dto.format.version >= 5 && !dto.editor.breakpoints.has_value())
+			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.breakpoints", "Version 5 editor metadata must contain breakpoints");
+
 		if (dto.editor.connectionBundles.has_value())
 		{
 			for (std::size_t index = 0; index < dto.editor.connectionBundles->size(); ++index)
@@ -1493,6 +1588,55 @@ namespace RedLogic::PersistenceDetail
 
 				if (!document.EditorMetadata().AddSignalWatch(std::move(definition)))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate signal watch ID " + std::to_string(watchDto.id));
+			}
+		}
+
+		if (dto.editor.breakpoints.has_value())
+		{
+			for (std::size_t index = 0; index < dto.editor.breakpoints->size(); ++index)
+			{
+				const BreakpointDto& breakpointDto = (*dto.editor.breakpoints)[index];
+				const std::string path = "$.editor.breakpoints[" + std::to_string(index) + "]";
+				const std::optional<EBreakpointCondition> condition = ParseBreakpointCondition(breakpointDto.condition);
+
+				if (breakpointDto.id == 0)
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Breakpoint ID must be greater than zero");
+
+					continue;
+				}
+
+				if (breakpointDto.targetSignalWatchId == 0)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".targetSignalWatchId", "Breakpoint target signal watch ID must be greater than zero");
+
+				if (!condition.has_value())
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".condition", "Breakpoint condition is invalid");
+				else if (BreakpointConditionRequiresComparison(*condition) && !breakpointDto.comparisonValue.has_value())
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Breakpoint condition requires a comparison value");
+				else if (*condition == EBreakpointCondition::BusValueEqualsMasked && !breakpointDto.mask.has_value())
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".mask", "Masked bus breakpoint requires a mask");
+				else if ((*condition == EBreakpointCondition::ScalarStrengthEquals || *condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
+					*breakpointDto.comparisonValue > SignalStrength::KMaximum)
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Scalar breakpoint comparison must be between 0 and 15");
+
+				if (breakpointDto.targetSignalWatchId == 0 || !condition.has_value() ||
+					(BreakpointConditionRequiresComparison(*condition) && !breakpointDto.comparisonValue.has_value()) ||
+					(*condition == EBreakpointCondition::BusValueEqualsMasked && !breakpointDto.mask.has_value()))
+					continue;
+
+				BreakpointDefinition definition
+				{
+					BreakpointId(breakpointDto.id),
+					SignalWatchId(breakpointDto.targetSignalWatchId),
+					*condition,
+					breakpointDto.comparisonValue,
+					breakpointDto.mask,
+					breakpointDto.enabled,
+					breakpointDto.label
+				};
+
+				if (!document.EditorMetadata().AddBreakpoint(std::move(definition)))
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate breakpoint ID " + std::to_string(breakpointDto.id));
 			}
 		}
 
@@ -1866,6 +2010,28 @@ namespace RedLogic
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Connection-bundle watch target is structurally invalid");
 				}
 			}, watch.Target);
+		}
+
+		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
+		{
+			const std::string path = "$.editor.breakpoints[id=" + std::to_string(breakpointId.Value()) + "]";
+			const bool validCondition = !BreakpointConditionName(breakpoint.Condition).empty();
+
+			if (breakpointId.Value() == 0 || breakpoint.Id != breakpointId)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Breakpoint ID must be a consistent nonzero identifier");
+
+			if (breakpoint.Target.Value() == 0)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".targetSignalWatchId", "Breakpoint target signal watch ID must be greater than zero");
+
+			if (!validCondition)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".condition", "Breakpoint condition is invalid");
+			else if (BreakpointConditionRequiresComparison(breakpoint.Condition) && !breakpoint.ComparisonValue.has_value())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Breakpoint condition requires a comparison value");
+			else if (breakpoint.Condition == EBreakpointCondition::BusValueEqualsMasked && !breakpoint.Mask.has_value())
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".mask", "Masked bus breakpoint requires a mask");
+			else if ((breakpoint.Condition == EBreakpointCondition::ScalarStrengthEquals || breakpoint.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
+				*breakpoint.ComparisonValue > SignalStrength::KMaximum)
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Scalar breakpoint comparison must be between 0 and 15");
 		}
 
 		for (const auto& [groupId, group] : document.EditorMetadata().Groups())

@@ -6,11 +6,12 @@
 
 #pragma once
 
-#include "RedLogicCore/CompiledCircuit.h"
+#include "RedLogicCore/CircuitDocument.h"
 
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 struct ImVec2;
@@ -25,15 +26,27 @@ namespace RedLogic
 	{
 	public:
 		void Render(const ImVec2& size, CircuitDocument& document, EditorCommandHistory& commandHistory, Simulator* simulator);
+		[[nodiscard]] std::optional<SignalWatchId> ConsumeJumpToWatchRequest();
 		[[nodiscard]] bool IsExpanded() const noexcept;
 		[[nodiscard]] static float CollapsedHeight();
 
 	private:
+		struct BreakpointEdit final
+		{
+			BreakpointDefinition Definition;
+			std::string Label;
+			std::uint64_t ComparisonValue = 0;
+			std::uint64_t Mask = 0;
+			int ConditionIndex = 0;
+		};
+
 		std::set<RuntimePath> HiddenProbes_;
 		std::set<SignalWatchId> HiddenWatches_;
 		std::vector<const RuntimePath*> VisiblePathsScratch_;
 		std::vector<SignalWatchId> VisibleWatchesScratch_;
 		std::optional<std::uint64_t> InspectionTick_;
+		std::optional<BreakpointEdit> BreakpointEdit_;
+		std::optional<SignalWatchId> JumpToWatchRequest_;
 		bool Expanded_ = true;
 		bool LiveFollow_ = true;
 		bool ViewInitialized_ = false;

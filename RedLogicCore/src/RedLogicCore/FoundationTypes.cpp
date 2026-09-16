@@ -100,6 +100,7 @@ namespace RedLogic
 		  Connections_{ firstValue, false },
 		  ConnectionBundles_{ firstValue, false },
 		  SignalWatches_{ firstValue, false },
+		  Breakpoints_{ firstValue, false },
 		  Modules_{ firstValue, false },
 		  Annotations_{ firstValue, false },
 		  Groups_{ firstValue, false } {}
@@ -122,6 +123,11 @@ namespace RedLogic
 	SignalWatchId IdAllocator::NextSignalWatchId()
 	{
 		return SignalWatchId(Next(SignalWatches_));
+	}
+
+	BreakpointId IdAllocator::NextBreakpointId()
+	{
+		return BreakpointId(Next(Breakpoints_));
 	}
 
 	ModuleId IdAllocator::NextModuleId()

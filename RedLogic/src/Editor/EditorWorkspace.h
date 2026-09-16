@@ -95,6 +95,7 @@ namespace RedLogic
 		void EnsureNavigationIsValid();
 		void SynchronizeSimulation();
 		void SynchronizeSignalWatches();
+		void JumpToSignalWatch(SignalWatchId watchId);
 		[[nodiscard]] const SimulationDiagnostics& CurrentDiagnostics() const noexcept;
 		[[nodiscard]] std::size_t EditorWarningCount() const noexcept;
 		[[nodiscard]] std::size_t EditorErrorCount() const noexcept;
@@ -106,6 +107,7 @@ namespace RedLogic
 		std::unique_ptr<Simulator> Simulator_;
 		std::optional<CircuitDocument> SimulatedDocument_;
 		std::vector<SignalWatchDefinition> ConfiguredSignalWatches_;
+		std::vector<BreakpointDefinition> ConfiguredBreakpoints_;
 		std::string SimulationError_;
 		SimulationDiagnostics Diagnostics_;
 		ImNodesEditorContext* EditorContext_ = nullptr;
@@ -117,6 +119,8 @@ namespace RedLogic
 		SimulationToolbar SimulationToolbar_;
 		DiagnosticsPanel DiagnosticsPanel_;
 		std::vector<EditorDiagnostic> EditorDiagnostics_;
+		std::vector<EditorDiagnostic> BreakpointDiagnostics_;
+		std::vector<EditorDiagnostic> VisibleEditorDiagnostics_;
 		SignalMonitorPanel SignalMonitorPanel_;
 		StatusBar StatusBar_;
 		float LeftPanelWidth_ = 0.0f;

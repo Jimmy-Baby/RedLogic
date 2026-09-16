@@ -90,6 +90,31 @@ namespace RedLogic
 			return true;
 		}
 
+		bool HasValidBreakpointDefinition(const BreakpointDefinition& definition) noexcept
+		{
+			if (definition.Id.Value() == 0 || definition.Target.Value() == 0)
+				return false;
+
+			switch (definition.Condition)
+			{
+				case EBreakpointCondition::ValueChanged:
+				case EBreakpointCondition::BecamePowered:
+				case EBreakpointCondition::BecameUnpowered:
+				case EBreakpointCondition::RisingEdge:
+				case EBreakpointCondition::FallingEdge:
+					return !definition.ComparisonValue.has_value() && !definition.Mask.has_value();
+				case EBreakpointCondition::ScalarStrengthEquals:
+				case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
+					return definition.ComparisonValue.has_value() && *definition.ComparisonValue <= SignalStrength::KMaximum && !definition.Mask.has_value();
+				case EBreakpointCondition::BusValueEquals:
+					return definition.ComparisonValue.has_value() && !definition.Mask.has_value();
+				case EBreakpointCondition::BusValueEqualsMasked:
+					return definition.ComparisonValue.has_value() && definition.Mask.has_value();
+			}
+
+			return false;
+		}
+
 		bool ContainsPort(const ModuleInterfaceDefinition& moduleInterface, const PortKey& key, const EModulePortDirection direction)
 		{
 			return moduleInterface.FindPort(key, direction) != nullptr;
@@ -710,6 +735,42 @@ namespace RedLogic
 	const CircuitEditorMetadata::SignalWatchTable& CircuitEditorMetadata::SignalWatches() const noexcept
 	{
 		return SignalWatches_;
+	}
+
+	bool CircuitEditorMetadata::AddBreakpoint(BreakpointDefinition definition)
+	{
+		const BreakpointId id = definition.Id;
+
+		return id.Value() != 0 && Breakpoints_.try_emplace(id, std::move(definition)).second;
+	}
+
+	const BreakpointDefinition* CircuitEditorMetadata::FindBreakpoint(const BreakpointId id) const noexcept
+	{
+		const auto iterator = Breakpoints_.find(id);
+
+		return iterator == Breakpoints_.end() ? nullptr : &iterator->second;
+	}
+
+	bool CircuitEditorMetadata::SetBreakpoint(BreakpointDefinition definition)
+	{
+		const auto iterator = Breakpoints_.find(definition.Id);
+
+		if (iterator == Breakpoints_.end() || iterator->second == definition)
+			return false;
+
+		iterator->second = std::move(definition);
+
+		return true;
+	}
+
+	bool CircuitEditorMetadata::RemoveBreakpoint(const BreakpointId id)
+	{
+		return Breakpoints_.erase(id) != 0;
+	}
+
+	const CircuitEditorMetadata::BreakpointTable& CircuitEditorMetadata::Breakpoints() const noexcept
+	{
+		return Breakpoints_;
 	}
 
 	std::string_view ConnectionBundleValidationMessage(const EConnectionBundleValidationError error) noexcept
@@ -2469,6 +2530,45 @@ namespace RedLogic
 	bool CircuitDocument::RemoveSignalWatch(const SignalWatchId watchId)
 	{
 		const bool changed = EditorMetadata_.RemoveSignalWatch(watchId);
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
+	}
+
+	std::optional<BreakpointId> CircuitDocument::CreateBreakpoint(
+		const SignalWatchId target, const EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue,
+		std::optional<std::uint64_t> mask, const bool enabled, std::optional<std::string> label
+	)
+	{
+		const std::optional<BreakpointId> id = NextAvailableEditorId<BreakpointId>(EditorMetadata_.Breakpoints());
+
+		if (!id.has_value())
+			return std::nullopt;
+
+		BreakpointDefinition definition{ *id, target, condition, comparisonValue, mask, enabled, std::move(label) };
+
+		if (!HasValidBreakpointDefinition(definition) || !EditorMetadata_.AddBreakpoint(std::move(definition)))
+			return std::nullopt;
+
+		Dirty_ = true;
+
+		return id;
+	}
+
+	bool CircuitDocument::UpdateBreakpoint(BreakpointDefinition definition)
+	{
+		if (!HasValidBreakpointDefinition(definition))
+			return false;
+
+		const bool changed = EditorMetadata_.SetBreakpoint(std::move(definition));
+		Dirty_ = Dirty_ || changed;
+
+		return changed;
+	}
+
+	bool CircuitDocument::RemoveBreakpoint(const BreakpointId breakpointId)
+	{
+		const bool changed = EditorMetadata_.RemoveBreakpoint(breakpointId);
 		Dirty_ = Dirty_ || changed;
 
 		return changed;

@@ -26,6 +26,7 @@ namespace RedLogic
 		[[nodiscard]] bool CanGoForward() const noexcept;
 		[[nodiscard]] bool Open(ModuleId moduleId, NodeId instanceNodeId);
 		[[nodiscard]] bool OpenDefinition(ModuleId moduleId);
+		[[nodiscard]] bool OpenRuntimePath(const CircuitDocument& document, std::span<const NodeId> instancePath);
 		[[nodiscard]] bool GoToAncestor(std::size_t breadcrumbIndex);
 		[[nodiscard]] bool ReturnToRoot();
 		[[nodiscard]] bool GoBack() noexcept;

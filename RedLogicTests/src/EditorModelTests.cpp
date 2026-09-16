@@ -9,6 +9,7 @@
 #include "Editor/ModuleComponentDefinition.h"
 #include "Editor/ModuleNavigationHistory.h"
 #include "Editor/RecentProjects.h"
+#include "RedLogicCore/CircuitPersistence.h"
 
 #include <array>
 #include <set>
@@ -239,11 +240,32 @@ bool ModuleNavigationHistoryTest()
 
 	const std::span<const RedLogic::ModuleId> breadcrumbs = navigation.Breadcrumbs();
 	const RedLogic::RuntimePath& runtimePath = navigation.ActiveRuntimePath();
+	RedLogic::CircuitDocument document("Navigation", { "redlogic.circuit", RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1));
+	RedLogic::ModuleDefinition root;
+	root.Name = "root";
+	static_cast<void>(root.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("module"), "child", {}, RedLogic::ModuleId(2))));
+	RedLogic::ModuleDefinition child;
+	child.Name = "child";
+	static_cast<void>(child.Graph.AddNode(
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("module"), "nested", {}, RedLogic::ModuleId(3))));
+	RedLogic::ModuleDefinition nested;
+	nested.Name = "nested";
+	static_cast<void>(document.AddModule(RedLogic::ModuleId(1), std::move(root)));
+	static_cast<void>(document.AddModule(RedLogic::ModuleId(2), std::move(child)));
+	static_cast<void>(document.AddModule(RedLogic::ModuleId(3), std::move(nested)));
+	RedLogic::ModuleNavigationHistory runtimeNavigation;
+	runtimeNavigation.Reset(document.RootModuleId());
+	const std::array runtimeInstances{ RedLogic::NodeId(10), RedLogic::NodeId(20) };
+	const bool openedRuntime = runtimeNavigation.OpenRuntimePath(document, runtimeInstances);
+	const std::array invalidInstances{ RedLogic::NodeId(99) };
+	const bool rejectedInvalidRuntime = !runtimeNavigation.OpenRuntimePath(document, invalidInstances);
 
 	return openedChild && openedNested && returnedToChild && wentBack && wentForward && returnedRoot && backToChild && openedBranch &&
 		navigation.ActiveModuleId() == RedLogic::ModuleId(4) && breadcrumbs.size() == 3 && breadcrumbs[0] == RedLogic::ModuleId(1) && breadcrumbs[1] == RedLogic::ModuleId(2) &&
 		breadcrumbs[2] == RedLogic::ModuleId(4) && runtimePath.Nodes == std::vector{ RedLogic::NodeId(10), RedLogic::NodeId(30) } && navigation.CanGoBack() &&
-		!navigation.CanGoForward();
+		!navigation.CanGoForward() && openedRuntime && rejectedInvalidRuntime && runtimeNavigation.ActiveModuleId() == RedLogic::ModuleId(3) &&
+		runtimeNavigation.ActiveRuntimePath().Nodes == std::vector{ RedLogic::NodeId(10), RedLogic::NodeId(20) };
 }
 
 bool ModuleComponentDefinitionRefreshTest()

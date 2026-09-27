@@ -356,6 +356,20 @@ namespace RedLogic
 		                                                   { MakePort("output", "Output", "Delayed full-strength signal output.", multiple) },
 		                                                   { MakeIntegerProperty("delay", "Delay", "Transition delay in Redstone ticks.", 2, 1, 4), MakeLabelProperty() },
 		                                                   EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "repeater")));
+		static_cast<void>(registry.Register(MakeDefinition("redlogic.comparator", "Comparator", "Logic",
+		                                                   "Compares or subtracts exact rear and strongest-side signal strengths after one Redstone tick.",
+		                                                   {
+			                                                   MakePort("rear", "Rear", "Primary signal-strength input.", multiple),
+			                                                   MakePort("left", "Left", "Left side signal-strength input.", multiple),
+			                                                   MakePort("right", "Right", "Right side signal-strength input.", multiple)
+		                                                   },
+		                                                   { MakePort("output", "Output", "Delayed comparison result.", multiple) },
+		                                                   {
+			                                                   MakeEnumerationProperty("mode", "Mode", "Selects comparison or saturated subtraction.", "compare",
+			                                                                           { PropertyEnumValue("compare"), PropertyEnumValue("subtract") }),
+			                                                   MakeLabelProperty()
+		                                                   },
+		                                                   EComponentVisualCategory::Logic, EComponentNodeStyle::Standard, "comparator")));
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.junction", "Wire Junction", "Routing", "Provides an explicit connection and fan-out point.",
 		                                                   { MakePort("input", "Input", "Signal entering the junction.", multiple) },
 		                                                   { MakePort("output", "Output", "Signal leaving the junction.", multiple) }, { MakeLabelProperty() },

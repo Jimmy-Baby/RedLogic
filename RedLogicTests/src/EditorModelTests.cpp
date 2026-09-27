@@ -171,7 +171,7 @@ bool VisualShowcaseDocumentTest()
 	const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-	if (root == nullptr || root->Graph.Nodes().size() != 25 || root->Graph.Connections().size() != 71 || document.EditorMetadata().ConnectionBundles().size() != 9)
+	if (root == nullptr || root->Graph.Nodes().size() != 30 || root->Graph.Connections().size() != 75 || document.EditorMetadata().ConnectionBundles().size() != 9)
 		return false;
 
 	bool hasOffLever = false;
@@ -185,6 +185,7 @@ bool VisualShowcaseDocumentTest()
 	bool hasDisplay8 = false;
 	bool hasSignalDial = false;
 	bool hasSignalMeter = false;
+	bool hasComparator = false;
 	std::size_t collapsedEightBitBundles = 0;
 	std::size_t collapsedThreeBitBundles = 0;
 	std::size_t collapsedDisplay8Bundles = 0;
@@ -201,7 +202,7 @@ bool VisualShowcaseDocumentTest()
 		}
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.constant"))
 		{
-			hasMediumSource = component.PropertyValues().at("strength") == RedLogic::PropertyValue(11);
+			hasMediumSource |= component.PropertyValues().at("strength") == RedLogic::PropertyValue(11);
 		}
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.input-3"))
 		{
@@ -222,7 +223,12 @@ bool VisualShowcaseDocumentTest()
 		}
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.signal-meter"))
 		{
-			hasSignalMeter = component.PropertyValues().at("label") == RedLogic::PropertyValue("Exact diagnostic");
+			hasSignalMeter |= component.PropertyValues().at("label") == RedLogic::PropertyValue("Exact diagnostic");
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.comparator"))
+		{
+			hasComparator = component.PropertyValues().at("mode") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")) &&
+				component.PropertyValues().at("label") == RedLogic::PropertyValue("13 - max(4, 7)");
 		}
 	}
 
@@ -256,7 +262,7 @@ bool VisualShowcaseDocumentTest()
 	}
 
 	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection &&
-		hasAttenuatedConnection && hasInput3 && hasInput8 && hasDisplay8 && hasSignalDial && hasSignalMeter && collapsedEightBitBundles == 7 &&
+		hasAttenuatedConnection && hasInput3 && hasInput8 && hasDisplay8 && hasSignalDial && hasSignalMeter && hasComparator && collapsedEightBitBundles == 7 &&
 		collapsedThreeBitBundles == 1 && collapsedDisplay8Bundles == 1;
 }
 

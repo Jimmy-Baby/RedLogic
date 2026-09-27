@@ -770,6 +770,83 @@ namespace
 		}
 	}
 
+	void RenderComparatorSurface(
+		const bool subtractMode, const int rearStrength, const int leftStrength, const int rightStrength, const int outputStrength,
+		const RedLogic::SimulationTick currentTick, const std::optional<RedLogic::PendingTransitionState>& pendingTransition
+	)
+	{
+		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 2.65f);
+		ImGui::Dummy(size);
+
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 maximum = ImGui::GetItemRectMax();
+		const float centerX = (minimum.x + maximum.x) * 0.5f;
+		const float bodyTop = minimum.y + metrics.ItemInnerSpacing.y;
+		const float bodyBottom = minimum.y + (size.y * 0.60f);
+		const float centerY = (bodyTop + bodyBottom) * 0.5f;
+		const float bodyLeft = minimum.x + metrics.ItemInnerSpacing.x;
+		const float bodyRight = maximum.x - metrics.ItemInnerSpacing.x;
+		const int sideStrength = std::max(leftStrength, rightStrength);
+		const ImVec4 rearColor = RedLogic::EditorTheme::SignalColor(rearStrength);
+		const ImVec4 sideColor = RedLogic::EditorTheme::SignalColor(sideStrength);
+		const ImVec4 outputColor = RedLogic::EditorTheme::SignalColor(outputStrength);
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+		drawList->AddRectFilled(ImVec2(bodyLeft, bodyTop), ImVec2(bodyRight, bodyBottom), RedLogic::EditorTheme::Color(colors.Control), metrics.FrameRadius);
+		drawList->AddRect(ImVec2(bodyLeft, bodyTop), ImVec2(bodyRight, bodyBottom), RedLogic::EditorTheme::Color(colors.BorderStrong), metrics.FrameRadius);
+		drawList->AddLine(ImVec2(bodyLeft, centerY), ImVec2(bodyRight, centerY), RedLogic::EditorTheme::Color(rearColor), metrics.IconStroke * 1.5f);
+		drawList->AddLine(ImVec2(centerX - (size.x * 0.18f), bodyTop), ImVec2(centerX, centerY), RedLogic::EditorTheme::Color(sideColor), metrics.IconStroke * 1.25f);
+		drawList->AddLine(ImVec2(centerX - (size.x * 0.18f), bodyBottom), ImVec2(centerX, centerY), RedLogic::EditorTheme::Color(sideColor), metrics.IconStroke * 1.25f);
+		drawList->AddTriangleFilled(ImVec2(centerX - (size.x * 0.10f), centerY - (size.y * 0.08f)), ImVec2(centerX + (size.x * 0.14f), centerY),
+		                            ImVec2(centerX - (size.x * 0.10f), centerY + (size.y * 0.08f)), RedLogic::EditorTheme::Color(rearColor));
+
+		const ImVec2 rearIndicator(bodyLeft + (size.x * 0.16f), centerY);
+		const ImVec2 modeIndicator(centerX + (size.x * 0.23f), centerY);
+		drawList->AddCircleFilled(rearIndicator, metrics.IconStroke * 2.0f, RedLogic::EditorTheme::Color(rearColor), 14);
+
+		if (outputStrength > 0)
+			drawList->AddCircleFilled(modeIndicator, metrics.IconStroke * 4.2f, RedLogic::EditorTheme::Color(colors.SignalGlow), 18);
+
+		if (subtractMode)
+			drawList->AddCircleFilled(modeIndicator, metrics.IconStroke * 2.0f, RedLogic::EditorTheme::Color(outputColor), 14);
+		else
+			drawList->AddCircle(modeIndicator, metrics.IconStroke * 2.0f, RedLogic::EditorTheme::Color(outputColor), 14, metrics.IconStroke);
+
+		if (pendingTransition.has_value())
+		{
+			const std::uint64_t started = pendingTransition->StartedTick.Value();
+			const std::uint64_t scheduled = pendingTransition->ScheduledTick.Value();
+			const std::uint64_t elapsed = currentTick.Value() > started ? currentTick.Value() - started : 0;
+			const std::uint64_t duration = scheduled > started ? scheduled - started : 1;
+			const float amount = std::clamp(static_cast<float>(elapsed) / static_cast<float>(duration), 0.0f, 1.0f);
+			const float pendingX = rearIndicator.x + ((modeIndicator.x - rearIndicator.x) * amount);
+			const ImU32 pendingColor = RedLogic::EditorTheme::Color(colors.Warning);
+			drawList->AddCircleFilled(ImVec2(pendingX, centerY), metrics.IconStroke * 1.4f, pendingColor, 14);
+			drawList->AddCircle(ImVec2(pendingX, centerY), metrics.IconStroke * 2.7f, pendingColor, 14, metrics.IconStroke);
+		}
+
+		char strengthText[48] = {};
+		std::snprintf(strengthText, sizeof(strengthText), "REAR %d   SIDE %d", rearStrength, sideStrength);
+		drawList->AddText(ImVec2(bodyLeft, bodyBottom + metrics.ItemInnerSpacing.y * 0.45f), RedLogic::EditorTheme::Color(colors.TextPrimary), strengthText);
+		std::snprintf(strengthText, sizeof(strengthText), "L %d  R %d   OUT %d/15", leftStrength, rightStrength, outputStrength);
+		drawList->AddText(ImVec2(bodyLeft, bodyBottom + metrics.ItemInnerSpacing.y * 0.45f + ImGui::GetTextLineHeight()), RedLogic::EditorTheme::Color(colors.TextSecondary), strengthText);
+
+		const char* const modeText = subtractMode ? "SUBTRACT" : "COMPARE";
+		const ImVec2 modeTextSize = ImGui::CalcTextSize(modeText);
+		drawList->AddText(ImVec2(bodyRight - modeTextSize.x, bodyTop + metrics.ItemInnerSpacing.y * 0.35f), RedLogic::EditorTheme::Color(colors.TextPrimary), modeText);
+
+		if (pendingTransition.has_value())
+		{
+			constexpr const char* KPendingText = "WAIT 1 RT";
+			const ImVec2 pendingTextSize = ImGui::CalcTextSize(KPendingText);
+			drawList->AddText(ImVec2(bodyRight - pendingTextSize.x, maximum.y - pendingTextSize.y - metrics.ItemInnerSpacing.y * 0.35f),
+			                  RedLogic::EditorTheme::Color(colors.Warning), KPendingText);
+		}
+	}
+
 	bool RenderButtonControl(const bool isPressed, const float depression)
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
@@ -1119,6 +1196,7 @@ namespace RedLogic
 		const bool isClock = definition.TypeId.Value() == "redlogic.clock";
 		const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
 		const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
+		const bool isComparator = definition.TypeId.Value() == "redlogic.comparator";
 		const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
 		const bool isSignalDial = definition.TypeId.Value() == "redlogic.signal-dial";
 		const bool isSignalMeter = definition.TypeId.Value() == "redlogic.signal-meter";
@@ -1189,7 +1267,7 @@ namespace RedLogic
 			return property.Key != "label";
 		});
 		const bool hasRuntimeControl = isHexDisplay || isDisplay8 ||
-			(simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isSignalDial || isSignalMeter || isMultiBitInput));
+			(simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isComparator || isLamp || isSignalDial || isSignalMeter || isMultiBitInput));
 
 		if (hasPropertySummary || hasRuntimeControl || isModuleInstance)
 		{
@@ -1270,6 +1348,16 @@ namespace RedLogic
 				const PropertyValue* const delayValue = configuredDelay == component.PropertyValues().end() ? delayProperty == definition.Properties.end() ? nullptr : &delayProperty->DefaultValue : &configuredDelay->second;
 				const int delayRedstoneTicks = delayValue != nullptr && delayValue->Is<std::int64_t>() ? static_cast<int>(delayValue->Get<std::int64_t>()) : 1;
 				RenderRepeaterSurface(delayRedstoneTicks, signalStrength, simulator->CurrentTick(), simulator->ComponentPendingTransition(runtimePath));
+			}
+			else if (isComparator && simulator != nullptr)
+			{
+				const PropertyValue* const modeValue = FindPropertyValue(component, definition, "mode");
+				const bool subtractMode = modeValue != nullptr && modeValue->Is<PropertyEnumValue>() && modeValue->Get<PropertyEnumValue>().Value() == "subtract";
+				const int rearStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("rear")).value_or(SignalStrength(0)).Value();
+				const int leftStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("left")).value_or(SignalStrength(0)).Value();
+				const int rightStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("right")).value_or(SignalStrength(0)).Value();
+				RenderComparatorSurface(subtractMode, rearStrength, leftStrength, rightStrength, signalStrength, simulator->CurrentTick(),
+				                        simulator->ComponentPendingTransition(runtimePath));
 			}
 			else if (isTorch && simulator != nullptr)
 			{

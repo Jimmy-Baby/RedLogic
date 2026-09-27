@@ -11,6 +11,7 @@
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
@@ -435,6 +436,63 @@ namespace
 			return nullptr;
 
 		return CompileBuiltInCircuit(document);
+	}
+
+	std::unique_ptr<RedLogic::Simulator> CompileComparatorCircuit(const std::string_view mode)
+	{
+		constexpr RedLogic::NodeId KRearId{ 1 };
+		constexpr RedLogic::NodeId KLeftId{ 2 };
+		constexpr RedLogic::NodeId KRightId{ 3 };
+		constexpr RedLogic::NodeId KComparatorId{ 4 };
+		RedLogic::CircuitDocument document("Comparator", { "redlogic.circuit", 1 }, KModuleId);
+		RedLogic::ModuleDefinition module;
+		module.Name = "Comparator";
+		RedLogic::ComponentPropertyValues sourceProperties;
+		sourceProperties.try_emplace("initialValue", RedLogic::PropertyValue(0));
+		RedLogic::ComponentPropertyValues comparatorProperties;
+		comparatorProperties.try_emplace("mode", RedLogic::PropertyValue(RedLogic::PropertyEnumValue(mode)));
+		bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KRearId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Rear", sourceProperties));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KLeftId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Left", sourceProperties));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KRightId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Right", std::move(sourceProperties)));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KRearId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("rear"), 0));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KLeftId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("left"), 0));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(3), KRightId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("right"), 0));
+		ready &= document.AddModule(KModuleId, std::move(module));
+
+		if (!ready)
+			return nullptr;
+
+		return CompileBuiltInCircuit(document);
+	}
+
+	bool RunComparatorAllStrengthCombinations(const std::string_view mode)
+	{
+		constexpr RedLogic::NodeId KRearId{ 1 };
+		constexpr RedLogic::NodeId KLeftId{ 2 };
+		constexpr RedLogic::NodeId KComparatorId{ 4 };
+		std::unique_ptr<RedLogic::Simulator> simulator = CompileComparatorCircuit(mode);
+
+		if (simulator == nullptr || !simulator->Reset().Succeeded())
+			return false;
+
+		for (int rear = RedLogic::SignalStrength::KMinimum; rear <= RedLogic::SignalStrength::KMaximum; ++rear)
+		{
+			for (int side = RedLogic::SignalStrength::KMinimum; side <= RedLogic::SignalStrength::KMaximum; ++side)
+			{
+				const int expected = mode == "subtract" ? std::max(rear - side, 0) : rear >= side ? rear : 0;
+				const RedLogic::SimulationResult rearChanged = simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(rear));
+				const RedLogic::SimulationResult sideChanged = simulator->ApplyUserAction(KLeftId, RedLogic::ComponentUserAction::SetValue(side));
+
+				if (!rearChanged.Succeeded() || !sideChanged.Succeeded() || !simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() ||
+					!HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("rear")), rear) ||
+					!HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("left")), side) ||
+					!HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), expected) || simulator->ComponentPendingTransition(KComparatorId).has_value())
+					return false;
+			}
+		}
+
+		return true;
 	}
 
 	std::unique_ptr<RedLogic::Simulator> CompileButtonCircuit(const std::optional<std::int64_t> pulseLength = std::nullopt)
@@ -1366,6 +1424,213 @@ bool SimulationBuiltInRepeaterPoweredInputReplacementTest()
 	return replacement.has_value() && replacement->StartedTick.Value() == 1 && replacement->ScheduledTick.Value() == 5 && replacement->TargetOutput.Value() == 15 &&
 		staleTransitionIgnored && replacementTargetTick.Succeeded() && HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15) &&
 		!simulator->ComponentPendingTransition(KRepeaterId).has_value();
+}
+
+bool SimulationBuiltInComparatorCompareAllStrengthsTest()
+{
+	return RunComparatorAllStrengthCombinations("compare");
+}
+
+bool SimulationBuiltInComparatorSubtractAllStrengthsTest()
+{
+	return RunComparatorAllStrengthCombinations("subtract");
+}
+
+bool SimulationBuiltInComparatorStrongestSourcesTest()
+{
+	constexpr RedLogic::NodeId KComparatorId{ 7 };
+	constexpr std::array strengths{ 12, 7, 4, 10, 8, 3 };
+	constexpr std::array<std::string_view, 6> destinationPorts{ "rear", "rear", "left", "left", "right", "right" };
+	RedLogic::CircuitDocument document("Comparator strongest sources", { "redlogic.circuit", 1 }, KModuleId);
+	RedLogic::ModuleDefinition module;
+	module.Name = "Comparator strongest sources";
+	bool ready = true;
+
+	for (std::size_t index = 0; index < strengths.size(); ++index)
+	{
+		RedLogic::ComponentPropertyValues properties;
+		properties.try_emplace("strength", RedLogic::PropertyValue(strengths[index]));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(index + 1), RedLogic::ComponentTypeId("redlogic.constant"), "Source", std::move(properties)));
+	}
+
+	RedLogic::ComponentPropertyValues comparatorProperties;
+	comparatorProperties.try_emplace("mode", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")));
+	ready &= module.Graph.AddNode(
+		RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
+
+	for (std::size_t index = 0; index < strengths.size(); ++index)
+	{
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(index + 1), RedLogic::NodeId(index + 1), RedLogic::PortKey("output"), KComparatorId,
+		                                                         RedLogic::PortKey(destinationPorts[index]), 0));
+	}
+
+	ready &= document.AddModule(KModuleId, std::move(module));
+	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+
+	return simulator != nullptr && simulator->Reset().Succeeded() && HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("rear")), 12) &&
+		HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("left")), 10) &&
+		HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("right")), 8) &&
+		simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() && HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 2);
+}
+
+bool SimulationBuiltInComparatorTimingTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KComparatorId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileComparatorCircuit("compare");
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(10)).Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(KComparatorId);
+
+	return pending.has_value() && pending->StartedTick == RedLogic::SimulationTick(0) &&
+		pending->ScheduledTick == RedLogic::SimulationTick(RedLogic::KSimulationTicksPerRedstoneTick) && pending->TargetOutput == RedLogic::SignalStrength(10) &&
+		simulator->AdvanceOneTick().Succeeded() && HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 0) &&
+		simulator->AdvanceOneTick().Succeeded() && HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 10) &&
+		simulator->ComponentPoweredState(KComparatorId) == true && !simulator->ComponentPendingTransition(KComparatorId).has_value();
+}
+
+bool SimulationBuiltInComparatorRapidChangesTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRightId{ 3 };
+	constexpr RedLogic::NodeId KComparatorId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileComparatorCircuit("subtract");
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(15)).Succeeded() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::ComponentUserAction::SetValue(4)).Succeeded() ||
+		!simulator->ApplyUserAction(KRightId, RedLogic::ComponentUserAction::SetValue(9)).Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(KComparatorId);
+
+	return pending.has_value() && pending->StartedTick == RedLogic::SimulationTick(0) && pending->TargetOutput == RedLogic::SignalStrength(6) &&
+		simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() && HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 6) &&
+		!simulator->ComponentPendingTransition(KComparatorId).has_value();
+}
+
+bool SimulationBuiltInComparatorStaleEventRejectionTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KComparatorId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileComparatorCircuit("subtract");
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(15)).Succeeded() ||
+		!simulator->AdvanceOneTick().Succeeded() || !simulator->ApplyUserAction(KLeftId, RedLogic::ComponentUserAction::SetValue(7)).Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> replacement = simulator->ComponentPendingTransition(KComparatorId);
+
+	if (!replacement.has_value() || replacement->StartedTick != RedLogic::SimulationTick(1) || replacement->ScheduledTick != RedLogic::SimulationTick(3) ||
+		replacement->TargetOutput != RedLogic::SignalStrength(8) || !simulator->AdvanceOneTick().Succeeded() ||
+		!HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 0))
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> afterStaleEvent = simulator->ComponentPendingTransition(KComparatorId);
+
+	return afterStaleEvent.has_value() && afterStaleEvent->TargetOutput == RedLogic::SignalStrength(8) && simulator->AdvanceOneTick().Succeeded() &&
+		HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 8) && !simulator->ComponentPendingTransition(KComparatorId).has_value();
+}
+
+bool SimulationBuiltInComparatorResetTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KComparatorId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileComparatorCircuit("compare");
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(13)).Succeeded() ||
+		!simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() || !HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 13) ||
+		!simulator->ApplyUserAction(KRearId, RedLogic::ComponentUserAction::SetValue(4)).Succeeded())
+		return false;
+
+	const RedLogic::SimulationResult reset = simulator->Reset();
+
+	return reset.Succeeded() && reset.Tick == RedLogic::SimulationTick(0) && HasSignal(simulator->ResolvedInputSignal(KComparatorId, RedLogic::PortKey("rear")), 0) &&
+		HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 0) && simulator->ComponentPoweredState(KComparatorId) == false &&
+		!simulator->ComponentPendingTransition(KComparatorId).has_value() && simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KComparatorId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInComparatorNestedModuleTest()
+{
+	constexpr RedLogic::ModuleId KRootModuleId{ 1 };
+	constexpr RedLogic::ModuleId KComparatorModuleId{ 2 };
+	constexpr RedLogic::NodeId KRearSourceId{ 1 };
+	constexpr RedLogic::NodeId KLeftSourceId{ 2 };
+	constexpr RedLogic::NodeId KRightSourceId{ 3 };
+	constexpr RedLogic::NodeId KInstanceId{ 4 };
+	constexpr RedLogic::NodeId KRearInputId{ 10 };
+	constexpr RedLogic::NodeId KLeftInputId{ 11 };
+	constexpr RedLogic::NodeId KRightInputId{ 12 };
+	constexpr RedLogic::NodeId KComparatorId{ 13 };
+	constexpr RedLogic::NodeId KOutputId{ 14 };
+	RedLogic::CircuitDocument document("Nested comparator", { "redlogic.circuit", 1 }, KRootModuleId);
+	RedLogic::ModuleDefinition comparatorModule;
+	comparatorModule.Name = "Comparator module";
+	comparatorModule.Interface = RedLogic::MakeModuleInterfaceDefinition(
+		{ RedLogic::PortKey("rear"), RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("output") });
+	bool ready = comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KRearInputId, RedLogic::ComponentTypeId("redlogic.module-input"), "rear", {}, std::nullopt,
+	                                                                       std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("rear") } }));
+	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KLeftInputId, RedLogic::ComponentTypeId("redlogic.module-input"), "left", {}, std::nullopt,
+	                                                                  std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("left") } }));
+	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KRightInputId, RedLogic::ComponentTypeId("redlogic.module-input"), "right", {}, std::nullopt,
+	                                                                   std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("right") } }));
+	RedLogic::ComponentPropertyValues comparatorProperties;
+	comparatorProperties.try_emplace("mode", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")));
+	ready &= comparatorModule.Graph.AddNode(
+		RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
+	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KOutputId, RedLogic::ComponentTypeId("redlogic.module-output"), "output", {}, std::nullopt,
+	                                                                  std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("output") } }));
+	ready &= comparatorModule.Graph.AddConnection(
+		RedLogic::Connection(RedLogic::ConnectionId(100), KRearInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("rear"), 0));
+	ready &= comparatorModule.Graph.AddConnection(
+		RedLogic::Connection(RedLogic::ConnectionId(101), KLeftInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("left"), 0));
+	ready &= comparatorModule.Graph.AddConnection(
+		RedLogic::Connection(RedLogic::ConnectionId(102), KRightInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("right"), 0));
+	ready &= comparatorModule.Graph.AddConnection(
+		RedLogic::Connection(RedLogic::ConnectionId(103), KComparatorId, RedLogic::PortKey("output"), KOutputId, RedLogic::PortKey("input"), 0));
+
+	RedLogic::ModuleDefinition root;
+	root.Name = "Root";
+	constexpr std::array sourceStrengths{ 13, 4, 7 };
+	constexpr std::array sourceIds{ KRearSourceId, KLeftSourceId, KRightSourceId };
+	constexpr std::array<std::string_view, 3> instancePorts{ "rear", "left", "right" };
+
+	for (std::size_t index = 0; index < sourceIds.size(); ++index)
+	{
+		RedLogic::ComponentPropertyValues properties;
+		properties.try_emplace("strength", RedLogic::PropertyValue(sourceStrengths[index]));
+		ready &= root.Graph.AddNode(RedLogic::ComponentInstance(sourceIds[index], RedLogic::ComponentTypeId("redlogic.constant"), "Source", std::move(properties)));
+	}
+
+	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Comparator module", {}, KComparatorModuleId));
+
+	for (std::size_t index = 0; index < sourceIds.size(); ++index)
+	{
+		ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(index + 1), sourceIds[index], RedLogic::PortKey("output"), KInstanceId,
+		                                                   RedLogic::PortKey(instancePorts[index]), 0));
+	}
+
+	ready &= document.AddModule(KRootModuleId, std::move(root));
+	ready &= document.AddModule(KComparatorModuleId, std::move(comparatorModule));
+	std::unique_ptr<RedLogic::Simulator> simulator = ready ? CompileBuiltInCircuit(document) : nullptr;
+	const RedLogic::RuntimePath nestedComparator{ { KInstanceId, KComparatorId } };
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(nestedComparator);
+
+	return pending.has_value() && pending->TargetOutput == RedLogic::SignalStrength(6) &&
+		HasSignal(simulator->OutputSignal(KInstanceId, RedLogic::PortKey("output")), 0) &&
+		simulator->AdvanceTicks(RedLogic::KSimulationTicksPerRedstoneTick).Succeeded() &&
+		HasSignal(simulator->ResolvedInputSignal(nestedComparator, RedLogic::PortKey("rear")), 13) &&
+		HasSignal(simulator->ResolvedInputSignal(nestedComparator, RedLogic::PortKey("left")), 4) &&
+		HasSignal(simulator->ResolvedInputSignal(nestedComparator, RedLogic::PortKey("right")), 7) &&
+		HasSignal(simulator->OutputSignal(nestedComparator, RedLogic::PortKey("output")), 6) && HasSignal(simulator->OutputSignal(KInstanceId, RedLogic::PortKey("output")), 6);
 }
 
 bool SimulationPlaybackTimingTest()

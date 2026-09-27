@@ -941,6 +941,27 @@ namespace RedLogic
 			const NodeId signalMeter = assembly.AddNode(rootModuleId, "redlogic.signal-meter", "Signal Meter", { 650.0F, 2460.0F }, std::move(signalMeterProperties));
 			assembly.Connect(rootModuleId, signalDial, "output", signalMeter, "input");
 
+			ComponentPropertyValues comparatorRearProperties;
+			comparatorRearProperties.try_emplace("strength", PropertyValue(13));
+			const NodeId comparatorRear = assembly.AddNode(rootModuleId, "redlogic.constant", "Comparator rear - 13", { 100.0F, 2740.0F }, std::move(comparatorRearProperties));
+			ComponentPropertyValues comparatorLeftProperties;
+			comparatorLeftProperties.try_emplace("strength", PropertyValue(4));
+			const NodeId comparatorLeft = assembly.AddNode(rootModuleId, "redlogic.constant", "Comparator left - 4", { 100.0F, 2910.0F }, std::move(comparatorLeftProperties));
+			ComponentPropertyValues comparatorRightProperties;
+			comparatorRightProperties.try_emplace("strength", PropertyValue(7));
+			const NodeId comparatorRight = assembly.AddNode(rootModuleId, "redlogic.constant", "Comparator right - 7", { 100.0F, 3080.0F }, std::move(comparatorRightProperties));
+			ComponentPropertyValues comparatorProperties;
+			comparatorProperties.try_emplace("mode", PropertyValue(PropertyEnumValue("subtract")));
+			comparatorProperties.try_emplace("label", PropertyValue("13 - max(4, 7)"));
+			const NodeId comparator = assembly.AddNode(rootModuleId, "redlogic.comparator", "Comparator - subtract", { 480.0F, 2870.0F }, std::move(comparatorProperties));
+			ComponentPropertyValues comparatorMeterProperties;
+			comparatorMeterProperties.try_emplace("label", PropertyValue("Comparator output = 6"));
+			const NodeId comparatorMeter = assembly.AddNode(rootModuleId, "redlogic.signal-meter", "Comparator output", { 850.0F, 2870.0F }, std::move(comparatorMeterProperties));
+			assembly.Connect(rootModuleId, comparatorRear, "output", comparator, "rear");
+			assembly.Connect(rootModuleId, comparatorLeft, "output", comparator, "left");
+			assembly.Connect(rootModuleId, comparatorRight, "output", comparator, "right");
+			assembly.Connect(rootModuleId, comparator, "output", comparatorMeter, "input");
+
 			return assembly.Finish();
 		}
 	}

@@ -15,9 +15,9 @@
 
 namespace
 {
-	constexpr std::array<std::string_view, 18> KBuiltInTypeIds{
+	constexpr std::array<std::string_view, 19> KBuiltInTypeIds{
 		"redlogic.constant", "redlogic.lever", "redlogic.signal-dial", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
-		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
+		"redlogic.repeater", "redlogic.comparator", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
 		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
 	};
 
@@ -117,8 +117,9 @@ bool ComponentRegistryPropertyDefaultTest()
 	const RedLogic::ComponentDefinition* button = registry.Find(RedLogic::ComponentTypeId("redlogic.button"));
 	const RedLogic::ComponentDefinition* clock = registry.Find(RedLogic::ComponentTypeId("redlogic.clock"));
 	const RedLogic::ComponentDefinition* repeater = registry.Find(RedLogic::ComponentTypeId("redlogic.repeater"));
+	const RedLogic::ComponentDefinition* comparator = registry.Find(RedLogic::ComponentTypeId("redlogic.comparator"));
 
-	if (constant == nullptr || button == nullptr || clock == nullptr || repeater == nullptr)
+	if (constant == nullptr || button == nullptr || clock == nullptr || repeater == nullptr || comparator == nullptr)
 		return false;
 
 	const RedLogic::PropertyDefinition* strength = FindProperty(*constant, "strength");
@@ -127,6 +128,7 @@ bool ComponentRegistryPropertyDefaultTest()
 	const RedLogic::PropertyDefinition* lowLength = FindProperty(*clock, "lowLength");
 	const RedLogic::PropertyDefinition* initialPhase = FindProperty(*clock, "initialPhase");
 	const RedLogic::PropertyDefinition* delay = FindProperty(*repeater, "delay");
+	const RedLogic::PropertyDefinition* mode = FindProperty(*comparator, "mode");
 
 	return strength != nullptr && strength->DefaultValue.Get<std::int64_t>() == 15 && !strength->IsValidValue(RedLogic::PropertyValue(16)) && pulseLength != nullptr &&
 		pulseLength->DefaultValue.Get<std::int64_t>() == 20 && highLength != nullptr && highLength->DefaultValue.Get<std::int64_t>() == 10 && lowLength != nullptr &&
@@ -135,7 +137,14 @@ bool ComponentRegistryPropertyDefaultTest()
 		initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("high"))) &&
 		!initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("rising"))) && delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2 &&
 		repeater->Inputs.size() == 1 && repeater->Inputs.front().Key == RedLogic::PortKey("input") && repeater->Outputs.size() == 1 &&
-		repeater->Outputs.front().Key == RedLogic::PortKey("output") && !delay->IsValidValue(RedLogic::PropertyValue(0)) && !delay->IsValidValue(RedLogic::PropertyValue(5));
+		repeater->Outputs.front().Key == RedLogic::PortKey("output") && !delay->IsValidValue(RedLogic::PropertyValue(0)) && !delay->IsValidValue(RedLogic::PropertyValue(5)) &&
+		mode != nullptr && mode->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("compare")) &&
+		mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract"))) &&
+		!mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("invalid"))) && comparator->DisplayName == "Comparator" &&
+		comparator->Inputs.size() == 3 && comparator->Inputs[0].Key == RedLogic::PortKey("rear") && comparator->Inputs[1].Key == RedLogic::PortKey("left") &&
+		comparator->Inputs[2].Key == RedLogic::PortKey("right") && comparator->Outputs.size() == 1 && comparator->Outputs.front().Key == RedLogic::PortKey("output") &&
+		comparator->Inputs[0].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && comparator->Inputs[1].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple &&
+		comparator->Inputs[2].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple;
 }
 
 bool ComponentRegistryLookupTest()

@@ -291,6 +291,14 @@ bool SimulationBuiltInRepeaterDelaySettingsTest();
 bool SimulationBuiltInRepeaterStrengthNormalizationTest();
 bool SimulationBuiltInRepeaterCancellationTest();
 bool SimulationBuiltInRepeaterPoweredInputReplacementTest();
+bool SimulationBuiltInComparatorCompareAllStrengthsTest();
+bool SimulationBuiltInComparatorSubtractAllStrengthsTest();
+bool SimulationBuiltInComparatorStrongestSourcesTest();
+bool SimulationBuiltInComparatorTimingTest();
+bool SimulationBuiltInComparatorRapidChangesTest();
+bool SimulationBuiltInComparatorStaleEventRejectionTest();
+bool SimulationBuiltInComparatorResetTest();
+bool SimulationBuiltInComparatorNestedModuleTest();
 bool SimulationPlaybackTimingTest();
 
 int main(const int argumentCount, char* argumentValues[])
@@ -559,6 +567,14 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in repeater strength normalization", SimulationBuiltInRepeaterStrengthNormalizationTest },
 		TestHarness::TestCase{ "Built-in repeater cancellation", SimulationBuiltInRepeaterCancellationTest },
 		TestHarness::TestCase{ "Built-in repeater powered input replacement", SimulationBuiltInRepeaterPoweredInputReplacementTest },
+		TestHarness::TestCase{ "Built-in comparator Compare all strengths", SimulationBuiltInComparatorCompareAllStrengthsTest },
+		TestHarness::TestCase{ "Built-in comparator Subtract all strengths", SimulationBuiltInComparatorSubtractAllStrengthsTest },
+		TestHarness::TestCase{ "Built-in comparator strongest sources", SimulationBuiltInComparatorStrongestSourcesTest },
+		TestHarness::TestCase{ "Built-in comparator timing", SimulationBuiltInComparatorTimingTest },
+		TestHarness::TestCase{ "Built-in comparator rapid changes", SimulationBuiltInComparatorRapidChangesTest },
+		TestHarness::TestCase{ "Built-in comparator stale-event rejection", SimulationBuiltInComparatorStaleEventRejectionTest },
+		TestHarness::TestCase{ "Built-in comparator reset", SimulationBuiltInComparatorResetTest },
+		TestHarness::TestCase{ "Built-in comparator nested module", SimulationBuiltInComparatorNestedModuleTest },
 		TestHarness::TestCase{ "Fixed-rate simulation playback", SimulationPlaybackTimingTest },
 		TestHarness::TestCase{ "Simulation immediate propagation", SimulationImmediatePropagationTest },
 		TestHarness::TestCase{ "Simulation delayed propagation", SimulationDelayedPropagationTest },

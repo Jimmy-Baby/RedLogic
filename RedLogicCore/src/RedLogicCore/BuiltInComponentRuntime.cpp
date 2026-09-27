@@ -536,6 +536,75 @@ namespace RedLogic
 			bool OutputPowered_ = false;
 		};
 
+		class ComparatorRuntimeBehavior final : public IComponentRuntimeBehavior
+		{
+		public:
+			explicit ComparatorRuntimeBehavior(const bool subtractMode) noexcept
+				: SubtractMode_(subtractMode) {}
+
+			std::uint32_t EventChannelCount() const noexcept override
+			{
+				return 1;
+			}
+
+			void Reset(ComponentRuntimeContext& context) override
+			{
+				Target_ = SignalStrength(0);
+				PendingTransition_.reset();
+				OutputPowered_ = false;
+				context.SetOutput(0, SignalStrength(0));
+			}
+
+			void Evaluate(ComponentRuntimeContext& context) override
+			{
+				const SignalStrength rear = context.Input(0);
+				const SignalStrength side = std::max(context.Input(1), context.Input(2));
+				const int result = SubtractMode_ ? std::max(static_cast<int>(rear.Value()) - side.Value(), 0) : rear >= side ? rear.Value() : 0;
+				const SignalStrength target(result);
+
+				if (target == Target_)
+					return;
+
+				Target_ = target;
+
+				if (target == context.Output(0))
+				{
+					context.CancelEventGeneration(0);
+					PendingTransition_.reset();
+
+					return;
+				}
+
+				const SimulationTick startedTick = context.CurrentTick();
+				const SimulationTick scheduledTick(startedTick.Value() + KSimulationTicksPerRedstoneTick);
+				PendingTransition_ = PendingTransitionState{ startedTick, scheduledTick, target };
+				static_cast<void>(context.ScheduleLatestEventAfter(KSimulationTicksPerRedstoneTick, 0, target));
+			}
+
+			void HandleEvent(ComponentRuntimeContext& context, const SimulationEvent& event) override
+			{
+				PendingTransition_.reset();
+				OutputPowered_ = event.Payload.IsPowered();
+				context.SetOutput(0, event.Payload);
+			}
+
+			std::optional<bool> PoweredState() const noexcept override
+			{
+				return OutputPowered_;
+			}
+
+			std::optional<PendingTransitionState> PendingTransition() const noexcept override
+			{
+				return PendingTransition_;
+			}
+
+		private:
+			bool SubtractMode_ = false;
+			SignalStrength Target_{ 0 };
+			std::optional<PendingTransitionState> PendingTransition_;
+			bool OutputPowered_ = false;
+		};
+
 		std::unique_ptr<IComponentRuntimeBehavior> CreateConstantBehavior(const ComponentInstance& instance, const ComponentDefinition& definition)
 		{
 			const PropertyValue* const value = FindPropertyValue(instance, definition, "strength");
@@ -633,6 +702,21 @@ namespace RedLogic
 
 			return std::make_unique<RepeaterRuntimeBehavior>(static_cast<std::uint64_t>(delay));
 		}
+
+		std::unique_ptr<IComponentRuntimeBehavior> CreateComparatorBehavior(const ComponentInstance& instance, const ComponentDefinition& definition)
+		{
+			const PropertyValue* const value = FindPropertyValue(instance, definition, "mode");
+
+			if (value == nullptr || !value->Is<PropertyEnumValue>())
+				return nullptr;
+
+			const std::string& mode = value->Get<PropertyEnumValue>().Value();
+
+			if (mode != "compare" && mode != "subtract")
+				return nullptr;
+
+			return std::make_unique<ComparatorRuntimeBehavior>(mode == "subtract");
+		}
 	}
 
 	bool RegisterBuiltInComponentRuntimeBehaviors(CircuitCompiler& compiler)
@@ -656,6 +740,7 @@ namespace RedLogic
 				return std::make_unique<TorchRuntimeBehavior>();
 			});
 		const bool repeaterRegistered = compiler.RegisterBehavior("redlogic.repeater", 1, CreateRepeaterBehavior);
+		const bool comparatorRegistered = compiler.RegisterBehavior("redlogic.comparator", 1, CreateComparatorBehavior);
 		const bool junctionRegistered =
 			compiler.RegisterBehavior("redlogic.junction", 1, [](const ComponentInstance&, const ComponentDefinition&)
 			{
@@ -688,6 +773,6 @@ namespace RedLogic
 			});
 
 		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered &&
-			repeaterRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
+			repeaterRegistered && comparatorRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
 	}
 }

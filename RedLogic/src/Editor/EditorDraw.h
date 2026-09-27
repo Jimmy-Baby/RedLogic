@@ -28,6 +28,7 @@ namespace RedLogic
 		Clock,
 		Torch,
 		Repeater,
+		Comparator,
 		Lamp,
 		HexDisplay,
 		Module,

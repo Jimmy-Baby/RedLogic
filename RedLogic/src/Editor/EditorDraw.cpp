@@ -123,6 +123,16 @@ namespace
 		drawList.AddCircleFilled(geometry.Point(0.20f, 0.08f), geometry.Size * 0.07f, accent, 10);
 	}
 
+	void DrawComparator(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+	{
+		drawList.AddRect(geometry.Point(-0.39f, -0.27f), geometry.Point(0.39f, 0.27f), color, geometry.Size * 0.03f, ImDrawFlags_None, stroke);
+		drawList.AddLine(geometry.Point(-0.30f, 0.0f), geometry.Point(0.29f, 0.0f), color, stroke);
+		drawList.AddLine(geometry.Point(-0.05f, -0.22f), geometry.Point(0.08f, 0.0f), color, stroke);
+		drawList.AddLine(geometry.Point(-0.05f, 0.22f), geometry.Point(0.08f, 0.0f), color, stroke);
+		drawList.AddCircleFilled(geometry.Point(-0.18f, 0.0f), geometry.Size * 0.06f, accent, 10);
+		drawList.AddCircleFilled(geometry.Point(0.23f, 0.0f), geometry.Size * 0.08f, accent, 10);
+	}
+
 	void DrawLamp(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
 	{
 		const ImU32 signalOff = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalOff);
@@ -228,6 +238,9 @@ namespace RedLogic
 		if (iconKey == "repeater")
 			return EEditorIcon::Repeater;
 
+		if (iconKey == "comparator")
+			return EEditorIcon::Comparator;
+
 		if (iconKey == "lamp" || iconKey == "signal-meter")
 			return EEditorIcon::Lamp;
 
@@ -300,6 +313,9 @@ namespace RedLogic
 				break;
 			case EEditorIcon::Repeater:
 				DrawRepeater(drawList, geometry, color, accent, stroke);
+				break;
+			case EEditorIcon::Comparator:
+				DrawComparator(drawList, geometry, color, accent, stroke);
 				break;
 			case EEditorIcon::Lamp:
 				DrawLamp(drawList, geometry, color, accent, stroke);

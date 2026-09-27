@@ -49,6 +49,8 @@ namespace RedLogic
 		void RequestFitAll() noexcept;
 		void RequestFitSelection() noexcept;
 		void RequestCenterOnNode() noexcept;
+		void RequestLayoutOperation(ELayoutOperation operation) noexcept;
+		void RequestArrangeModuleInterfaceNodes() noexcept;
 		void RequestSelectNode(NodeId nodeId) noexcept;
 		void RequestSelectConnection(ConnectionId connectionId) noexcept;
 		void RequestSelectConnectionBundle(ConnectionBundleId bundleId) noexcept;
@@ -113,6 +115,11 @@ namespace RedLogic
 		void FrameAll(const CircuitDocument& document, EditorIdRegistry& editorIds, const ImVec2& canvasSize) const;
 		void FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
 		void CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
+		void ApplyLayoutOperation(
+			CircuitDocument& document, ELayoutOperation operation, EditorCommandHistory& commandHistory,
+			EditorIdRegistry& editorIds
+		);
+		void ArrangeModuleInterfaceNodes(CircuitDocument& document, EditorCommandHistory& commandHistory);
 		static void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 
 		struct PendingModuleCreation final
@@ -155,6 +162,7 @@ namespace RedLogic
 		std::optional<EditorPortEndpoint> PendingSignalPortContext_;
 		std::optional<EditorPortGroupEndpoint> PendingSignalPortGroupContext_;
 		std::optional<EditorPortGroupEndpoint> SelectedPortGroup_;
+		std::optional<ELayoutOperation> PendingLayoutOperation_;
 		std::string ConnectionFeedback_;
 		std::string ModuleCreationError_;
 		double ConnectionFeedbackExpiresAt_ = 0.0;
@@ -189,6 +197,7 @@ namespace RedLogic
 		bool FitAllRequested_ = false;
 		bool FitSelectionRequested_ = false;
 		bool CenterOnNodeRequested_ = false;
+		bool ArrangeModuleInterfaceNodesRequested_ = false;
 		bool PendingPasteSelectionDeferred_ = false;
 	};
 }

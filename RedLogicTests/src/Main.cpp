@@ -134,6 +134,18 @@ bool EditorCommandMoveAndRevisionTest();
 bool EditorCommandSaveBoundaryHistoryTest();
 bool EditorCommandDuplicateHistoryTest();
 bool EditorCommandOrganizationHistoryTest();
+bool LayoutAlignLeftTest();
+bool LayoutAlignHorizontalCentersTest();
+bool LayoutAlignRightTest();
+bool LayoutAlignTopTest();
+bool LayoutAlignVerticalCentersTest();
+bool LayoutAlignBottomTest();
+bool LayoutDistributeHorizontallyTest();
+bool LayoutDistributeVerticallyTest();
+bool LayoutSnapSelectionToGridTest();
+bool LayoutSpaceBusLanesEvenlyTest();
+bool LayoutGroupMembershipAndHistoryTest();
+bool LayoutArrangeModuleInterfaceNodesTest();
 bool SelectionClipboardNodeTest();
 bool SelectionClipboardInternalLinkTest();
 bool SelectionClipboardBusBundleTest();
@@ -404,6 +416,18 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Editor undo and redo across a save boundary", EditorCommandSaveBoundaryHistoryTest },
 		TestHarness::TestCase{ "Editor command duplicate selection", EditorCommandDuplicateHistoryTest },
 		TestHarness::TestCase{ "Editor graph organization history", EditorCommandOrganizationHistoryTest },
+		TestHarness::TestCase{ "Layout align left", LayoutAlignLeftTest },
+		TestHarness::TestCase{ "Layout align horizontal centers", LayoutAlignHorizontalCentersTest },
+		TestHarness::TestCase{ "Layout align right", LayoutAlignRightTest },
+		TestHarness::TestCase{ "Layout align top", LayoutAlignTopTest },
+		TestHarness::TestCase{ "Layout align vertical centers", LayoutAlignVerticalCentersTest },
+		TestHarness::TestCase{ "Layout align bottom", LayoutAlignBottomTest },
+		TestHarness::TestCase{ "Layout distribute horizontally", LayoutDistributeHorizontallyTest },
+		TestHarness::TestCase{ "Layout distribute vertically", LayoutDistributeVerticallyTest },
+		TestHarness::TestCase{ "Layout snap selection to grid", LayoutSnapSelectionToGridTest },
+		TestHarness::TestCase{ "Layout space expanded bus lanes evenly", LayoutSpaceBusLanesEvenlyTest },
+		TestHarness::TestCase{ "Layout group membership and command history", LayoutGroupMembershipAndHistoryTest },
+		TestHarness::TestCase{ "Layout arrange module interface nodes", LayoutArrangeModuleInterfaceNodesTest },
 		TestHarness::TestCase{ "Selection clipboard components", SelectionClipboardNodeTest },
 		TestHarness::TestCase{ "Selection clipboard internal scalar links", SelectionClipboardInternalLinkTest },
 		TestHarness::TestCase{ "Selection clipboard bus bundles", SelectionClipboardBusBundleTest },

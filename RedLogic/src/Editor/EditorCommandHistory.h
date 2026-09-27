@@ -8,6 +8,7 @@
 
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/LayoutOperations.h"
 #include "RedLogicCore/ModuleAuthoring.h"
 #include "RedLogicCore/SelectionClipboard.h"
 
@@ -128,6 +129,10 @@ namespace RedLogic
 		);
 		[[nodiscard]] EDocumentUpdateError ChangeConnectionAttenuation(CircuitDocument& document, ModuleId moduleId, ConnectionId connectionId, int attenuation, bool coalesce = false);
 		[[nodiscard]] bool MoveNodes(CircuitDocument& document, ModuleId moduleId, std::span<const NodeMove> moves, bool coalesce = false);
+		[[nodiscard]] LayoutOperationResult LayoutSelection(
+			CircuitDocument& document, ModuleId moduleId, std::span<const LayoutObject> objects, ELayoutOperation operation,
+			float gridSpacing = LayoutOperations::KDefaultGridSpacing
+		);
 		[[nodiscard]] std::optional<AnnotationId> AddAnnotation(
 			CircuitDocument& document, ModuleId moduleId, std::string text, std::optional<std::string> description,
 			EditorBounds bounds

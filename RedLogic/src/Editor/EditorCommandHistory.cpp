@@ -566,6 +566,58 @@ namespace RedLogic
 		return changed;
 	}
 
+	LayoutOperationResult EditorCommandHistory::LayoutSelection(
+		CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects,
+		const ELayoutOperation operation, const float gridSpacing
+	)
+	{
+		CircuitDocument before = document;
+		LayoutOperationResult result = LayoutOperations::Apply(document, moduleId, objects, operation, gridSpacing);
+
+		if (!result.Changed)
+			return result;
+
+		std::string name;
+
+		switch (operation)
+		{
+			case ELayoutOperation::AlignLeft:
+				name = "Align left";
+				break;
+			case ELayoutOperation::AlignHorizontalCenters:
+				name = "Align horizontal centers";
+				break;
+			case ELayoutOperation::AlignRight:
+				name = "Align right";
+				break;
+			case ELayoutOperation::AlignTop:
+				name = "Align top";
+				break;
+			case ELayoutOperation::AlignVerticalCenters:
+				name = "Align vertical centers";
+				break;
+			case ELayoutOperation::AlignBottom:
+				name = "Align bottom";
+				break;
+			case ELayoutOperation::DistributeHorizontally:
+				name = "Distribute horizontally";
+				break;
+			case ELayoutOperation::DistributeVertically:
+				name = "Distribute vertically";
+				break;
+			case ELayoutOperation::SnapToGrid:
+				name = "Snap selection to grid";
+				break;
+			case ELayoutOperation::SpaceBusLanesEvenly:
+				name = "Space bus lanes evenly";
+				break;
+		}
+
+		Record(std::move(name), std::move(before), document);
+
+		return result;
+	}
+
 	std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(
 		CircuitDocument& document, const ModuleId moduleId, std::string text, std::optional<std::string> description,
 		const EditorBounds bounds

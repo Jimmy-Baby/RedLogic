@@ -767,6 +767,48 @@ namespace RedLogic
 			if (ImGui::MenuItem("Group Selection", nullptr, false, hasNodeSelection))
 				NodeCanvas_.RequestGroupSelection();
 
+			const bool hasLayoutSelection = ImNodes::NumSelectedNodes() >= 2;
+
+			if (ImGui::BeginMenu("Layout", hasLayoutSelection))
+			{
+				if (ImGui::MenuItem("Align Left"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignLeft);
+
+				if (ImGui::MenuItem("Align Horizontal Centers"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignHorizontalCenters);
+
+				if (ImGui::MenuItem("Align Right"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignRight);
+
+				if (ImGui::MenuItem("Align Top"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignTop);
+
+				if (ImGui::MenuItem("Align Vertical Centers"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignVerticalCenters);
+
+				if (ImGui::MenuItem("Align Bottom"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::AlignBottom);
+
+				ImGui::Separator();
+
+				if (ImGui::MenuItem("Distribute Horizontally"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::DistributeHorizontally);
+
+				if (ImGui::MenuItem("Distribute Vertically"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::DistributeVertically);
+
+				if (ImGui::MenuItem("Snap Selection to Grid", "Shift+G"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::SnapToGrid);
+
+				if (ImGui::MenuItem("Space Bus Lanes Evenly"))
+					NodeCanvas_.RequestLayoutOperation(ELayoutOperation::SpaceBusLanesEvenly);
+
+				ImGui::EndMenu();
+			}
+
+			if (ImGui::MenuItem("Arrange Module Interface Nodes"))
+				NodeCanvas_.RequestArrangeModuleInterfaceNodes();
+
 			deleteRequested = ImGui::MenuItem("Delete", "Del", false, hasAnySelection);
 			ImGui::EndMenu();
 		}
@@ -1089,6 +1131,8 @@ namespace RedLogic
 			std::pair{ "Duplicate selection", "Ctrl+D" },
 			std::pair{ "Delete selection", "Delete" },
 			std::pair{ "Fit selection / all", "F  Home" },
+			std::pair{ "Snap selection to grid", "Shift+G" },
+			std::pair{ "Align and distribute", "Edit > Layout" },
 			std::pair{ "Navigate history", "Alt+Left  Alt+Right" },
 			std::pair{ "Run / Pause", "F5  F6" },
 			std::pair{ "Step / Reset", "F10  F12" }

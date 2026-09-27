@@ -164,6 +164,16 @@ namespace RedLogic
 		CenterOnNodeRequested_ = true;
 	}
 
+	void NodeCanvas::RequestLayoutOperation(const ELayoutOperation operation) noexcept
+	{
+		PendingLayoutOperation_ = operation;
+	}
+
+	void NodeCanvas::RequestArrangeModuleInterfaceNodes() noexcept
+	{
+		ArrangeModuleInterfaceNodesRequested_ = true;
+	}
+
 	void NodeCanvas::RequestSelectNode(const NodeId nodeId) noexcept
 	{
 		PendingSelectionNode_ = nodeId;
@@ -216,6 +226,7 @@ namespace RedLogic
 		PendingSignalPortContext_.reset();
 		PendingSignalPortGroupContext_.reset();
 		SelectedPortGroup_.reset();
+		PendingLayoutOperation_.reset();
 		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
 		ConnectionPreviewColor_ = 0;
@@ -230,6 +241,7 @@ namespace RedLogic
 		CreationMenuRequested_ = false;
 		OpenModuleCreationModal_ = false;
 		OpenOrganizationEditModal_ = false;
+		ArrangeModuleInterfaceNodesRequested_ = false;
 		NodeRenderer_.Reset();
 		ConnectionRenderer_.Reset();
 		ForcePositionReload_ = true;
@@ -441,6 +453,18 @@ namespace RedLogic
 
 		HandleOrganizationInteractions(document, commandHistory, editorIds, size);
 
+		if (PendingLayoutOperation_.has_value())
+		{
+			ApplyLayoutOperation(document, *PendingLayoutOperation_, commandHistory, editorIds);
+			PendingLayoutOperation_.reset();
+		}
+
+		if (ArrangeModuleInterfaceNodesRequested_)
+		{
+			ArrangeModuleInterfaceNodes(document, commandHistory);
+			ArrangeModuleInterfaceNodesRequested_ = false;
+		}
+
 		if (CreateTextAnnotationRequested_)
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
@@ -480,6 +504,9 @@ namespace RedLogic
 
 		else if (canvasKeyboardAvailable && ImNodes::IsEditorHovered() && ImGui::IsKeyPressed(ImGuiKey_Home))
 			FitAllRequested_ = true;
+
+		if (canvasKeyboardAvailable && ImNodes::IsEditorHovered() && ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_G))
+			ApplyLayoutOperation(document, ELayoutOperation::SnapToGrid, commandHistory, editorIds);
 
 		if (FitAllRequested_)
 		{
@@ -2124,6 +2151,48 @@ namespace RedLogic
 		if (ImGui::MenuItem("Group selected nodes", nullptr, false, !NodeIdsScratch_.empty()))
 			GroupSelectedNodes(document, commandHistory, editorIds);
 
+		const bool hasLayoutSelection = ImNodes::NumSelectedNodes() >= 2;
+
+		if (ImGui::BeginMenu("Layout", hasLayoutSelection))
+		{
+			if (ImGui::MenuItem("Align Left"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignLeft, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Align Horizontal Centers"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignHorizontalCenters, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Align Right"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignRight, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Align Top"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignTop, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Align Vertical Centers"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignVerticalCenters, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Align Bottom"))
+				ApplyLayoutOperation(document, ELayoutOperation::AlignBottom, commandHistory, editorIds);
+
+			ImGui::Separator();
+
+			if (ImGui::MenuItem("Distribute Horizontally"))
+				ApplyLayoutOperation(document, ELayoutOperation::DistributeHorizontally, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Distribute Vertically"))
+				ApplyLayoutOperation(document, ELayoutOperation::DistributeVertically, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Snap Selection to Grid", "Shift+G"))
+				ApplyLayoutOperation(document, ELayoutOperation::SnapToGrid, commandHistory, editorIds);
+
+			if (ImGui::MenuItem("Space Bus Lanes Evenly"))
+				ApplyLayoutOperation(document, ELayoutOperation::SpaceBusLanesEvenly, commandHistory, editorIds);
+
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::MenuItem("Arrange Module Interface Nodes"))
+			ArrangeModuleInterfaceNodes(document, commandHistory);
+
 		ImGui::Separator();
 
 		std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
@@ -2189,6 +2258,87 @@ namespace RedLogic
 		}
 
 		ImGui::EndPopup();
+	}
+
+	void NodeCanvas::ApplyLayoutOperation(
+		CircuitDocument& document, const ELayoutOperation operation, EditorCommandHistory& commandHistory,
+		EditorIdRegistry& editorIds
+	)
+	{
+		SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
+
+		if (SelectedNodeIdsScratch_.empty())
+			return;
+
+		ImNodes::GetSelectedNodes(SelectedNodeIdsScratch_.data());
+		std::vector<LayoutObject> objects;
+		objects.reserve(SelectedNodeIdsScratch_.size());
+
+		for (const int editorNodeId : SelectedNodeIdsScratch_)
+		{
+			const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+			const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+			const EditorBounds bounds{ position.x, position.y, dimensions.x, dimensions.y };
+			const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
+			const std::optional<AnnotationId> annotationId = editorIds.FindAnnotationId(editorNodeId);
+			const std::optional<GroupId> groupId = editorIds.FindGroupId(editorNodeId);
+
+			if (nodeId.has_value())
+			{
+				if (operation == ELayoutOperation::SpaceBusLanesEvenly)
+				{
+					const bool expanded = std::ranges::any_of(document.EditorMetadata().PortGroupExpansions(), [&](const CircuitEditorMetadata::PortGroupExpansion& expansion)
+					{
+						return expansion.Module == ActiveModuleId_ && expansion.Node == *nodeId;
+					});
+
+					if (!expanded)
+						continue;
+				}
+
+				objects.push_back({ *nodeId, bounds });
+			}
+			else if (annotationId.has_value() && operation != ELayoutOperation::SpaceBusLanesEvenly)
+			{
+				objects.push_back({ *annotationId, bounds });
+			}
+			else if (groupId.has_value() && operation != ELayoutOperation::SpaceBusLanesEvenly)
+			{
+				objects.push_back({ *groupId, bounds });
+			}
+		}
+
+		const LayoutOperationResult result = commandHistory.LayoutSelection(
+			document, ActiveModuleId_, objects, operation, ImNodes::GetStyle().GridSpacing);
+
+		if (result.Changed)
+		{
+			ForcePositionReload_ = true;
+			FitSelectionRequested_ = true;
+			ConnectionFeedback_ = "Selection layout updated";
+			ConnectionFeedbackIsError_ = false;
+			ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+		}
+		else if (!result.Explanation.empty())
+		{
+			ConnectionFeedback_ = result.Explanation;
+			ConnectionFeedbackIsError_ = true;
+			ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
+		}
+	}
+
+	void NodeCanvas::ArrangeModuleInterfaceNodes(CircuitDocument& document, EditorCommandHistory& commandHistory)
+	{
+		const ModuleInterfaceEditResult result = commandHistory.ArrangeModuleInterfaceNodes(document, ActiveModuleId_);
+
+		if (!result.Succeeded())
+			return;
+
+		ForcePositionReload_ = true;
+		FitAllRequested_ = true;
+		ConnectionFeedback_ = "Module interface nodes arranged";
+		ConnectionFeedbackIsError_ = false;
+		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
 	}
 
 	void NodeCanvas::CreateTextAnnotation(CircuitDocument& document, EditorCommandHistory& commandHistory, const NodePosition position)

@@ -345,7 +345,7 @@ namespace RedLogic::SelectionClipboardDetail
 		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
 		const ModuleDefinition* const destination = destinationDocument.FindModule(destinationId);
 
-		if (source == nullptr || destination == nullptr || source->Name != destination->Name || source->Description != destination->Description ||
+		if (source == nullptr || destination == nullptr || source->Description != destination->Description ||
 			source->Interface != destination->Interface || source->Graph.Nodes().size() != destination->Graph.Nodes().size() ||
 			source->Graph.Connections().size() != destination->Graph.Connections().size())
 			return false;

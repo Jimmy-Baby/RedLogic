@@ -46,6 +46,13 @@ bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
 bool CircuitPersistenceVersion1MigrationTest();
 bool CircuitPersistenceVersion3InterfaceRoundTripTest();
+bool ModuleLibraryRoundTripTest();
+bool ModuleLibraryMalformedFileTest();
+bool ModuleLibraryFingerprintTest();
+bool ModuleLibraryDependencyAndUnknownComponentTest();
+bool ModuleLibraryConflictAndReuseTest();
+bool ModuleLibraryRecursiveDependencyRejectionTest();
+bool ModuleLibraryAtomicSaveTest();
 bool ConnectionBundleValidTest();
 bool ConnectionBundleMissingMemberTest();
 bool ConnectionBundleWrongOrderingTest();
@@ -325,6 +332,13 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Circuit persistence duplicate IDs", CircuitPersistenceDuplicateIdTest },
 		TestHarness::TestCase{ "Circuit persistence invalid endpoints", CircuitPersistenceInvalidEndpointTest },
 		TestHarness::TestCase{ "Circuit persistence unknown components", CircuitPersistenceUnknownComponentTest },
+		TestHarness::TestCase{ "Module library round trip", ModuleLibraryRoundTripTest },
+		TestHarness::TestCase{ "Module library malformed files", ModuleLibraryMalformedFileTest },
+		TestHarness::TestCase{ "Module library deterministic fingerprints", ModuleLibraryFingerprintTest },
+		TestHarness::TestCase{ "Module library dependencies and unknown components", ModuleLibraryDependencyAndUnknownComponentTest },
+		TestHarness::TestCase{ "Module library conflict rename and structural reuse", ModuleLibraryConflictAndReuseTest },
+		TestHarness::TestCase{ "Module library recursive dependency rejection", ModuleLibraryRecursiveDependencyRejectionTest },
+		TestHarness::TestCase{ "Module library atomic save", ModuleLibraryAtomicSaveTest },
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
 		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },

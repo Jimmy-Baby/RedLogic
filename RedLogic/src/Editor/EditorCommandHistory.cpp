@@ -883,6 +883,35 @@ namespace RedLogic
 		return result;
 	}
 
+	ModuleLibraryPlacementResult EditorCommandHistory::PlaceModuleLibraryModule(
+		CircuitDocument& document, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule,
+		const NodePosition position, const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		ModuleLibraryPlacementResult result = RedLogic::PlaceModuleLibraryModule(
+			document, ownerModuleId, library, exportedModule, position, componentRegistry);
+
+		if (result.Succeeded())
+			Record("Import and place library module", std::move(before), document);
+
+		return result;
+	}
+
+	ModuleLibraryImportResult EditorCommandHistory::ImportModuleLibrary(
+		CircuitDocument& document, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument before = document;
+		ModuleLibraryImportResult result = RedLogic::ImportModuleLibrary(document, library, exportedModules, componentRegistry);
+
+		if (result.Succeeded() && !result.AddedModules.empty())
+			Record("Import module library", std::move(before), document);
+
+		return result;
+	}
+
 	void EditorCommandHistory::EndCoalescing() noexcept
 	{
 		ActiveCoalescingKey_.clear();

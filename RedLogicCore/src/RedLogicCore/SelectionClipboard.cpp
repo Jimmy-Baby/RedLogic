@@ -1214,6 +1214,7 @@ namespace RedLogic
 		if (!DependencyOrder(changed, pastedRoot, explanation).has_value())
 			return Failure(std::move(explanation));
 
+		result.ModuleIds = std::move(moduleIds);
 		document = std::move(changed);
 
 		return result;

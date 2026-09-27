@@ -10,6 +10,7 @@
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/LayoutOperations.h"
 #include "RedLogicCore/ModuleAuthoring.h"
+#include "RedLogicCore/ModuleLibrary.h"
 #include "RedLogicCore/SelectionClipboard.h"
 
 #include <cstdint>
@@ -175,6 +176,14 @@ namespace RedLogic
 		);
 		[[nodiscard]] ModuleInterfaceEditResult MoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, int direction);
 		[[nodiscard]] ModuleInterfaceEditResult ArrangeModuleInterfaceNodes(CircuitDocument& document, ModuleId moduleId);
+		[[nodiscard]] ModuleLibraryPlacementResult PlaceModuleLibraryModule(
+			CircuitDocument& document, ModuleId ownerModuleId, const ModuleLibrary& library, ModuleId exportedModule,
+			NodePosition position, const ComponentRegistry& componentRegistry
+		);
+		[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(
+			CircuitDocument& document, const ModuleLibrary& library, std::span<const ModuleId> exportedModules,
+			const ComponentRegistry& componentRegistry
+		);
 
 		void EndCoalescing() noexcept;
 

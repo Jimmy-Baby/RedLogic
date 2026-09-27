@@ -9,6 +9,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,6 +42,7 @@ namespace RedLogic
 
 	struct ClipboardPasteResult final
 	{
+		std::map<ModuleId, ModuleId> ModuleIds;
 		std::vector<ModuleId> Modules;
 		std::vector<NodeId> Nodes;
 		std::vector<ConnectionId> Connections;

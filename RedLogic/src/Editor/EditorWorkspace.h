@@ -12,6 +12,7 @@
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/InspectorPanel.h"
 #include "Editor/ModuleNavigationHistory.h"
+#include "Editor/ModuleLibraryCollection.h"
 #include "Editor/NodeCanvas.h"
 #include "Editor/RecentProjects.h"
 #include "Editor/SignalMonitorPanel.h"
@@ -20,6 +21,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
+#include "RedLogicCore/ModuleLibrary.h"
 
 #include <filesystem>
 #include <memory>
@@ -71,6 +73,9 @@ namespace RedLogic
 		void RenderModuleNavigation(float width, float height);
 		void RenderEmptyModuleCreationModal();
 		void RenderModuleDeletionModal();
+		void RenderModuleExportModal();
+		void RenderModuleLibraryImportModal();
+		void RenderModuleLibraryReportModal();
 		void RenderFileModals();
 		void RenderWelcomeModal();
 		void RenderShortcutModal();
@@ -85,6 +90,16 @@ namespace RedLogic
 		[[nodiscard]] std::string ProjectDisplayName() const;
 		void AddRecentProject(const std::filesystem::path& path);
 		void StoreRecentProjects();
+		void LoadModuleLibraryCollection();
+		void StoreModuleLibraryCollection();
+		void AddModuleLibraryFile();
+		void ImportModuleLibraryFile();
+		void RemoveModuleLibraryFile(std::size_t collectionIndex);
+		void BeginModuleLibraryImport(std::size_t collectionIndex, std::optional<ModuleId> moduleToPlace);
+		void BeginModuleLibraryImport(ModuleLibrary library, std::optional<ModuleId> moduleToPlace);
+		void ExportModules(std::span<const ModuleId> moduleIds);
+		[[nodiscard]] std::vector<ModuleLibraryPaletteEntry> BuildModuleLibraryPaletteEntries() const;
+		[[nodiscard]] std::string ModuleLibraryReport(const ModuleLibraryImportResult& result) const;
 		void ShowOperationError(std::string title, std::string message);
 		void SetEditorDiagnostics(std::string summary, std::string explanation, EDiagnosticSeverity severity = EDiagnosticSeverity::Error);
 		void ClearEditorDiagnostics() noexcept;
@@ -128,6 +143,21 @@ namespace RedLogic
 		float BottomPanelHeight_ = 0.0f;
 		std::optional<std::filesystem::path> ProjectPath_;
 		RecentProjects RecentProjects_;
+		struct LoadedModuleLibrary final
+		{
+			std::size_t CollectionIndex = 0;
+			std::filesystem::path Path;
+			ModuleLibrary Library;
+		};
+
+		ModuleLibraryCollection ModuleLibraryFiles_;
+		std::vector<LoadedModuleLibrary> LoadedModuleLibraries_;
+		std::optional<ModuleLibrary> PendingModuleLibrary_;
+		std::vector<ModuleId> PendingModuleLibraryRoots_;
+		std::optional<ModuleId> PendingLibraryModuleToPlace_;
+		ModuleLibraryImportResult PendingModuleLibraryPreview_;
+		std::vector<ModuleId> SelectedExportModules_;
+		std::string ModuleLibraryReport_;
 		EPendingFileAction PendingFileAction_ = EPendingFileAction::None;
 		std::filesystem::path PendingFilePath_;
 		std::string ErrorModalTitle_;
@@ -141,6 +171,9 @@ namespace RedLogic
 		bool OpenErrorModal_ = false;
 		bool OpenEmptyModuleCreationModal_ = false;
 		bool OpenModuleDeletionModal_ = false;
+		bool OpenModuleExportModal_ = false;
+		bool OpenModuleLibraryImportModal_ = false;
+		bool OpenModuleLibraryReportModal_ = false;
 		bool OpenWelcomeOnNextFrame_ = true;
 		bool OpenShortcutsOnNextFrame_ = false;
 		bool ShouldClose_ = false;

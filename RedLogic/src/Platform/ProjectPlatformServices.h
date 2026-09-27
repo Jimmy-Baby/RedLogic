@@ -48,9 +48,13 @@ namespace RedLogic
 
 		[[nodiscard]] virtual FileDialogResult ChooseProjectToOpen() = 0;
 		[[nodiscard]] virtual FileDialogResult ChooseProjectToSave(const std::filesystem::path& suggestedFileName) = 0;
+		[[nodiscard]] virtual FileDialogResult ChooseModuleLibraryToOpen() = 0;
+		[[nodiscard]] virtual FileDialogResult ChooseModuleLibraryToSave(const std::filesystem::path& suggestedFileName) = 0;
 		[[nodiscard]] virtual PlatformOperationResult WriteFileAtomically(const std::filesystem::path& destination, std::string_view contents) = 0;
 		[[nodiscard]] virtual PlatformOperationResult LoadRecentProjects(std::vector<std::filesystem::path>& paths) = 0;
 		[[nodiscard]] virtual PlatformOperationResult StoreRecentProjects(std::span<const std::filesystem::path> paths) = 0;
+		[[nodiscard]] virtual PlatformOperationResult LoadModuleLibraryCollection(std::vector<std::filesystem::path>& paths) = 0;
+		[[nodiscard]] virtual PlatformOperationResult StoreModuleLibraryCollection(std::span<const std::filesystem::path> paths) = 0;
 	};
 
 	[[nodiscard]] std::unique_ptr<ProjectPlatformServices> CreateProjectPlatformServices(SDL_Window* window);

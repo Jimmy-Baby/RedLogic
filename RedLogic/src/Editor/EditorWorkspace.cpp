@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <iterator>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -153,6 +154,8 @@ namespace RedLogic
 		if (!recentResult.Succeeded())
 			SetEditorDiagnostics("Recent projects unavailable", recentResult.Error, EDiagnosticSeverity::Warning);
 
+		LoadModuleLibraryCollection();
+
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		LeftPanelWidth_ = metrics.PreferredPaletteWidth;
 		RightPanelWidth_ = metrics.PreferredInspectorWidth;
@@ -227,7 +230,9 @@ namespace RedLogic
 		const float canvasHeight = std::max(upperHeight - navigationHeight, 0.0F);
 
 		ImGui::SetCursorPos(workspaceOrigin);
-		ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, ModuleNavigation_.ActiveModuleId());
+		const std::vector<ModuleLibraryPaletteEntry> libraryPaletteEntries = BuildModuleLibraryPaletteEntries();
+		ComponentPalette_.Render(
+			ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, libraryPaletteEntries, ModuleNavigation_.ActiveModuleId());
 
 		const std::optional<ComponentPlacementRequest> placementRequest = ComponentPalette_.ConsumePlacementRequest();
 
@@ -247,6 +252,19 @@ namespace RedLogic
 			ReplacementModule_.reset();
 			OpenModuleDeletionModal_ = true;
 		}
+
+		if (ComponentPalette_.ConsumeAddLibraryRequest())
+			AddModuleLibraryFile();
+
+		const std::optional<std::size_t> libraryRemovalRequest = ComponentPalette_.ConsumeLibraryRemovalRequest();
+
+		if (libraryRemovalRequest.has_value())
+			RemoveModuleLibraryFile(*libraryRemovalRequest);
+
+		const std::optional<ModuleLibraryPaletteRequest> libraryRequest = ComponentPalette_.ConsumeLibraryRequest();
+
+		if (libraryRequest.has_value())
+			BeginModuleLibraryImport(libraryRequest->CollectionIndex, libraryRequest->Module);
 
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth, workspaceOrigin.y));
 		RenderVerticalSplitter("##PaletteSplitter", upperHeight, leftWidth, LeftPanelWidth_, 1.0f);
@@ -309,6 +327,9 @@ namespace RedLogic
 		RenderFileModals();
 		RenderEmptyModuleCreationModal();
 		RenderModuleDeletionModal();
+		RenderModuleExportModal();
+		RenderModuleLibraryImportModal();
+		RenderModuleLibraryReportModal();
 		RenderWelcomeModal();
 		RenderShortcutModal();
 
@@ -641,6 +662,207 @@ namespace RedLogic
 		ImGui::EndPopup();
 	}
 
+	void EditorWorkspace::RenderModuleExportModal()
+	{
+		if (OpenModuleExportModal_)
+		{
+			ImGui::OpenPopup("Export Selected Modules");
+			OpenModuleExportModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(520.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Export Selected Modules", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return;
+
+		ImGui::TextWrapped("Select one or more project modules. Their complete dependency closure will be included.");
+		ImGui::Separator();
+
+		for (const auto& [moduleId, module] : Document_.Modules())
+		{
+			if (moduleId == Document_.RootModuleId())
+				continue;
+
+			const auto selected = std::ranges::find(SelectedExportModules_, moduleId);
+			bool checked = selected != SelectedExportModules_.end();
+			ImGui::PushID(static_cast<int>(moduleId.Value()));
+
+			if (ImGui::Checkbox(module.Name.c_str(), &checked))
+			{
+				if (checked)
+					SelectedExportModules_.push_back(moduleId);
+				else
+					SelectedExportModules_.erase(selected);
+			}
+
+			ImGui::PopID();
+		}
+
+		const bool canExport = !SelectedExportModules_.empty();
+
+		if (!canExport)
+			ImGui::BeginDisabled();
+
+		if (ImGui::Button("Export...", ImVec2(120.0F, 0.0F)))
+		{
+			const std::vector<ModuleId> selected = SelectedExportModules_;
+			SelectedExportModules_.clear();
+			ImGui::CloseCurrentPopup();
+			ExportModules(selected);
+		}
+
+		if (!canExport)
+			ImGui::EndDisabled();
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			SelectedExportModules_.clear();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+	}
+
+	void EditorWorkspace::RenderModuleLibraryImportModal()
+	{
+		if (OpenModuleLibraryImportModal_)
+		{
+			ImGui::OpenPopup("Import Module Library Preview");
+			OpenModuleLibraryImportModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(680.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Import Module Library Preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return;
+
+		const char* const actionNames[]{ "Modules to add", "Modules to reuse", "Modules to rename" };
+		const EModuleLibraryImportAction actions[]{ EModuleLibraryImportAction::Add, EModuleLibraryImportAction::Reuse, EModuleLibraryImportAction::Rename };
+
+		for (std::size_t actionIndex = 0; actionIndex < std::size(actions); ++actionIndex)
+		{
+			ImGui::SeparatorText(actionNames[actionIndex]);
+			bool found = false;
+
+			for (const ModuleLibraryImportDecision& decision : PendingModuleLibraryPreview_.Decisions)
+			{
+				if (decision.Action != actions[actionIndex])
+					continue;
+
+				found = true;
+				ImGui::BulletText("%s%s%s", decision.SourceName.c_str(), decision.Action == EModuleLibraryImportAction::Rename ? " -> " : "",
+					decision.Action == EModuleLibraryImportAction::Rename ? decision.DestinationName.c_str() : "");
+			}
+
+			if (!found)
+				ImGui::TextDisabled("None");
+		}
+
+		ImGui::SeparatorText("Missing component types");
+
+		if (PendingModuleLibraryPreview_.MissingComponentTypes.empty())
+			ImGui::TextDisabled("None");
+		else
+			for (const ComponentTypeId& typeId : PendingModuleLibraryPreview_.MissingComponentTypes)
+				ImGui::BulletText("%s", typeId.Value().c_str());
+
+		ImGui::SeparatorText("Validation errors");
+
+		if (PendingModuleLibraryPreview_.Errors.empty())
+			ImGui::TextDisabled("None");
+		else
+			for (const PersistenceError& error : PendingModuleLibraryPreview_.Errors)
+				ImGui::BulletText("%s", error.ToString().c_str());
+
+		const bool canImport = PendingModuleLibrary_.has_value() && PendingModuleLibraryPreview_.Succeeded();
+
+		if (!canImport)
+			ImGui::BeginDisabled();
+
+		const char* const confirmLabel = PendingLibraryModuleToPlace_.has_value() ? "Import and Place" : "Import";
+
+		if (ImGui::Button(confirmLabel, ImVec2(150.0F, 0.0F)))
+		{
+			ModuleLibraryImportResult completed;
+			std::optional<NodeId> placedNode;
+
+			if (PendingLibraryModuleToPlace_.has_value())
+			{
+				const ModuleDefinition* const owner = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
+				const std::size_t nodeCount = owner == nullptr ? 0 : owner->Graph.Nodes().size();
+				const NodePosition position{ 80.0F + (static_cast<float>(nodeCount % 8) * 36.0F), 80.0F + (static_cast<float>(nodeCount / 8) * 36.0F) };
+				ModuleLibraryPlacementResult placed = CommandHistory_.PlaceModuleLibraryModule(
+					Document_, ModuleNavigation_.ActiveModuleId(), *PendingModuleLibrary_, *PendingLibraryModuleToPlace_, position, ComponentRegistry_);
+				completed = std::move(placed.Import);
+				placedNode = placed.Instance;
+			}
+			else
+			{
+				completed = CommandHistory_.ImportModuleLibrary(Document_, *PendingModuleLibrary_, PendingModuleLibraryRoots_, ComponentRegistry_);
+			}
+
+			if (!completed.Succeeded() || (PendingLibraryModuleToPlace_.has_value() && !placedNode.has_value()))
+			{
+				ShowOperationError("Module-library import failed", PersistenceErrorsToString(completed.Errors));
+			}
+			else
+			{
+				EditorIds_.Reset();
+				NodeCanvas_.OnDocumentStateRestored();
+				EnsureNavigationIsValid();
+
+				if (placedNode.has_value())
+					NodeCanvas_.RequestSelectNode(*placedNode);
+
+				ModuleLibraryReport_ = ModuleLibraryReport(completed);
+				OpenModuleLibraryReportModal_ = true;
+			}
+
+			PendingModuleLibrary_.reset();
+			PendingModuleLibraryRoots_.clear();
+			PendingLibraryModuleToPlace_.reset();
+			ImGui::CloseCurrentPopup();
+		}
+
+		if (!canImport)
+			ImGui::EndDisabled();
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("Cancel", ImVec2(100.0F, 0.0F)))
+		{
+			PendingModuleLibrary_.reset();
+			PendingModuleLibraryRoots_.clear();
+			PendingLibraryModuleToPlace_.reset();
+			ImGui::CloseCurrentPopup();
+		}
+
+		ImGui::EndPopup();
+	}
+
+	void EditorWorkspace::RenderModuleLibraryReportModal()
+	{
+		if (OpenModuleLibraryReportModal_)
+		{
+			ImGui::OpenPopup("Module Library Import Complete");
+			OpenModuleLibraryReportModal_ = false;
+		}
+
+		ImGui::SetNextWindowSize(ImVec2(580.0F, 0.0F), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal("Module Library Import Complete", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+			return;
+
+		ImGui::TextWrapped("%s", ModuleLibraryReport_.c_str());
+
+		if (ImGui::Button("OK", ImVec2(100.0F, 0.0F)))
+			ImGui::CloseCurrentPopup();
+
+		ImGui::EndPopup();
+	}
+
 	bool EditorWorkspace::RenderMenuBar()
 	{
 		if (!ImGui::BeginMenuBar())
@@ -826,7 +1048,44 @@ namespace RedLogic
 			if (ImGui::MenuItem("Create Module from Selection", nullptr, false, hasNodeSelection))
 				NodeCanvas_.RequestCreateModuleFromSelection();
 
+			ImGui::Separator();
 			const ModuleId activeModuleId = ModuleNavigation_.ActiveModuleId();
+
+			if (ImGui::MenuItem("Export Current Module...", nullptr, false, Document_.FindModule(activeModuleId) != nullptr))
+			{
+				const std::array modules{ activeModuleId };
+				ExportModules(modules);
+			}
+
+			if (ImGui::MenuItem("Export Selected Modules...", nullptr, false, Document_.Modules().size() > 1))
+			{
+				SelectedExportModules_.clear();
+				OpenModuleExportModal_ = true;
+			}
+
+			if (ImGui::MenuItem("Import Module Library..."))
+				ImportModuleLibraryFile();
+
+			if (ImGui::MenuItem("Add Library File to Local Collection..."))
+				AddModuleLibraryFile();
+
+			if (ImGui::BeginMenu("Remove Library File from Local Collection", !ModuleLibraryFiles_.Items().empty()))
+			{
+				for (std::size_t index = 0; index < ModuleLibraryFiles_.Items().size(); ++index)
+				{
+					const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
+					const std::string label = PathToUtf8(path.filename());
+					ImGui::PushID(static_cast<int>(index));
+
+					if (ImGui::MenuItem(label.c_str()))
+						RemoveModuleLibraryFile(index);
+
+					ImGui::PopID();
+				}
+
+				ImGui::EndMenu();
+			}
+
 			const bool canDeleteCurrent = activeModuleId != Document_.RootModuleId() && Document_.FindModule(activeModuleId) != nullptr;
 
 			if (ImGui::MenuItem("Delete Current Module", nullptr, false, canDeleteCurrent))
@@ -1326,6 +1585,245 @@ namespace RedLogic
 
 		if (!stored.Succeeded())
 			SetEditorDiagnostics("Recent projects could not be updated", stored.Error, EDiagnosticSeverity::Warning);
+	}
+
+	void EditorWorkspace::LoadModuleLibraryCollection()
+	{
+		std::vector<std::filesystem::path> paths;
+		const PlatformOperationResult loadedPaths = PlatformServices_.LoadModuleLibraryCollection(paths);
+		ModuleLibraryFiles_.Reset(paths);
+		LoadedModuleLibraries_.clear();
+
+		if (!loadedPaths.Succeeded())
+		{
+			SetEditorDiagnostics("Module-library collection unavailable", loadedPaths.Error, EDiagnosticSeverity::Warning);
+
+			return;
+		}
+
+		std::string failures;
+
+		for (std::size_t index = 0; index < ModuleLibraryFiles_.Items().size(); ++index)
+		{
+			const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
+			ModuleLibraryResult loaded = LoadModuleLibrary(path, ComponentRegistry_);
+
+			if (!loaded.Succeeded())
+			{
+				if (!failures.empty())
+					failures.push_back('\n');
+
+				failures += PathToUtf8(path) + ": " + PersistenceErrorsToString(loaded.Errors);
+
+				continue;
+			}
+
+			LoadedModuleLibraries_.push_back({ index, path, std::move(*loaded.Library) });
+		}
+
+		if (!failures.empty())
+			SetEditorDiagnostics("Some local module libraries could not be loaded", std::move(failures), EDiagnosticSeverity::Warning);
+	}
+
+	void EditorWorkspace::StoreModuleLibraryCollection()
+	{
+		const PlatformOperationResult stored = PlatformServices_.StoreModuleLibraryCollection(ModuleLibraryFiles_.Items());
+
+		if (!stored.Succeeded())
+			SetEditorDiagnostics("Module-library collection could not be updated", stored.Error, EDiagnosticSeverity::Warning);
+	}
+
+	void EditorWorkspace::AddModuleLibraryFile()
+	{
+		const FileDialogResult dialog = PlatformServices_.ChooseModuleLibraryToOpen();
+
+		if (dialog.Status == EFileDialogStatus::Cancelled)
+			return;
+
+		if (dialog.Status == EFileDialogStatus::Failed)
+		{
+			ShowOperationError("Could not choose a module library", dialog.Error);
+
+			return;
+		}
+
+		const ModuleLibraryResult loaded = LoadModuleLibrary(dialog.Path, ComponentRegistry_);
+
+		if (!loaded.Succeeded())
+		{
+			ShowOperationError("Could not add module library", PersistenceErrorsToString(loaded.Errors));
+
+			return;
+		}
+
+		ModuleLibraryFiles_.Add(dialog.Path);
+		StoreModuleLibraryCollection();
+		LoadModuleLibraryCollection();
+	}
+
+	void EditorWorkspace::ImportModuleLibraryFile()
+	{
+		const FileDialogResult dialog = PlatformServices_.ChooseModuleLibraryToOpen();
+
+		if (dialog.Status == EFileDialogStatus::Cancelled)
+			return;
+
+		if (dialog.Status == EFileDialogStatus::Failed)
+		{
+			ShowOperationError("Could not choose a module library", dialog.Error);
+
+			return;
+		}
+
+		ModuleLibraryResult loaded = LoadModuleLibrary(dialog.Path, ComponentRegistry_);
+
+		if (!loaded.Succeeded())
+		{
+			ShowOperationError("Could not load module library", PersistenceErrorsToString(loaded.Errors));
+
+			return;
+		}
+
+		BeginModuleLibraryImport(std::move(*loaded.Library), std::nullopt);
+	}
+
+	void EditorWorkspace::RemoveModuleLibraryFile(const std::size_t collectionIndex)
+	{
+		if (collectionIndex >= ModuleLibraryFiles_.Items().size())
+			return;
+
+		const std::filesystem::path path = ModuleLibraryFiles_.Items()[collectionIndex];
+		ModuleLibraryFiles_.Remove(path);
+		StoreModuleLibraryCollection();
+		LoadModuleLibraryCollection();
+	}
+
+	void EditorWorkspace::BeginModuleLibraryImport(const std::size_t collectionIndex, const std::optional<ModuleId> moduleToPlace)
+	{
+		const auto library = std::ranges::find_if(LoadedModuleLibraries_, [collectionIndex](const LoadedModuleLibrary& candidate)
+		{
+			return candidate.CollectionIndex == collectionIndex;
+		});
+
+		if (library == LoadedModuleLibraries_.end())
+		{
+			ShowOperationError("Module library unavailable", "The selected library file is missing or invalid.");
+
+			return;
+		}
+
+		BeginModuleLibraryImport(library->Library, moduleToPlace);
+	}
+
+	void EditorWorkspace::BeginModuleLibraryImport(ModuleLibrary library, const std::optional<ModuleId> moduleToPlace)
+	{
+		PendingModuleLibraryRoots_.clear();
+
+		if (moduleToPlace.has_value())
+		{
+			PendingModuleLibraryRoots_.push_back(*moduleToPlace);
+		}
+		else
+		{
+			for (const ModuleLibraryExport& entry : library.Exports)
+				PendingModuleLibraryRoots_.push_back(entry.Module);
+		}
+
+		PendingLibraryModuleToPlace_ = moduleToPlace;
+		PendingModuleLibrary_ = std::move(library);
+		PendingModuleLibraryPreview_ = PreviewModuleLibraryImport(
+			Document_, *PendingModuleLibrary_, PendingModuleLibraryRoots_, ComponentRegistry_);
+		OpenModuleLibraryImportModal_ = true;
+	}
+
+	void EditorWorkspace::ExportModules(const std::span<const ModuleId> moduleIds)
+	{
+		if (moduleIds.empty())
+			return;
+
+		const ModuleDefinition* const first = Document_.FindModule(moduleIds.front());
+		const std::string displayName = moduleIds.size() == 1 && first != nullptr ? first->Name : Document_.Name() + " Modules";
+		const ModuleLibraryResult built = BuildModuleLibrary(
+			Document_, moduleIds, displayName, std::string("Exported from ") + Document_.Name(), std::nullopt, ComponentRegistry_);
+
+		if (!built.Succeeded())
+		{
+			ShowOperationError("Could not export module library", PersistenceErrorsToString(built.Errors));
+
+			return;
+		}
+
+		const FileDialogResult dialog = PlatformServices_.ChooseModuleLibraryToSave(std::filesystem::path(displayName + ".redlogiclib"));
+
+		if (dialog.Status == EFileDialogStatus::Cancelled)
+			return;
+
+		if (dialog.Status == EFileDialogStatus::Failed)
+		{
+			ShowOperationError("Could not choose an export location", dialog.Error);
+
+			return;
+		}
+
+		const ModuleLibraryFileSaveResult saved = SaveModuleLibrary(dialog.Path, *built.Library, ComponentRegistry_);
+
+		if (!saved.Succeeded())
+		{
+			ShowOperationError("Could not export module library", PersistenceErrorsToString(saved.Errors));
+
+			return;
+		}
+
+		ModuleLibraryReport_ = "Exported " + std::to_string(moduleIds.size()) + " module root(s) to " + PathToUtf8(dialog.Path) + ".";
+		OpenModuleLibraryReportModal_ = true;
+	}
+
+	std::vector<ModuleLibraryPaletteEntry> EditorWorkspace::BuildModuleLibraryPaletteEntries() const
+	{
+		std::vector<ModuleLibraryPaletteEntry> entries;
+
+		for (const LoadedModuleLibrary& loaded : LoadedModuleLibraries_)
+		{
+			for (const ModuleLibraryExport& exported : loaded.Library.Exports)
+			{
+				const ModuleDefinition* const module = loaded.Library.Content.FindModule(exported.Module);
+
+				if (module == nullptr)
+					continue;
+
+				entries.push_back(
+					{ loaded.CollectionIndex, exported.Module, loaded.Library.DisplayName, exported.DisplayName, module->Description,
+					  ModuleLibraryDependencyCount(loaded.Library, exported.Module) });
+			}
+		}
+
+		return entries;
+	}
+
+	std::string EditorWorkspace::ModuleLibraryReport(const ModuleLibraryImportResult& result) const
+	{
+		std::ostringstream report;
+		report << "Module-library import completed.";
+
+		for (const ModuleLibraryImportDecision& decision : result.Decisions)
+		{
+			report << '\n';
+
+			switch (decision.Action)
+			{
+				case EModuleLibraryImportAction::Add:
+					report << "Added " << decision.DestinationName << '.';
+					break;
+				case EModuleLibraryImportAction::Reuse:
+					report << "Reused " << decision.DestinationName << '.';
+					break;
+				case EModuleLibraryImportAction::Rename:
+					report << "Renamed " << decision.SourceName << " to " << decision.DestinationName << '.';
+					break;
+			}
+		}
+
+		return report.str();
 	}
 
 	void EditorWorkspace::ShowOperationError(std::string title, std::string message)

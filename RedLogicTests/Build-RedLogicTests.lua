@@ -17,6 +17,8 @@ project "RedLogicTests"
       "../RedLogic/src/Editor/ModuleNavigationHistory.h",
       "../RedLogic/src/Editor/ModuleComponentDefinition.cpp",
       "../RedLogic/src/Editor/ModuleComponentDefinition.h",
+	  "../RedLogic/src/Editor/ModuleLibraryCollection.cpp",
+	  "../RedLogic/src/Editor/ModuleLibraryCollection.h",
       "../RedLogic/src/Editor/RecentProjects.cpp",
       "../RedLogic/src/Editor/RecentProjects.h",
       "../RedLogic/src/Editor/SimulationPlayback.cpp",

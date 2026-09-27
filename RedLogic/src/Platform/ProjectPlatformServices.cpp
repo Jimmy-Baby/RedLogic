@@ -137,6 +137,7 @@ namespace
 
 			const std::u8string preferencePathUtf8(reinterpret_cast<const char8_t*>(preferencePath));
 			RecentProjectsPath_ = std::filesystem::path(preferencePathUtf8) / "recent-projects.txt";
+			ModuleLibrariesPath_ = std::filesystem::path(preferencePathUtf8) / "module-libraries.txt";
 			SDL_free(preferencePath);
 
 			const HRESULT initialization = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -161,7 +162,7 @@ namespace
 			if (FAILED(created))
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Open dialog: " + WindowsErrorMessage(created) };
 
-			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, true, {});
+			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, true, {}, false);
 			dialog->Release();
 
 			return result;
@@ -175,7 +176,35 @@ namespace
 			if (FAILED(created))
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Save dialog: " + WindowsErrorMessage(created) };
 
-			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, false, suggestedFileName);
+			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, false, suggestedFileName, false);
+			dialog->Release();
+
+			return result;
+		}
+
+		[[nodiscard]] RedLogic::FileDialogResult ChooseModuleLibraryToOpen() override
+		{
+			IFileOpenDialog* dialog = nullptr;
+			const HRESULT created = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+
+			if (FAILED(created))
+				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Open dialog: " + WindowsErrorMessage(created) };
+
+			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, true, {}, true);
+			dialog->Release();
+
+			return result;
+		}
+
+		[[nodiscard]] RedLogic::FileDialogResult ChooseModuleLibraryToSave(const std::filesystem::path& suggestedFileName) override
+		{
+			IFileSaveDialog* dialog = nullptr;
+			const HRESULT created = CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+
+			if (FAILED(created))
+				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Save dialog: " + WindowsErrorMessage(created) };
+
+			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, false, suggestedFileName, true);
 			dialog->Release();
 
 			return result;
@@ -297,11 +326,84 @@ namespace
 			return WriteFileAtomically(RecentProjectsPath_, contents);
 		}
 
-	private:
-		template <typename DialogType>
-		[[nodiscard]] RedLogic::FileDialogResult ConfigureAndShow(DialogType* const dialog, const bool opening, const std::filesystem::path& suggestedFileName)
+		[[nodiscard]] RedLogic::PlatformOperationResult LoadModuleLibraryCollection(std::vector<std::filesystem::path>& paths) override
 		{
-			constexpr COMDLG_FILTERSPEC filters[]{ { L"RedLogic project (*.redlogic)", L"*.redlogic" }, { L"All files (*.*)", L"*.*" } };
+			return LoadPathList(ModuleLibrariesPath_, paths, "module-library collection");
+		}
+
+		[[nodiscard]] RedLogic::PlatformOperationResult StoreModuleLibraryCollection(const std::span<const std::filesystem::path> paths) override
+		{
+			return StorePathList(ModuleLibrariesPath_, paths);
+		}
+
+	private:
+		[[nodiscard]] RedLogic::PlatformOperationResult LoadPathList(
+			const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description
+		)
+		{
+			paths.clear();
+			std::error_code existsError;
+
+			if (!std::filesystem::exists(source, existsError))
+				return existsError ? RedLogic::PlatformOperationResult{ "Could not inspect the " + std::string(description) + " file: " + existsError.message() } : RedLogic::PlatformOperationResult{};
+
+			std::ifstream stream(source, std::ios::binary);
+
+			if (!stream)
+				return { "Could not open the " + std::string(description) + " file" };
+
+			std::string line;
+
+			while (std::getline(stream, line))
+			{
+				if (!line.empty() && line.back() == '\r')
+					line.pop_back();
+
+				const std::wstring widePath = Utf8ToWide(line);
+
+				if (!widePath.empty())
+					paths.emplace_back(widePath);
+			}
+
+			if (!stream.eof() && stream.fail())
+			{
+				paths.clear();
+
+				return { "Could not read the complete " + std::string(description) + " file" };
+			}
+
+			return {};
+		}
+
+		[[nodiscard]] RedLogic::PlatformOperationResult StorePathList(
+			const std::filesystem::path& destination, const std::span<const std::filesystem::path> paths
+		)
+		{
+			std::error_code directoryError;
+			std::filesystem::create_directories(destination.parent_path(), directoryError);
+
+			if (directoryError)
+				return { "Could not create the settings directory: " + directoryError.message() };
+
+			std::string contents;
+
+			for (const std::filesystem::path& path : paths)
+			{
+				contents += WideToUtf8(path.native());
+				contents.push_back('\n');
+			}
+
+			return WriteFileAtomically(destination, contents);
+		}
+
+		template <typename DialogType>
+		[[nodiscard]] RedLogic::FileDialogResult ConfigureAndShow(
+			DialogType* const dialog, const bool opening, const std::filesystem::path& suggestedFileName, const bool moduleLibrary
+		)
+		{
+			constexpr COMDLG_FILTERSPEC projectFilters[]{ { L"RedLogic project (*.redlogic)", L"*.redlogic" }, { L"All files (*.*)", L"*.*" } };
+			constexpr COMDLG_FILTERSPEC libraryFilters[]{ { L"RedLogic module library (*.redlogiclib)", L"*.redlogiclib" }, { L"All files (*.*)", L"*.*" } };
+			const COMDLG_FILTERSPEC* const filters = moduleLibrary ? libraryFilters : projectFilters;
 			DWORD options = 0;
 			HRESULT result = dialog->GetOptions(&options);
 
@@ -313,7 +415,7 @@ namespace
 			}
 
 			if (SUCCEEDED(result))
-				result = dialog->SetFileTypes(static_cast<UINT>(std::size(filters)), filters);
+				result = dialog->SetFileTypes(2, filters);
 
 			if (SUCCEEDED(result))
 				result = dialog->SetFileTypeIndex(1);
@@ -321,7 +423,7 @@ namespace
 			if constexpr (std::same_as<DialogType, IFileSaveDialog>)
 			{
 				if (SUCCEEDED(result))
-					result = dialog->SetDefaultExtension(L"redlogic");
+					result = dialog->SetDefaultExtension(moduleLibrary ? L"redlogiclib" : L"redlogic");
 
 				if (SUCCEEDED(result) && !suggestedFileName.empty())
 					result = dialog->SetFileName(suggestedFileName.c_str());
@@ -357,6 +459,7 @@ namespace
 
 		HWND Owner_ = nullptr;
 		std::filesystem::path RecentProjectsPath_;
+		std::filesystem::path ModuleLibrariesPath_;
 		bool ComInitialized_ = false;
 	};
 }

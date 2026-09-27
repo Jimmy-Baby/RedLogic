@@ -53,6 +53,10 @@ bool ModuleLibraryDependencyAndUnknownComponentTest();
 bool ModuleLibraryConflictAndReuseTest();
 bool ModuleLibraryRecursiveDependencyRejectionTest();
 bool ModuleLibraryAtomicSaveTest();
+bool ModuleLibraryImportPreviewTest();
+bool ModuleLibraryRepeatedPlacementTest();
+bool ModuleLibraryEightBitFileRoundTripTest();
+bool ModuleLibraryPlacementHistoryAtomicityTest();
 bool ConnectionBundleValidTest();
 bool ConnectionBundleMissingMemberTest();
 bool ConnectionBundleWrongOrderingTest();
@@ -107,6 +111,7 @@ bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
 bool ProbeExampleDocumentTest();
 bool RecentProjectsOrderingTest();
+bool ModuleLibraryCollectionOrderingTest();
 bool VisualShowcaseDocumentTest();
 bool LogicLibraryExampleDocumentTest();
 bool LogicLibraryNotTruthTableTest();
@@ -339,6 +344,10 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module library conflict rename and structural reuse", ModuleLibraryConflictAndReuseTest },
 		TestHarness::TestCase{ "Module library recursive dependency rejection", ModuleLibraryRecursiveDependencyRejectionTest },
 		TestHarness::TestCase{ "Module library atomic save", ModuleLibraryAtomicSaveTest },
+		TestHarness::TestCase{ "Module library import preview", ModuleLibraryImportPreviewTest },
+		TestHarness::TestCase{ "Module library repeated placement", ModuleLibraryRepeatedPlacementTest },
+		TestHarness::TestCase{ "Module library 8-bit file export and re-import", ModuleLibraryEightBitFileRoundTripTest },
+		TestHarness::TestCase{ "Module library placement history atomicity", ModuleLibraryPlacementHistoryAtomicityTest },
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
 		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },
@@ -396,6 +405,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "New circuit document", NewCircuitDocumentTest },
 		TestHarness::TestCase{ "Probe example document", ProbeExampleDocumentTest },
 		TestHarness::TestCase{ "Recent-project ordering", RecentProjectsOrderingTest },
+		TestHarness::TestCase{ "Module-library collection ordering and persistence", ModuleLibraryCollectionOrderingTest },
 		TestHarness::TestCase{ "Visual showcase document", VisualShowcaseDocumentTest },
 		TestHarness::TestCase{ "Logic Library example document", LogicLibraryExampleDocumentTest },
 		TestHarness::TestCase{ "Logic Library NOT truth table", LogicLibraryNotTruthTableTest },

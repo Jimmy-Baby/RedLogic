@@ -12,6 +12,7 @@
 #include <glaze/glaze.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <fstream>
 #include <iomanip>
@@ -284,6 +285,11 @@ namespace RedLogic
 	bool ModuleLibraryImportResult::Succeeded() const noexcept
 	{
 		return ModuleIds.has_value() && Errors.empty();
+	}
+
+	bool ModuleLibraryPlacementResult::Succeeded() const noexcept
+	{
+		return Import.Succeeded() && Instance.has_value();
 	}
 
 	std::vector<PersistenceError> ValidateModuleLibrary(const ModuleLibrary& library, const ComponentRegistry& componentRegistry)
@@ -645,8 +651,62 @@ namespace RedLogic
 		return DeserializeModuleLibrary(json, componentRegistry);
 	}
 
+	std::size_t ModuleLibraryDependencyCount(const ModuleLibrary& library, const ModuleId rootModuleId)
+	{
+		std::set<ModuleId> visited;
+		std::vector<ModuleId> pending{ rootModuleId };
+
+		while (!pending.empty())
+		{
+			const ModuleId current = pending.back();
+			pending.pop_back();
+
+			if (!visited.insert(current).second)
+				continue;
+
+			const ModuleDefinition* const module = library.Content.FindModule(current);
+
+			if (module == nullptr)
+				continue;
+
+			for (const auto& [nodeId, node] : module->Graph.Nodes())
+			{
+				static_cast<void>(nodeId);
+
+				if (node.ReferencedModuleId().has_value())
+					pending.push_back(*node.ReferencedModuleId());
+			}
+		}
+
+		return visited.empty() ? 0 : visited.size() - 1;
+	}
+
+	ModuleLibraryImportResult PreviewModuleLibraryImport(
+		const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		CircuitDocument preview = destination;
+
+		return ImportModuleLibrary(preview, library, exportedModules, componentRegistry);
+	}
+
 	ModuleLibraryImportResult ImportModuleLibrary(
 		CircuitDocument& destination, const ModuleLibrary& library, const ComponentRegistry& componentRegistry
+	)
+	{
+		std::vector<ModuleId> exportedModules;
+		exportedModules.reserve(library.Exports.size());
+
+		for (const ModuleLibraryExport& entry : library.Exports)
+			exportedModules.push_back(entry.Module);
+
+		return ImportModuleLibrary(destination, library, exportedModules, componentRegistry);
+	}
+
+	ModuleLibraryImportResult ImportModuleLibrary(
+		CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry
 	)
 	{
 		using namespace ModuleLibraryDetail;
@@ -656,18 +716,66 @@ namespace RedLogic
 		if (!result.Errors.empty())
 			return result;
 
-		const DocumentJsonSaveResult content = SerializeRedLogicDocument(library.Content, componentRegistry);
+		if (exportedModules.empty())
+		{
+			AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "Select at least one exported module to import");
+
+			return result;
+		}
+
+		for (const ModuleId moduleId : exportedModules)
+		{
+			const bool exported = std::ranges::any_of(library.Exports, [moduleId](const ModuleLibraryExport& entry)
+			{
+				return entry.Module == moduleId;
+			});
+
+			if (!exported)
+			{
+				AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "An imported root is not exported by this library");
+
+				return result;
+			}
+		}
+
+		const ModuleLibraryResult selected = BuildModuleLibrary(
+			library.Content, exportedModules, library.DisplayName, library.Description, library.AuthoringMetadata, componentRegistry);
+
+		if (!selected.Succeeded())
+		{
+			result.Errors = selected.Errors;
+
+			return result;
+		}
+
+		const ModuleLibrary& importedLibrary = *selected.Library;
+
+		for (const ComponentTypeId& typeId : importedLibrary.RequiredComponentTypeIds)
+		{
+			if (componentRegistry.Find(typeId) == nullptr)
+				result.MissingComponentTypes.push_back(typeId);
+		}
+
+		const DocumentJsonSaveResult content = SerializeRedLogicDocument(importedLibrary.Content, componentRegistry);
+
+		if (!content.Succeeded())
+		{
+			result.Errors = content.Errors;
+
+			return result;
+		}
+
 		ClipboardPayloadDto payload;
 		payload.format = { std::string(KRedLogicClipboardFormatIdentifier), KCurrentRedLogicClipboardFormatVersion };
 		payload.moduleLibrary = *content.Json;
 
-		for (std::size_t index = 0; index < library.Exports.size(); ++index)
+		for (std::size_t index = 0; index < importedLibrary.Exports.size(); ++index)
 		{
 			ClipboardNodeDto node;
 			node.id = index + 1;
 			node.type = "redlogic.module-instance";
 			node.label = "Library import";
-			node.referencedModuleId = library.Exports[index].Module.Value();
+			node.referencedModuleId = importedLibrary.Exports[index].Module.Value();
 			node.x = static_cast<float>(index) * 32.0F;
 			payload.nodes.push_back(std::move(node));
 		}
@@ -685,14 +793,14 @@ namespace RedLogic
 		CircuitDocument changed = destination;
 		const ClipboardPasteResult pasted = SelectionClipboard::Paste(changed, changed.RootModuleId(), clipboardText, {}, componentRegistry);
 
-		if (!pasted.Succeeded() || pasted.Nodes.size() != library.Exports.size())
+		if (!pasted.Succeeded() || pasted.Nodes.size() != importedLibrary.Exports.size())
 		{
 			AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", pasted.Explanation.empty() ? "Module-library import failed" : pasted.Explanation);
 
 			return result;
 		}
 
-		std::map<ModuleId, ModuleId> moduleIds;
+		std::map<ModuleId, ModuleId> exportedModuleIds;
 		const ModuleDefinition* const target = changed.FindModule(changed.RootModuleId());
 
 		for (std::size_t index = 0; index < pasted.Nodes.size(); ++index)
@@ -706,12 +814,84 @@ namespace RedLogic
 				return result;
 			}
 
-			moduleIds.emplace(library.Exports[index].Module, *node->ReferencedModuleId());
+			exportedModuleIds.emplace(importedLibrary.Exports[index].Module, *node->ReferencedModuleId());
 			static_cast<void>(changed.RemoveNode(changed.RootModuleId(), pasted.Nodes[index]));
 		}
 
-		result.ModuleIds = std::move(moduleIds);
+		for (const auto& [sourceId, destinationId] : pasted.ModuleIds)
+		{
+			const ModuleDefinition* const source = importedLibrary.Content.FindModule(sourceId);
+			const ModuleDefinition* const imported = changed.FindModule(destinationId);
+
+			if (source == nullptr || imported == nullptr)
+			{
+				AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", "Imported dependency mapping is incomplete");
+
+				return result;
+			}
+
+			const bool reused = destination.FindModule(destinationId) != nullptr;
+			const EModuleLibraryImportAction action = reused ? EModuleLibraryImportAction::Reuse :
+				source->Name == imported->Name ? EModuleLibraryImportAction::Add : EModuleLibraryImportAction::Rename;
+			result.Decisions.push_back({ sourceId, destinationId, source->Name, imported->Name, action });
+		}
+
+		result.ModuleIds = std::move(exportedModuleIds);
 		result.AddedModules = pasted.Modules;
+		destination = std::move(changed);
+
+		return result;
+	}
+
+	ModuleLibraryPlacementResult PlaceModuleLibraryModule(
+		CircuitDocument& destination, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule,
+		const NodePosition position, const ComponentRegistry& componentRegistry
+	)
+	{
+		using namespace ModuleLibraryDetail;
+		ModuleLibraryPlacementResult result;
+		CircuitDocument changed = destination;
+		const std::array roots{ exportedModule };
+		result.Import = ImportModuleLibrary(changed, library, roots, componentRegistry);
+
+		if (!result.Import.Succeeded())
+			return result;
+
+		const auto mapped = result.Import.ModuleIds->find(exportedModule);
+
+		if (mapped == result.Import.ModuleIds->end())
+		{
+			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "The placed module has no imported definition mapping");
+
+			return result;
+		}
+
+		if (mapped->second == ownerModuleId)
+		{
+			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "A module cannot contain an instance of itself");
+
+			return result;
+		}
+
+		const ModuleDefinition* const imported = changed.FindModule(mapped->second);
+
+		if (imported == nullptr)
+		{
+			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", "The imported root definition is missing");
+
+			return result;
+		}
+
+		result.Instance = changed.CreateNode(
+			ownerModuleId, ComponentTypeId("redlogic.module-instance"), imported->Name, {}, position, mapped->second);
+
+		if (!result.Instance.has_value())
+		{
+			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", "Could not place an instance of the imported module");
+
+			return result;
+		}
+
 		destination = std::move(changed);
 
 		return result;

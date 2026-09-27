@@ -4,9 +4,12 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/ModuleAuthoring.h"
 #include "RedLogicCore/ModuleLibrary.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -212,4 +215,119 @@ bool ModuleLibraryAtomicSaveTest()
 	static_cast<void>(std::filesystem::remove(path, removeError));
 
 	return !rejected.Succeeded() && preserved == "preserved destination" && saved.Succeeded() && loaded.Succeeded() && !removeError;
+}
+
+bool ModuleLibraryImportPreviewTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
+	RedLogic::CircuitDocument destination = MakeDocument("Preview destination");
+
+	if (!built.Succeeded() || !AddModule(destination, RedLogic::ModuleId(2), "Exported Logic", "Conflicting contents"))
+		return false;
+
+	const std::size_t moduleCount = destination.Modules().size();
+	const std::array roots{ RedLogic::ModuleId(20) };
+	const RedLogic::ModuleLibraryImportResult preview = RedLogic::PreviewModuleLibraryImport(destination, *built.Library, roots, registry);
+	const bool renamedRoot = std::ranges::any_of(preview.Decisions, [](const RedLogic::ModuleLibraryImportDecision& decision)
+	{
+		return decision.SourceModule == RedLogic::ModuleId(20) && decision.Action == RedLogic::EModuleLibraryImportAction::Rename &&
+			decision.DestinationName == "Exported Logic 2";
+	});
+
+	return preview.Succeeded() && destination.Modules().size() == moduleCount && preview.Decisions.size() == 3 && renamedRoot &&
+		preview.MissingComponentTypes == std::vector{ RedLogic::ComponentTypeId("plugin.unavailable-library-part") };
+}
+
+bool ModuleLibraryRepeatedPlacementTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
+	RedLogic::CircuitDocument destination = MakeDocument("Placement destination");
+
+	if (!built.Succeeded())
+		return false;
+
+	const RedLogic::ModuleLibraryPlacementResult first = RedLogic::PlaceModuleLibraryModule(
+		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 120.0F }, registry);
+	const std::size_t afterFirst = destination.Modules().size();
+	const RedLogic::ModuleLibraryPlacementResult second = first.Succeeded() ? RedLogic::PlaceModuleLibraryModule(
+		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 300.0F, 120.0F }, registry) : RedLogic::ModuleLibraryPlacementResult{};
+	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());
+	const bool allReused = second.Succeeded() && std::ranges::all_of(second.Import.Decisions, [](const RedLogic::ModuleLibraryImportDecision& decision)
+	{
+		return decision.Action == RedLogic::EModuleLibraryImportAction::Reuse;
+	});
+
+	return first.Succeeded() && first.Import.AddedModules.size() == 3 && second.Succeeded() && second.Import.AddedModules.empty() && allReused &&
+		destination.Modules().size() == afterFirst && root != nullptr && root->Graph.Nodes().size() == 2 && first.Instance != second.Instance;
+}
+
+bool ModuleLibraryEightBitFileRoundTripTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	RedLogic::CircuitDocument source = MakeDocument("8-bit export source");
+	RedLogic::EmptyModuleCreationConfiguration configuration;
+	configuration.Name = "8-Bit Module";
+	configuration.Description = "Manual export and re-import validation module";
+	const RedLogic::EmptyModuleCreationResult created = RedLogic::ModuleAuthoring::CreateEmptyModule(source, configuration);
+
+	if (!created.Succeeded())
+		return false;
+
+	RedLogic::BusCreationConfiguration input;
+	input.DisplayName = "Input";
+	input.Direction = RedLogic::EModulePortDirection::Input;
+	input.Width = 8;
+	input.ValueFormat = RedLogic::EPortGroupValueFormat::Hexadecimal;
+	RedLogic::BusCreationConfiguration output = input;
+	output.DisplayName = "Output";
+	output.Direction = RedLogic::EModulePortDirection::Output;
+	const RedLogic::ModuleInterfaceEditResult addedInput = RedLogic::ModuleAuthoring::AddBus(source, *created.Module, input);
+	const RedLogic::ModuleInterfaceEditResult addedOutput = RedLogic::ModuleAuthoring::AddBus(source, *created.Module, output);
+	const std::array roots{ *created.Module };
+	const RedLogic::ModuleLibraryResult built = addedInput.Succeeded() && addedOutput.Succeeded() ? RedLogic::BuildModuleLibrary(
+		source, roots, "8-Bit Module", "8-bit local validation", std::nullopt, registry) : RedLogic::ModuleLibraryResult{};
+
+	if (!built.Succeeded())
+		return false;
+
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-8-bit-manual-validation.redlogiclib";
+	const RedLogic::ModuleLibraryFileSaveResult saved = RedLogic::SaveModuleLibrary(path, *built.Library, registry);
+	const RedLogic::ModuleLibraryResult loaded = saved.Succeeded() ? RedLogic::LoadModuleLibrary(path, registry) : RedLogic::ModuleLibraryResult{};
+	RedLogic::CircuitDocument destination = MakeDocument("8-bit import destination");
+	const RedLogic::ModuleLibraryImportResult imported = loaded.Succeeded() ? RedLogic::ImportModuleLibrary(destination, *loaded.Library, registry) : RedLogic::ModuleLibraryImportResult{};
+	const RedLogic::ModuleId importedId = imported.Succeeded() ? imported.ModuleIds->at(*created.Module) : RedLogic::ModuleId();
+	const RedLogic::ModuleDefinition* const importedModule = destination.FindModule(importedId);
+	std::error_code removeError;
+	static_cast<void>(std::filesystem::remove(path, removeError));
+
+	return saved.Succeeded() && loaded.Succeeded() && imported.Succeeded() && importedModule != nullptr &&
+		importedModule->Interface.PortGroups.size() == 2 && importedModule->Interface.PortGroups[0].Lanes.size() == 8 &&
+		importedModule->Interface.PortGroups[1].Lanes.size() == 8 && !removeError;
+}
+
+bool ModuleLibraryPlacementHistoryAtomicityTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
+	RedLogic::CircuitDocument destination = MakeDocument("History destination");
+	RedLogic::EditorCommandHistory history;
+	history.Reset(destination);
+
+	if (!built.Succeeded())
+		return false;
+
+	const RedLogic::ModuleLibraryPlacementResult placed = history.PlaceModuleLibraryModule(
+		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 100.0F }, registry);
+	const RedLogic::ModuleDefinition* const rootAfterPlace = destination.FindModule(destination.RootModuleId());
+	const bool placedAtomically = placed.Succeeded() && history.EntryCount() == 1 && destination.Modules().size() == 4 &&
+		rootAfterPlace != nullptr && rootAfterPlace->Graph.Nodes().size() == 1;
+	const bool undone = history.Undo(destination);
+	const RedLogic::ModuleDefinition* const rootAfterUndo = destination.FindModule(destination.RootModuleId());
+	const bool revertedAtomically = undone && destination.Modules().size() == 1 && rootAfterUndo != nullptr && rootAfterUndo->Graph.Nodes().empty();
+	const bool redone = history.Redo(destination);
+	const RedLogic::ModuleDefinition* const rootAfterRedo = destination.FindModule(destination.RootModuleId());
+
+	return placedAtomically && revertedAtomically && redone && destination.Modules().size() == 4 && rootAfterRedo != nullptr && rootAfterRedo->Graph.Nodes().size() == 1;
 }

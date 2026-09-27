@@ -40,12 +40,20 @@ namespace
 
 namespace RedLogic
 {
-	void ComponentPalette::Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, const ModuleId activeModuleId)
+	void ComponentPalette::Render(
+		const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document,
+		const std::span<const ModuleLibraryPaletteEntry> libraryModules, const ModuleId activeModuleId
+	)
 	{
 		ImGui::BeginChild("ComponentPalette", size, true);
-		ImGui::SeparatorText("COMPONENTS");
+		ImGui::SeparatorText("MODULE LIBRARY");
 		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputTextWithHint("##ComponentSearch", "Search components", SearchText_.data(), SearchText_.size());
+		ImGui::InputTextWithHint("##ComponentSearch", "Search components and modules", SearchText_.data(), SearchText_.size());
+
+		if (ImGui::SmallButton("Add Library File..."))
+			AddLibraryRequest_ = true;
+
+		ImGui::SeparatorText("BUILT-IN COMPONENTS");
 
 		std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
 
@@ -77,8 +85,10 @@ namespace RedLogic
 			}
 		}
 
+		ImGui::SeparatorText("PROJECT MODULES");
+
 		if (moduleSearchMatched || std::string_view(SearchText_.data()).empty())
-			if (ImGui::CollapsingHeader("Modules", ImGuiTreeNodeFlags_DefaultOpen))
+			if (ImGui::CollapsingHeader("Project Modules", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				bool renderedModule = false;
 
@@ -98,7 +108,51 @@ namespace RedLogic
 				}
 			}
 
-		if (categories.empty() && !moduleSearchMatched)
+		ImGui::SeparatorText("LIBRARY MODULES");
+		bool matchedLibraryModule = false;
+		bool collectionOpen = false;
+		std::optional<std::size_t> currentCollection;
+
+		for (const ModuleLibraryPaletteEntry& entry : libraryModules)
+		{
+			if (!MatchesSearch(entry))
+				continue;
+
+			matchedLibraryModule = true;
+
+			if (currentCollection != entry.CollectionIndex)
+			{
+				if (collectionOpen)
+					ImGui::TreePop();
+
+				ImGui::PushID(static_cast<int>(entry.CollectionIndex));
+				const bool open = ImGui::TreeNodeEx(entry.LibraryName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Import All"))
+					LibraryRequest_ = ModuleLibraryPaletteRequest{ entry.CollectionIndex, std::nullopt };
+
+				ImGui::SameLine();
+
+				if (ImGui::SmallButton("Remove"))
+					LibraryRemovalRequest_ = entry.CollectionIndex;
+
+				ImGui::PopID();
+				currentCollection = entry.CollectionIndex;
+				collectionOpen = open;
+			}
+
+			if (collectionOpen)
+				RenderLibraryModuleEntry(entry);
+		}
+
+		if (collectionOpen)
+			ImGui::TreePop();
+
+		if (!matchedLibraryModule)
+			ImGui::TextDisabled(libraryModules.empty() ? "Add a .redlogiclib file to begin." : "No library modules match this search.");
+
+		if (categories.empty() && !moduleSearchMatched && !matchedLibraryModule)
 		{
 			ImGui::Spacing();
 			ImGui::TextDisabled("No components match this search.");
@@ -119,6 +173,30 @@ namespace RedLogic
 	{
 		const std::optional<ModuleId> request = ModuleDeletionRequest_;
 		ModuleDeletionRequest_.reset();
+
+		return request;
+	}
+
+	std::optional<ModuleLibraryPaletteRequest> ComponentPalette::ConsumeLibraryRequest()
+	{
+		std::optional<ModuleLibraryPaletteRequest> request = LibraryRequest_;
+		LibraryRequest_.reset();
+
+		return request;
+	}
+
+	std::optional<std::size_t> ComponentPalette::ConsumeLibraryRemovalRequest()
+	{
+		const std::optional<std::size_t> request = LibraryRemovalRequest_;
+		LibraryRemovalRequest_.reset();
+
+		return request;
+	}
+
+	bool ComponentPalette::ConsumeAddLibraryRequest() noexcept
+	{
+		const bool request = AddLibraryRequest_;
+		AddLibraryRequest_ = false;
 
 		return request;
 	}
@@ -147,6 +225,19 @@ namespace RedLogic
 
 		return Normalize(module.Name).contains(normalizedSearch) ||
 			(module.Description.has_value() && Normalize(*module.Description).contains(normalizedSearch)) || std::string_view("modules").contains(normalizedSearch);
+	}
+
+	bool ComponentPalette::MatchesSearch(const ModuleLibraryPaletteEntry& entry) const
+	{
+		const std::string_view searchText(SearchText_.data());
+
+		if (searchText.empty())
+			return true;
+
+		const std::string normalizedSearch = Normalize(searchText);
+
+		return Normalize(entry.LibraryName).contains(normalizedSearch) || Normalize(entry.ModuleName).contains(normalizedSearch) ||
+			(entry.Description.has_value() && Normalize(*entry.Description).contains(normalizedSearch)) || std::string_view("library modules").contains(normalizedSearch);
 	}
 
 	void ComponentPalette::RenderEntry(const ComponentDefinition& definition)
@@ -255,6 +346,40 @@ namespace RedLogic
 				ModuleDeletionRequest_ = moduleId;
 
 			ImGui::EndPopup();
+		}
+
+		ImGui::PopID();
+	}
+
+	void ComponentPalette::RenderLibraryModuleEntry(const ModuleLibraryPaletteEntry& entry)
+	{
+		const std::string identifier = "library:" + std::to_string(entry.CollectionIndex) + ":" + std::to_string(entry.Module.Value());
+		ImGui::PushID(identifier.c_str());
+		const float buttonWidth = ImGui::CalcTextSize("Place").x + (ImGui::GetStyle().FramePadding.x * 2.0F);
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(entry.ModuleName.c_str());
+		const bool nameHovered = ImGui::IsItemHovered();
+		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonWidth);
+
+		if (ImGui::SmallButton("Place"))
+			LibraryRequest_ = ModuleLibraryPaletteRequest{ entry.CollectionIndex, entry.Module };
+
+		if (nameHovered || ImGui::IsItemHovered())
+		{
+			ImGui::BeginTooltip();
+			ImGui::TextUnformatted(entry.ModuleName.c_str());
+			ImGui::Separator();
+
+			if (entry.Description.has_value())
+			{
+				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0F);
+				ImGui::TextDisabled("%s", entry.Description->c_str());
+				ImGui::PopTextWrapPos();
+			}
+
+			ImGui::TextDisabled("%zu dependenc%s", entry.DependencyCount, entry.DependencyCount == 1 ? "y" : "ies");
+			ImGui::TextDisabled("Imported definitions are copied into this project.");
+			ImGui::EndTooltip();
 		}
 
 		ImGui::PopID();

@@ -397,10 +397,10 @@ namespace RedLogic
 			const NodeId inputR = assembly.AddLabelledNode(moduleId, KModuleInputType, "R", { 40.0F, 520.0F });
 			const NodeId qNor = AddModuleInstance(assembly, moduleId, logicModules.Nor2, "Q reset NOR", { 470.0F, 230.0F });
 			const NodeId qbNor = AddModuleInstance(assembly, moduleId, logicModules.Nor2, "QB set NOR", { 820.0F, 500.0F });
-			const NodeId feedbackDelay = AddRepeater(assembly, moduleId, "Q feedback delay", { 850.0F, 100.0F }, 1);
+			const NodeId feedbackDelay = AddRepeater(assembly, moduleId, "Q feedback delay", { 850.0F, 40.0F }, 1);
 			const NodeId outputQ = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Q", { 1280.0F, 230.0F });
 			const NodeId outputQB = assembly.AddLabelledNode(moduleId, KModuleOutputType, "QB", { 1280.0F, 500.0F });
-			const NodeId feedbackProbe = AddProbe(assembly, moduleId, "Delayed Q feedback", { 1210.0F, 70.0F });
+			const NodeId feedbackProbe = AddProbe(assembly, moduleId, "Delayed Q feedback", { 1210.0F, 40.0F });
 
 			assembly.Connect(moduleId, inputR, "output", qNor, "A");
 			assembly.Connect(moduleId, qbNor, "Y", qNor, "B");

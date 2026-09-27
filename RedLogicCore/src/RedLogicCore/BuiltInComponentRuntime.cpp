@@ -484,14 +484,34 @@ namespace RedLogic
 				LastInput_ = SignalStrength(0);
 				PendingTransition_.reset();
 				OutputPowered_ = false;
+				Locked_ = false;
 				context.SetOutput(0, SignalStrength(0));
 			}
 
 			void Evaluate(ComponentRuntimeContext& context) override
 			{
 				const SignalStrength input = context.Input(0);
+				const bool locked = context.Input(1).IsPowered() || context.Input(2).IsPowered();
+				const bool becameUnlocked = Locked_ && !locked;
 
-				if (input == LastInput_)
+				if (locked)
+				{
+					LastInput_ = input;
+
+					if (!Locked_)
+					{
+						context.CancelEventGeneration(0);
+						PendingTransition_.reset();
+					}
+
+					Locked_ = true;
+
+					return;
+				}
+
+				Locked_ = false;
+
+				if (!becameUnlocked && input == LastInput_)
 					return;
 
 				LastInput_ = input;
@@ -534,6 +554,7 @@ namespace RedLogic
 			SignalStrength LastInput_{ 0 };
 			std::optional<PendingTransitionState> PendingTransition_;
 			bool OutputPowered_ = false;
+			bool Locked_ = false;
 		};
 
 		class ComparatorRuntimeBehavior final : public IComponentRuntimeBehavior

@@ -707,7 +707,7 @@ namespace
 	}
 
 	void RenderRepeaterSurface(
-		const int delayRedstoneTicks, const int outputStrength, const RedLogic::SimulationTick currentTick,
+		const int delayRedstoneTicks, const int outputStrength, const bool locked, const RedLogic::SimulationTick currentTick,
 		const std::optional<RedLogic::PendingTransitionState>& pendingTransition
 	)
 	{
@@ -755,7 +755,20 @@ namespace
 		drawList->AddText(ImVec2(trackRight - outputTextSize.x, maximum.y - outputTextSize.y - metrics.ItemInnerSpacing.y * 0.45f), RedLogic::EditorTheme::Color(colors.TextPrimary),
 		                  outputText);
 
-		if (pendingTransition.has_value())
+		if (locked)
+		{
+			const ImU32 lockColor = RedLogic::EditorTheme::Color(colors.TextSecondary);
+			const float lockWidth = metrics.IconStroke * 7.0f;
+			const float lockHeight = metrics.IconStroke * 5.0f;
+			const ImVec2 lockCenter(trackLeft + lockWidth, maximum.y - metrics.ItemInnerSpacing.y - lockHeight);
+			const ImVec2 lockMinimum(lockCenter.x - (lockWidth * 0.5f), lockCenter.y - (lockHeight * 0.15f));
+			const ImVec2 lockMaximum(lockCenter.x + (lockWidth * 0.5f), lockCenter.y + (lockHeight * 0.65f));
+			drawList->AddRectFilled(lockMinimum, lockMaximum, lockColor, metrics.IconStroke);
+			drawList->PathArcTo(lockCenter, lockWidth * 0.31f, 3.14159265f, 6.28318531f, 12);
+			drawList->PathStroke(lockColor, ImDrawFlags_None, metrics.IconStroke * 1.4f);
+		}
+
+		if (!locked && pendingTransition.has_value())
 		{
 			const std::uint64_t started = pendingTransition->StartedTick.Value();
 			const std::uint64_t scheduled = pendingTransition->ScheduledTick.Value();
@@ -1116,7 +1129,9 @@ namespace RedLogic
 
 		ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(inputStrength)));
 		ImNodes::PushColorStyle(ImNodesCol_PinHovered, EditorTheme::Color(EditorTheme::SignalColor(std::min(inputStrength + 3, 15))));
-		ImNodes::BeginInputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
+		const bool isRepeaterLock = component.TypeId().Value() == "redlogic.repeater" && input.Key != PortKey("input");
+		const ImNodesPinShape pinShape = isRepeaterLock ? ImNodesPinShape_TriangleFilled : ImNodesPinShape_CircleFilled;
+		ImNodes::BeginInputAttribute(editorIds.PortIdFor(endpoint), pinShape);
 		EditorDraw::TruncatedText(label, labelWidth);
 		ImNodes::EndInputAttribute();
 		ImNodes::PopColorStyle();
@@ -1347,7 +1362,9 @@ namespace RedLogic
 				const auto configuredDelay = component.PropertyValues().find("delay");
 				const PropertyValue* const delayValue = configuredDelay == component.PropertyValues().end() ? delayProperty == definition.Properties.end() ? nullptr : &delayProperty->DefaultValue : &configuredDelay->second;
 				const int delayRedstoneTicks = delayValue != nullptr && delayValue->Is<std::int64_t>() ? static_cast<int>(delayValue->Get<std::int64_t>()) : 1;
-				RenderRepeaterSurface(delayRedstoneTicks, signalStrength, simulator->CurrentTick(), simulator->ComponentPendingTransition(runtimePath));
+				const bool locked = simulator->ResolvedInputSignal(runtimePath, PortKey("leftLock")).value_or(SignalStrength(0)).IsPowered() ||
+					simulator->ResolvedInputSignal(runtimePath, PortKey("rightLock")).value_or(SignalStrength(0)).IsPowered();
+				RenderRepeaterSurface(delayRedstoneTicks, signalStrength, locked, simulator->CurrentTick(), simulator->ComponentPendingTransition(runtimePath));
 			}
 			else if (isComparator && simulator != nullptr)
 			{

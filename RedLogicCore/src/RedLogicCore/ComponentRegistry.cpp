@@ -351,8 +351,12 @@ namespace RedLogic
 		                                                   { MakePort("input", "Input", "Signal controlling the torch.", multiple) },
 		                                                   { MakePort("output", "Output", "Inverted signal output.", multiple) }, { MakeLabelProperty() }, EComponentVisualCategory::Logic,
 		                                                   EComponentNodeStyle::Standard, "torch")));
-		static_cast<void>(registry.Register(MakeDefinition("redlogic.repeater", "Repeater", "Timing", "Repeats powered state transitions at full strength after a configurable delay.",
-		                                                   { MakePort("input", "Input", "Signal to repeat.", multiple) },
+		static_cast<void>(registry.Register(MakeDefinition("redlogic.repeater", "Repeater", "Timing", "Repeats powered state transitions at full strength after a configurable delay and holds its output while side-locked.",
+		                                                   {
+			                                                   MakePort("input", "Rear", "Rear signal to repeat.", multiple),
+			                                                   MakePort("leftLock", "Lock L", "Left side lock input.", multiple),
+			                                                   MakePort("rightLock", "Lock R", "Right side lock input.", multiple)
+		                                                   },
 		                                                   { MakePort("output", "Output", "Delayed full-strength signal output.", multiple) },
 		                                                   { MakeIntegerProperty("delay", "Delay", "Transition delay in Redstone ticks.", 2, 1, 4), MakeLabelProperty() },
 		                                                   EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "repeater")));

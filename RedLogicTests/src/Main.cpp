@@ -45,6 +45,7 @@ bool CircuitPersistenceInvalidEndpointTest();
 bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
 bool CircuitPersistenceVersion1MigrationTest();
+bool CircuitPersistenceOldRepeaterPortsTest();
 bool CircuitPersistenceVersion3InterfaceRoundTripTest();
 bool ModuleLibraryRoundTripTest();
 bool ModuleLibraryMalformedFileTest();
@@ -291,6 +292,14 @@ bool SimulationBuiltInRepeaterDelaySettingsTest();
 bool SimulationBuiltInRepeaterStrengthNormalizationTest();
 bool SimulationBuiltInRepeaterCancellationTest();
 bool SimulationBuiltInRepeaterPoweredInputReplacementTest();
+bool SimulationBuiltInRepeaterLockingWhileOffTest();
+bool SimulationBuiltInRepeaterLockingWhileOnTest();
+bool SimulationBuiltInRepeaterLockingPendingTransitionTest();
+bool SimulationBuiltInRepeaterRearChangesWhileLockedTest();
+bool SimulationBuiltInRepeaterUnlockReevaluationTest();
+bool SimulationBuiltInRepeaterEitherSideLockTest();
+bool SimulationBuiltInRepeaterBothSideLocksTest();
+bool SimulationBuiltInRepeaterLockResetTest();
 bool SimulationBuiltInComparatorCompareAllStrengthsTest();
 bool SimulationBuiltInComparatorSubtractAllStrengthsTest();
 bool SimulationBuiltInComparatorStrongestSourcesTest();
@@ -366,6 +375,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module library placement history atomicity", ModuleLibraryPlacementHistoryAtomicityTest },
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
+		TestHarness::TestCase{ "Circuit persistence old repeater ports", CircuitPersistenceOldRepeaterPortsTest },
 		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },
 		TestHarness::TestCase{ "Valid scalar-backed connection bundle", ConnectionBundleValidTest },
 		TestHarness::TestCase{ "Connection bundle missing member rejection", ConnectionBundleMissingMemberTest },
@@ -567,6 +577,14 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in repeater strength normalization", SimulationBuiltInRepeaterStrengthNormalizationTest },
 		TestHarness::TestCase{ "Built-in repeater cancellation", SimulationBuiltInRepeaterCancellationTest },
 		TestHarness::TestCase{ "Built-in repeater powered input replacement", SimulationBuiltInRepeaterPoweredInputReplacementTest },
+		TestHarness::TestCase{ "Built-in repeater locking while off", SimulationBuiltInRepeaterLockingWhileOffTest },
+		TestHarness::TestCase{ "Built-in repeater locking while on", SimulationBuiltInRepeaterLockingWhileOnTest },
+		TestHarness::TestCase{ "Built-in repeater locking pending transition", SimulationBuiltInRepeaterLockingPendingTransitionTest },
+		TestHarness::TestCase{ "Built-in repeater rear changes while locked", SimulationBuiltInRepeaterRearChangesWhileLockedTest },
+		TestHarness::TestCase{ "Built-in repeater unlock reevaluation", SimulationBuiltInRepeaterUnlockReevaluationTest },
+		TestHarness::TestCase{ "Built-in repeater either side lock", SimulationBuiltInRepeaterEitherSideLockTest },
+		TestHarness::TestCase{ "Built-in repeater both side locks", SimulationBuiltInRepeaterBothSideLocksTest },
+		TestHarness::TestCase{ "Built-in repeater lock reset", SimulationBuiltInRepeaterLockResetTest },
 		TestHarness::TestCase{ "Built-in comparator Compare all strengths", SimulationBuiltInComparatorCompareAllStrengthsTest },
 		TestHarness::TestCase{ "Built-in comparator Subtract all strengths", SimulationBuiltInComparatorSubtractAllStrengthsTest },
 		TestHarness::TestCase{ "Built-in comparator strongest sources", SimulationBuiltInComparatorStrongestSourcesTest },

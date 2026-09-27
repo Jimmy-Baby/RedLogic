@@ -438,6 +438,40 @@ namespace
 		return CompileBuiltInCircuit(document);
 	}
 
+	std::unique_ptr<RedLogic::Simulator> CompileLockableRepeaterCircuit(
+		const bool rearInitialState = false, const bool leftInitialState = false, const bool rightInitialState = false, const std::int64_t delay = 2
+	)
+	{
+		constexpr RedLogic::NodeId KRearId{ 1 };
+		constexpr RedLogic::NodeId KLeftId{ 2 };
+		constexpr RedLogic::NodeId KRightId{ 3 };
+		constexpr RedLogic::NodeId KRepeaterId{ 4 };
+		RedLogic::CircuitDocument document("Lockable repeater", { "redlogic.circuit", 1 }, KModuleId);
+		RedLogic::ModuleDefinition module;
+		module.Name = "Lockable repeater";
+		RedLogic::ComponentPropertyValues rearProperties;
+		rearProperties.try_emplace("initialState", RedLogic::PropertyValue(rearInitialState));
+		RedLogic::ComponentPropertyValues leftProperties;
+		leftProperties.try_emplace("initialState", RedLogic::PropertyValue(leftInitialState));
+		RedLogic::ComponentPropertyValues rightProperties;
+		rightProperties.try_emplace("initialState", RedLogic::PropertyValue(rightInitialState));
+		RedLogic::ComponentPropertyValues repeaterProperties;
+		repeaterProperties.try_emplace("delay", RedLogic::PropertyValue(delay));
+		bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KRearId, RedLogic::ComponentTypeId("redlogic.lever"), "Rear", std::move(rearProperties)));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KLeftId, RedLogic::ComponentTypeId("redlogic.lever"), "Left lock", std::move(leftProperties)));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KRightId, RedLogic::ComponentTypeId("redlogic.lever"), "Right lock", std::move(rightProperties)));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KRepeaterId, RedLogic::ComponentTypeId("redlogic.repeater"), "Repeater", std::move(repeaterProperties)));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KRearId, RedLogic::PortKey("output"), KRepeaterId, RedLogic::PortKey("input"), 0));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KLeftId, RedLogic::PortKey("output"), KRepeaterId, RedLogic::PortKey("leftLock"), 0));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(3), KRightId, RedLogic::PortKey("output"), KRepeaterId, RedLogic::PortKey("rightLock"), 0));
+		ready &= document.AddModule(KModuleId, std::move(module));
+
+		if (!ready)
+			return nullptr;
+
+		return CompileBuiltInCircuit(document);
+	}
+
 	std::unique_ptr<RedLogic::Simulator> CompileComparatorCircuit(const std::string_view mode)
 	{
 		constexpr RedLogic::NodeId KRearId{ 1 };
@@ -1424,6 +1458,150 @@ bool SimulationBuiltInRepeaterPoweredInputReplacementTest()
 	return replacement.has_value() && replacement->StartedTick.Value() == 1 && replacement->ScheduledTick.Value() == 5 && replacement->TargetOutput.Value() == 15 &&
 		staleTransitionIgnored && replacementTargetTick.Succeeded() && HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15) &&
 		!simulator->ComponentPendingTransition(KRepeaterId).has_value();
+}
+
+bool SimulationBuiltInRepeaterLockingWhileOffTest()
+{
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit();
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
+		return false;
+
+	return HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0) &&
+		!simulator->ComponentPendingTransition(KRepeaterId).has_value() && simulator->AdvanceTicks(8).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInRepeaterLockingWhileOnTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit(true);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->AdvanceTicks(4).Succeeded() ||
+		!HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15) ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->ApplyUserAction(KRearId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
+		return false;
+
+	return !simulator->ComponentPendingTransition(KRepeaterId).has_value() && simulator->AdvanceTicks(8).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationBuiltInRepeaterLockingPendingTransitionTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit();
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() ||
+		!simulator->ApplyUserAction(KRearId, RedLogic::EComponentUserActionType::Toggle).Succeeded() || !simulator->AdvanceOneTick().Succeeded() ||
+		!simulator->ComponentPendingTransition(KRepeaterId).has_value() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
+		return false;
+
+	return !simulator->ComponentPendingTransition(KRepeaterId).has_value() && simulator->AdvanceTicks(3).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInRepeaterRearChangesWhileLockedTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit(false, true);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded())
+		return false;
+
+	for (int change = 0; change < 3; ++change)
+	{
+		if (!simulator->ApplyUserAction(KRearId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+			simulator->ComponentPendingTransition(KRepeaterId).has_value())
+			return false;
+	}
+
+	return simulator->AdvanceTicks(8).Succeeded() && HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0);
+}
+
+bool SimulationBuiltInRepeaterUnlockReevaluationTest()
+{
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit(true, true);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(KRepeaterId);
+
+	return pending.has_value() && pending->StartedTick.Value() == 0 && pending->ScheduledTick.Value() == 4 && pending->TargetOutput.Value() == 15 &&
+		simulator->AdvanceTicks(3).Succeeded() && HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0) &&
+		simulator->AdvanceOneTick().Succeeded() && HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationBuiltInRepeaterEitherSideLockTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	constexpr std::array lockIds{ RedLogic::NodeId(2), RedLogic::NodeId(3) };
+
+	for (const RedLogic::NodeId lockId : lockIds)
+	{
+		const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit();
+
+		if (simulator == nullptr || !simulator->Reset().Succeeded() ||
+			!simulator->ApplyUserAction(KRearId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+			!simulator->ApplyUserAction(lockId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+			simulator->ComponentPendingTransition(KRepeaterId).has_value() || !simulator->AdvanceTicks(4).Succeeded() ||
+			!HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0))
+			return false;
+	}
+
+	return true;
+}
+
+bool SimulationBuiltInRepeaterBothSideLocksTest()
+{
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRightId{ 3 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit(true, true, true);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		simulator->ComponentPendingTransition(KRepeaterId).has_value() ||
+		!simulator->ApplyUserAction(KRightId, RedLogic::EComponentUserActionType::Toggle).Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(KRepeaterId);
+
+	return pending.has_value() && pending->TargetOutput.Value() == 15 && simulator->AdvanceTicks(4).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15);
+}
+
+bool SimulationBuiltInRepeaterLockResetTest()
+{
+	constexpr RedLogic::NodeId KRearId{ 1 };
+	constexpr RedLogic::NodeId KLeftId{ 2 };
+	constexpr RedLogic::NodeId KRepeaterId{ 4 };
+	const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit(true);
+
+	if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->AdvanceTicks(4).Succeeded() ||
+		!simulator->ApplyUserAction(KLeftId, RedLogic::EComponentUserActionType::Toggle).Succeeded() ||
+		!simulator->ApplyUserAction(KRearId, RedLogic::EComponentUserActionType::Toggle).Succeeded() || !simulator->Reset().Succeeded())
+		return false;
+
+	const std::optional<RedLogic::PendingTransitionState> pending = simulator->ComponentPendingTransition(KRepeaterId);
+
+	return HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 0) && pending.has_value() &&
+		pending->StartedTick.Value() == 0 && pending->ScheduledTick.Value() == 4 && simulator->AdvanceTicks(4).Succeeded() &&
+		HasSignal(simulator->OutputSignal(KRepeaterId, RedLogic::PortKey("output")), 15);
 }
 
 bool SimulationBuiltInComparatorCompareAllStrengthsTest()

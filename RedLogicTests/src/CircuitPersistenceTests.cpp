@@ -337,6 +337,42 @@ bool CircuitPersistenceVersion1MigrationTest()
 		output->BoundaryBinding() == RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("legacyOutput") } } && runtimesRegistered && compiler.Compile(*loaded.Document).Succeeded();
 }
 
+bool CircuitPersistenceOldRepeaterPortsTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const std::string json = R"(
+	{
+        "format":{"identifier":"redlogic.circuit","version":1},
+        "documentMetadata":{"name":"Old repeater project"},
+        "rootModuleId":1,
+        "modules":[{"id":1,"name":"root","moduleInterface":{"inputs":[],"outputs":[]},
+            "nodes":[
+                {"id":1,"type":"redlogic.constant","label":"Source","properties":[]},
+                {"id":2,"type":"redlogic.repeater","label":"Repeater","properties":[]},
+                {"id":3,"type":"redlogic.lamp","label":"Lamp","properties":[]}
+            ],
+            "connections":[
+                {"id":1,"source":{"nodeId":1,"port":"output"},"destination":{"nodeId":2,"port":"input"},"attenuation":0},
+                {"id":2,"source":{"nodeId":2,"port":"output"},"destination":{"nodeId":3,"port":"input"},"attenuation":0}
+            ]}],
+        "editor":{"nodePositions":[],"annotations":[],"groups":[]}
+    })";
+	const RedLogic::DocumentLoadResult loaded = RedLogic::DeserializeRedLogicDocument(json, registry);
+	const RedLogic::ComponentDefinition* const repeater = registry.Find(RedLogic::ComponentTypeId("redlogic.repeater"));
+
+	if (!loaded.Succeeded() || repeater == nullptr || repeater->Inputs.size() != 3)
+		return false;
+
+	const RedLogic::ModuleDefinition* const root = loaded.Document->FindModule(RedLogic::ModuleId(1));
+	const RedLogic::ComponentInstance* const repeaterNode = root == nullptr ? nullptr : root->Graph.FindNode(RedLogic::NodeId(2));
+	RedLogic::CircuitCompiler compiler(registry);
+	const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
+
+	return loaded.Document->Format().Version == RedLogic::KCurrentRedLogicFormatVersion && repeaterNode != nullptr &&
+		repeater->Inputs[1].Key == RedLogic::PortKey("leftLock") && repeater->Inputs[2].Key == RedLogic::PortKey("rightLock") &&
+		root->Graph.Connections().size() == 2 && runtimesRegistered && compiler.Compile(*loaded.Document).Succeeded();
+}
+
 bool CircuitPersistenceVersion3InterfaceRoundTripTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();

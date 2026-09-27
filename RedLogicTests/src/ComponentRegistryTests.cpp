@@ -136,7 +136,8 @@ bool ComponentRegistryPropertyDefaultTest()
 		initialPhase->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("low")) &&
 		initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("high"))) &&
 		!initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("rising"))) && delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2 &&
-		repeater->Inputs.size() == 1 && repeater->Inputs.front().Key == RedLogic::PortKey("input") && repeater->Outputs.size() == 1 &&
+		repeater->Inputs.size() == 3 && repeater->Inputs[0].Key == RedLogic::PortKey("input") && repeater->Inputs[0].DisplayName == "Rear" &&
+		repeater->Inputs[1].Key == RedLogic::PortKey("leftLock") && repeater->Inputs[2].Key == RedLogic::PortKey("rightLock") && repeater->Outputs.size() == 1 &&
 		repeater->Outputs.front().Key == RedLogic::PortKey("output") && !delay->IsValidValue(RedLogic::PropertyValue(0)) && !delay->IsValidValue(RedLogic::PropertyValue(5)) &&
 		mode != nullptr && mode->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("compare")) &&
 		mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract"))) &&

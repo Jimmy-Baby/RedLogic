@@ -932,6 +932,15 @@ namespace RedLogic
 			assembly.ConnectBus(rootModuleId, input8, "value", display8, "value");
 			assembly.ConnectBus(rootModuleId, input8, "value", sink8, "A");
 
+			ComponentPropertyValues signalDialProperties;
+			signalDialProperties.try_emplace("initialValue", PropertyValue(9));
+			signalDialProperties.try_emplace("label", PropertyValue("Analogue authoring"));
+			const NodeId signalDial = assembly.AddNode(rootModuleId, "redlogic.signal-dial", "Signal Dial", { 100.0F, 2460.0F }, std::move(signalDialProperties));
+			ComponentPropertyValues signalMeterProperties;
+			signalMeterProperties.try_emplace("label", PropertyValue("Exact diagnostic"));
+			const NodeId signalMeter = assembly.AddNode(rootModuleId, "redlogic.signal-meter", "Signal Meter", { 650.0F, 2460.0F }, std::move(signalMeterProperties));
+			assembly.Connect(rootModuleId, signalDial, "output", signalMeter, "input");
+
 			return assembly.Finish();
 		}
 	}

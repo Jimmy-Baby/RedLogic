@@ -106,6 +106,7 @@ bool ComponentRegistryProbeContractTest();
 bool ComponentRegistryHexDisplay4ContractTest();
 bool ComponentRegistryDisplay8ContractTest();
 bool ComponentRegistryMultiBitInputContractTest();
+bool ComponentRegistryAnalogueSignalControlContractTest();
 bool EditorIdRegistryMappingTest();
 bool StartupCircuitDocumentTest();
 bool NewCircuitDocumentTest();
@@ -255,6 +256,13 @@ bool SimulationBuiltInInputInvalidValueTest();
 bool SimulationBuiltInInputResetTest();
 bool SimulationBuiltInInputNestedModuleActionTest();
 bool SimulationBuiltInInputSaveReopenInitialValuesTest();
+bool SimulationBuiltInSignalControlsAllValuesTest();
+bool SimulationBuiltInSignalMeterStrongestSourceTest();
+bool SimulationBuiltInSignalDialBoundsTest();
+bool SimulationBuiltInSignalDialInvalidPayloadTest();
+bool SimulationBuiltInSignalDialResetTest();
+bool SimulationBuiltInSignalDialNestedRuntimePathTest();
+bool SimulationBuiltInSignalDialPersistenceTest();
 bool SimulationTypedNumericUserActionsTest();
 bool SimulationMissingUserActionPayloadTest();
 bool SimulationInvalidUserActionBitIndexTest();
@@ -400,6 +408,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "4-bit hex display registry contract", ComponentRegistryHexDisplay4ContractTest },
 		TestHarness::TestCase{ "8-bit display registry contract", ComponentRegistryDisplay8ContractTest },
 		TestHarness::TestCase{ "3-bit and 8-bit input registry contracts", ComponentRegistryMultiBitInputContractTest },
+		TestHarness::TestCase{ "Analogue signal control registry contracts", ComponentRegistryAnalogueSignalControlContractTest },
 		TestHarness::TestCase{ "Editor ID registry mapping", EditorIdRegistryMappingTest },
 		TestHarness::TestCase{ "Startup circuit document", StartupCircuitDocumentTest },
 		TestHarness::TestCase{ "New circuit document", NewCircuitDocumentTest },
@@ -515,6 +524,13 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in multi-bit input reset", SimulationBuiltInInputResetTest },
 		TestHarness::TestCase{ "Built-in multi-bit input nested-module actions", SimulationBuiltInInputNestedModuleActionTest },
 		TestHarness::TestCase{ "Built-in multi-bit input save and reopen initial values", SimulationBuiltInInputSaveReopenInitialValuesTest },
+		TestHarness::TestCase{ "Built-in signal dial and meter all values", SimulationBuiltInSignalControlsAllValuesTest },
+		TestHarness::TestCase{ "Built-in signal meter strongest-source resolution", SimulationBuiltInSignalMeterStrongestSourceTest },
+		TestHarness::TestCase{ "Built-in signal dial clamped bounds", SimulationBuiltInSignalDialBoundsTest },
+		TestHarness::TestCase{ "Built-in signal dial invalid payloads", SimulationBuiltInSignalDialInvalidPayloadTest },
+		TestHarness::TestCase{ "Built-in signal dial reset", SimulationBuiltInSignalDialResetTest },
+		TestHarness::TestCase{ "Built-in signal dial nested runtime path", SimulationBuiltInSignalDialNestedRuntimePathTest },
+		TestHarness::TestCase{ "Built-in signal dial persisted initial value", SimulationBuiltInSignalDialPersistenceTest },
 		TestHarness::TestCase{ "Typed numeric user actions", SimulationTypedNumericUserActionsTest },
 		TestHarness::TestCase{ "Missing user-action payload", SimulationMissingUserActionPayloadTest },
 		TestHarness::TestCase{ "Invalid user-action bit index", SimulationInvalidUserActionBitIndexTest },

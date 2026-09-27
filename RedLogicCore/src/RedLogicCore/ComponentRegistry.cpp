@@ -326,6 +326,10 @@ namespace RedLogic
 		                                                   { MakePort("output", "Output", "Lever state signal output.", multiple) },
 		                                                   { MakeBooleanProperty("initialState", "Initial State", "State applied when the circuit resets.", false), MakeLabelProperty() },
 		                                                   EComponentVisualCategory::Control, EComponentNodeStyle::Compact, "lever")));
+		static_cast<void>(registry.Register(MakeDefinition("redlogic.signal-dial", "Signal Dial", "Controls", "Interactively controls an exact analogue signal strength.", {},
+		                                                   { MakePort("output", "Output", "Controlled signal-strength output.", multiple) },
+		                                                   { MakeIntegerProperty("initialValue", "Initial Value", "Signal strength applied when the circuit resets.", 0, 0, 15), MakeLabelProperty() },
+		                                                   EComponentVisualCategory::Control, EComponentNodeStyle::Standard, "signal-dial")));
 		static_cast<void>(registry.Register(
 			MakeDefinition("redlogic.button", "Button", "Controls", "Emits a fixed-length pulse when pressed.", {},
 			               { MakePort("output", "Output", "Button pulse signal output.", multiple) },
@@ -359,6 +363,9 @@ namespace RedLogic
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.lamp", "Lamp", "Outputs", "Displays whether and how strongly its input is powered.",
 		                                                   { MakePort("input", "Input", "Signal displayed by the lamp.", multiple) }, {}, { MakeLabelProperty() },
 		                                                   EComponentVisualCategory::Indicator, EComponentNodeStyle::Indicator, "lamp")));
+		static_cast<void>(registry.Register(MakeDefinition("redlogic.signal-meter", "Signal Meter", "Outputs", "Displays the exact strongest resolved signal strength.",
+		                                                   { MakePort("input", "Input", "Multi-source signal observed by the meter.", multiple) }, {}, { MakeLabelProperty() },
+		                                                   EComponentVisualCategory::Indicator, EComponentNodeStyle::Indicator, "signal-meter")));
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.probe", "Probe", "Outputs", "Exposes an exact signal value for inspection and waveform monitoring.",
 		                                                   { MakePort("input", "Input", "Signal observed by the probe.", multiple) }, {}, { MakeLabelProperty("Probe") },
 		                                                   EComponentVisualCategory::Indicator, EComponentNodeStyle::Indicator, "probe")));

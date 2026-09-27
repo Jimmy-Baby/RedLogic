@@ -337,6 +337,27 @@ namespace
 			ImGui::TextColored(colors.Error, "Enter 0..%llu or hexadecimal", static_cast<unsigned long long>((std::uint64_t{ 1 } << width) - 1));
 	}
 
+	void RenderSignalDialControl(RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath)
+	{
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const std::optional<int> exactValue = simulator.ComponentDisplayValue(runtimePath);
+		int value = exactValue.value_or(0);
+		ImGui::SetNextItemWidth(metrics.NodeControlWidth);
+
+		if (ImGui::SliderInt("##SignalDial", &value, RedLogic::SignalStrength::KMinimum, RedLogic::SignalStrength::KMaximum, "%d / 15", ImGuiSliderFlags_AlwaysClamp))
+			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(value)));
+
+		const float buttonWidth = (metrics.NodeControlWidth - metrics.ItemInnerSpacing.x) * 0.5f;
+
+		if (ImGui::Button("-##SignalDial", ImVec2(buttonWidth, 0.0f)))
+			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Decrement()));
+
+		ImGui::SameLine();
+
+		if (ImGui::Button("+##SignalDial", ImVec2(buttonWidth, 0.0f)))
+			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Increment()));
+	}
+
 	const RedLogic::PropertyValue* FindPropertyValue(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, const std::string_view key)
 	{
 		const auto configured = component.PropertyValues().find(std::string(key));
@@ -469,6 +490,36 @@ namespace
 		std::snprintf(exactText, sizeof(exactText), "%s %d/15", exactStrength > 0 ? "ON" : "OFF", exactStrength);
 		const ImVec2 textSize = ImGui::CalcTextSize(exactText);
 		drawList->AddText(ImVec2(center.x - (textSize.x * 0.5f), maximum.y - textSize.y - metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
+	}
+
+	void RenderSignalMeterSurface(const float displayedStrength, const int exactStrength)
+	{
+		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.15f);
+		ImGui::Dummy(size);
+
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 maximum = ImGui::GetItemRectMax();
+		const float normalized = std::clamp(displayedStrength / 15.0f, 0.0f, 1.0f);
+		const float barInset = metrics.ItemInnerSpacing.x;
+		const ImVec2 barMinimum(minimum.x + barInset, minimum.y + (size.y * 0.30f));
+		const ImVec2 barMaximum(maximum.x - barInset, minimum.y + (size.y * 0.58f));
+		const ImVec2 activeMaximum(barMinimum.x + ((barMaximum.x - barMinimum.x) * normalized), barMaximum.y);
+		const ImVec4 signalColor = RedLogic::EditorTheme::SignalColor(static_cast<int>(std::round(displayedStrength)));
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(colors.ApplicationBackground), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+		drawList->AddRectFilled(barMinimum, barMaximum, RedLogic::EditorTheme::Color(colors.Control), metrics.FrameRadius * 0.5f);
+
+		if (normalized > 0.0f)
+			drawList->AddRectFilled(barMinimum, activeMaximum, RedLogic::EditorTheme::Color(signalColor), metrics.FrameRadius * 0.5f);
+
+		char exactText[8] = {};
+		std::snprintf(exactText, sizeof(exactText), "%d / 15", exactStrength);
+		const ImVec2 textSize = ImGui::CalcTextSize(exactText);
+		drawList->AddText(ImVec2((minimum.x + maximum.x - textSize.x) * 0.5f, maximum.y - textSize.y - metrics.ItemInnerSpacing.y),
+		                  RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
 	}
 
 	void DrawDisplaySegment(ImDrawList& drawList, const ImVec2& start, const ImVec2& end, const float width, const ImU32 color)
@@ -1069,6 +1120,8 @@ namespace RedLogic
 		const bool isTorch = definition.TypeId.Value() == "redlogic.torch";
 		const bool isRepeater = definition.TypeId.Value() == "redlogic.repeater";
 		const bool isLamp = definition.TypeId.Value() == "redlogic.lamp";
+		const bool isSignalDial = definition.TypeId.Value() == "redlogic.signal-dial";
+		const bool isSignalMeter = definition.TypeId.Value() == "redlogic.signal-meter";
 		const bool isHexDisplay = definition.TypeId.Value() == "redlogic.hex-display-4";
 		const bool isDisplay8 = definition.TypeId.Value() == "redlogic.display-8";
 		const bool isInput3 = definition.TypeId.Value() == "redlogic.input-3";
@@ -1135,7 +1188,8 @@ namespace RedLogic
 		{
 			return property.Key != "label";
 		});
-		const bool hasRuntimeControl = isHexDisplay || isDisplay8 || (simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isMultiBitInput));
+		const bool hasRuntimeControl = isHexDisplay || isDisplay8 ||
+			(simulator != nullptr && (isLever || isButton || isClock || isTorch || isRepeater || isLamp || isSignalDial || isSignalMeter || isMultiBitInput));
 
 		if (hasPropertySummary || hasRuntimeControl || isModuleInstance)
 		{
@@ -1173,6 +1227,12 @@ namespace RedLogic
 					presentation.DirectValueEntryEditing, multiBitInputWidth, ComponentMultiBitValueFormat(component, definition));
 				ImGui::PopID();
 			}
+			else if (isSignalDial && simulator != nullptr)
+			{
+				ImGui::PushID(editorNodeId);
+				RenderSignalDialControl(*simulator, runtimePath);
+				ImGui::PopID();
+			}
 			else if (isClock && simulator != nullptr)
 			{
 				const PropertyValue* const highLengthValue = FindPropertyValue(component, definition, "highLength");
@@ -1185,6 +1245,10 @@ namespace RedLogic
 			else if (isLamp && simulator != nullptr)
 			{
 				RenderLampSurface(presentation.DisplayedStrength, signalStrength);
+			}
+			else if (isSignalMeter && simulator != nullptr)
+			{
+				RenderSignalMeterSurface(presentation.DisplayedStrength, signalStrength);
 			}
 			else if (isHexDisplay)
 			{

@@ -171,7 +171,7 @@ bool VisualShowcaseDocumentTest()
 	const RedLogic::CircuitDocument document = RedLogic::CreateVisualShowcaseDocument();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 
-	if (root == nullptr || root->Graph.Nodes().size() != 23 || root->Graph.Connections().size() != 70 || document.EditorMetadata().ConnectionBundles().size() != 9)
+	if (root == nullptr || root->Graph.Nodes().size() != 25 || root->Graph.Connections().size() != 71 || document.EditorMetadata().ConnectionBundles().size() != 9)
 		return false;
 
 	bool hasOffLever = false;
@@ -183,6 +183,8 @@ bool VisualShowcaseDocumentTest()
 	bool hasInput3 = false;
 	bool hasInput8 = false;
 	bool hasDisplay8 = false;
+	bool hasSignalDial = false;
+	bool hasSignalMeter = false;
 	std::size_t collapsedEightBitBundles = 0;
 	std::size_t collapsedThreeBitBundles = 0;
 	std::size_t collapsedDisplay8Bundles = 0;
@@ -212,6 +214,15 @@ bool VisualShowcaseDocumentTest()
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.display-8"))
 		{
 			hasDisplay8 = component.PropertyValues().at("displayFormat") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("SignedDecimal"));
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.signal-dial"))
+		{
+			hasSignalDial = component.PropertyValues().at("initialValue") == RedLogic::PropertyValue(9) &&
+				component.PropertyValues().at("label") == RedLogic::PropertyValue("Analogue authoring");
+		}
+		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.signal-meter"))
+		{
+			hasSignalMeter = component.PropertyValues().at("label") == RedLogic::PropertyValue("Exact diagnostic");
 		}
 	}
 
@@ -245,7 +256,8 @@ bool VisualShowcaseDocumentTest()
 	}
 
 	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection &&
-		hasAttenuatedConnection && hasInput3 && hasInput8 && hasDisplay8 && collapsedEightBitBundles == 7 && collapsedThreeBitBundles == 1 && collapsedDisplay8Bundles == 1;
+		hasAttenuatedConnection && hasInput3 && hasInput8 && hasDisplay8 && hasSignalDial && hasSignalMeter && collapsedEightBitBundles == 7 &&
+		collapsedThreeBitBundles == 1 && collapsedDisplay8Bundles == 1;
 }
 
 bool ModuleNavigationHistoryTest()

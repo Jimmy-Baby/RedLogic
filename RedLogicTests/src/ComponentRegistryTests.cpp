@@ -15,9 +15,9 @@
 
 namespace
 {
-	constexpr std::array<std::string_view, 16> KBuiltInTypeIds{
-		"redlogic.constant", "redlogic.lever", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
-		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
+	constexpr std::array<std::string_view, 18> KBuiltInTypeIds{
+		"redlogic.constant", "redlogic.lever", "redlogic.signal-dial", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
+		"redlogic.repeater", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
 		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
 	};
 
@@ -276,4 +276,23 @@ bool ComponentRegistryMultiBitInputContractTest()
 	}
 
 	return true;
+}
+
+bool ComponentRegistryAnalogueSignalControlContractTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::ComponentDefinition* const dial = registry.Find(RedLogic::ComponentTypeId("redlogic.signal-dial"));
+	const RedLogic::ComponentDefinition* const meter = registry.Find(RedLogic::ComponentTypeId("redlogic.signal-meter"));
+	const RedLogic::PropertyDefinition* const initialValue = dial == nullptr ? nullptr : FindProperty(*dial, "initialValue");
+	const RedLogic::PropertyDefinition* const dialLabel = dial == nullptr ? nullptr : FindProperty(*dial, "label");
+	const RedLogic::PropertyDefinition* const meterLabel = meter == nullptr ? nullptr : FindProperty(*meter, "label");
+
+	return dial != nullptr && dial->DisplayName == "Signal Dial" && dial->Inputs.empty() && dial->Outputs.size() == 1 &&
+		dial->Outputs.front().Key == RedLogic::PortKey("output") && dial->Outputs.front().SignalKind == RedLogic::ESignalKind::Redstone &&
+		dial->Outputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && initialValue != nullptr &&
+		initialValue->Schema.ValueType == RedLogic::EPropertyValueType::Integer && initialValue->Schema.MinimumInteger == 0 && initialValue->Schema.MaximumInteger == 15 &&
+		initialValue->DefaultValue == RedLogic::PropertyValue(0) && dialLabel != nullptr && dial->Runtime.BehaviorKey == "redlogic.signal-dial" &&
+		meter != nullptr && meter->DisplayName == "Signal Meter" && meter->Inputs.size() == 1 && meter->Inputs.front().Key == RedLogic::PortKey("input") &&
+		meter->Inputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && meter->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone &&
+		meter->Outputs.empty() && meterLabel != nullptr && meter->Runtime.BehaviorKey == "redlogic.signal-meter";
 }

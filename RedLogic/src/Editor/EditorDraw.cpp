@@ -213,7 +213,7 @@ namespace RedLogic
 	{
 		const std::string_view iconKey = definition.Visual.IconKey;
 
-		if (iconKey == "lever" || iconKey == "constant")
+		if (iconKey == "lever" || iconKey == "constant" || iconKey == "signal-dial")
 			return EEditorIcon::Lever;
 
 		if (iconKey == "button")
@@ -228,7 +228,7 @@ namespace RedLogic
 		if (iconKey == "repeater")
 			return EEditorIcon::Repeater;
 
-		if (iconKey == "lamp")
+		if (iconKey == "lamp" || iconKey == "signal-meter")
 			return EEditorIcon::Lamp;
 
 		if (iconKey == "probe")

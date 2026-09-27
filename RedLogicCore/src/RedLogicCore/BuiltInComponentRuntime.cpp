@@ -10,6 +10,7 @@
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -86,6 +87,60 @@ namespace RedLogic
 		private:
 			bool InitialState_ = false;
 			bool IsOn_ = false;
+		};
+
+		class SignalDialRuntimeBehavior final : public IComponentRuntimeBehavior
+		{
+		public:
+			explicit SignalDialRuntimeBehavior(const int initialValue) noexcept
+				: InitialValue_(initialValue),
+				  Value_(initialValue) {}
+
+			void Reset(ComponentRuntimeContext&) override
+			{
+				Value_ = InitialValue_;
+			}
+
+			void Evaluate(ComponentRuntimeContext& context) override
+			{
+				context.SetOutput(0, SignalStrength(Value_));
+			}
+
+			bool ApplyUserAction(ComponentRuntimeContext& context, const ComponentUserAction& action) override
+			{
+				switch (action.Type)
+				{
+					case EComponentUserActionType::SetValue:
+						if (*action.NumericPayload < SignalStrength::KMinimum || *action.NumericPayload > SignalStrength::KMaximum)
+							return false;
+
+						Value_ = static_cast<int>(*action.NumericPayload);
+						break;
+					case EComponentUserActionType::Increment:
+						Value_ = std::min(Value_ + 1, SignalStrength::KMaximum);
+						break;
+					case EComponentUserActionType::Decrement:
+						Value_ = std::max(Value_ - 1, SignalStrength::KMinimum);
+						break;
+					case EComponentUserActionType::Toggle:
+					case EComponentUserActionType::Press:
+					case EComponentUserActionType::ToggleBit:
+						return false;
+				}
+
+				context.SetOutput(0, SignalStrength(Value_));
+
+				return true;
+			}
+
+			std::optional<int> DisplayValue() const noexcept override
+			{
+				return Value_;
+			}
+
+		private:
+			int InitialValue_ = 0;
+			int Value_ = 0;
 		};
 
 		class ButtonRuntimeBehavior final : public IComponentRuntimeBehavior
@@ -339,6 +394,28 @@ namespace RedLogic
 			bool IsLit_ = false;
 		};
 
+		class SignalMeterRuntimeBehavior final : public IComponentRuntimeBehavior
+		{
+		public:
+			void Reset(ComponentRuntimeContext&) override
+			{
+				Value_ = 0;
+			}
+
+			void Evaluate(ComponentRuntimeContext& context) override
+			{
+				Value_ = context.Input(0).Value();
+			}
+
+			std::optional<int> DisplayValue() const noexcept override
+			{
+				return Value_;
+			}
+
+		private:
+			int Value_ = 0;
+		};
+
 		class ProbeRuntimeBehavior final : public IComponentRuntimeBehavior
 		{
 		public:
@@ -484,6 +561,21 @@ namespace RedLogic
 			return std::make_unique<LeverRuntimeBehavior>(value->Get<bool>());
 		}
 
+		std::unique_ptr<IComponentRuntimeBehavior> CreateSignalDialBehavior(const ComponentInstance& instance, const ComponentDefinition& definition)
+		{
+			const PropertyValue* const value = FindPropertyValue(instance, definition, "initialValue");
+
+			if (value == nullptr || !value->Is<std::int64_t>())
+				return nullptr;
+
+			const std::int64_t initialValue = value->Get<std::int64_t>();
+
+			if (initialValue < SignalStrength::KMinimum || initialValue > SignalStrength::KMaximum)
+				return nullptr;
+
+			return std::make_unique<SignalDialRuntimeBehavior>(static_cast<int>(initialValue));
+		}
+
 		std::unique_ptr<IComponentRuntimeBehavior> CreateButtonBehavior(const ComponentInstance& instance, const ComponentDefinition& definition)
 		{
 			const PropertyValue* const value = FindPropertyValue(instance, definition, "pulseLength");
@@ -547,6 +639,7 @@ namespace RedLogic
 	{
 		const bool constantRegistered = compiler.RegisterBehavior("redlogic.constant", 1, CreateConstantBehavior);
 		const bool leverRegistered = compiler.RegisterBehavior("redlogic.lever", 1, CreateLeverBehavior);
+		const bool signalDialRegistered = compiler.RegisterBehavior("redlogic.signal-dial", 1, CreateSignalDialBehavior);
 		const bool buttonRegistered = compiler.RegisterBehavior("redlogic.button", 1, CreateButtonBehavior);
 		const bool input3Registered = compiler.RegisterBehavior("redlogic.input-3", 1, [](const ComponentInstance& instance, const ComponentDefinition& definition)
 		{
@@ -573,6 +666,11 @@ namespace RedLogic
 			{
 				return std::make_unique<LampRuntimeBehavior>();
 			});
+		const bool signalMeterRegistered =
+			compiler.RegisterBehavior("redlogic.signal-meter", 1, [](const ComponentInstance&, const ComponentDefinition&)
+			{
+				return std::make_unique<SignalMeterRuntimeBehavior>();
+			});
 		const bool probeRegistered =
 			compiler.RegisterBehavior("redlogic.probe", 1, [](const ComponentInstance&, const ComponentDefinition&)
 			{
@@ -589,7 +687,7 @@ namespace RedLogic
 				return std::make_unique<MultiBitDisplayRuntimeBehavior>(8);
 			});
 
-		return constantRegistered && leverRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered && junctionRegistered && lampRegistered &&
-			probeRegistered && hexDisplay4Registered && display8Registered;
+		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered &&
+			repeaterRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
 	}
 }

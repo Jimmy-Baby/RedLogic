@@ -20,6 +20,7 @@ namespace RedLogic
 		ArithmeticLibrary,
 		DatapathLibrary,
 		AluLibrary,
+		EightBitAluWorkbench,
 		SequentialLogicLibrary,
 		StorageLibrary,
 		FourBitSynchronousCounter
@@ -37,6 +38,7 @@ namespace RedLogic
 		[[nodiscard]] CircuitDocument BuildArithmeticLibrary() const;
 		[[nodiscard]] CircuitDocument BuildDatapathLibrary() const;
 		[[nodiscard]] CircuitDocument BuildAluLibrary() const;
+		[[nodiscard]] CircuitDocument BuildEightBitAluWorkbench() const;
 		[[nodiscard]] CircuitDocument BuildSequentialLogicLibrary() const;
 		[[nodiscard]] CircuitDocument BuildStorageLibrary() const;
 		[[nodiscard]] CircuitDocument BuildFourBitSynchronousCounter() const;

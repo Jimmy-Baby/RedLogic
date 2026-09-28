@@ -100,6 +100,11 @@ namespace RedLogic
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildAluLibrary();
 	}
 
+	CircuitDocument CreateEightBitAluWorkbenchExampleDocument()
+	{
+		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildEightBitAluWorkbench();
+	}
+
 	CircuitDocument CreateSequentialLogicLibraryExampleDocument()
 	{
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildSequentialLogicLibrary();

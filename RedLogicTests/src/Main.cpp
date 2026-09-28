@@ -140,6 +140,9 @@ bool DatapathShiftVectorsTest();
 bool DatapathEightToOneMultiplexerEverySelectorTest();
 bool DatapathDeterministicSettlingTest();
 bool AluLibraryExampleDocumentTest();
+bool EightBitAluWorkbenchExampleDocumentTest();
+bool EightBitAluWorkbenchOperationsTest();
+bool EightBitAluWorkbenchSaveReopenTest();
 bool AluEveryOpcodeTest();
 bool AluArithmeticBoundaryFlagsTest();
 bool AluSubtractionNoBorrowTest();
@@ -486,6 +489,9 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Datapath 8:1 multiplexer every selector", DatapathEightToOneMultiplexerEverySelectorTest },
 		TestHarness::TestCase{ "Datapath deterministic settling", DatapathDeterministicSettlingTest },
 		TestHarness::TestCase{ "ALU Library example document", AluLibraryExampleDocumentTest },
+		TestHarness::TestCase{ "8-bit ALU Workbench example document", EightBitAluWorkbenchExampleDocumentTest },
+		TestHarness::TestCase{ "8-bit ALU Workbench acceptance operations", EightBitAluWorkbenchOperationsTest },
+		TestHarness::TestCase{ "8-bit ALU Workbench save, reopen, and rerun", EightBitAluWorkbenchSaveReopenTest },
 		TestHarness::TestCase{ "ALU every opcode", AluEveryOpcodeTest },
 		TestHarness::TestCase{ "ALU arithmetic boundary flags", AluArithmeticBoundaryFlagsTest },
 		TestHarness::TestCase{ "ALU subtraction no-borrow convention", AluSubtractionNoBorrowTest },

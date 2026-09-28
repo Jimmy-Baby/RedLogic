@@ -249,17 +249,39 @@ namespace RedLogic
 					Fail("Could not collapse an example group description");
 			}
 
-			void WatchBus(
+			SignalWatchId WatchBus(
 				const NodeId nodeId, const std::string_view group, const EPortDirection direction, std::string displayName,
-				const bool includeLaneDetails = true
+				const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, const bool includeLaneDetails = true
 			)
 			{
 				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(
-					PortGroupSignalWatchTarget{ RuntimePath{ { nodeId } }, PortGroupKey(group), direction }, std::move(displayName), EPortGroupValueFormat::Hexadecimal,
+					PortGroupSignalWatchTarget{ RuntimePath{ { nodeId } }, PortGroupKey(group), direction }, std::move(displayName), valueFormat,
 					includeLaneDetails);
 
 				if (!watchId.has_value())
 					Fail("Could not create an example signal watch");
+
+				return *watchId;
+			}
+
+			SignalWatchId WatchPort(const NodeId nodeId, const std::string_view port, const EPortDirection direction, std::string displayName)
+			{
+				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(
+					ComponentPortSignalWatchTarget{ RuntimePath{ { nodeId } }, PortKey(port), direction }, std::move(displayName), EPortGroupValueFormat::UnsignedDecimal, false);
+
+				if (!watchId.has_value())
+					Fail("Could not create an example scalar signal watch");
+
+				return *watchId;
+			}
+
+			void AddDisabledValueBreakpoint(const SignalWatchId watchId, const std::uint64_t value, std::string label)
+			{
+				const std::optional<BreakpointId> breakpointId =
+					Document_.CreateBreakpoint(watchId, EBreakpointCondition::BusValueEquals, value, std::nullopt, false, std::move(label));
+
+				if (!breakpointId.has_value())
+					Fail("Could not create an example breakpoint");
 			}
 
 			[[nodiscard]] CircuitDocument Finish()
@@ -1713,6 +1735,36 @@ namespace RedLogic
 			               { 30.0F, rowY, 1600.0F, 420.0F }, { input, instance, output });
 		}
 
+		[[nodiscard]] ModuleId BuildAluHierarchy(DocumentAssembly& assembly)
+		{
+			LogicModuleIds logicModules;
+			logicModules.Not = BuildNotModule(assembly);
+			logicModules.Nor2 = BuildNor2Module(assembly);
+			logicModules.Or2 = BuildOr2Module(assembly);
+			logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+			logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+			logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
+			const ModuleId halfAdder = BuildHalfAdderModule(assembly, logicModules);
+			const ModuleId fullAdder = BuildFullAdderModule(assembly, logicModules, halfAdder);
+			const ModuleId addSubtract8 = BuildAddSubtractModule(assembly, logicModules, fullAdder);
+			DatapathModuleIds datapathModules;
+			datapathModules.Multiplexer1 = BuildMultiplexer1Module(assembly, logicModules);
+			datapathModules.Multiplexer8 = BuildMultiplexer8Module(assembly, datapathModules.Multiplexer1);
+			datapathModules.Multiplexer8To1 = BuildMultiplexer8To1Module(assembly, datapathModules.Multiplexer8);
+			datapathModules.Decoder3To8 = BuildDecoder3To8Module(assembly, logicModules);
+			datapathModules.And8 = BuildBinaryBitwise8Module(assembly, logicModules.And2, "8-Bit AND", "AND");
+			datapathModules.Or8 = BuildBinaryBitwise8Module(assembly, logicModules.Or2, "8-Bit OR", "OR");
+			datapathModules.Xor8 = BuildBinaryBitwise8Module(assembly, logicModules.Xor2, "8-Bit XOR", "XOR");
+			datapathModules.Not8 = BuildNot8Module(assembly, logicModules);
+			datapathModules.ShiftLeft1 = BuildShiftModule(assembly, "Shift Left by One", true);
+			datapathModules.ShiftRight1 = BuildShiftModule(assembly, "Shift Right by One", false);
+			AluFlagModuleIds flagModules;
+			flagModules.ZeroDetector8 = BuildZeroDetector8Module(assembly, logicModules);
+			flagModules.SignedOverflow = BuildSignedOverflowModule(assembly, logicModules);
+
+			return BuildAlu8Module(assembly, logicModules, addSubtract8, datapathModules, flagModules);
+		}
+
 		void AddAluExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId aluModuleId)
 		{
 			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A = 0x37", { 100.0F, 100.0F }, 0x37);
@@ -1736,6 +1788,45 @@ namespace RedLogic
 			assembly.Group(
 				rootModuleId, "8-Bit ALU", "Change A, B, and Opcode, then let the scalar circuit settle. Double-click the ALU to inspect every operation, selector, and flag path.",
 				{ 30.0F, 0.0F, 1980.0F, 950.0F }, { inputA, inputB, opcode, alu, result, carry, zero, negative, overflow });
+		}
+
+		void AddAluWorkbench(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId aluModuleId)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A", { 80.0F, 130.0F }, 0x37);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B", { 80.0F, 360.0F }, 0x15);
+			const NodeId opcode = AddThreeBitInput(assembly, rootModuleId, "Opcode (ADD)", { 80.0F, 610.0F }, 0);
+			const NodeId alu = AddModuleInstance(assembly, rootModuleId, aluModuleId, "8-Bit ALU", { 480.0F, 330.0F });
+			const NodeId result = AddEightBitDisplay(assembly, rootModuleId, "Result", { 900.0F, 170.0F });
+			const NodeId carry = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Carry", { 900.0F, 480.0F });
+			const NodeId zero = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Zero", { 1150.0F, 480.0F });
+			const NodeId negative = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Negative", { 900.0F, 700.0F });
+			const NodeId overflow = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Overflow", { 1150.0F, 700.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", alu, "A", "A[7:0]");
+			assembly.ConnectBus(rootModuleId, inputB, "value", alu, "B", "B[7:0]");
+			assembly.ConnectBus(rootModuleId, opcode, "value", alu, "Opcode", "Opcode[2:0]");
+			assembly.ConnectBus(rootModuleId, alu, "Result", result, "value", "Result[7:0]");
+			assembly.Connect(rootModuleId, alu, "Carry", carry, "input");
+			assembly.Connect(rootModuleId, alu, "Zero", zero, "input");
+			assembly.Connect(rootModuleId, alu, "Negative", negative, "input");
+			assembly.Connect(rootModuleId, alu, "Overflow", overflow, "input");
+
+			static_cast<void>(assembly.WatchBus(inputA, "value", EPortDirection::Output, "A"));
+			static_cast<void>(assembly.WatchBus(inputB, "value", EPortDirection::Output, "B"));
+			static_cast<void>(assembly.WatchBus(opcode, "value", EPortDirection::Output, "Opcode", EPortGroupValueFormat::Binary));
+			const SignalWatchId resultWatch = assembly.WatchBus(alu, "Result", EPortDirection::Output, "Result");
+			static_cast<void>(assembly.WatchPort(alu, "Carry", EPortDirection::Output, "Carry"));
+			static_cast<void>(assembly.WatchPort(alu, "Zero", EPortDirection::Output, "Zero"));
+			static_cast<void>(assembly.WatchPort(alu, "Negative", EPortDirection::Output, "Negative"));
+			static_cast<void>(assembly.WatchPort(alu, "Overflow", EPortDirection::Output, "Overflow"));
+			assembly.AddDisabledValueBreakpoint(resultWatch, 0x4C, "Sample: Result == 0x4C");
+			assembly.Annotate(rootModuleId, "Opcodes 000-011", "000 ADD  |  001 SUB  |  010 AND  |  011 OR", { 30.0F, -190.0F, 650.0F, 110.0F });
+			assembly.Annotate(
+				rootModuleId, "Opcodes 100-111", "100 XOR  |  101 NOT A  |  110 Shift Left A  |  111 Shift Right A", { 720.0F, -190.0F, 660.0F, 110.0F });
+			assembly.Group(rootModuleId, "Controls", "Direct hexadecimal operands and binary opcode selector.", { 30.0F, 0.0F, 330.0F, 900.0F }, { inputA, inputB, opcode });
+			assembly.Group(rootModuleId, "ALU", "Double-click to inspect arithmetic, logic, shifting, selection, and flag modules.", { 400.0F, 0.0F, 400.0F, 900.0F }, { alu });
+			assembly.Group(
+				rootModuleId, "Result and Flags", "Exact settled result with Carry, Zero, Negative, and Overflow indicators.", { 840.0F, 0.0F, 540.0F, 900.0F },
+				{ result, carry, zero, negative, overflow });
 		}
 
 		void AddHalfAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -2137,6 +2228,8 @@ namespace RedLogic
 				return BuildDatapathLibrary();
 			case EBuiltInExampleProject::AluLibrary:
 				return BuildAluLibrary();
+			case EBuiltInExampleProject::EightBitAluWorkbench:
+				return BuildEightBitAluWorkbench();
 			case EBuiltInExampleProject::SequentialLogicLibrary:
 				return BuildSequentialLogicLibrary();
 			case EBuiltInExampleProject::StorageLibrary:
@@ -2256,37 +2349,23 @@ namespace RedLogic
 	CircuitDocument ExampleProjectBuilder::BuildAluLibrary() const
 	{
 		DocumentAssembly assembly("ALU Library", "ALU Library", ComponentRegistry_);
-		LogicModuleIds logicModules;
-		logicModules.Not = BuildNotModule(assembly);
-		logicModules.Nor2 = BuildNor2Module(assembly);
-		logicModules.Or2 = BuildOr2Module(assembly);
-		logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
-		logicModules.And2 = BuildAnd2Module(assembly, logicModules);
-		logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
-		const ModuleId halfAdder = BuildHalfAdderModule(assembly, logicModules);
-		const ModuleId fullAdder = BuildFullAdderModule(assembly, logicModules, halfAdder);
-		const ModuleId addSubtract8 = BuildAddSubtractModule(assembly, logicModules, fullAdder);
-		DatapathModuleIds datapathModules;
-		datapathModules.Multiplexer1 = BuildMultiplexer1Module(assembly, logicModules);
-		datapathModules.Multiplexer8 = BuildMultiplexer8Module(assembly, datapathModules.Multiplexer1);
-		datapathModules.Multiplexer8To1 = BuildMultiplexer8To1Module(assembly, datapathModules.Multiplexer8);
-		datapathModules.Decoder3To8 = BuildDecoder3To8Module(assembly, logicModules);
-		datapathModules.And8 = BuildBinaryBitwise8Module(assembly, logicModules.And2, "8-Bit AND", "AND");
-		datapathModules.Or8 = BuildBinaryBitwise8Module(assembly, logicModules.Or2, "8-Bit OR", "OR");
-		datapathModules.Xor8 = BuildBinaryBitwise8Module(assembly, logicModules.Xor2, "8-Bit XOR", "XOR");
-		datapathModules.Not8 = BuildNot8Module(assembly, logicModules);
-		datapathModules.ShiftLeft1 = BuildShiftModule(assembly, "Shift Left by One", true);
-		datapathModules.ShiftRight1 = BuildShiftModule(assembly, "Shift Right by One", false);
-		AluFlagModuleIds flagModules;
-		flagModules.ZeroDetector8 = BuildZeroDetector8Module(assembly, logicModules);
-		flagModules.SignedOverflow = BuildSignedOverflowModule(assembly, logicModules);
-		const ModuleId alu8 = BuildAlu8Module(assembly, logicModules, addSubtract8, datapathModules, flagModules);
+		const ModuleId alu8 = BuildAluHierarchy(assembly);
 		const ModuleId rootModuleId = assembly.RootModuleId();
 		assembly.Annotate(
 			rootModuleId, "ALU Library",
 			"The 8-Bit ALU composes ordinary arithmetic, logic, routing, shift, decoder, and flag modules. Every bus remains an ordered view over scalar ports and connections.",
 			{ 30.0F, -180.0F, 1980.0F, 115.0F });
 		AddAluExample(assembly, rootModuleId, alu8);
+
+		return assembly.Finish();
+	}
+
+	CircuitDocument ExampleProjectBuilder::BuildEightBitAluWorkbench() const
+	{
+		DocumentAssembly assembly("8-bit ALU Workbench", "8-bit ALU Workbench", ComponentRegistry_);
+		const ModuleId alu8 = BuildAluHierarchy(assembly);
+		const ModuleId rootModuleId = assembly.RootModuleId();
+		AddAluWorkbench(assembly, rootModuleId, alu8);
 
 		return assembly.Finish();
 	}

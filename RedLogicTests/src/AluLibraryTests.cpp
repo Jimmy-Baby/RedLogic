@@ -13,7 +13,9 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +31,18 @@ namespace
 		bool Overflow = false;
 
 		bool operator==(const AluResult&) const = default;
+	};
+
+	struct AluWorkbenchNodes final
+	{
+		RedLogic::NodeId A;
+		RedLogic::NodeId B;
+		RedLogic::NodeId Opcode;
+		RedLogic::NodeId Result;
+		RedLogic::NodeId Carry;
+		RedLogic::NodeId Zero;
+		RedLogic::NodeId Negative;
+		RedLogic::NodeId Overflow;
 	};
 
 	const RedLogic::ModuleDefinition* FindModuleByName(
@@ -53,6 +67,13 @@ namespace
 		const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 
 		return RedLogic::ExampleProjectBuilder(registry).BuildAluLibrary();
+	}
+
+	RedLogic::CircuitDocument BuildAluWorkbenchDocument()
+	{
+		const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+
+		return RedLogic::ExampleProjectBuilder(registry).BuildEightBitAluWorkbench();
 	}
 
 	std::optional<RedLogic::Simulator> CreateAluSimulator(const RedLogic::CircuitDocument& document)
@@ -180,6 +201,136 @@ namespace
 
 		return count;
 	}
+
+	std::optional<AluWorkbenchNodes> FindAluWorkbenchNodes(const RedLogic::CircuitDocument& document)
+	{
+		const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+		AluWorkbenchNodes nodes;
+
+		if (root == nullptr)
+			return std::nullopt;
+
+		for (const auto& [nodeId, node] : root->Graph.Nodes())
+		{
+			if (node.TypeId().Value() == "redlogic.input-8" && node.DisplayLabel() == "A")
+				nodes.A = nodeId;
+			else if (node.TypeId().Value() == "redlogic.input-8" && node.DisplayLabel() == "B")
+				nodes.B = nodeId;
+			else if (node.TypeId().Value() == "redlogic.input-3")
+				nodes.Opcode = nodeId;
+			else if (node.TypeId().Value() == "redlogic.display-8")
+				nodes.Result = nodeId;
+			else if (node.TypeId().Value() == "redlogic.lamp" && node.DisplayLabel() == "Carry")
+				nodes.Carry = nodeId;
+			else if (node.TypeId().Value() == "redlogic.lamp" && node.DisplayLabel() == "Zero")
+				nodes.Zero = nodeId;
+			else if (node.TypeId().Value() == "redlogic.lamp" && node.DisplayLabel() == "Negative")
+				nodes.Negative = nodeId;
+			else if (node.TypeId().Value() == "redlogic.lamp" && node.DisplayLabel() == "Overflow")
+				nodes.Overflow = nodeId;
+		}
+
+		if (nodes.A.Value() == 0 || nodes.B.Value() == 0 || nodes.Opcode.Value() == 0 || nodes.Result.Value() == 0 || nodes.Carry.Value() == 0 ||
+			nodes.Zero.Value() == 0 || nodes.Negative.Value() == 0 || nodes.Overflow.Value() == 0)
+			return std::nullopt;
+
+		return nodes;
+	}
+
+	void ConfigureAluWorkbenchMonitoring(RedLogic::Simulator& simulator, const RedLogic::CircuitDocument& document)
+	{
+		std::vector<RedLogic::SignalWatchDefinition> watches;
+		watches.reserve(document.EditorMetadata().SignalWatches().size());
+
+		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
+		{
+			static_cast<void>(watchId);
+			watches.push_back(watch);
+		}
+
+		simulator.ConfigureSignalWatches(watches);
+		std::vector<RedLogic::BreakpointDefinition> breakpoints;
+		breakpoints.reserve(document.EditorMetadata().Breakpoints().size());
+
+		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
+		{
+			static_cast<void>(breakpointId);
+			breakpoints.push_back(breakpoint);
+		}
+
+		simulator.ConfigureBreakpoints(breakpoints);
+	}
+
+	std::optional<RedLogic::Simulator> CreateAluWorkbenchSimulator(const RedLogic::CircuitDocument& document)
+	{
+		const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+		RedLogic::CircuitCompiler compiler(registry);
+
+		if (!RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler))
+			return std::nullopt;
+
+		RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
+
+		if (!compilation.Succeeded())
+			return std::nullopt;
+
+		std::optional<RedLogic::Simulator> simulator(std::in_place, compilation.TakeCircuit());
+		ConfigureAluWorkbenchMonitoring(*simulator, document);
+
+		return simulator;
+	}
+
+	bool LampIs(const RedLogic::Simulator& simulator, const RedLogic::NodeId lamp, const bool expected)
+	{
+		const std::optional<RedLogic::SignalStrength> signal = simulator.ResolvedInputSignal(lamp, RedLogic::PortKey("input"));
+
+		return signal.has_value() && signal->IsPowered() == expected;
+	}
+
+	bool WorkbenchMatches(const RedLogic::Simulator& simulator, const AluWorkbenchNodes& nodes, const AluResult& expected)
+	{
+		return simulator.ComponentDisplayValue(nodes.Result) == expected.Value && LampIs(simulator, nodes.Carry, expected.Carry) &&
+			LampIs(simulator, nodes.Zero, expected.Zero) && LampIs(simulator, nodes.Negative, expected.Negative) && LampIs(simulator, nodes.Overflow, expected.Overflow);
+	}
+
+	bool SettleAluWorkbench(RedLogic::Simulator& simulator)
+	{
+		const RedLogic::QuiescenceResult settled = simulator.AdvanceUntilQuiescent({ 1024, 2'000'000 });
+
+		return settled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent && settled.Simulation.Succeeded();
+	}
+
+	bool RunAluWorkbenchAcceptanceVectors(const RedLogic::CircuitDocument& document)
+	{
+		const std::optional<AluWorkbenchNodes> nodes = FindAluWorkbenchNodes(document);
+		std::optional<RedLogic::Simulator> simulator = CreateAluWorkbenchSimulator(document);
+		constexpr std::array expected{
+			AluResult{ 0x4C, false, false, false, false }, AluResult{ 0x22, true, false, false, false },
+			AluResult{ 0x15, false, false, false, false }, AluResult{ 0x37, false, false, false, false },
+			AluResult{ 0x22, false, false, false, false }, AluResult{ 0xC8, false, false, true, false },
+			AluResult{ 0x6E, false, false, false, false }, AluResult{ 0x1B, false, false, false, false }
+		};
+
+		if (!nodes.has_value() || !simulator.has_value() || !simulator->Reset().Succeeded() || !SettleAluWorkbench(*simulator) ||
+			!WorkbenchMatches(*simulator, *nodes, expected[0]) || simulator->TriggeredBreakpoint().has_value())
+			return false;
+
+		for (std::uint8_t opcode = 0; opcode < expected.size(); ++opcode)
+		{
+			if (!simulator->ApplyUserAction(nodes->Opcode, RedLogic::ComponentUserAction::SetValue(opcode)).Succeeded() || !SettleAluWorkbench(*simulator) ||
+				!WorkbenchMatches(*simulator, *nodes, expected[opcode]) || simulator->TriggeredBreakpoint().has_value())
+				return false;
+		}
+
+		if (!simulator->ApplyUserAction(nodes->A, RedLogic::ComponentUserAction::SetValue(0xFF)).Succeeded() ||
+			!simulator->ApplyUserAction(nodes->B, RedLogic::ComponentUserAction::SetValue(0x01)).Succeeded() ||
+			!simulator->ApplyUserAction(nodes->Opcode, RedLogic::ComponentUserAction::SetValue(0)).Succeeded() || !SettleAluWorkbench(*simulator) ||
+			!WorkbenchMatches(*simulator, *nodes, { 0x00, true, true, false, false }))
+			return false;
+
+		return simulator->ApplyUserAction(nodes->A, RedLogic::ComponentUserAction::SetValue(0x7F)).Succeeded() && SettleAluWorkbench(*simulator) &&
+			WorkbenchMatches(*simulator, *nodes, { 0x80, false, false, true, true });
+	}
 }
 
 bool AluLibraryExampleDocumentTest()
@@ -226,6 +377,101 @@ bool AluLibraryExampleDocumentTest()
 
 	return busesAreOrdered && scalarFlagsExist && operationsAreHierarchical && flagsAreHierarchical && allNodesPositioned &&
 		document.EditorMetadata().ConnectionBundles().size() >= 25;
+}
+
+bool EightBitAluWorkbenchExampleDocumentTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).Build(RedLogic::EBuiltInExampleProject::EightBitAluWorkbench);
+	const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
+	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
+	const std::optional<AluWorkbenchNodes> nodes = FindAluWorkbenchNodes(document);
+
+	if (!errors.empty() || document.IsDirty() || document.Name() != "8-bit ALU Workbench" || document.Modules().size() != 23 || root == nullptr || !nodes.has_value() ||
+		document.EditorMetadata().SignalWatches().size() != 8 || document.EditorMetadata().Breakpoints().size() != 1)
+		return false;
+
+	const RedLogic::ComponentInstance* const inputA = root->Graph.FindNode(nodes->A);
+	const RedLogic::ComponentInstance* const inputB = root->Graph.FindNode(nodes->B);
+	const RedLogic::ComponentInstance* const opcode = root->Graph.FindNode(nodes->Opcode);
+
+	if (inputA == nullptr || inputB == nullptr || opcode == nullptr || inputA->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0x37) ||
+		inputB->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0x15) || opcode->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0))
+		return false;
+
+	std::size_t input8Count = 0;
+	std::size_t input3Count = 0;
+	std::size_t aluCount = 0;
+	std::size_t display8Count = 0;
+	std::size_t lampCount = 0;
+
+	for (const auto& [nodeId, node] : root->Graph.Nodes())
+	{
+		static_cast<void>(nodeId);
+		const std::string_view type = node.TypeId().Value();
+		input8Count += type == "redlogic.input-8" ? 1U : 0U;
+		input3Count += type == "redlogic.input-3" ? 1U : 0U;
+		display8Count += type == "redlogic.display-8" ? 1U : 0U;
+		lampCount += type == "redlogic.lamp" ? 1U : 0U;
+
+		if (node.ReferencedModuleId().has_value())
+		{
+			const RedLogic::ModuleDefinition* const referenced = document.FindModule(*node.ReferencedModuleId());
+			aluCount += referenced != nullptr && referenced->Name == "8-Bit ALU" ? 1U : 0U;
+		}
+	}
+
+	std::set<std::string> watchNames;
+	RedLogic::SignalWatchId resultWatch;
+
+	for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
+	{
+		watchNames.insert(watch.DisplayName);
+
+		if (watch.DisplayName == "Result")
+			resultWatch = watchId;
+	}
+
+	const std::set<std::string> expectedWatchNames{ "A", "B", "Opcode", "Result", "Carry", "Zero", "Negative", "Overflow" };
+	const RedLogic::BreakpointDefinition& breakpoint = document.EditorMetadata().Breakpoints().begin()->second;
+	std::size_t rootGroupCount = 0;
+	std::size_t rootAnnotationCount = 0;
+
+	for (const auto& [groupId, group] : document.EditorMetadata().Groups())
+	{
+		static_cast<void>(groupId);
+		rootGroupCount += group.Module == document.RootModuleId() ? 1U : 0U;
+	}
+
+	for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
+	{
+		static_cast<void>(annotationId);
+		rootAnnotationCount += annotation.Module == document.RootModuleId() ? 1U : 0U;
+	}
+
+	return input8Count == 2 && input3Count == 1 && aluCount == 1 && display8Count == 1 && lampCount == 4 && watchNames == expectedWatchNames && resultWatch.Value() != 0 &&
+		breakpoint.Target == resultWatch && breakpoint.Condition == RedLogic::EBreakpointCondition::BusValueEquals && breakpoint.ComparisonValue == 0x4C && !breakpoint.Enabled &&
+		breakpoint.Label == std::optional<std::string>("Sample: Result == 0x4C") && rootGroupCount == 3 && rootAnnotationCount == 2;
+}
+
+bool EightBitAluWorkbenchOperationsTest()
+{
+	return RunAluWorkbenchAcceptanceVectors(BuildAluWorkbenchDocument());
+}
+
+bool EightBitAluWorkbenchSaveReopenTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::CircuitDocument source = RedLogic::ExampleProjectBuilder(registry).BuildEightBitAluWorkbench();
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-eight-bit-alu-workbench-save-reopen.redlogic";
+	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, source, registry);
+	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
+	const bool passed = saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) && !loaded.Document->IsDirty() &&
+		RunAluWorkbenchAcceptanceVectors(*loaded.Document);
+	std::error_code removeError;
+	static_cast<void>(std::filesystem::remove(path, removeError));
+
+	return passed && !removeError;
 }
 
 bool AluEveryOpcodeTest()

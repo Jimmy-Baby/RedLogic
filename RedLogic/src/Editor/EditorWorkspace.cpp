@@ -926,6 +926,9 @@ namespace RedLogic
 
 			if (ImGui::BeginMenu("Open Example"))
 			{
+				if (ImGui::MenuItem("8-bit ALU Workbench"))
+					RequestFileAction(EPendingFileAction::OpenEightBitAluWorkbenchExample);
+
 				if (ImGui::MenuItem("4-bit Synchronous Counter"))
 					RequestFileAction(EPendingFileAction::OpenFourBitSynchronousCounterExample);
 
@@ -1339,6 +1342,17 @@ namespace RedLogic
 		{
 			ImGui::TableNextColumn();
 
+			if (ImGui::Button("8-bit ALU Workbench", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
+			{
+				ImGui::CloseCurrentPopup();
+				RequestFileAction(EPendingFileAction::OpenEightBitAluWorkbenchExample);
+			}
+
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Exercise every ALU operation, inspect flags, watches, buses, and a sample breakpoint.");
+
+			ImGui::TableNextColumn();
+
 			if (ImGui::Button("Component Showcase", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
 			{
 				ImGui::CloseCurrentPopup();
@@ -1502,6 +1516,11 @@ namespace RedLogic
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateAluLibraryExampleDocument());
+				break;
+			case EPendingFileAction::OpenEightBitAluWorkbenchExample:
+				ProjectPath_.reset();
+				ClearEditorDiagnostics();
+				ReplaceDocument(CreateEightBitAluWorkbenchExampleDocument());
 				break;
 			case EPendingFileAction::OpenSequentialLogicLibraryExample:
 				ProjectPath_.reset();

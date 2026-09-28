@@ -122,6 +122,16 @@ bool LogicLibraryOr2TruthTableTest();
 bool LogicLibraryNand2TruthTableTest();
 bool LogicLibraryAnd2TruthTableTest();
 bool LogicLibraryXor2TruthTableTest();
+bool ArithmeticLibraryExampleDocumentTest();
+bool ArithmeticHalfAdderTruthTableTest();
+bool ArithmeticFullAdderTruthTableTest();
+bool ArithmeticFourBitRepresentativeVectorsTest();
+bool ArithmeticEightBitBoundaryVectorsTest();
+bool ArithmeticIncrementWrapTest();
+bool ArithmeticAddSubtractAdditionTest();
+bool ArithmeticAddSubtractSubtractionTest();
+bool ArithmeticDeterministicSettlingTest();
+bool ArithmeticLibrarySaveReopenTest();
 bool SequentialLogicLibraryExampleDocumentTest();
 bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
@@ -441,6 +451,16 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Logic Library NAND2 truth table", LogicLibraryNand2TruthTableTest },
 		TestHarness::TestCase{ "Logic Library AND2 truth table", LogicLibraryAnd2TruthTableTest },
 		TestHarness::TestCase{ "Logic Library XOR2 truth table", LogicLibraryXor2TruthTableTest },
+		TestHarness::TestCase{ "Arithmetic Library example document and export", ArithmeticLibraryExampleDocumentTest },
+		TestHarness::TestCase{ "Arithmetic Library Half Adder truth table", ArithmeticHalfAdderTruthTableTest },
+		TestHarness::TestCase{ "Arithmetic Library Full Adder truth table", ArithmeticFullAdderTruthTableTest },
+		TestHarness::TestCase{ "Arithmetic Library 4-bit representative vectors", ArithmeticFourBitRepresentativeVectorsTest },
+		TestHarness::TestCase{ "Arithmetic Library 8-bit boundary vectors", ArithmeticEightBitBoundaryVectorsTest },
+		TestHarness::TestCase{ "Arithmetic Library increment wrap", ArithmeticIncrementWrapTest },
+		TestHarness::TestCase{ "Arithmetic Library addition", ArithmeticAddSubtractAdditionTest },
+		TestHarness::TestCase{ "Arithmetic Library subtraction", ArithmeticAddSubtractSubtractionTest },
+		TestHarness::TestCase{ "Arithmetic Library deterministic settling", ArithmeticDeterministicSettlingTest },
+		TestHarness::TestCase{ "Arithmetic Library save and reopen", ArithmeticLibrarySaveReopenTest },
 		TestHarness::TestCase{ "Sequential Logic Library example document", SequentialLogicLibraryExampleDocumentTest },
 		TestHarness::TestCase{ "Sequential SR latch set/reset sequence", SequentialSrLatchSetResetTest },
 		TestHarness::TestCase{ "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },

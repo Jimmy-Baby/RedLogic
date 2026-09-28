@@ -85,6 +85,11 @@ namespace RedLogic
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildLogicLibrary();
 	}
 
+	CircuitDocument CreateArithmeticLibraryExampleDocument()
+	{
+		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildArithmeticLibrary();
+	}
+
 	CircuitDocument CreateSequentialLogicLibraryExampleDocument()
 	{
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildSequentialLogicLibrary();

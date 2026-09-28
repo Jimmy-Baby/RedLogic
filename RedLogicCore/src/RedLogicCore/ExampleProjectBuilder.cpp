@@ -50,6 +50,16 @@ namespace RedLogic
 			ModuleId TFlipFlop;
 		};
 
+		struct ArithmeticModuleIds final
+		{
+			ModuleId HalfAdder;
+			ModuleId FullAdder;
+			ModuleId RippleAdder4;
+			ModuleId RippleAdder8;
+			ModuleId Incrementer8;
+			ModuleId AddSubtract8;
+		};
+
 		struct BinaryInterfaceNodes final
 		{
 			NodeId A;
@@ -93,6 +103,11 @@ namespace RedLogic
 				moduleInterface.Ports.push_back(
 					{ output, output.Value(), "Example module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
 
+				SetInterface(moduleId, std::move(moduleInterface));
+			}
+
+			void SetInterface(const ModuleId moduleId, ModuleInterfaceDefinition moduleInterface)
+			{
 				if (!Document_.SetModuleInterface(moduleId, std::move(moduleInterface)))
 					Fail("Could not set an example module interface");
 			}
@@ -118,8 +133,7 @@ namespace RedLogic
 				moduleInterface.PortGroups.push_back(
 					{ PortGroupKey(groupName), std::string(groupName), "Visual showcase bus.", EPortGroupKind::Bus, direction, std::move(lanes), valueFormat });
 
-				if (!Document_.SetModuleInterface(moduleId, std::move(moduleInterface)))
-					Fail("Could not set an example bus interface");
+				SetInterface(moduleId, std::move(moduleInterface));
 			}
 
 			[[nodiscard]] NodeId AddNode(
@@ -385,6 +399,227 @@ namespace RedLogic
 			assembly.Group(moduleId, "Shared inversions", "Invert each input once for both exclusive terms.", { 300.0F, 50.0F, 350.0F, 420.0F }, { notA, notB });
 			assembly.Group(moduleId, "Exclusive products", "NOR forms A & !B and !A & B in parallel.", { 700.0F, 50.0F, 350.0F, 420.0F }, { aAndNotB, notAAndB });
 			assembly.Group(moduleId, "Immediate merge", "The final junction adds no delay.", { 1100.0F, 100.0F, 260.0F, 270.0F }, { junction });
+
+			return moduleId;
+		}
+
+		void AddScalarInterfacePort(
+			ModuleInterfaceDefinition& moduleInterface, const std::string_view key, const std::string_view description,
+			const EModulePortDirection direction
+		)
+		{
+			moduleInterface.Ports.push_back(
+				{ PortKey(key), std::string(key), std::string(description), direction, ESignalKind::Redstone,
+				  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+		}
+
+		std::vector<PortKey> AddBusInterfacePort(
+			ModuleInterfaceDefinition& moduleInterface, const std::string_view name, const std::string_view description,
+			const EModulePortDirection direction, const std::size_t width
+		)
+		{
+			std::vector<PortKey> lanes;
+			lanes.reserve(width);
+
+			for (std::size_t lane = 0; lane < width; ++lane)
+			{
+				const std::string key = std::string(name) + std::to_string(lane);
+				lanes.emplace_back(key);
+				moduleInterface.Ports.push_back(
+					{ PortKey(key), key, std::string(description), direction, ESignalKind::Redstone,
+					  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+			}
+
+			moduleInterface.PortGroups.push_back(
+				{ PortGroupKey(name), std::string(name), std::string(description), EPortGroupKind::Bus, direction, lanes, EPortGroupValueFormat::Hexadecimal });
+
+			return lanes;
+		}
+
+		[[nodiscard]] ModuleId BuildHalfAdderModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			const ModuleId moduleId = assembly.AddModule("Half Adder");
+			assembly.SetInterface(moduleId, { PortKey("A"), PortKey("B") }, { PortKey("Sum"), PortKey("Carry") });
+			const NodeId inputA = assembly.AddLabelledNode(moduleId, KModuleInputType, "A", { 40.0F, 110.0F });
+			const NodeId inputB = assembly.AddLabelledNode(moduleId, KModuleInputType, "B", { 40.0F, 350.0F });
+			const NodeId sum = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "Sum XOR", { 420.0F, 110.0F });
+			const NodeId carry = AddModuleInstance(assembly, moduleId, logicModules.And2, "Carry AND", { 420.0F, 350.0F });
+			const NodeId outputSum = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Sum", { 860.0F, 110.0F });
+			const NodeId outputCarry = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Carry", { 860.0F, 350.0F });
+			assembly.Connect(moduleId, inputA, "output", sum, "A");
+			assembly.Connect(moduleId, inputB, "output", sum, "B");
+			assembly.Connect(moduleId, inputA, "output", carry, "A");
+			assembly.Connect(moduleId, inputB, "output", carry, "B");
+			assembly.Connect(moduleId, sum, "Y", outputSum, "input");
+			assembly.Connect(moduleId, carry, "Y", outputCarry, "input");
+			assembly.Annotate(moduleId, "Half Adder", "Sum uses XOR2 and Carry uses AND2. Both paths settle within 4 simulation ticks.", { 40.0F, -130.0F, 920.0F, 90.0F });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildFullAdderModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules, const ModuleId halfAdderModule)
+		{
+			const ModuleId moduleId = assembly.AddModule("Full Adder");
+			assembly.SetInterface(
+				moduleId, { PortKey("A"), PortKey("B"), PortKey("CarryIn") }, { PortKey("Sum"), PortKey("CarryOut") });
+			const NodeId inputA = assembly.AddLabelledNode(moduleId, KModuleInputType, "A", { 40.0F, 80.0F });
+			const NodeId inputB = assembly.AddLabelledNode(moduleId, KModuleInputType, "B", { 40.0F, 260.0F });
+			const NodeId carryIn = assembly.AddLabelledNode(moduleId, KModuleInputType, "CarryIn", { 40.0F, 520.0F });
+			const NodeId firstHalf = AddModuleInstance(assembly, moduleId, halfAdderModule, "A + B", { 370.0F, 170.0F });
+			const NodeId secondHalf = AddModuleInstance(assembly, moduleId, halfAdderModule, "+ CarryIn", { 760.0F, 320.0F });
+			const NodeId carryOr = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Carry merge", { 1130.0F, 500.0F });
+			const NodeId outputSum = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Sum", { 1500.0F, 260.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(moduleId, KModuleOutputType, "CarryOut", { 1500.0F, 500.0F });
+			assembly.Connect(moduleId, inputA, "output", firstHalf, "A");
+			assembly.Connect(moduleId, inputB, "output", firstHalf, "B");
+			assembly.Connect(moduleId, firstHalf, "Sum", secondHalf, "A");
+			assembly.Connect(moduleId, carryIn, "output", secondHalf, "B");
+			assembly.Connect(moduleId, firstHalf, "Carry", carryOr, "A");
+			assembly.Connect(moduleId, secondHalf, "Carry", carryOr, "B");
+			assembly.Connect(moduleId, secondHalf, "Sum", outputSum, "input");
+			assembly.Connect(moduleId, carryOr, "Y", carryOut, "input");
+			assembly.Annotate(moduleId, "Full Adder", "Two Half Adders expose the sum stages; OR2 merges their carries. Worst-case propagation is 8 simulation ticks.",
+			                  { 40.0F, -130.0F, 1570.0F, 90.0F });
+			assembly.Annotate(moduleId, "Carry direction", "CarryIn enters the second Half Adder and CarryOut leaves through the OR2 merge.", { 620.0F, 670.0F, 760.0F, 80.0F });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildRippleAdderModule(DocumentAssembly& assembly, const ModuleId fullAdderModule, const std::size_t width)
+		{
+			const std::string widthText = std::to_string(width);
+			const ModuleId moduleId = assembly.AddModule(widthText + "-Bit Ripple Adder");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Operand A; lane zero is least-significant.", EModulePortDirection::Input, width);
+			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Operand B; lane zero is least-significant.", EModulePortDirection::Input, width);
+			AddScalarInterfacePort(moduleInterface, "CarryIn", "Carry entering lane zero.", EModulePortDirection::Input);
+			const std::vector<PortKey> resultKeys = AddBusInterfacePort(moduleInterface, "Result", "Sum; lane zero is least-significant.", EModulePortDirection::Output, width);
+			AddScalarInterfacePort(moduleInterface, "CarryOut", "Carry leaving the most-significant lane.", EModulePortDirection::Output);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const std::string mostSignificantLane = std::to_string(width - 1);
+			const NodeId inputA = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[" + mostSignificantLane + ":0]", { 40.0F, 80.0F }, inputAKeys);
+			const NodeId inputB = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "B[" + mostSignificantLane + ":0]", { 40.0F, 430.0F }, inputBKeys);
+			const NodeId carryIn = assembly.AddLabelledNode(moduleId, KModuleInputType, "CarryIn", { 40.0F, 760.0F });
+			const float outputX = 510.0F + static_cast<float>(width) * 360.0F;
+			const NodeId result = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Result[" + mostSignificantLane + ":0]", { outputX, 150.0F }, resultKeys);
+			const NodeId carryOut = assembly.AddLabelledNode(moduleId, KModuleOutputType, "CarryOut", { outputX, 580.0F });
+			std::vector<NodeId> adders;
+			adders.reserve(width);
+
+			for (std::size_t lane = 0; lane < width; ++lane)
+			{
+				const float x = 430.0F + static_cast<float>(lane) * 360.0F;
+				const std::string laneText = std::to_string(lane);
+				const NodeId adder = AddModuleInstance(assembly, moduleId, fullAdderModule, "Lane " + laneText, { x, 330.0F });
+				adders.push_back(adder);
+				assembly.Connect(moduleId, inputA, "A" + laneText, adder, "A");
+				assembly.Connect(moduleId, inputB, "B" + laneText, adder, "B");
+				assembly.Connect(moduleId, adder, "Sum", result, "Result" + laneText);
+
+				if (lane == 0)
+					assembly.Connect(moduleId, carryIn, "output", adder, "CarryIn");
+				else
+					assembly.Connect(moduleId, adders[lane - 1], "CarryOut", adder, "CarryIn");
+			}
+
+			assembly.Connect(moduleId, adders.back(), "CarryOut", carryOut, "input");
+			assembly.Annotate(moduleId, widthText + "-Bit Ripple Adder",
+			                  "A, B, and Result are ordered buses with lane 0 as the least-significant bit. Every lane is one navigable Full Adder instance.",
+			                  { 40.0F, -160.0F, outputX + 160.0F, 100.0F });
+			assembly.Annotate(moduleId, "Carry ripples from lane 0 to lane " + std::to_string(width - 1),
+			                  "Each stage waits on the preceding CarryOut. Worst-case settling is 8 ticks per lane; sample after " + std::to_string(width * 8) + " ticks.",
+			                  { 350.0F, 900.0F, outputX - 260.0F, 90.0F });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildIncrementerModule(DocumentAssembly& assembly, const ModuleId fullAdderModule)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit Incrementer");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(moduleInterface, "A", "Value to increment; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> resultKeys = AddBusInterfacePort(moduleInterface, "Result", "Incremented value; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			AddScalarInterfacePort(moduleInterface, "CarryOut", "Overflow from 0xFF to 0x00.", EModulePortDirection::Output);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 120.0F }, inputKeys);
+			ComponentPropertyValues zeroProperties;
+			zeroProperties.try_emplace("strength", PropertyValue(0));
+			zeroProperties.try_emplace("label", PropertyValue("B = 0"));
+			const NodeId zero = assembly.AddNode(moduleId, "redlogic.constant", "B = 0", { 80.0F, 570.0F }, std::move(zeroProperties));
+			ComponentPropertyValues oneProperties;
+			oneProperties.try_emplace("strength", PropertyValue(15));
+			const NodeId one = assembly.AddNode(moduleId, "redlogic.constant", "Initial carry = 1", { 80.0F, 760.0F }, std::move(oneProperties));
+			const NodeId result = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Result[7:0]", { 3390.0F, 150.0F }, resultKeys);
+			const NodeId carryOut = assembly.AddLabelledNode(moduleId, KModuleOutputType, "CarryOut", { 3390.0F, 580.0F });
+			std::array<NodeId, KWidth> adders;
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const float x = 430.0F + static_cast<float>(lane) * 360.0F;
+				const std::string laneText = std::to_string(lane);
+				adders[lane] = AddModuleInstance(assembly, moduleId, fullAdderModule, "Lane " + laneText, { x, 350.0F });
+				assembly.Connect(moduleId, input, "A" + laneText, adders[lane], "A");
+				assembly.Connect(moduleId, zero, "output", adders[lane], "B");
+				assembly.Connect(moduleId, adders[lane], "Sum", result, "Result" + laneText);
+
+				if (lane == 0)
+					assembly.Connect(moduleId, one, "output", adders[lane], "CarryIn");
+				else
+					assembly.Connect(moduleId, adders[lane - 1], "CarryOut", adders[lane], "CarryIn");
+			}
+
+			assembly.Connect(moduleId, adders.back(), "CarryOut", carryOut, "input");
+			assembly.Annotate(moduleId, "8-Bit Incrementer", "Eight Full Adders receive B=0. A constant carry-in of one increments lane 0 and ripples toward lane 7.",
+			                  { 40.0F, -160.0F, 3500.0F, 100.0F });
+			assembly.Annotate(moduleId, "Wrap and timing", "0xFF produces Result=0x00 and CarryOut=1. Worst-case carry propagation settles within 64 simulation ticks.",
+			                  { 350.0F, 910.0F, 3000.0F, 90.0F });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildAddSubtractModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules, const ModuleId fullAdderModule)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit Add/Subtract");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Left operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Right operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Subtract", "Zero adds; one computes A plus inverted B plus one.", EModulePortDirection::Input);
+			const std::vector<PortKey> resultKeys = AddBusInterfacePort(moduleInterface, "Result", "Modulo-256 result; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			AddScalarInterfacePort(moduleInterface, "CarryOut", "Addition carry or subtraction no-borrow indicator.", EModulePortDirection::Output);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId inputA = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 80.0F }, inputAKeys);
+			const NodeId inputB = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "B[7:0]", { 40.0F, 430.0F }, inputBKeys);
+			const NodeId subtract = assembly.AddLabelledNode(moduleId, KModuleInputType, "Subtract", { 40.0F, 800.0F });
+			const NodeId result = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Result[7:0]", { 3830.0F, 150.0F }, resultKeys);
+			const NodeId carryOut = assembly.AddLabelledNode(moduleId, KModuleOutputType, "CarryOut", { 3830.0F, 600.0F });
+			std::array<NodeId, KWidth> inverters;
+			std::array<NodeId, KWidth> adders;
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const float x = 400.0F + static_cast<float>(lane) * 430.0F;
+				const std::string laneText = std::to_string(lane);
+				inverters[lane] = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "B" + laneText + " XOR Subtract", { x, 410.0F });
+				adders[lane] = AddModuleInstance(assembly, moduleId, fullAdderModule, "Lane " + laneText, { x + 150.0F, 180.0F });
+				assembly.Connect(moduleId, inputA, "A" + laneText, adders[lane], "A");
+				assembly.Connect(moduleId, inputB, "B" + laneText, inverters[lane], "A");
+				assembly.Connect(moduleId, subtract, "output", inverters[lane], "B");
+				assembly.Connect(moduleId, inverters[lane], "Y", adders[lane], "B");
+				assembly.Connect(moduleId, adders[lane], "Sum", result, "Result" + laneText);
+
+				if (lane == 0)
+					assembly.Connect(moduleId, subtract, "output", adders[lane], "CarryIn");
+				else
+					assembly.Connect(moduleId, adders[lane - 1], "CarryOut", adders[lane], "CarryIn");
+			}
+
+			assembly.Connect(moduleId, adders.back(), "CarryOut", carryOut, "input");
+			assembly.Annotate(moduleId, "8-Bit Add/Subtract", "Subtract conditionally inverts every B lane through XOR2 and also supplies the lane-zero carry-in: A + (B XOR Subtract) + Subtract.",
+			                  { 40.0F, -180.0F, 3940.0F, 115.0F });
+			assembly.Annotate(moduleId, "Carry and timing", "Carry propagates from lane 0 toward lane 7. B inversion adds up to 4 ticks before the 64-tick ripple path.",
+			                  { 350.0F, 950.0F, 3440.0F, 90.0F });
 
 			return moduleId;
 		}
@@ -702,6 +937,144 @@ namespace RedLogic
 			return assembly.AddNode(moduleId, "redlogic.button", "RESET (6 ticks)", position, std::move(properties));
 		}
 
+		[[nodiscard]] NodeId AddEightBitInput(
+			DocumentAssembly& assembly, const ModuleId moduleId, const std::string_view label, const NodePosition position,
+			const std::uint8_t initialValue
+		)
+		{
+			ComponentPropertyValues properties;
+			properties.try_emplace("initialValue", PropertyValue(static_cast<int>(initialValue)));
+			properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("hexadecimal")));
+			properties.try_emplace("label", PropertyValue(label));
+
+			return assembly.AddNode(moduleId, "redlogic.input-8", std::string(label), position, std::move(properties));
+		}
+
+		[[nodiscard]] NodeId AddEightBitDisplay(DocumentAssembly& assembly, const ModuleId moduleId, const std::string_view label, const NodePosition position)
+		{
+			ComponentPropertyValues properties;
+			properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("Hexadecimal")));
+			properties.try_emplace("label", PropertyValue(label));
+
+			return assembly.AddNode(moduleId, "redlogic.display-8", std::string(label), position, std::move(properties));
+		}
+
+		void AddHalfAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddLever(assembly, rootModuleId, "A", { 100.0F, rowY + 80.0F });
+			const NodeId inputB = AddLever(assembly, rootModuleId, "B", { 100.0F, rowY + 230.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "Half Adder", { 520.0F, rowY + 150.0F });
+			const NodeId sum = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Sum", { 980.0F, rowY + 80.0F });
+			const NodeId carry = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Carry", { 980.0F, rowY + 230.0F });
+			assembly.Connect(rootModuleId, inputA, "output", instance, "A");
+			assembly.Connect(rootModuleId, inputB, "output", instance, "B");
+			assembly.Connect(rootModuleId, instance, "Sum", sum, "input");
+			assembly.Connect(rootModuleId, instance, "Carry", carry, "input");
+			assembly.Group(rootModuleId, "Half Adder", "Toggle A and B; double-click the module to inspect XOR2 and AND2.", { 30.0F, rowY, 1200.0F, 340.0F },
+			               { inputA, inputB, instance, sum, carry });
+		}
+
+		void AddFullAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddLever(assembly, rootModuleId, "A", { 100.0F, rowY + 60.0F });
+			const NodeId inputB = AddLever(assembly, rootModuleId, "B", { 100.0F, rowY + 190.0F });
+			const NodeId carryIn = AddLever(assembly, rootModuleId, "CarryIn", { 100.0F, rowY + 320.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "Full Adder", { 520.0F, rowY + 190.0F });
+			const NodeId sum = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Sum", { 980.0F, rowY + 100.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "CarryOut", { 980.0F, rowY + 280.0F });
+			assembly.Connect(rootModuleId, inputA, "output", instance, "A");
+			assembly.Connect(rootModuleId, inputB, "output", instance, "B");
+			assembly.Connect(rootModuleId, carryIn, "output", instance, "CarryIn");
+			assembly.Connect(rootModuleId, instance, "Sum", sum, "input");
+			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
+			assembly.Group(rootModuleId, "Full Adder", "CarryIn participates in the sum and CarryOut exposes overflow.", { 30.0F, rowY, 1200.0F, 430.0F },
+			               { inputA, inputB, carryIn, instance, sum, carryOut });
+		}
+
+		void AddFourBitAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			std::array<NodeId, 4> inputA;
+			std::array<NodeId, 4> inputB;
+			std::vector<NodeId> groupNodes;
+			groupNodes.reserve(13);
+
+			for (std::size_t lane = 0; lane < inputA.size(); ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float laneY = rowY + 60.0F + static_cast<float>(lane) * 115.0F;
+				inputA[lane] = AddLever(assembly, rootModuleId, "A" + laneText, { 100.0F, laneY });
+				inputB[lane] = AddLever(assembly, rootModuleId, "B" + laneText, { 380.0F, laneY });
+				groupNodes.push_back(inputA[lane]);
+				groupNodes.push_back(inputB[lane]);
+			}
+
+			const NodeId carryIn = AddLever(assembly, rootModuleId, "CarryIn", { 660.0F, rowY + 400.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "4-Bit Ripple Adder", { 980.0F, rowY + 210.0F });
+			const NodeId display = assembly.AddLabelledNode(rootModuleId, "redlogic.hex-display-4", "Result", { 1530.0F, rowY + 160.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "CarryOut", { 1530.0F, rowY + 390.0F });
+
+			for (std::size_t lane = 0; lane < inputA.size(); ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				assembly.Connect(rootModuleId, inputA[lane], "output", instance, "A" + laneText);
+				assembly.Connect(rootModuleId, inputB[lane], "output", instance, "B" + laneText);
+			}
+
+			assembly.Connect(rootModuleId, carryIn, "output", instance, "CarryIn");
+			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "4-bit result");
+			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
+			groupNodes.insert(groupNodes.end(), { carryIn, instance, display, carryOut });
+			assembly.Group(rootModuleId, "4-Bit Ripple Adder", "Lane 0 is least-significant. Result is a collapsed four-lane bus link.", { 30.0F, rowY, 1770.0F, 560.0F },
+			               std::move(groupNodes));
+		}
+
+		void AddEightBitAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A = 0x35", { 100.0F, rowY + 80.0F }, 0x35);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B = 0x4A", { 100.0F, rowY + 260.0F }, 0x4A);
+			const NodeId carryIn = AddLever(assembly, rootModuleId, "CarryIn", { 100.0F, rowY + 440.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "8-Bit Ripple Adder", { 760.0F, rowY + 240.0F });
+			const NodeId display = AddEightBitDisplay(assembly, rootModuleId, "Result", { 1450.0F, rowY + 170.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "CarryOut", { 1450.0F, rowY + 390.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", instance, "A", "Operand A");
+			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "Operand B");
+			assembly.Connect(rootModuleId, carryIn, "output", instance, "CarryIn");
+			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "8-bit result");
+			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
+			assembly.Group(rootModuleId, "8-Bit Ripple Adder", "Collapsed A, B, and Result links each represent eight ordinary scalar connections.", { 30.0F, rowY, 1740.0F, 550.0F },
+			               { inputA, inputB, carryIn, instance, display, carryOut });
+		}
+
+		void AddIncrementerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId input = AddEightBitInput(assembly, rootModuleId, "A = 0xFF", { 100.0F, rowY + 150.0F }, 0xFF);
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "8-Bit Incrementer", { 680.0F, rowY + 150.0F });
+			const NodeId display = AddEightBitDisplay(assembly, rootModuleId, "Result", { 1320.0F, rowY + 80.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "CarryOut", { 1320.0F, rowY + 300.0F });
+			assembly.ConnectBus(rootModuleId, input, "value", instance, "A", "Value");
+			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "Incremented result");
+			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
+			assembly.Group(rootModuleId, "8-Bit Incrementer", "0xFF wraps to 0x00 and raises CarryOut after the ripple settles.", { 30.0F, rowY, 1630.0F, 430.0F },
+			               { input, instance, display, carryOut });
+		}
+
+		void AddAddSubtractExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A = 0x23", { 100.0F, rowY + 70.0F }, 0x23);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B = 0x0F", { 100.0F, rowY + 240.0F }, 0x0F);
+			const NodeId subtract = AddLever(assembly, rootModuleId, "Subtract", { 100.0F, rowY + 410.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "8-Bit Add/Subtract", { 760.0F, rowY + 230.0F });
+			const NodeId display = AddEightBitDisplay(assembly, rootModuleId, "Result", { 1450.0F, rowY + 150.0F });
+			const NodeId carryOut = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "CarryOut / no borrow", { 1450.0F, rowY + 380.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", instance, "A", "Operand A");
+			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "Operand B");
+			assembly.Connect(rootModuleId, subtract, "output", instance, "Subtract");
+			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "Add/subtract result");
+			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
+			assembly.Group(rootModuleId, "8-Bit Add/Subtract", "Subtract=1 inverts B and supplies carry-in, implementing modulo-256 two's-complement subtraction.",
+			               { 30.0F, rowY, 1740.0F, 530.0F }, { inputA, inputB, subtract, instance, display, carryOut });
+		}
+
 		void AddSrLatchExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
 		{
 			const NodeId inputS = AddLever(assembly, rootModuleId, "S", { 100.0F, rowY + 90.0F });
@@ -979,6 +1352,8 @@ namespace RedLogic
 				return BuildVisualShowcase();
 			case EBuiltInExampleProject::LogicLibrary:
 				return BuildLogicLibrary();
+			case EBuiltInExampleProject::ArithmeticLibrary:
+				return BuildArithmeticLibrary();
 			case EBuiltInExampleProject::SequentialLogicLibrary:
 				return BuildSequentialLogicLibrary();
 			case EBuiltInExampleProject::FourBitSynchronousCounter:
@@ -1017,6 +1392,38 @@ namespace RedLogic
 		AddLogicLibraryRow(assembly, rootModuleId, modules.Nand2, "NAND2", true, 1080.0F);
 		AddLogicLibraryRow(assembly, rootModuleId, modules.And2, "AND2", true, 1440.0F);
 		AddLogicLibraryRow(assembly, rootModuleId, modules.Xor2, "XOR2", true, 1800.0F);
+
+		return assembly.Finish();
+	}
+
+	CircuitDocument ExampleProjectBuilder::BuildArithmeticLibrary() const
+	{
+		DocumentAssembly assembly("Arithmetic Library", "Arithmetic Library", ComponentRegistry_);
+		LogicModuleIds logicModules;
+		logicModules.Not = BuildNotModule(assembly);
+		logicModules.Nor2 = BuildNor2Module(assembly);
+		logicModules.Or2 = BuildOr2Module(assembly);
+		logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+		logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+		logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
+		ArithmeticModuleIds arithmeticModules;
+		arithmeticModules.HalfAdder = BuildHalfAdderModule(assembly, logicModules);
+		arithmeticModules.FullAdder = BuildFullAdderModule(assembly, logicModules, arithmeticModules.HalfAdder);
+		arithmeticModules.RippleAdder4 = BuildRippleAdderModule(assembly, arithmeticModules.FullAdder, 4);
+		arithmeticModules.RippleAdder8 = BuildRippleAdderModule(assembly, arithmeticModules.FullAdder, 8);
+		arithmeticModules.Incrementer8 = BuildIncrementerModule(assembly, arithmeticModules.FullAdder);
+		arithmeticModules.AddSubtract8 = BuildAddSubtractModule(assembly, logicModules, arithmeticModules.FullAdder);
+		const ModuleId rootModuleId = assembly.RootModuleId();
+		assembly.Annotate(
+			rootModuleId, "Arithmetic Library",
+			"Inspectable arithmetic built from ordinary logic and module instances. Bus lane 0 is least-significant; collapsed links remain ordered scalar connections.",
+			{ 30.0F, -170.0F, 1770.0F, 105.0F });
+		AddHalfAdderExample(assembly, rootModuleId, arithmeticModules.HalfAdder, 0.0F);
+		AddFullAdderExample(assembly, rootModuleId, arithmeticModules.FullAdder, 390.0F);
+		AddFourBitAdderExample(assembly, rootModuleId, arithmeticModules.RippleAdder4, 870.0F);
+		AddEightBitAdderExample(assembly, rootModuleId, arithmeticModules.RippleAdder8, 1480.0F);
+		AddIncrementerExample(assembly, rootModuleId, arithmeticModules.Incrementer8, 2080.0F);
+		AddAddSubtractExample(assembly, rootModuleId, arithmeticModules.AddSubtract8, 2560.0F);
 
 		return assembly.Finish();
 	}

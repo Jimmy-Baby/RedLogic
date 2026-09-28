@@ -940,6 +940,9 @@ namespace RedLogic
 				if (ImGui::MenuItem("Logic Library"))
 					RequestFileAction(EPendingFileAction::OpenLogicLibraryExample);
 
+				if (ImGui::MenuItem("Arithmetic Library"))
+					RequestFileAction(EPendingFileAction::OpenArithmeticLibraryExample);
+
 				if (ImGui::MenuItem("Sequential Logic Library"))
 					RequestFileAction(EPendingFileAction::OpenSequentialLogicLibraryExample);
 
@@ -1347,6 +1350,17 @@ namespace RedLogic
 			if (ImGui::IsItemHovered())
 				ImGui::SetTooltip("Open the complete synchronous counter milestone circuit.");
 
+			ImGui::TableNextColumn();
+
+			if (ImGui::Button("Arithmetic Library", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
+			{
+				ImGui::CloseCurrentPopup();
+				RequestFileAction(EPendingFileAction::OpenArithmeticLibraryExample);
+			}
+
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("Explore inspectable half, full, ripple, increment, and add/subtract modules.");
+
 			ImGui::EndTable();
 		}
 
@@ -1464,6 +1478,11 @@ namespace RedLogic
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateLogicLibraryExampleDocument());
+				break;
+			case EPendingFileAction::OpenArithmeticLibraryExample:
+				ProjectPath_.reset();
+				ClearEditorDiagnostics();
+				ReplaceDocument(CreateArithmeticLibraryExampleDocument());
 				break;
 			case EPendingFileAction::OpenSequentialLogicLibraryExample:
 				ProjectPath_.reset();

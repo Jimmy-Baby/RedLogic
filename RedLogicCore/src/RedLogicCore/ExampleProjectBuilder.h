@@ -17,6 +17,7 @@ namespace RedLogic
 		Probe,
 		VisualShowcase,
 		LogicLibrary,
+		ArithmeticLibrary,
 		SequentialLogicLibrary,
 		FourBitSynchronousCounter
 	};
@@ -30,6 +31,7 @@ namespace RedLogic
 		[[nodiscard]] CircuitDocument BuildProbeExample() const;
 		[[nodiscard]] CircuitDocument BuildVisualShowcase() const;
 		[[nodiscard]] CircuitDocument BuildLogicLibrary() const;
+		[[nodiscard]] CircuitDocument BuildArithmeticLibrary() const;
 		[[nodiscard]] CircuitDocument BuildSequentialLogicLibrary() const;
 		[[nodiscard]] CircuitDocument BuildFourBitSynchronousCounter() const;
 

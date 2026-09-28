@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <functional>
 #include <imgui.h>
 
 #ifdef IMNODES_USER_CONFIG
@@ -270,7 +271,8 @@ IMNODES_NAMESPACE
 	// The top-level function call. Call this before calling BeginNode/EndNode. Calling this function
 	// will result the node editor grid workspace being rendered.
 	void BeginNodeEditor();
-	void EndNodeEditor();
+	// Optional presentation pass on the link channel, beneath node bodies.
+	void EndNodeEditor(const std::function<void()>& renderLinkOverlay = {});
 	// Returns the draw list owned by the most recently rendered node-editor canvas.
 	// Use after EndNodeEditor() for canvas-local overlays that must remain below later ImGui windows.
 	ImDrawList* GetNodeEditorDrawList();

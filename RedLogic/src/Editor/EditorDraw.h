@@ -32,7 +32,16 @@ namespace RedLogic
 		Lamp,
 		HexDisplay,
 		Module,
-		Probe
+		Probe,
+		Bus,
+		GroupedPort,
+		ModuleInput,
+		ModuleOutput,
+		NewModule,
+		LibraryExport,
+		LibraryImport,
+		Breakpoint,
+		LockedRepeater
 	};
 
 	class EditorDraw final
@@ -40,6 +49,8 @@ namespace RedLogic
 	public:
 		static void Icon(ImDrawList& drawList, EEditorIcon icon, const ImVec2& minimum, const ImVec2& maximum, ImU32 color, ImU32 accent);
 		static bool IconButton(const char* identifier, EEditorIcon icon, const char* tooltip, bool selected = false, bool enabled = true);
+		static bool TextButton(const char* label, EEditorIcon icon, const ImVec2& size = ImVec2(0.0F, 0.0F));
+		static bool MenuItem(const char* label, EEditorIcon icon, bool enabled = true);
 		static void TruncatedText(std::string_view text, float width);
 		[[nodiscard]] static EEditorIcon ComponentIcon(const ComponentDefinition& definition);
 	};

@@ -22,8 +22,8 @@
 
 namespace
 {
-	constexpr double KScalarPulseDurationSeconds = 0.58;
-	constexpr double KBundlePulseDurationSeconds = 0.66;
+	constexpr double KScalarPulseDurationSeconds = 0.38;
+	constexpr double KBundlePulseDurationSeconds = 0.44;
 
 	struct BezierPoints final
 	{
@@ -205,7 +205,7 @@ namespace RedLogic
 
 		if (valueChanged)
 		{
-			presentation.FormattedValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, group.DefaultValueFormat) : "--";
+			presentation.FormattedValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, EPortGroupValueFormat::Hexadecimal) : "unavailable";
 			presentation.BinaryValue = simulationAvailable ? FormatMultiBitValue(packedValue, width, EPortGroupValueFormat::Binary) : "--";
 		}
 
@@ -234,7 +234,7 @@ namespace RedLogic
 		const ImVec4 activeColor = EditorTheme::SignalColor(8 + static_cast<int>(density * 7.0F));
 		const ImVec4 baseColor = affected ? colors.Error : poweredLaneCount == 0 ? colors.Link : Lerp(colors.Link, activeColor, 0.35F + (density * 0.35F));
 		const ImVec4 hoveredColor = affected ? colors.Error : poweredLaneCount == 0 ? colors.TextSecondary : Lerp(baseColor, activeColor, 0.55F);
-		const float thickness = affected ? metrics.ActiveLinkWidth * 2.4F : poweredLaneCount == 0 ? metrics.ActiveLinkWidth * 1.45F : metrics.ActiveLinkWidth * 1.8F;
+		const float thickness = affected ? metrics.ActiveLinkWidth * 1.8F : poweredLaneCount == 0 ? metrics.ActiveLinkWidth * 1.15F : metrics.ActiveLinkWidth * 1.35F;
 
 		ImNodes::PushColorStyle(ImNodesCol_Link, EditorTheme::Color(baseColor));
 		ImNodes::PushColorStyle(ImNodesCol_LinkHovered, EditorTheme::Color(hoveredColor));
@@ -365,7 +365,7 @@ namespace RedLogic
 		const ScalarPresentationState& presentation = presentationIterator->second;
 		const double elapsed = ImGui::GetTime() - presentation.PulseStartedAt;
 
-		if (presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KScalarPulseDurationSeconds)
+		if (EditorTheme::ReducedMotion() || presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KScalarPulseDurationSeconds)
 			return;
 
 		ImVec2 start;
@@ -384,7 +384,7 @@ namespace RedLogic
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
 		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
-		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 2.0F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.16F)), 16);
+		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 1.35F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.16F)), 16);
 		drawList->AddCircleFilled(position, metrics.ActiveLinkWidth * 0.82F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.45F + (fade * 0.55F))), 12);
 		drawList->AddCircleFilled(trailPosition, metrics.ActiveLinkWidth * 0.48F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.42F)), 10);
 		drawList->PopClipRect();
@@ -407,7 +407,7 @@ namespace RedLogic
 		const ImVec4 poweredColor = EditorTheme::SignalColor(8 + static_cast<int>(density * 7.0F));
 		const ImVec4 busColor = presentation.Affected ? colors.Error : presentation.PoweredLaneCount == 0 ? colors.Link : Lerp(colors.Link, poweredColor, 0.48F + (density * 0.28F));
 		const ImVec4 emphasisColor = selected ? colors.SelectionActive : hovered ? colors.SelectionHovered : busColor;
-		const float edgeOffset = 1.35F * metrics.UiScale;
+		const float edgeOffset = 1.15F * metrics.UiScale;
 		const BezierPoints upper = MakeBezier(start, end, -edgeOffset);
 		const BezierPoints lower = MakeBezier(start, end, edgeOffset);
 		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
@@ -416,33 +416,49 @@ namespace RedLogic
 		if (selected || hovered)
 		{
 			const BezierPoints center = MakeBezier(start, end);
-			const float haloWidth = selected ? metrics.ActiveLinkWidth * 3.1F : metrics.ActiveLinkWidth * 2.55F;
-			drawList->AddBezierCubic(center.Start, center.ControlA, center.ControlB, center.End, EditorTheme::Color(EditorTheme::WithAlpha(emphasisColor, selected ? 0.30F : 0.22F)), haloWidth);
+			const float haloWidth = selected ? metrics.ActiveLinkWidth * 2.2F : metrics.ActiveLinkWidth * 1.8F;
+			drawList->AddBezierCubic(center.Start, center.ControlA, center.ControlB, center.End, EditorTheme::Color(EditorTheme::WithAlpha(emphasisColor, selected ? 0.24F : 0.14F)), haloWidth);
 		}
 
 		const float edgeWidth = selected ? metrics.InactiveLinkWidth * 1.35F : hovered ? metrics.InactiveLinkWidth * 1.15F : metrics.InactiveLinkWidth * 0.82F;
 		drawList->AddBezierCubic(upper.Start, upper.ControlA, upper.ControlB, upper.End, EditorTheme::Color(emphasisColor), edgeWidth);
 		drawList->AddBezierCubic(lower.Start, lower.ControlA, lower.ControlB, lower.End, EditorTheme::Color(emphasisColor), edgeWidth);
 
+		if (!presentation.SimulationAvailable)
+		{
+			const BezierPoints curve = MakeBezier(start, end);
+
+			for (int segment = 0; segment < 24; segment += 2)
+				drawList->AddLine(EvaluateBezier(curve, static_cast<float>(segment) / 24.0F), EvaluateBezier(curve, static_cast<float>(segment + 1) / 24.0F), EditorTheme::Color(colors.TextSecondary), metrics.ActiveLinkWidth);
+		}
+
 		const ImVec2 anchor = EvaluateBezier(MakeBezier(start, end), 0.5F);
 		const float spacing = 5.0F * metrics.UiScale;
 		const float paddingX = 6.0F * metrics.UiScale;
 		const float paddingY = 3.0F * metrics.UiScale;
 		char groupLabel[128];
-		const int groupLabelResult = std::snprintf(groupLabel, sizeof(groupLabel), "%s[%zu:0]", presentation.GroupName.c_str(), presentation.Width - 1);
+		const std::string range = "[" + std::to_string(presentation.Width - 1) + ":0]";
+		const std::string label = presentation.GroupName.ends_with(range) ? presentation.GroupName : presentation.GroupName + " " + range;
+		const int groupLabelResult = std::snprintf(groupLabel, sizeof(groupLabel), "%s", label.c_str());
 		const std::size_t groupLabelLength = static_cast<std::size_t>(std::clamp(groupLabelResult, 0, static_cast<int>(sizeof(groupLabel) - 1)));
 		const ImVec2 groupSize = ImGui::CalcTextSize(groupLabel, groupLabel + groupLabelLength);
 		const ImVec2 valueSize = ImGui::CalcTextSize(presentation.FormattedValue.c_str());
-		const float contentWidth = groupSize.x + spacing + valueSize.x;
+		const std::string widthLabel = std::to_string(presentation.Width);
+		const ImVec2 widthSize = ImGui::CalcTextSize(widthLabel.c_str());
+		const float badgeWidth = widthSize.x + paddingX * 2.0F;
+		const float contentWidth = badgeWidth + spacing + groupSize.x + spacing + valueSize.x;
 		const ImVec2 minimum(anchor.x - (contentWidth * 0.5F) - paddingX, anchor.y - groupSize.y - (9.0F * metrics.UiScale));
 		const ImVec2 maximum(minimum.x + contentWidth + (paddingX * 2.0F), minimum.y + std::max(groupSize.y, valueSize.y) + (paddingY * 2.0F));
 		const ImVec4 borderColor = selected || hovered ? emphasisColor : colors.BorderStrong;
 		drawList->AddRectFilled(minimum, maximum, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, 0.96F)), metrics.FrameRadius);
 		drawList->AddRect(minimum, maximum, EditorTheme::Color(borderColor), metrics.FrameRadius, ImDrawFlags_None, selected ? metrics.PanelBorderWidth * 2.0F : metrics.PanelBorderWidth);
-		const ImVec2 textPosition(minimum.x + paddingX, minimum.y + paddingY);
+		const ImVec2 badgeMinimum(minimum.x + paddingX, minimum.y + paddingY);
+		drawList->AddRectFilled(badgeMinimum, ImVec2(badgeMinimum.x + badgeWidth, maximum.y - paddingY), EditorTheme::Color(colors.Control), metrics.FrameRadius);
+		drawList->AddText(ImVec2(badgeMinimum.x + paddingX, badgeMinimum.y), EditorTheme::Color(colors.TextPrimary), widthLabel.c_str());
+		const ImVec2 textPosition(badgeMinimum.x + badgeWidth + spacing, minimum.y + paddingY);
 		drawList->AddText(textPosition, EditorTheme::Color(colors.TextSecondary), groupLabel, groupLabel + groupLabelLength);
 		drawList->AddText(
-			ImVec2(textPosition.x + groupSize.x + spacing, textPosition.y), EditorTheme::Color(presentation.PoweredLaneCount == 0 ? colors.TextPrimary : poweredColor),
+			ImVec2(textPosition.x + groupSize.x + spacing, textPosition.y), EditorTheme::Color(colors.TextPrimary),
 			presentation.FormattedValue.c_str()
 		);
 		drawList->PopClipRect();
@@ -454,7 +470,7 @@ namespace RedLogic
 	{
 		const double elapsed = ImGui::GetTime() - presentation.PulseStartedAt;
 
-		if (presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KBundlePulseDurationSeconds || presentation.ChangedLaneCount == 0)
+		if (EditorTheme::ReducedMotion() || presentation.PulseStartedAt < 0.0 || elapsed < 0.0 || elapsed >= KBundlePulseDurationSeconds || presentation.ChangedLaneCount == 0)
 			return;
 
 		ImVec2 start;
@@ -475,7 +491,7 @@ namespace RedLogic
 		const float coreRadius = metrics.ActiveLinkWidth * (0.72F + (changeDensity * 0.46F));
 		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
 		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
-		drawList->AddCircleFilled(position, coreRadius * 1.75F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * (0.10F + (changeDensity * 0.10F)))), 16);
+		drawList->AddCircleFilled(position, coreRadius * 1.35F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * (0.10F + (changeDensity * 0.10F)))), 16);
 		drawList->AddCircleFilled(position, coreRadius, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, 0.58F + (fade * 0.30F))), 14);
 		drawList->AddCircleFilled(trailPosition, coreRadius * 0.55F, EditorTheme::Color(EditorTheme::WithAlpha(pulseColor, fade * 0.48F)), 12);
 		drawList->PopClipRect();
@@ -489,6 +505,26 @@ namespace RedLogic
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		const ImVec4 accent = presentation.Affected ? colors.Error : colors.SelectionActive;
 		ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
+		float anchorProgress = 0.5F;
+
+		if (presentation.EditorConnectionIds.size() > 1)
+		{
+			ImVec2 firstStart;
+			ImVec2 firstEnd;
+			ImVec2 lastStart;
+			ImVec2 lastEnd;
+
+			if (ImNodes::GetLinkScreenSpaceEndpoints(presentation.EditorConnectionIds.front(), &firstStart, &firstEnd) &&
+				ImNodes::GetLinkScreenSpaceEndpoints(presentation.EditorConnectionIds.back(), &lastStart, &lastEnd))
+			{
+				if (std::fabs(lastStart.y - firstStart.y) < metrics.UiScale && std::fabs(lastEnd.y - firstEnd.y) < metrics.UiScale)
+					return;
+
+				// Keep labels near the separated pins when the other endpoint is collapsed.
+				anchorProgress = std::fabs(lastStart.y - firstStart.y) >= std::fabs(lastEnd.y - firstEnd.y) ? 0.18F : 0.82F;
+			}
+		}
+
 		drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
 
 		for (std::size_t lane = 0; lane < presentation.EditorConnectionIds.size(); ++lane)
@@ -500,7 +536,7 @@ namespace RedLogic
 			if (!ImNodes::GetLinkScreenSpaceEndpoints(editorConnectionId, &start, &end))
 				continue;
 
-			const ImVec2 anchor = EvaluateBezier(MakeBezier(start, end), 0.5F);
+			const ImVec2 anchor = EvaluateBezier(MakeBezier(start, end), anchorProgress);
 			const bool selected = ImNodes::IsLinkSelected(editorConnectionId);
 			const float markerRadius = (selected ? 2.8F : 2.1F) * metrics.UiScale;
 			drawList->AddCircleFilled(anchor, markerRadius, EditorTheme::Color(EditorTheme::WithAlpha(accent, selected ? 0.95F : 0.62F)), 10);
@@ -512,7 +548,7 @@ namespace RedLogic
 			if (length < 110.0F * metrics.UiScale)
 				continue;
 
-			const std::string label = presentation.GroupName + "[" + std::to_string(lane) + "]";
+			const std::string label = "[" + std::to_string(lane) + (lane == 0 ? "] LSB" : "]");
 			const ImVec2 textSize = ImGui::CalcTextSize(label.c_str());
 			const float paddingX = 4.0F * metrics.UiScale;
 			const float paddingY = 2.0F * metrics.UiScale;
@@ -549,7 +585,7 @@ namespace RedLogic
 			const ComponentInstance* const source = graph.FindNode(bundle->SourceNode);
 			const ComponentInstance* const destination = graph.FindNode(bundle->DestinationNode);
 			ImGui::BeginTooltip();
-			ImGui::Text("%s[%zu:0]", presentation.GroupName.c_str(), presentation.Width - 1);
+			ImGui::Text("%s [%zu:0]", presentation.GroupName.c_str(), presentation.Width - 1);
 			ImGui::Separator();
 			ImGui::Text("Width                  %zu", presentation.Width);
 			ImGui::Text("Current value          %s", presentation.FormattedValue.c_str());

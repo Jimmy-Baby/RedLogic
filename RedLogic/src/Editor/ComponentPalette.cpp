@@ -48,9 +48,9 @@ namespace RedLogic
 		ImGui::BeginChild("ComponentPalette", size, true);
 		ImGui::SeparatorText("MODULE LIBRARY");
 		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputTextWithHint("##ComponentSearch", "Search components and modules", SearchText_.data(), SearchText_.size());
+		ImGui::InputTextWithHint("##ComponentSearch", "Search library...", SearchText_.data(), SearchText_.size());
 
-		if (ImGui::SmallButton("Add Library File..."))
+		if (EditorDraw::TextButton("Add Library...", EEditorIcon::LibraryImport, ImVec2(-1.0F, 0.0F)))
 			AddLibraryRequest_ = true;
 
 		ImGui::SeparatorText("BUILT-IN COMPONENTS");
@@ -127,7 +127,6 @@ namespace RedLogic
 
 				ImGui::PushID(static_cast<int>(entry.CollectionIndex));
 				const bool open = ImGui::TreeNodeEx(entry.LibraryName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-				ImGui::SameLine();
 
 				if (ImGui::SmallButton("Import All"))
 					LibraryRequest_ = ModuleLibraryPaletteRequest{ entry.CollectionIndex, std::nullopt };
@@ -150,7 +149,7 @@ namespace RedLogic
 			ImGui::TreePop();
 
 		if (!matchedLibraryModule)
-			ImGui::TextDisabled(libraryModules.empty() ? "Add a .redlogiclib file to begin." : "No library modules match this search.");
+			ImGui::TextWrapped(libraryModules.empty() ? "Add a .redlogiclib file to browse reusable modules." : "No library modules match this search.");
 
 		if (categories.empty() && !moduleSearchMatched && !matchedLibraryModule)
 		{
@@ -357,7 +356,7 @@ namespace RedLogic
 		ImGui::PushID(identifier.c_str());
 		const float buttonWidth = ImGui::CalcTextSize("Place").x + (ImGui::GetStyle().FramePadding.x * 2.0F);
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted(entry.ModuleName.c_str());
+		EditorDraw::TruncatedText(entry.ModuleName, std::max(1.0F, ImGui::GetContentRegionAvail().x - buttonWidth - EditorTheme::Metrics().ItemSpacing.x));
 		const bool nameHovered = ImGui::IsItemHovered();
 		ImGui::SameLine(ImGui::GetContentRegionMax().x - buttonWidth);
 

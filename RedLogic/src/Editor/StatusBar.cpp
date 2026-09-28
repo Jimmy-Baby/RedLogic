@@ -6,7 +6,10 @@
 
 #include "Editor/StatusBar.h"
 
+#include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+
+#include <string>
 
 #include <imgui.h>
 
@@ -20,37 +23,28 @@ namespace RedLogic
 	{
 		ImGui::PushStyleColor(ImGuiCol_ChildBg, EditorTheme::Colors().MenuBar);
 		ImGui::BeginChild("StatusBar", ImVec2(0.0f, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		ImGui::Text("%.*s%s", static_cast<int>(documentName.size()), documentName.data(), documentDirty ? " *" : "");
-		ImGui::SameLine();
-		ImGui::TextDisabled("|  %.*s", static_cast<int>(moduleName.size()), moduleName.data());
-		ImGui::SameLine();
-		const bool simulationReset = simulationStatus.find("reset") != std::string_view::npos;
-		const bool simulationChanged = simulationStatus.find("circuit changed") != std::string_view::npos || simulationStatus.find("Circuit changed") != std::string_view::npos;
+		const EditorColors& colors = EditorTheme::Colors();
+		const float width = ImGui::GetContentRegionAvail().x;
 		const bool simulationFailure = simulationStatus.find("unavailable") != std::string_view::npos || simulationStatus.find("stopped:") != std::string_view::npos;
-		const ImVec4& simulationColor = simulationFailure ? EditorTheme::Colors().Error : simulationChanged ? EditorTheme::Colors().Warning : simulationReset ? EditorTheme::Colors().Success : EditorTheme::Colors().TextSecondary;
-		ImGui::TextColored(simulationColor, "|  %.*s", static_cast<int>(simulationStatus.size()), simulationStatus.data());
-		ImGui::SameLine();
-		ImGui::TextColored(EditorTheme::Colors().Warning, "|  W %zu", warningCount);
-		ImGui::SameLine();
-		ImGui::TextColored(EditorTheme::Colors().Error, "E %zu", errorCount);
+		const bool simulationNotice = simulationStatus.find("limit") != std::string_view::npos || simulationStatus.find("Breakpoint") != std::string_view::npos || simulationStatus.find("changed") != std::string_view::npos;
+		const ImVec4& statusColor = simulationFailure ? colors.Error : simulationNotice ? colors.Warning : colors.TextPrimary;
+		const std::string identity = std::string(documentName) + (documentDirty ? " * / " : " / ") + std::string(moduleName);
+		const std::string message = editorStatus.empty() ? std::string(simulationStatus) : std::string(editorStatus) + " | " + std::string(simulationStatus);
 
-		if (!editorStatus.empty())
+		if (ImGui::BeginTable("StatusColumns", 3, ImGuiTableFlags_SizingStretchProp))
 		{
-			ImGui::SameLine();
-
-			if (editorStatusIsError)
-				ImGui::TextColored(EditorTheme::Colors().Error, "|  %.*s", static_cast<int>(editorStatus.size()), editorStatus.data());
-			else
-				ImGui::TextColored(EditorTheme::Colors().Success, "|  %.*s", static_cast<int>(editorStatus.size()), editorStatus.data());
-		}
-
-		constexpr auto zoomText = "100%";
-		const float rightAlignedPosition = ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(zoomText).x;
-
-		if (rightAlignedPosition > ImGui::GetCursorPosX())
-		{
-			ImGui::SameLine(rightAlignedPosition);
-			ImGui::TextDisabled("%s", zoomText);
+			ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthFixed, width * 0.26F);
+			ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("Counts", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("W 000 E 000 | UI 200%").x);
+			ImGui::TableNextColumn();
+			EditorDraw::TruncatedText(identity, ImGui::GetContentRegionAvail().x);
+			ImGui::TableNextColumn();
+			ImGui::PushStyleColor(ImGuiCol_Text, editorStatusIsError ? colors.Error : statusColor);
+			EditorDraw::TruncatedText(message, ImGui::GetContentRegionAvail().x);
+			ImGui::PopStyleColor();
+			ImGui::TableNextColumn();
+			ImGui::TextColored(errorCount > 0 ? colors.Error : warningCount > 0 ? colors.Warning : colors.TextSecondary, "W %zu E %zu | UI %.0f%%", warningCount, errorCount, EditorTheme::Metrics().UiScale * 100.0F);
+			ImGui::EndTable();
 		}
 
 		ImGui::EndChild();

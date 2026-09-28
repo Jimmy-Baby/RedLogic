@@ -184,6 +184,7 @@ namespace RedLogic
 		std::vector<AnnotationId> AnnotationIdsScratch_;
 		std::vector<GroupId> GroupIdsScratch_;
 		std::vector<int> ModuleNodeIdsScratch_;
+		float RenderedUiScale_ = 1.0F;
 		bool ForcePositionReload_ = false;
 		bool FrameRootOnNextRender_ = false;
 		bool CreateModuleRequested_ = false;

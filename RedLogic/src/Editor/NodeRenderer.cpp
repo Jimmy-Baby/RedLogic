@@ -113,7 +113,7 @@ namespace
 					continue;
 
 				presentation.push_back(
-					{ EPortPresentationItemKind::Scalar, lane, &group, "[" + std::to_string(laneIndex) + "] " + lane->DisplayName, true });
+					{ EPortPresentationItemKind::Scalar, lane, &group, "[" + std::to_string(laneIndex) + (laneIndex == 0 ? "] LSB" : "] ") + (laneIndex == 0 ? "" : lane->DisplayName), true });
 			}
 		}
 
@@ -122,7 +122,7 @@ namespace
 
 	std::string BusLabel(const RedLogic::PortGroupDefinition& group)
 	{
-		return "||| " + group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]";
+		return group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]";
 	}
 
 	void RenderPortGroupTooltip(
@@ -173,12 +173,16 @@ namespace
 		if (direction == RedLogic::EEditorPortDirection::Input)
 			ImNodes::BeginInputAttribute(editorGroupId, ImNodesPinShape_QuadFilled);
 		else
-			ImNodes::BeginOutputAttribute(editorGroupId, ImNodesPinShape_QuadFilled);
+			ImNodes::BeginOutputAttribute(editorGroupId, ImNodesPinShape_TriangleFilled);
 
 		ImGui::PushID(editorGroupId);
-		const bool expansionClicked = ImGui::SmallButton(expanded ? "v" : ">");
+		const bool expansionClicked = ImGui::ArrowButton("##Expand", expanded ? ImGuiDir_Down : ImGuiDir_Right);
+
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || ImGui::IsItemFocused())
+			ImGui::SetTooltip("%s %s: %zu lanes; lane 0 is LSB", expanded ? "Collapse" : "Expand", group.DisplayName.c_str(), group.Lanes.size());
+
 		ImGui::SameLine();
-		RedLogic::EditorDraw::TruncatedText(label, labelWidth - ImGui::GetFrameHeight());
+		RedLogic::EditorDraw::TruncatedText(label, labelWidth - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
 		const bool labelClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
 		ImGui::PopID();
 
@@ -214,6 +218,9 @@ namespace
 
 	float SmoothTowards(const float current, const float target, const float deltaSeconds, const float responsiveness)
 	{
+		if (RedLogic::EditorTheme::ReducedMotion())
+			return target;
+
 		const float amount = 1.0f - std::exp(-responsiveness * std::clamp(deltaSeconds, 0.0f, 0.1f));
 
 		return current + ((target - current) * amount);
@@ -271,13 +278,16 @@ namespace
 
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
-		const std::string formatted = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, format) : "--";
-		const ImVec4 valueColor = RedLogic::EditorTheme::WithAlpha(colors.SignalHigh, 0.72f + (valueChangePulse * 0.28f));
+		const std::string formatted = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Hexadecimal) : "--";
+		const ImVec4 valueColor = RedLogic::EditorTheme::WithAlpha(colors.TextPrimary, 0.86F + (valueChangePulse * 0.14F));
 		ImGui::SetWindowFontScale(1.35f);
 		ImGui::TextColored(valueColor, "%s", formatted.c_str());
 		ImGui::SetWindowFontScale(1.0f);
 		const std::string binary = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Binary) : "--";
-		ImGui::TextDisabled("%s", binary.c_str());
+		const bool numericFormat = format != RedLogic::EPortGroupValueFormat::Hexadecimal && format != RedLogic::EPortGroupValueFormat::Binary;
+		const std::string detail = numericFormat && exactValue.has_value() ? binary + " / " + RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, format) : binary;
+		ImGui::TextColored(colors.TextSecondary, "%s", detail.c_str());
+		const std::size_t columns = std::min(width, std::size_t{ 4 });
 
 		for (std::size_t displayedBit = 0; displayedBit < width; ++displayedBit)
 		{
@@ -287,15 +297,18 @@ namespace
 			std::snprintf(label, sizeof(label), "%zu:%d", bit, active ? 1 : 0);
 
 			if (active)
-				ImGui::PushStyleColor(ImGuiCol_Button, colors.SignalHigh);
+				ImGui::PushStyleColor(ImGuiCol_Button, colors.Selection);
 
-			if (ImGui::Button(label, ImVec2((metrics.NodeControlWidth - (metrics.ItemInnerSpacing.x * static_cast<float>(width - 1))) / static_cast<float>(width), 0.0f)))
+			if (ImGui::Button(label, ImVec2((metrics.NodeControlWidth - (metrics.ItemSpacing.x * static_cast<float>(columns - 1))) / static_cast<float>(columns), 0.0f)))
 				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))));
 
 			if (active)
 				ImGui::PopStyleColor();
 
-			if (displayedBit + 1 < width)
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || ImGui::IsItemFocused())
+				ImGui::SetTooltip("Toggle bit %zu%s; current value %d", bit, bit == 0 ? " (LSB)" : "", active ? 1 : 0);
+
+			if (displayedBit + 1 < width && (displayedBit + 1) % columns != 0)
 				ImGui::SameLine();
 		}
 
@@ -310,7 +323,10 @@ namespace
 			ImGui::PushStyleColor(ImGuiCol_Border, colors.Error);
 
 		const bool committed = ImGui::InputTextWithHint("##DirectValue", "0x00 or 0", &directValueEntry, ImGuiInputTextFlags_EnterReturnsTrue);
-		directValueEntryEditing = ImGui::IsItemActive();
+		directValueEntryEditing = ImGui::IsItemActive() || !RedLogic::ParseMultiBitValue(directValueEntry, width, parsedValue);
+
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) || ImGui::IsItemFocused())
+			ImGui::SetTooltip("Enter commits hexadecimal (0x), binary (0b), or decimal. Range: 0..%llu.", static_cast<unsigned long long>((std::uint64_t{ 1 } << width) - 1));
 
 		if (!entryValid)
 			ImGui::PopStyleColor();
@@ -325,12 +341,12 @@ namespace
 
 		ImGui::SameLine();
 
-		if (ImGui::Button("-"))
+		if (ImGui::Button("-", ImVec2(metrics.IconButtonSize, 0.0F)))
 			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Decrement()));
 
 		ImGui::SameLine();
 
-		if (ImGui::Button("+"))
+		if (ImGui::Button("+", ImVec2(metrics.IconButtonSize, 0.0F)))
 			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Increment()));
 
 		if (!entryValid)
@@ -409,14 +425,14 @@ namespace
 		drawList->AddText(ImVec2(minimum.x + metrics.ItemInnerSpacing.x, minimum.y + ((size.y - textSize.y) * 0.5f)), RedLogic::EditorTheme::Color(colors.TextPrimary), text);
 	}
 
-	void RenderHexStateBadge(const std::optional<int> exactValue)
+	void RenderHexStateBadge(const std::optional<int> exactValue, const std::size_t width)
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
-		char text[3] = "--";
+		char text[8] = "--";
 
 		if (exactValue.has_value())
-			std::snprintf(text, sizeof(text), "%X", *exactValue);
+			std::snprintf(text, sizeof(text), width > 4 ? "0x%02X" : "0x%X", *exactValue);
 
 		const ImVec2 textSize = ImGui::CalcTextSize(text);
 		const ImVec2 size(textSize.x + (metrics.ItemInnerSpacing.x * 2.0f), ImGui::GetTextLineHeight() + (metrics.ItemInnerSpacing.y * 0.5f));
@@ -436,19 +452,20 @@ namespace
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
 		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize);
-		const bool clicked = ImGui::InvisibleButton("##LeverToggle", size);
+		const bool clicked = ImGui::Button("##LeverToggle", size);
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 maximum = ImGui::GetItemRectMax();
-		const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive : ImGui::IsItemHovered() ? colors.ControlHovered : colors.Control;
+		const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive : (ImGui::IsItemHovered() || ImGui::IsItemFocused()) ? colors.ControlHovered : colors.Control;
 		const ImU32 signalColor = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::SignalColor(isOn ? 15 : 0));
 		const ImU32 bodyColor = RedLogic::EditorTheme::Color(colors.TextPrimary);
+		const ImU32 borderColor = RedLogic::EditorTheme::Color(ImGui::IsItemFocused() ? colors.TextPrimary : colors.Border);
 		const float centerX = (minimum.x + maximum.x) * 0.5f;
 		const float baseY = maximum.y - (metrics.ItemInnerSpacing.y * 1.35f);
 		const float handleLength = metrics.IconSize * 1.1f;
 		const ImVec2 handleEnd(centerX + (std::sin(handleAngle) * handleLength), baseY - (std::cos(handleAngle) * handleLength));
 		ImDrawList* const drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(background), metrics.FrameRadius);
-		drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, borderColor, metrics.FrameRadius, ImDrawFlags_None, metrics.IconStroke);
 		drawList->AddCircleFilled(ImVec2(centerX - handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalOff : colors.BorderStrong),
 		                          12);
 		drawList->AddCircleFilled(ImVec2(centerX + handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalHigh : colors.SignalOff),
@@ -649,13 +666,13 @@ namespace
 			const ImVec2 bitMaximum(left + bitWidth, maximum.y - metrics.ItemInnerSpacing.y * 0.55f);
 			const ImVec4 fill = active ? RedLogic::EditorTheme::WithAlpha(colors.SignalHigh, 0.78f) : RedLogic::EditorTheme::WithAlpha(colors.SignalOff, 0.24f);
 			const ImVec4 border = active ? RedLogic::EditorTheme::SignalColor(15) : RedLogic::EditorTheme::WithAlpha(colors.SignalOff, 0.58f);
-			const char* const bitText = active ? "1" : "0";
+			const char* const bitText = !exactValue.has_value() ? "-" : active ? "1" : "0";
 			const ImVec2 bitTextSize = ImGui::CalcTextSize(bitText);
 			drawList->AddRectFilled(bitMinimum, bitMaximum, RedLogic::EditorTheme::Color(fill), metrics.FrameRadius * 0.45f);
 			drawList->AddRect(bitMinimum, bitMaximum, RedLogic::EditorTheme::Color(border), metrics.FrameRadius * 0.45f);
 			drawList->AddText(
 				ImVec2(left + ((bitWidth - bitTextSize.x) * 0.5f), bitTop + ((bitMaximum.y - bitTop - bitTextSize.y) * 0.5f)),
-				RedLogic::EditorTheme::Color(active ? colors.TextPrimary : colors.TextDisabled), bitText);
+				RedLogic::EditorTheme::Color(active ? colors.TextPrimary : colors.TextSecondary), bitText);
 		}
 	}
 
@@ -757,16 +774,13 @@ namespace
 
 		if (locked)
 		{
-			const ImU32 lockColor = RedLogic::EditorTheme::Color(colors.TextSecondary);
-			const float lockWidth = metrics.IconStroke * 7.0f;
-			const float lockHeight = metrics.IconStroke * 5.0f;
-			const ImVec2 lockCenter(trackLeft + lockWidth, maximum.y - metrics.ItemInnerSpacing.y - lockHeight);
-			const ImVec2 lockMinimum(lockCenter.x - (lockWidth * 0.5f), lockCenter.y - (lockHeight * 0.15f));
-			const ImVec2 lockMaximum(lockCenter.x + (lockWidth * 0.5f), lockCenter.y + (lockHeight * 0.65f));
-			drawList->AddRectFilled(lockMinimum, lockMaximum, lockColor, metrics.IconStroke);
-			drawList->PathArcTo(lockCenter, lockWidth * 0.31f, 3.14159265f, 6.28318531f, 12);
-			drawList->PathStroke(lockColor, ImDrawFlags_None, metrics.IconStroke * 1.4f);
+			const ImVec2 iconMinimum(trackLeft, maximum.y - metrics.IconSize - metrics.ItemInnerSpacing.y);
+			RedLogic::EditorDraw::Icon(*drawList, RedLogic::EEditorIcon::LockedRepeater, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), RedLogic::EditorTheme::Color(colors.TextPrimary), RedLogic::EditorTheme::Color(colors.TextPrimary));
+			drawList->AddText(ImVec2(iconMinimum.x + metrics.IconSize + metrics.ItemInnerSpacing.x, iconMinimum.y), RedLogic::EditorTheme::Color(colors.TextPrimary), "HELD");
 		}
+
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+			ImGui::SetTooltip("%s; output %d/15; delay %d RT (%d ticks); tick %llu", locked ? "Locked: holding output; pending transition cancelled" : "Unlocked: following rear input", outputStrength, delayRedstoneTicks, delayRedstoneTicks * 2, static_cast<unsigned long long>(currentTick.Value()));
 
 		if (!locked && pendingTransition.has_value())
 		{
@@ -790,14 +804,14 @@ namespace
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
-		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 2.65f);
+		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 3.15F);
 		ImGui::Dummy(size);
 
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 maximum = ImGui::GetItemRectMax();
 		const float centerX = (minimum.x + maximum.x) * 0.5f;
 		const float bodyTop = minimum.y + metrics.ItemInnerSpacing.y;
-		const float bodyBottom = minimum.y + (size.y * 0.60f);
+		const float bodyBottom = minimum.y + (size.y * 0.48F);
 		const float centerY = (bodyTop + bodyBottom) * 0.5f;
 		const float bodyLeft = minimum.x + metrics.ItemInnerSpacing.x;
 		const float bodyRight = maximum.x - metrics.ItemInnerSpacing.x;
@@ -847,7 +861,7 @@ namespace
 		std::snprintf(strengthText, sizeof(strengthText), "L %d  R %d   OUT %d/15", leftStrength, rightStrength, outputStrength);
 		drawList->AddText(ImVec2(bodyLeft, bodyBottom + metrics.ItemInnerSpacing.y * 0.45f + ImGui::GetTextLineHeight()), RedLogic::EditorTheme::Color(colors.TextSecondary), strengthText);
 
-		const char* const modeText = subtractMode ? "SUBTRACT" : "COMPARE";
+		const char* const modeText = subtractMode ? "SUBTRACT" : "COMPARE >=";
 		const ImVec2 modeTextSize = ImGui::CalcTextSize(modeText);
 		drawList->AddText(ImVec2(bodyRight - modeTextSize.x, bodyTop + metrics.ItemInnerSpacing.y * 0.35f), RedLogic::EditorTheme::Color(colors.TextPrimary), modeText);
 
@@ -865,11 +879,12 @@ namespace
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
 		const ImVec2 size(metrics.NodeControlWidth, metrics.IconButtonSize * 1.35f);
-		const bool clicked = ImGui::InvisibleButton("##ButtonPress", size);
+		const bool clicked = ImGui::Button("##ButtonPress", size);
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 maximum = ImGui::GetItemRectMax();
-		const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive : ImGui::IsItemHovered() ? colors.ControlHovered : colors.Control;
+		const ImVec4& background = ImGui::IsItemActive() ? colors.ControlActive : (ImGui::IsItemHovered() || ImGui::IsItemFocused()) ? colors.ControlHovered : colors.Control;
 		const float travel = metrics.IconStroke * 3.0f;
+		const ImU32 borderColor = RedLogic::EditorTheme::Color(ImGui::IsItemFocused() ? colors.TextPrimary : colors.Border);
 		const float offset = std::clamp(depression, 0.0f, 1.0f) * travel;
 		const float buttonWidth = size.x * 0.48f;
 		const float buttonHeight = size.y * 0.30f;
@@ -884,6 +899,7 @@ namespace
 		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(background), metrics.FrameRadius);
 		drawList->AddRect(minimum, maximum, RedLogic::EditorTheme::Color(colors.Border), metrics.FrameRadius);
 		drawList->AddRectFilled(baseMinimum, baseMaximum, RedLogic::EditorTheme::Color(colors.BorderStrong), metrics.FrameRadius);
+		drawList->AddRect(minimum, maximum, borderColor, metrics.FrameRadius, ImDrawFlags_None, metrics.IconStroke);
 		drawList->AddRectFilled(capMinimum, capMaximum, RedLogic::EditorTheme::Color(signalColor), metrics.FrameRadius);
 		drawList->AddRect(capMinimum, capMaximum, RedLogic::EditorTheme::Color(colors.TextSecondary), metrics.FrameRadius, ImDrawFlags_None, metrics.IconStroke);
 
@@ -1077,12 +1093,16 @@ namespace RedLogic
 		const std::vector<PortPresentationItem> outputs = BuildPortPresentation(
 			definition.Outputs, definition.PortGroups, EPortDirection::Output, ownerModuleId, component.Id(), editorMetadata);
 		const std::size_t portRowCount = std::max(inputs.size(), outputs.size());
-		const float portLabelWidth = EditorTheme::Metrics().NodeControlWidth * 0.46F;
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const bool twoSided = !inputs.empty() && !outputs.empty();
+		const float portLabelWidth = definition.PortGroups.empty() ? metrics.NodeControlWidth * 0.46F : twoSided ? 134.0F * metrics.UiScale : metrics.NodeControlWidth;
+		const float contentWidth = twoSided ? std::max(metrics.NodeControlWidth, portLabelWidth * 2.0F + metrics.ItemSpacing.x) : metrics.NodeControlWidth;
 		std::optional<PortGroupInteraction> interaction;
 
 		for (std::size_t portIndex = 0; portIndex < portRowCount; ++portIndex)
 		{
 			const float rowStart = ImGui::GetCursorPosX();
+			const float rowTop = ImGui::GetCursorPosY();
 
 			if (portIndex < inputs.size())
 			{
@@ -1107,7 +1127,7 @@ namespace RedLogic
 				if (portIndex < inputs.size())
 					ImGui::SameLine();
 
-				ImGui::SetCursorPosX(rowStart + EditorTheme::Metrics().NodeControlWidth - portLabelWidth);
+				ImGui::SetCursorPosX(rowStart + contentWidth - portLabelWidth);
 				const PortPresentationItem& output = outputs[portIndex];
 
 				if (output.Kind == EPortPresentationItemKind::Scalar)
@@ -1123,6 +1143,9 @@ namespace RedLogic
 						interaction = groupInteraction;
 				}
 			}
+
+			// Every lane and group reserves one common row, including a blank opposite side.
+			ImGui::SetCursorPos(ImVec2(rowStart, std::max(ImGui::GetCursorPosY(), rowTop + ImGui::GetFrameHeight() + metrics.ItemSpacing.y)));
 		}
 
 		return interaction;
@@ -1269,7 +1292,7 @@ namespace RedLogic
 		}
 
 		if (isMultiBitValueComponent)
-			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0f, 5.0f));
+			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0F * EditorTheme::Metrics().UiScale, 5.0F * EditorTheme::Metrics().UiScale));
 
 		ImNodes::BeginNode(editorNodeId);
 
@@ -1279,8 +1302,8 @@ namespace RedLogic
 		EditorDraw::TruncatedText(label, EditorTheme::Metrics().NodeTitleWidth);
 		ImGui::SameLine();
 		if (isMultiBitValueComponent)
-			RenderHexStateBadge(displayValue);
-		else
+			RenderHexStateBadge(displayValue, isDisplay8 || isInput8 ? 8 : isInput3 ? 3 : 4);
+		else if (!isModuleInstance)
 			RenderStateBadge(signalStrength, liveSignal.has_value());
 		ImNodes::EndNodeTitleBar();
 

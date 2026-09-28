@@ -64,7 +64,7 @@ namespace RedLogic
 			Step(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
-		const bool settleRequested = EditorDraw::IconButton("##SettleSimulation", EEditorIcon::Settle, "Run until stable", false, canStep);
+		const bool settleRequested = EditorDraw::IconButton("##SettleSimulation", EEditorIcon::Settle, canStep ? "Settle: advance to stability, breakpoint, or bounded activity limit" : "Pause simulation to Settle", false, canStep);
 
 		if (settleRequested)
 			Settle(simulator);
@@ -91,8 +91,9 @@ namespace RedLogic
 		const float metricsRight = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
 
 		const ESimulationRunState runState = Playback_.RunState();
-		const char* const runStateText = runState == ESimulationRunState::Running ? "RUNNING" : runState == ESimulationRunState::Paused ? "PAUSED" : "STOPPED";
-		const ImVec4& runStateColor = runState == ESimulationRunState::Running ? colors.SignalHigh : colors.TextSecondary;
+		const bool breakpointHit = simulator != nullptr && simulator->TriggeredBreakpoint().has_value();
+		const char* const runStateText = breakpointHit ? "BREAKPOINT / PAUSED" : runState == ESimulationRunState::Running ? "RUNNING" : runState == ESimulationRunState::Paused ? "PAUSED" : "STOPPED";
+		const ImVec4& runStateColor = breakpointHit ? colors.Warning : runState == ESimulationRunState::Running ? colors.SignalHigh : colors.TextSecondary;
 		const float textWidth = ImGui::CalcTextSize(runStateText).x;
 		const float rightAlignedPosition = ImGui::GetWindowContentRegionMax().x - textWidth;
 
@@ -100,13 +101,16 @@ namespace RedLogic
 		{
 			const bool structuralReset = StatusMessage_.find("circuit changed") != std::string::npos || StatusMessage_.find("Circuit changed") != std::string::npos;
 			const bool reset = StatusMessage_.find("reset") != std::string::npos;
-			const char* const feedback = structuralReset ? "REBUILT + RESET" : reset ? "RESET" : "NOTICE";
+			const bool settled = StatusMessage_.starts_with("Settled");
+			const bool limited = StatusMessage_.starts_with("Settle stopped");
+			const bool failed = StatusMessage_.starts_with("Simulation stopped:");
+			const char* const feedback = failed ? "SIMULATION FAILED" : limited ? "SETTLE LIMIT" : settled ? "SETTLED" : structuralReset ? "REBUILT + RESET" : reset ? "RESET" : "NOTICE";
 			const float feedbackWidth = ImGui::CalcTextSize(feedback).x;
 
 			if (metricsRight + feedbackWidth + (metrics.ItemSpacing.x * 2.0F) < rightAlignedPosition)
 			{
 				ImGui::SameLine();
-				ImGui::TextColored(structuralReset ? colors.Warning : colors.Success, "%s", feedback);
+				ImGui::TextColored(failed ? colors.Error : structuralReset || limited ? colors.Warning : colors.Success, "%s", feedback);
 
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("%s", StatusMessage_.c_str());
@@ -186,6 +190,7 @@ namespace RedLogic
 
 		StatusMessage_.clear();
 		const SimulationResult result = Playback_.Step(*simulator);
+		++PresentationRevision_;
 
 		if (!result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());

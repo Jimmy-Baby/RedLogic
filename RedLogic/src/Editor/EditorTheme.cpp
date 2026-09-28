@@ -45,7 +45,7 @@ namespace
 		Rgba(79, 86, 92), // BorderStrong
 		Rgba(226, 229, 232), // TextPrimary
 		Rgba(164, 170, 176), // TextSecondary
-		Rgba(105, 111, 117), // TextDisabled
+		Rgba(133, 140, 147), // TextDisabled
 		Rgba(45, 91, 116), // Selection
 		Rgba(55, 111, 142), // SelectionHovered
 		Rgba(64, 130, 164), // SelectionActive
@@ -71,6 +71,7 @@ namespace
 	};
 
 	RedLogic::EditorMetrics GMetrics;
+	bool GReducedMotion = false;
 
 	void BuildMetrics(const float scale)
 	{
@@ -116,16 +117,16 @@ namespace
 		metrics.ToolbarComboWidth = 76.0f * scale;
 		metrics.SignalZoomWidth = 124.0f * scale;
 		metrics.SignalToggleWidth = 166.0f * scale;
-		metrics.WaveformLabelWidth = 100.0f * scale;
-		metrics.WaveformMinimumRowHeight = 24.0f * scale;
+		metrics.WaveformLabelWidth = 190.0F * scale;
+		metrics.WaveformMinimumRowHeight = 32.0F * scale;
 		metrics.WaveformTickSpacing = 32.0f * scale;
 		metrics.WaveformAmplitude = 6.0f * scale;
 		metrics.WaveformInactiveWidth = 1.5f * scale;
 		metrics.WaveformActiveWidth = 2.25f * scale;
 		metrics.InactiveLinkWidth = 1.5f * scale;
 		metrics.ActiveLinkWidth = 3.0f * scale;
-		metrics.NodeControlWidth = 148.0f * scale;
-		metrics.NodeTitleWidth = 104.0f * scale;
+		metrics.NodeControlWidth = 184.0F * scale;
+		metrics.NodeTitleWidth = 136.0F * scale;
 		metrics.NodeSelectionHalo = 4.0f * scale;
 		GMetrics = metrics;
 	}
@@ -137,7 +138,7 @@ namespace
 		ImGuiStyle& style = ImGui::GetStyle();
 
 		style.Alpha = 1.0f;
-		style.DisabledAlpha = 0.42f;
+		style.DisabledAlpha = 0.60F;
 		style.WindowPadding = metrics.WindowPadding;
 		style.WindowRounding = metrics.WindowRadius;
 		style.WindowBorderSize = metrics.WindowBorderWidth;
@@ -213,7 +214,7 @@ namespace
 		styleColors[ImGuiCol_TextLink] = colors.SelectionActive;
 		styleColors[ImGuiCol_TextSelectedBg] = Rgba(64, 130, 164, 110);
 		styleColors[ImGuiCol_DragDropTarget] = colors.Warning;
-		styleColors[ImGuiCol_NavHighlight] = colors.SelectionActive;
+		styleColors[ImGuiCol_NavHighlight] = colors.TextPrimary;
 		styleColors[ImGuiCol_NavWindowingHighlight] = colors.TextPrimary;
 		styleColors[ImGuiCol_NavWindowingDimBg] = Rgba(0, 0, 0, 90);
 		styleColors[ImGuiCol_ModalWindowDimBg] = Rgba(0, 0, 0, 150);
@@ -275,6 +276,16 @@ namespace
 
 namespace RedLogic
 {
+	bool EditorTheme::ReducedMotion()
+	{
+		return GReducedMotion;
+	}
+
+	void EditorTheme::SetReducedMotion(const bool reduced)
+	{
+		GReducedMotion = reduced;
+	}
+
 	void EditorTheme::Apply(const float uiScale)
 	{
 		const float safeScale = std::clamp(uiScale, 0.5f, 4.0f);

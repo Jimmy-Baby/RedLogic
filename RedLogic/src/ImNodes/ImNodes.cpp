@@ -2278,7 +2278,7 @@ namespace IMNODES_NAMESPACE
 		}
 	}
 
-	void EndNodeEditor()
+	void EndNodeEditor(const std::function<void()>& renderLinkOverlay)
 	{
 		IM_ASSERT(GImNodes->CurrentScope == ImNodesScope_Editor);
 		GImNodes->CurrentScope = ImNodesScope_None;
@@ -2349,6 +2349,9 @@ namespace IMNODES_NAMESPACE
 				DrawLink(editor, link_idx);
 			}
 		}
+
+		if (renderLinkOverlay)
+			renderLinkOverlay();
 
 		// Render the click interaction UI elements (partial links, box selector) on top of everything
 		// else.

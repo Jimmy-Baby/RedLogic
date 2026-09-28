@@ -13,6 +13,7 @@
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -41,11 +42,34 @@ namespace
 	constexpr float KMinimumGroupHeight = 120.0f;
 	constexpr float KGroupPadding = 40.0f;
 
+	ImVec2 DocumentNodePosition(const int editorNodeId)
+	{
+		const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
+		const float scale = RedLogic::EditorTheme::Metrics().UiScale;
+
+		return ImVec2(position.x / scale, position.y / scale);
+	}
+
+	ImVec2 DocumentNodeDimensions(const int editorNodeId)
+	{
+		const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+		const float scale = RedLogic::EditorTheme::Metrics().UiScale;
+
+		return ImVec2(dimensions.x / scale, dimensions.y / scale);
+	}
+
+	void SetDocumentNodePosition(const int editorNodeId, const ImVec2& position)
+	{
+		const float scale = RedLogic::EditorTheme::Metrics().UiScale;
+		ImNodes::SetNodeGridSpacePos(editorNodeId, ImVec2(position.x * scale, position.y * scale));
+	}
+
 	RedLogic::NodePosition ScreenToNodePosition(const ImVec2& screenPosition, const ImVec2& canvasMinimum)
 	{
 		const ImVec2 panning = ImNodes::EditorContextGetPanning();
+		const float scale = RedLogic::EditorTheme::Metrics().UiScale;
 
-		return { screenPosition.x - canvasMinimum.x - panning.x - (KGhostWidth * 0.5f), screenPosition.y - canvasMinimum.y - panning.y - (KGhostHeight * 0.5f) };
+		return { (screenPosition.x - canvasMinimum.x - panning.x) / scale - (KGhostWidth * 0.5F), (screenPosition.y - canvasMinimum.y - panning.y) / scale - (KGhostHeight * 0.5F) };
 	}
 
 	bool IsEmptyCanvasHovered()
@@ -281,6 +305,13 @@ namespace RedLogic
 		ImNodes::EditorContextSet(editorContext);
 		ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
+		if (RenderedUiScale_ != EditorTheme::Metrics().UiScale)
+		{
+			RenderedUiScale_ = EditorTheme::Metrics().UiScale;
+			ForcePositionReload_ = true;
+			FitAllRequested_ = true;
+		}
+
 		NodeRenderer_.Synchronize(activeRuntimePath, presentationRevision);
 		ConnectionRenderer_.Synchronize(activeRuntimePath, presentationRevision);
 		ModuleDefinitionCache_.Synchronize(commandHistory.CurrentRevision());
@@ -318,7 +349,7 @@ namespace RedLogic
 				{
 					const NodePosition* const position = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
 					const ImVec2 gridPosition = position == nullptr ? ImVec2(0.0f, 0.0f) : ImVec2(position->X, position->Y);
-					ImNodes::SetNodeGridSpacePos(editorNodeId, gridPosition);
+					SetDocumentNodePosition(editorNodeId, gridPosition);
 				}
 
 				const ModuleDefinition* const referencedModule = component.ReferencedModuleId().has_value() ? document.FindModule(*component.ReferencedModuleId()) : nullptr;
@@ -432,7 +463,11 @@ namespace RedLogic
 		}
 
 		ImNodes::MiniMap(0.16F, ImNodesMiniMapLocation_BottomRight);
-		ImNodes::EndNodeEditor();
+		ImNodes::EndNodeEditor([&]()
+		{
+			if (module != nullptr)
+				ConnectionRenderer_.RenderOverlays(module->Graph, document.EditorMetadata(), editorIds, simulator, ImGui::GetWindowPos(), ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
+		});
 
 		if (selectedPortGroupThisFrame.has_value())
 		{
@@ -468,7 +503,7 @@ namespace RedLogic
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
 			CreateTextAnnotation(document, commandHistory,
-			                     { (size.x * 0.5F) - panning.x - (KDefaultAnnotationWidth * 0.5F), (size.y * 0.5F) - panning.y - (KDefaultAnnotationHeight * 0.5F) });
+			                     { ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationHeight * 0.5F) });
 			CreateTextAnnotationRequested_ = false;
 		}
 
@@ -538,7 +573,7 @@ namespace RedLogic
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
 			const NodePosition pasteOrigin = ImNodes::IsEditorHovered() ? ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum) :
-				NodePosition{ (size.x * 0.5F) - panning.x - (KGhostWidth * 0.5F), (size.y * 0.5F) - panning.y - (KGhostHeight * 0.5F) };
+				NodePosition{ ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F) };
 			PasteSelection(document, pasteOrigin, componentRegistry, commandHistory);
 			PasteRequested_ = false;
 		}
@@ -559,7 +594,6 @@ namespace RedLogic
 		if (module != nullptr)
 		{
 			NodeRenderer_.PrunePresentationState(module->Graph);
-			ConnectionRenderer_.RenderOverlays(module->Graph, document.EditorMetadata(), editorIds, simulator, canvasMinimum, canvasMaximum);
 		}
 
 		NodeRenderer_.RenderSelectionBorders(canvasMinimum, canvasMaximum, editorIds);
@@ -633,11 +667,11 @@ namespace RedLogic
 			for (const auto& [nodeId, component] : module->Graph.Nodes())
 			{
 				static_cast<void>(component);
-				const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.NodeIdFor(nodeId));
+				const ImVec2 position = DocumentNodePosition(editorIds.NodeIdFor(nodeId));
 				const NodePosition nextPosition{ position.x, position.y };
 				const NodePosition* const currentPosition = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
 
-				if (currentPosition == nullptr || *currentPosition != nextPosition)
+				if (currentPosition == nullptr || std::abs(currentPosition->X - nextPosition.X) > 0.01F || std::abs(currentPosition->Y - nextPosition.Y) > 0.01F)
 					NodeMovesScratch_.push_back({ nodeId, nextPosition });
 			}
 
@@ -787,7 +821,7 @@ namespace RedLogic
 		if (CreationMenuRequested_)
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
-			ContextMenuPosition_ = NodePosition{ (size.x * 0.5F) - panning.x - (KGhostWidth * 0.5F), (size.y * 0.5F) - panning.y - (KGhostHeight * 0.5F) };
+			ContextMenuPosition_ = NodePosition{ ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F) };
 			ImGui::OpenPopup("CanvasCreationMenu");
 			CreationMenuRequested_ = false;
 		}
@@ -841,17 +875,18 @@ namespace RedLogic
 		{
 			const bool rootModule = ActiveModuleId_ == document.RootModuleId();
 			const char* const title = rootModule ? "Empty circuit" : "Empty module";
-			const char* const guidance = rootModule ? "Choose a component, drag it here, or right-click the canvas" :
-				"Add ports in the forthcoming Module Interface panel, or place ordinary components here";
+			const char* const guidance = rootModule ? "Choose a component or right-click to begin.\nDrag pins to connect; middle-drag to pan." :
+				"Open Inspector > Module Interface to add ports.\nThen place components and connect the boundary pins.";
 			const ImVec2 titleSize = ImGui::CalcTextSize(title);
-			const ImVec2 guidanceSize = ImGui::CalcTextSize(guidance);
+			const float guidanceWidth = std::max(1.0F, canvasMaximum.x - canvasMinimum.x - 32.0F * EditorTheme::Metrics().UiScale);
+			const ImVec2 guidanceSize = ImGui::CalcTextSize(guidance, nullptr, false, guidanceWidth);
 			const float centerY = (canvasMinimum.y + canvasMaximum.y) * 0.5F;
 			const ImVec2 titlePosition((canvasMinimum.x + canvasMaximum.x - titleSize.x) * 0.5F, centerY - titleSize.y - EditorTheme::Metrics().ItemSpacing.y);
 			const ImVec2 guidancePosition((canvasMinimum.x + canvasMaximum.x - guidanceSize.x) * 0.5F, centerY + EditorTheme::Metrics().ItemSpacing.y);
 			ImDrawList* const drawList = ImNodes::GetNodeEditorDrawList();
 			drawList->PushClipRect(canvasMinimum, canvasMaximum, true);
 			drawList->AddText(titlePosition, EditorTheme::Color(EditorTheme::Colors().TextSecondary), title);
-			drawList->AddText(guidancePosition, EditorTheme::Color(EditorTheme::Colors().TextDisabled), guidance);
+			drawList->AddText(nullptr, 0.0F, guidancePosition, EditorTheme::Color(EditorTheme::Colors().TextSecondary), guidance, nullptr, guidanceWidth);
 			drawList->PopClipRect();
 		}
 
@@ -993,7 +1028,7 @@ namespace RedLogic
 			const NodePosition* const position = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
 
 			if (position != nullptr)
-				ImNodes::SetNodeGridSpacePos(editorIds.NodeIdFor(nodeId), ImVec2(position->X, position->Y));
+				SetDocumentNodePosition(editorIds.NodeIdFor(nodeId), ImVec2(position->X, position->Y));
 		}
 
 		ConnectionFeedback_ = duplicated.Nodes.size() == 1 ? "Duplicated 1 component; simulation will reset" : "Duplicated " + std::to_string(duplicated.Nodes.size()) + " components; simulation will reset";
@@ -1691,17 +1726,17 @@ namespace RedLogic
 			const EditorBounds& bounds, const bool isGroup, const std::uint64_t stableId
 		)
 		{
-			ImNodes::SetNodeGridSpacePos(editorNodeId, ImVec2(bounds.X, bounds.Y));
-			ImNodes::PushColorStyle(ImNodesCol_NodeBackground, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, isGroup ? 0.42F : 0.88F)));
-			ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundHovered, EditorTheme::Color(EditorTheme::WithAlpha(colors.SelectionHovered, isGroup ? 0.46F : 0.92F)));
-			ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundSelected, EditorTheme::Color(EditorTheme::WithAlpha(colors.Selection, isGroup ? 0.52F : 0.94F)));
+			SetDocumentNodePosition(editorNodeId, ImVec2(bounds.X, bounds.Y));
+			ImNodes::PushColorStyle(ImNodesCol_NodeBackground, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, isGroup ? 0.12F : 0.88F)));
+			ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundHovered, EditorTheme::Color(EditorTheme::WithAlpha(colors.SelectionHovered, isGroup ? 0.16F : 0.92F)));
+			ImNodes::PushColorStyle(ImNodesCol_NodeBackgroundSelected, EditorTheme::Color(EditorTheme::WithAlpha(colors.Selection, isGroup ? 0.22F : 0.94F)));
 			ImNodes::PushColorStyle(ImNodesCol_NodeOutline, EditorTheme::Color(isGroup ? colors.BorderStrong : colors.SelectionHovered));
 			ImNodes::PushColorStyle(ImNodesCol_TitleBar, EditorTheme::Color(EditorTheme::WithAlpha(isGroup ? colors.PanelRaised : colors.NodeTitle, isGroup ? 0.72F : 0.96F)));
 			ImNodes::PushColorStyle(ImNodesCol_TitleBarHovered, EditorTheme::Color(colors.NodeTitleHovered));
 			ImNodes::PushColorStyle(ImNodesCol_TitleBarSelected, EditorTheme::Color(colors.NodeTitleSelected));
-			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0F, 8.0F));
-			ImNodes::PushStyleVar(ImNodesStyleVar_NodeCornerRounding, isGroup ? 8.0F : metrics.FrameRadius);
-			ImNodes::PushStyleVar(ImNodesStyleVar_NodeBorderThickness, isGroup ? 1.5F : 1.0F);
+			ImNodes::PushStyleVar(ImNodesStyleVar_NodePadding, ImVec2(8.0F * metrics.UiScale, 8.0F * metrics.UiScale));
+			ImNodes::PushStyleVar(ImNodesStyleVar_NodeCornerRounding, isGroup ? 8.0F * metrics.UiScale : metrics.FrameRadius);
+			ImNodes::PushStyleVar(ImNodesStyleVar_NodeBorderThickness, (isGroup ? 1.5F : 1.0F) * metrics.UiScale);
 			ImNodes::BeginNode(editorNodeId);
 			ImNodes::SetNodeDraggable(editorNodeId, true);
 
@@ -1711,7 +1746,7 @@ namespace RedLogic
 			ImGui::PushID(editorNodeId);
 			ImNodes::BeginNodeTitleBar();
 			const std::string_view objectTitle = title.empty() ? isGroup ? std::string_view("Untitled group") : std::string_view("Note") : std::string_view(title);
-			EditorDraw::TruncatedText(objectTitle, std::max(bounds.Width - 72.0F, 80.0F));
+			EditorDraw::TruncatedText(objectTitle, std::max(bounds.Width - 72.0F, 80.0F) * metrics.UiScale);
 
 			if (description.has_value() && description->size() > 80)
 			{
@@ -1731,8 +1766,8 @@ namespace RedLogic
 
 			ImNodes::EndNodeTitleBar();
 			ImNodes::BeginStaticAttribute(editorNodeId);
-			const float contentWidth = std::max(bounds.Width - 16.0F, isGroup ? KMinimumGroupWidth - 16.0F : 140.0F);
-			const float contentHeight = std::max(bounds.Height - 48.0F, isGroup ? KMinimumGroupHeight - 48.0F : 48.0F);
+			const float contentWidth = std::max(bounds.Width - 16.0F, isGroup ? KMinimumGroupWidth - 16.0F : 140.0F) * metrics.UiScale;
+			const float contentHeight = std::max(bounds.Height - 48.0F, isGroup ? KMinimumGroupHeight - 48.0F : 48.0F) * metrics.UiScale;
 			const ImVec2 contentMinimum = ImGui::GetCursorScreenPos();
 			ImGui::Dummy(ImVec2(contentWidth, contentHeight));
 			const ImVec2 contentEnd = ImGui::GetCursorScreenPos();
@@ -1764,8 +1799,8 @@ namespace RedLogic
 				{
 					const ImVec2 delta = ImGui::GetIO().MouseDelta;
 					PendingGroupResize_ = std::pair(GroupId(stableId), EditorBounds{
-						                                bounds.X, bounds.Y, std::max(bounds.Width + delta.x, KMinimumGroupWidth),
-						                                std::max(bounds.Height + delta.y, KMinimumGroupHeight)
+						                                bounds.X, bounds.Y, std::max(bounds.Width + delta.x / metrics.UiScale, KMinimumGroupWidth),
+						                                std::max(bounds.Height + delta.y / metrics.UiScale, KMinimumGroupHeight)
 					                                });
 					ImNodes::SetNodeDraggable(editorNodeId, false);
 				}
@@ -1860,9 +1895,9 @@ namespace RedLogic
 			if (annotation.Module != ActiveModuleId_)
 				continue;
 
-			const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.AnnotationIdFor(annotationId));
+			const ImVec2 position = DocumentNodePosition(editorIds.AnnotationIdFor(annotationId));
 
-			if (position.x != annotation.Bounds.X || position.y != annotation.Bounds.Y)
+			if (std::abs(position.x - annotation.Bounds.X) > 0.01F || std::abs(position.y - annotation.Bounds.Y) > 0.01F)
 			{
 				EditorBounds bounds = annotation.Bounds;
 				bounds.X = position.x;
@@ -1876,9 +1911,9 @@ namespace RedLogic
 			if (group.Module != ActiveModuleId_)
 				continue;
 
-			const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.GroupIdFor(groupId));
+			const ImVec2 position = DocumentNodePosition(editorIds.GroupIdFor(groupId));
 
-			if (position.x == group.Bounds.X && position.y == group.Bounds.Y)
+			if (std::fabs(position.x - group.Bounds.X) <= 0.01F && std::fabs(position.y - group.Bounds.Y) <= 0.01F)
 				continue;
 
 			EditorBounds bounds = group.Bounds;
@@ -1894,7 +1929,7 @@ namespace RedLogic
 					const NodePosition* const nodePosition = document.EditorMetadata().FindNodePosition(ActiveModuleId_, nodeId);
 
 					if (nodePosition != nullptr)
-						ImNodes::SetNodeGridSpacePos(editorIds.NodeIdFor(nodeId), ImVec2(nodePosition->X, nodePosition->Y));
+						SetDocumentNodePosition(editorIds.NodeIdFor(nodeId), ImVec2(nodePosition->X, nodePosition->Y));
 				}
 			}
 		}
@@ -2053,6 +2088,29 @@ namespace RedLogic
 		const float padding = 40.0F * EditorTheme::Metrics().UiScale;
 		const float contentWidth = maximumX - minimumX;
 		const float contentHeight = maximumY - minimumY;
+
+		if (module != nullptr && !module->Graph.Nodes().empty() && (contentWidth > canvasSize.x - padding * 2.0F || contentHeight > canvasSize.y - padding * 2.0F))
+		{
+			minimumX = std::numeric_limits<float>::max();
+			minimumY = std::numeric_limits<float>::max();
+
+			for (const auto& [nodeId, component] : module->Graph.Nodes())
+			{
+				static_cast<void>(component);
+				const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorIds.NodeIdFor(nodeId));
+
+				if (position.x < minimumX || (position.x == minimumX && position.y < minimumY))
+				{
+					minimumX = position.x;
+					minimumY = position.y;
+				}
+			}
+
+			ImNodes::EditorContextResetPanning(ImVec2(padding - minimumX, padding - minimumY));
+
+			return;
+		}
+
 		const float panX = contentWidth <= canvasSize.x - (padding * 2.0F) ? (canvasSize.x - (minimumX + maximumX)) * 0.5F : padding - minimumX;
 		const float panY = contentHeight <= canvasSize.y - (padding * 2.0F) ? (canvasSize.y - (minimumY + maximumY)) * 0.5F : padding - minimumY;
 		ImNodes::EditorContextResetPanning(ImVec2(panX, panY));
@@ -2275,8 +2333,8 @@ namespace RedLogic
 
 		for (const int editorNodeId : SelectedNodeIdsScratch_)
 		{
-			const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
-			const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+			const ImVec2 position = DocumentNodePosition(editorNodeId);
+			const ImVec2 dimensions = DocumentNodeDimensions(editorNodeId);
 			const EditorBounds bounds{ position.x, position.y, dimensions.x, dimensions.y };
 			const std::optional<NodeId> nodeId = editorIds.FindNodeId(editorNodeId);
 			const std::optional<AnnotationId> annotationId = editorIds.FindAnnotationId(editorNodeId);
@@ -2308,7 +2366,7 @@ namespace RedLogic
 		}
 
 		const LayoutOperationResult result = commandHistory.LayoutSelection(
-			document, ActiveModuleId_, objects, operation, ImNodes::GetStyle().GridSpacing);
+			document, ActiveModuleId_, objects, operation, ImNodes::GetStyle().GridSpacing / EditorTheme::Metrics().UiScale);
 
 		if (result.Changed)
 		{
@@ -2375,8 +2433,8 @@ namespace RedLogic
 		for (const NodeId nodeId : NodeIdsScratch_)
 		{
 			const int editorNodeId = editorIds.NodeIdFor(nodeId);
-			const ImVec2 position = ImNodes::GetNodeGridSpacePos(editorNodeId);
-			const ImVec2 dimensions = ImNodes::GetNodeDimensions(editorNodeId);
+			const ImVec2 position = DocumentNodePosition(editorNodeId);
+			const ImVec2 dimensions = DocumentNodeDimensions(editorNodeId);
 			minimumX = std::min(minimumX, position.x);
 			minimumY = std::min(minimumY, position.y);
 			maximumX = std::max(maximumX, position.x + dimensions.x);

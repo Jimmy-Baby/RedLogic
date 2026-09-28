@@ -304,7 +304,7 @@ namespace RedLogic
 			ImGui::Dummy(ImVec2(availableSize.x, metrics.SplitterThickness));
 
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + upperHeight + metrics.SplitterThickness));
-		const float diagnosticsWidth = availableSize.x * 0.48F;
+		const float diagnosticsWidth = availableSize.x * 0.30F;
 		VisibleEditorDiagnostics_ = EditorDiagnostics_;
 		VisibleEditorDiagnostics_.insert(VisibleEditorDiagnostics_.end(), BreakpointDiagnostics_.begin(), BreakpointDiagnostics_.end());
 		DiagnosticsPanel_.Render(ImVec2(diagnosticsWidth, bottomHeight), CurrentDiagnostics(), VisibleEditorDiagnostics_, Simulator_.get());
@@ -317,7 +317,7 @@ namespace RedLogic
 
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x, workspaceOrigin.y + workspaceHeight));
 		const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
-		const std::string_view moduleName = activeModule == nullptr ? "missing module" : activeModule->Name;
+		const std::string_view moduleName = activeModule == nullptr ? std::string_view("missing module") : std::string_view(activeModule->Name);
 		const std::string_view simulationStatus = SimulationError_.empty() ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
 		StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(), simulationStatus,
 		                  CurrentDiagnostics().WarningCount() + EditorWarningCount(), CurrentDiagnostics().ErrorCount() + EditorErrorCount(), NodeCanvas_.StatusText(),
@@ -1051,7 +1051,7 @@ namespace RedLogic
 
 		if (ImGui::BeginMenu("Modules"))
 		{
-			if (ImGui::MenuItem("New Empty Module"))
+			if (EditorDraw::MenuItem("New Empty Module", EEditorIcon::NewModule))
 			{
 				PendingEmptyModuleName_ = ModuleAuthoring::SuggestEmptyModuleName(Document_);
 				PendingEmptyModuleDescription_.clear();
@@ -1065,19 +1065,19 @@ namespace RedLogic
 			ImGui::Separator();
 			const ModuleId activeModuleId = ModuleNavigation_.ActiveModuleId();
 
-			if (ImGui::MenuItem("Export Current Module...", nullptr, false, Document_.FindModule(activeModuleId) != nullptr))
+			if (EditorDraw::MenuItem("Export Current Module...", EEditorIcon::LibraryExport, Document_.FindModule(activeModuleId) != nullptr))
 			{
 				const std::array modules{ activeModuleId };
 				ExportModules(modules);
 			}
 
-			if (ImGui::MenuItem("Export Selected Modules...", nullptr, false, Document_.Modules().size() > 1))
+			if (EditorDraw::MenuItem("Export Selected Modules...", EEditorIcon::LibraryExport, Document_.Modules().size() > 1))
 			{
 				SelectedExportModules_.clear();
 				OpenModuleExportModal_ = true;
 			}
 
-			if (ImGui::MenuItem("Import Module Library..."))
+			if (EditorDraw::MenuItem("Import Module Library...", EEditorIcon::LibraryImport))
 				ImportModuleLibraryFile();
 
 			if (ImGui::MenuItem("Add Library File to Local Collection..."))
@@ -1137,6 +1137,34 @@ namespace RedLogic
 
 			if (ImGui::MenuItem("Center on Node"))
 				NodeCanvas_.RequestCenterOnNode();
+
+			ImGui::Separator();
+			bool reducedMotion = EditorTheme::ReducedMotion();
+
+			if (ImGui::MenuItem("Reduced motion", nullptr, &reducedMotion))
+				EditorTheme::SetReducedMotion(reducedMotion);
+
+			if (ImGui::BeginMenu("UI scale"))
+			{
+				for (const float scale : { 1.0F, 1.25F, 1.5F, 2.0F })
+				{
+					const std::string label = std::to_string(static_cast<int>(scale * 100.0F)) + "%";
+
+					if (ImGui::MenuItem(label.c_str(), nullptr, EditorTheme::Metrics().UiScale == scale))
+					{
+						const float ratio = scale / EditorTheme::Metrics().UiScale;
+						LeftPanelWidth_ *= ratio;
+						RightPanelWidth_ *= ratio;
+						BottomPanelHeight_ *= ratio;
+						ImGui::GetIO().FontGlobalScale *= ratio;
+						EditorTheme::Apply(scale);
+						NodeCanvas_.RequestFitAll();
+					}
+				}
+
+				ImGui::EndMenu();
+			}
+
 			ImGui::EndMenu();
 		}
 

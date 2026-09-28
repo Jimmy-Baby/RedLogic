@@ -8,6 +8,7 @@
 
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorTheme.h"
+#include "Editor/EditorDraw.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/MultiBitValueFormatter.h"
 #include "RedLogicCore/Simulator.h"
@@ -235,8 +236,13 @@ namespace RedLogic
 			{
 				const float fromX = std::clamp(TickX(start, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
 				const float toX = std::clamp(TickX(end, viewStartTick, plotLeft, pixelsPerTick), plotLeft, plotRight);
-				const ImU32 fill = EditorTheme::Color(band.Value == 0 ? EditorTheme::Colors().SignalLow : EditorTheme::Colors().SignalHigh);
-				drawList.AddRectFilled(ImVec2(fromX, rowTop + 4.0F), ImVec2(toX, rowTop + rowHeight - 4.0F), fill);
+				const EditorColors& colors = EditorTheme::Colors();
+				const float inset = 5.0F * EditorTheme::Metrics().UiScale;
+				const ImVec2 minimum(fromX, rowTop + inset);
+				const ImVec2 maximum(toX, rowTop + rowHeight - inset);
+				const ImVec4 bandColor = band.Value == 0 ? colors.TextSecondary : colors.SignalHigh;
+				drawList.AddRectFilled(minimum, maximum, EditorTheme::Color(EditorTheme::WithAlpha(bandColor, 0.10F)));
+				drawList.AddRect(minimum, maximum, EditorTheme::Color(bandColor), 0.0F, ImDrawFlags_None, EditorTheme::Metrics().WaveformInactiveWidth);
 				const std::string text = FormatMultiBitValue(band.Value, laneCount, valueFormat);
 
 				if (toX - fromX > ImGui::CalcTextSize(text.c_str()).x + 8.0F)
@@ -395,7 +401,7 @@ namespace RedLogic
 
 		ImGui::SameLine();
 
-		if (ImGui::Button("Breakpoints"))
+		if (EditorDraw::TextButton("Breakpoints", EEditorIcon::Breakpoint))
 			ImGui::OpenPopup("BreakpointManagement");
 
 		std::optional<BreakpointDefinition> changedBreakpoint;
@@ -521,16 +527,6 @@ namespace RedLogic
 				BreakpointEdit_.reset();
 		}
 
-		if (trigger != nullptr)
-		{
-			ImGui::SameLine();
-			ImGui::TextColored(colors.Warning, "%s", trigger->Explanation.c_str());
-			ImGui::SameLine();
-
-			if (ImGui::SmallButton("Clear trigger"))
-				simulator->ClearBreakpointTrigger();
-		}
-
 		ImGui::SameLine();
 
 		if (simulator == nullptr)
@@ -552,6 +548,23 @@ namespace RedLogic
 		ImGui::SetNextItemWidth(metrics.SignalZoomWidth);
 		ImGui::SliderFloat("Zoom", &Zoom_, KMinimumZoom, KMaximumZoom, "%.2fx", ImGuiSliderFlags_Logarithmic);
 		Zoom_ = std::clamp(Zoom_, KMinimumZoom, KMaximumZoom);
+
+		if (trigger != nullptr)
+		{
+			ImGui::Separator();
+			ImGui::PushTextWrapPos();
+			ImGui::TextColored(colors.Warning, "PAUSED / BREAKPOINT: %s", trigger->Explanation.c_str());
+			ImGui::PopTextWrapPos();
+
+			if (ImGui::SmallButton("Go to signal"))
+				JumpToWatchRequest_ = trigger->Watch;
+
+			ImGui::SameLine();
+
+			if (ImGui::SmallButton("Clear trigger"))
+				simulator->ClearBreakpointTrigger();
+		}
+
 		ImGui::Separator();
 
 		VisiblePathsScratch_.clear();
@@ -614,22 +627,22 @@ namespace RedLogic
 		const float plotLeft = origin.x + labelWidth;
 		const float plotRight = origin.x + available.x;
 		const float plotWidth = std::max(plotRight - plotLeft, 1.0F);
-		const float rowHeight = std::max(metrics.WaveformMinimumRowHeight, 28.0F);
+		const float rowHeight = std::max(metrics.WaveformMinimumRowHeight, ImGui::GetTextLineHeight() * 2.0F + metrics.ItemSpacing.y);
 		const std::size_t visibleTraceCount = visiblePaths.size() + visibleWatches.size();
 		const float traceHeight = rowHeight * static_cast<float>(visibleTraceCount);
 		const float contentHeight = std::max(available.y, traceHeight + KTimelineHeight);
-		const float pixelsPerTick = KBasePixelsPerTick * Zoom_;
+		const float pixelsPerTick = KBasePixelsPerTick * metrics.UiScale * Zoom_;
 		const double visibleTickCount = static_cast<double>(plotWidth) / static_cast<double>(pixelsPerTick);
 		const double currentTick = static_cast<double>(simulator->CurrentTick().Value());
 
 		if (!ViewInitialized_)
 		{
-			ViewEndTick_ = currentTick + std::max(1.0, visibleTickCount * 0.05);
+			ViewEndTick_ = std::max(visibleTickCount, currentTick + std::max(1.0, visibleTickCount * 0.05));
 			ViewInitialized_ = true;
 		}
 
 		if (LiveFollow_)
-			ViewEndTick_ = currentTick + std::max(1.0, visibleTickCount * 0.05);
+			ViewEndTick_ = std::max(visibleTickCount, currentTick + std::max(1.0, visibleTickCount * 0.05));
 
 		ViewEndTick_ = std::max(ViewEndTick_, 0.0);
 		double viewStartTick = ViewEndTick_ - visibleTickCount;
@@ -678,8 +691,9 @@ namespace RedLogic
 			const std::string valueText = currentValue.has_value() ? std::to_string(currentValue->Value()) : std::string("--");
 			char labelText[192] = {};
 			std::snprintf(labelText, sizeof(labelText), "%s  %s", label.c_str(), valueText.c_str());
-			drawList->AddText(ImVec2(origin.x + metrics.ItemInnerSpacing.x, rowTop + ((rowHeight - ImGui::GetTextLineHeight()) * 0.5F)), EditorTheme::Color(colors.TextSecondary),
-			                  labelText);
+			drawList->PushClipRect(ImVec2(origin.x, rowTop), ImVec2(plotLeft - metrics.ItemInnerSpacing.x, rowBottom), true);
+			drawList->AddText(ImVec2(origin.x + metrics.ItemInnerSpacing.x, rowTop + metrics.ItemInnerSpacing.y), EditorTheme::Color(colors.TextSecondary), labelText);
+			drawList->PopClipRect();
 			drawList->AddLine(ImVec2(plotLeft, rowBottom), ImVec2(plotRight, rowBottom), EditorTheme::Color(colors.Grid));
 			drawList->AddLine(ImVec2(plotLeft, StrengthY(0, rowTop, rowHeight)), ImVec2(plotRight, StrengthY(0, rowTop, rowHeight)), EditorTheme::Color(colors.Grid));
 			DrawTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight);
@@ -720,7 +734,6 @@ namespace RedLogic
 				DrawTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight, digital);
 			}
 
-			const std::string labelText = valid ? label + "  " + valueText : label + "  [invalid target]";
 			const ImU32 labelColor = EditorTheme::Color(valid ? colors.TextSecondary : colors.Warning);
 
 			if (trigger != nullptr && trigger->Watch == watchId)
@@ -729,7 +742,36 @@ namespace RedLogic
 				drawList->AddRectFilled(ImVec2(origin.x, rowTop), ImVec2(plotRight, rowBottom), ImGui::GetColorU32(highlight));
 			}
 
-			drawList->AddText(ImVec2(origin.x + metrics.ItemInnerSpacing.x, rowTop + ((rowHeight - ImGui::GetTextLineHeight()) * 0.5F)), labelColor, labelText.c_str());
+			drawList->PushClipRect(ImVec2(origin.x, rowTop), ImVec2(plotLeft - metrics.ItemInnerSpacing.x, rowBottom), true);
+			const float labelX = origin.x + metrics.IconSize + metrics.ItemInnerSpacing.x * 2.0F;
+			const ImVec2 iconMinimum(origin.x + metrics.ItemInnerSpacing.x, rowTop + metrics.ItemInnerSpacing.y);
+			const ImVec2 iconMaximum(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize);
+			const bool hit = trigger != nullptr && trigger->Watch == watchId;
+			const bool armed = std::ranges::any_of(breakpoints, [watchId](const auto& item)
+			{
+				return item.second.Target == watchId && item.second.Enabled;
+			});
+			const bool hasBreakpoint = std::ranges::any_of(breakpoints, [watchId](const auto& item)
+			{
+				return item.second.Target == watchId;
+			});
+
+			if (hasBreakpoint)
+			{
+				EditorDraw::Icon(*drawList, EEditorIcon::Breakpoint, iconMinimum, iconMaximum, EditorTheme::Color(hit ? colors.Warning : armed ? colors.TextPrimary : colors.TextDisabled), EditorTheme::Color(armed ? colors.Warning : colors.Panel));
+
+				if (!armed)
+					drawList->AddLine(iconMinimum, iconMaximum, EditorTheme::Color(colors.TextDisabled), metrics.IconStroke);
+			}
+			else if (bus)
+			{
+				EditorDraw::Icon(*drawList, EEditorIcon::Bus, iconMinimum, iconMaximum, labelColor, labelColor);
+			}
+
+			drawList->AddText(ImVec2(labelX, rowTop + 2.0F * metrics.UiScale), labelColor, label.c_str());
+			const std::string stateText = !valid ? "invalid target" : (hit ? "HIT " : hasBreakpoint ? armed ? "ARMED " : "OFF " : "") + valueText;
+			drawList->AddText(ImVec2(labelX, rowTop + ImGui::GetTextLineHeight() + 3.0F * metrics.UiScale), EditorTheme::Color(hit ? colors.Warning : colors.TextPrimary), stateText.c_str());
+			drawList->PopClipRect();
 			drawList->AddLine(ImVec2(plotLeft, rowBottom), ImVec2(plotRight, rowBottom), EditorTheme::Color(colors.Grid));
 
 			if (!bus)

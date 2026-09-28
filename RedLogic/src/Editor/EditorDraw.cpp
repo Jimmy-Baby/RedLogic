@@ -170,6 +170,27 @@ namespace
 		}
 	}
 
+	void DrawBus(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
+	{
+		for (const float y : { -0.24F, 0.0F, 0.24F })
+		{
+			drawList.AddLine(geometry.Point(-0.42F, y), geometry.Point(-0.13F, y), color, stroke);
+			drawList.AddLine(geometry.Point(-0.13F, y), geometry.Point(0.13F, y * 0.3F), color, stroke);
+			drawList.AddLine(geometry.Point(0.13F, y * 0.3F), geometry.Point(0.42F, y * 0.3F), accent, stroke);
+		}
+	}
+
+	void DrawTransfer(ImDrawList& drawList, const IconGeometry& geometry, const bool outward, const ImU32 color, const ImU32 accent, const float stroke)
+	{
+		drawList.AddRect(geometry.Point(-0.38F, -0.34F), geometry.Point(0.12F, 0.34F), color, 0.0F, ImDrawFlags_None, stroke);
+		const float tip = outward ? 0.44F : -0.18F;
+		const float tail = outward ? -0.18F : 0.44F;
+		const float wing = outward ? tip - 0.18F : tip + 0.18F;
+		drawList.AddLine(geometry.Point(tail, 0.0F), geometry.Point(tip, 0.0F), accent, stroke);
+		drawList.AddLine(geometry.Point(wing, -0.17F), geometry.Point(tip, 0.0F), accent, stroke);
+		drawList.AddLine(geometry.Point(wing, 0.17F), geometry.Point(tip, 0.0F), accent, stroke);
+	}
+
 	void DrawProbe(ImDrawList& drawList, const IconGeometry& geometry, const ImU32 color, const ImU32 accent, const float stroke)
 	{
 		drawList.AddCircle(geometry.Point(-0.10f, -0.10f), geometry.Size * 0.23f, color, 18, stroke);
@@ -222,6 +243,15 @@ namespace RedLogic
 	EEditorIcon EditorDraw::ComponentIcon(const ComponentDefinition& definition)
 	{
 		const std::string_view iconKey = definition.Visual.IconKey;
+
+		if (definition.TypeId.Value() == "redlogic.module-input")
+			return EEditorIcon::ModuleInput;
+
+		if (definition.TypeId.Value() == "redlogic.module-output")
+			return EEditorIcon::ModuleOutput;
+
+		if (definition.TypeId.Value() == "redlogic.input-3" || definition.TypeId.Value() == "redlogic.input-8")
+			return EEditorIcon::Bus;
 
 		if (iconKey == "lever" || iconKey == "constant" || iconKey == "signal-dial")
 			return EEditorIcon::Lever;
@@ -326,10 +356,71 @@ namespace RedLogic
 			case EEditorIcon::Module:
 				DrawModule(drawList, geometry, color, accent, stroke);
 				break;
+			case EEditorIcon::Bus:
+				DrawBus(drawList, geometry, color, accent, stroke);
+
+				break;
+			case EEditorIcon::GroupedPort:
+				DrawBus(drawList, geometry, color, accent, stroke);
+				drawList.AddRect(geometry.Point(-0.46F, -0.38F), geometry.Point(-0.25F, 0.38F), color, 0.0F, ImDrawFlags_None, stroke);
+
+				break;
+			case EEditorIcon::ModuleInput:
+			case EEditorIcon::LibraryImport:
+				DrawTransfer(drawList, geometry, false, color, accent, stroke);
+
+				break;
+			case EEditorIcon::ModuleOutput:
+			case EEditorIcon::LibraryExport:
+				DrawTransfer(drawList, geometry, true, color, accent, stroke);
+
+				break;
+			case EEditorIcon::NewModule:
+				drawList.AddRect(geometry.Point(-0.40F, -0.40F), geometry.Point(0.40F, 0.40F), color, 0.0F, ImDrawFlags_None, stroke);
+				DrawPlus(drawList, geometry, accent, stroke);
+
+				break;
+			case EEditorIcon::Breakpoint:
+				drawList.AddQuad(geometry.Point(0.0F, -0.38F), geometry.Point(0.38F, 0.0F), geometry.Point(0.0F, 0.38F), geometry.Point(-0.38F, 0.0F), color, stroke);
+				drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.08F, accent, 8);
+
+				break;
+			case EEditorIcon::LockedRepeater:
+				DrawRepeater(drawList, geometry, color, accent, stroke);
+				drawList.AddRectFilled(geometry.Point(-0.15F, -0.05F), geometry.Point(0.15F, 0.30F), color);
+				drawList.PathArcTo(geometry.Point(0.0F, -0.05F), geometry.Size * 0.15F, 3.14159F, 6.28319F, 12);
+				drawList.PathStroke(color, ImDrawFlags_None, stroke);
+
+				break;
 			case EEditorIcon::Probe:
 				DrawProbe(drawList, geometry, color, accent, stroke);
 				break;
 		}
+	}
+
+	bool EditorDraw::TextButton(const char* const label, const EEditorIcon icon, const ImVec2& size)
+	{
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const std::string paddedLabel = "    " + std::string(label);
+		const bool clicked = ImGui::Button(paddedLabel.c_str(), size);
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 iconMinimum(minimum.x + metrics.FramePadding.x, minimum.y + (ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5F);
+		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), ImGui::GetColorU32(ImGuiCol_Text), ImGui::GetColorU32(ImGuiCol_Text));
+
+		return clicked;
+	}
+
+	bool EditorDraw::MenuItem(const char* const label, const EEditorIcon icon, const bool enabled)
+	{
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const std::string paddedLabel = "    " + std::string(label);
+		const bool clicked = ImGui::MenuItem(paddedLabel.c_str(), nullptr, false, enabled);
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 iconMinimum(minimum.x + metrics.ItemInnerSpacing.x, minimum.y + (ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5F);
+		const ImU32 color = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), color, color);
+
+		return clicked;
 	}
 
 	bool EditorDraw::IconButton(const char* const identifier, const EEditorIcon icon, const char* const tooltip, const bool selected, const bool enabled)
@@ -357,7 +448,7 @@ namespace RedLogic
 		const ImU32 accentColor = EditorTheme::Color(enabled ? colors.SignalHigh : colors.TextDisabled);
 		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, iconMaximum, iconColor, accentColor);
 
-		if (tooltip != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		if (tooltip != nullptr && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort) || ImGui::IsItemFocused()))
 			ImGui::SetTooltip("%s", tooltip);
 
 		if (!enabled)

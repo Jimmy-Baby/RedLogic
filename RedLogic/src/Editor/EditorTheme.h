@@ -108,6 +108,8 @@ namespace RedLogic
 	{
 	public:
 		static void Apply(float uiScale);
+		static bool ReducedMotion();
+		static void SetReducedMotion(bool reduced);
 		static const EditorColors& Colors();
 		static const EditorMetrics& Metrics();
 		static ImVec4 SignalColor(int strength);

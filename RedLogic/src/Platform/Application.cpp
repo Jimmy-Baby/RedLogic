@@ -164,6 +164,8 @@ namespace RedLogic
 
 		bool done = false;
 		std::string windowTitle;
+		float displayScale = GetUiScale(Window_);
+		float fontScale = EditorTheme::Metrics().UiScale;
 
 		while (!done)
 		{
@@ -178,6 +180,29 @@ namespace RedLogic
 
 				if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(Window_))
 					EditorWorkspace_->RequestClose();
+			}
+
+			const float nextDisplayScale = GetUiScale(Window_);
+
+			if (nextDisplayScale != displayScale)
+			{
+				EditorTheme::Apply(EditorTheme::Metrics().UiScale * nextDisplayScale / displayScale);
+				displayScale = nextDisplayScale;
+			}
+
+			const float nextFontScale = EditorTheme::Metrics().UiScale;
+
+			if (nextFontScale != fontScale)
+			{
+				// Rebuild glyphs at native resolution instead of stretching a previous DPI atlas.
+				ImGuiIO& io = ImGui::GetIO();
+				ImGui_ImplOpenGL3_DestroyFontsTexture();
+				io.Fonts->Clear();
+				ImFontConfig configuration;
+				configuration.SizePixels = KRenderConfiguration.DefaultFontSize * nextFontScale;
+				io.Fonts->AddFontDefault(&configuration);
+				io.FontGlobalScale = 1.0F;
+				fontScale = nextFontScale;
 			}
 
 			ImGui_ImplOpenGL3_NewFrame();

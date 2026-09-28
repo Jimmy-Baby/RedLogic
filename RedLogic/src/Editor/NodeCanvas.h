@@ -9,6 +9,7 @@
 #include "Editor/ConnectionRenderer.h"
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorIdRegistry.h"
+#include "Editor/ModuleComponentDefinition.h"
 #include "Editor/NodeRenderer.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -172,6 +173,7 @@ namespace RedLogic
 		ModuleId ActiveModuleId_;
 		NodeRenderer NodeRenderer_;
 		ConnectionRenderer ConnectionRenderer_;
+		ModuleComponentDefinitionCache ModuleDefinitionCache_;
 		std::vector<NodeMove> NodeMovesScratch_;
 		std::vector<int> SelectedNodeIdsScratch_;
 		std::vector<int> SelectedLinkIdsScratch_;

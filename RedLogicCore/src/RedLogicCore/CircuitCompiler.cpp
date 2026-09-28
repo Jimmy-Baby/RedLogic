@@ -176,6 +176,11 @@ namespace RedLogic
 		return Diagnostics_;
 	}
 
+	const CircuitCompilationMetrics& CircuitCompileResult::Metrics() const noexcept
+	{
+		return Metrics_;
+	}
+
 	const CompiledCircuit* CircuitCompileResult::Circuit() const noexcept
 	{
 		if (!Circuit_)
@@ -245,6 +250,36 @@ namespace RedLogic
 		CompiledCircuit compiled;
 		compiled.Module_ = moduleId;
 		std::optional<CircuitCompileResult> failure;
+		CircuitCompilationMetrics metrics;
+		std::map<ModuleId, const ModuleDefinition*> resolvedModules;
+		resolvedModules.emplace(moduleId, rootModule);
+		metrics.UniqueModuleDefinitionResolutionCount = 1;
+		std::map<ModuleId, std::vector<const ConnectionBundle*>> bundlesByModule;
+
+		for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+		{
+			static_cast<void>(bundleId);
+			bundlesByModule[bundle.Module].push_back(&bundle);
+			++metrics.BundleTableScanCount;
+		}
+
+		const auto resolveModule = [&](const ModuleId resolvedModuleId)
+		{
+			const auto resolved = resolvedModules.find(resolvedModuleId);
+
+			if (resolved != resolvedModules.end())
+			{
+				++metrics.ModuleDefinitionCacheHitCount;
+
+				return resolved->second;
+			}
+
+			const ModuleDefinition* const module = document.FindModule(resolvedModuleId);
+			resolvedModules.emplace(resolvedModuleId, module);
+			++metrics.UniqueModuleDefinitionResolutionCount;
+
+			return module;
+		};
 
 		const auto fail = [&](
 			const ECircuitCompileError error, std::string summary, std::string explanation, const ModuleId affectedModule,
@@ -389,7 +424,8 @@ namespace RedLogic
 		std::function<std::optional<ModuleInterfacePorts>(ModuleId, const std::vector<NodeId>&)> instantiateModule;
 		instantiateModule = [&](const ModuleId currentModuleId, const std::vector<NodeId>& instancePath) -> std::optional<ModuleInterfacePorts>
 		{
-			const ModuleDefinition* const module = document.FindModule(currentModuleId);
+			++metrics.ModuleInstantiationCount;
+			const ModuleDefinition* const module = resolveModule(currentModuleId);
 
 			if (module == nullptr)
 			{
@@ -429,13 +465,25 @@ namespace RedLogic
 			if (!inputBindings.has_value() || !outputBindings.has_value())
 				return std::nullopt;
 
+			std::map<NodeId, RuntimePath> runtimePaths;
+
 			for (const auto& [nodeId, instance] : module->Graph.Nodes())
 			{
-				const RuntimePath runtimePath = AppendNode(instancePath, nodeId);
+				static_cast<void>(instance);
+				runtimePaths.emplace(nodeId, AppendNode(instancePath, nodeId));
+				++metrics.RuntimePathConstructionCount;
+			}
+
+			for (const auto& [nodeId, instance] : module->Graph.Nodes())
+			{
+				const RuntimePath& runtimePath = runtimePaths.at(nodeId);
+				++metrics.ComponentInstantiationCount;
 
 				if (instance.ReferencedModuleId().has_value())
 				{
-					if (document.FindModule(*instance.ReferencedModuleId()) == nullptr)
+					const ModuleDefinition* const referencedModule = resolveModule(*instance.ReferencedModuleId());
+
+					if (referencedModule == nullptr)
 					{
 						fail(ECircuitCompileError::MissingModule, "Module instance references a missing module",
 						     "Module instance node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' references undefined module " +
@@ -444,9 +492,7 @@ namespace RedLogic
 						return std::nullopt;
 					}
 
-					std::vector<NodeId> childPath = instancePath;
-					childPath.push_back(nodeId);
-					std::optional<ModuleInterfacePorts> child = instantiateModule(*instance.ReferencedModuleId(), childPath);
+					std::optional<ModuleInterfacePorts> child = instantiateModule(*instance.ReferencedModuleId(), runtimePath.Nodes);
 
 					if (!child.has_value())
 						return std::nullopt;
@@ -467,7 +513,7 @@ namespace RedLogic
 							compiled.OutputLookup_.emplace(CompiledCircuit::EndpointKey{ nodeId, port }, output);
 					}
 
-					registerPortGroups(runtimePath, document.FindModule(*instance.ReferencedModuleId())->Interface.PortGroups);
+					registerPortGroups(runtimePath, referencedModule->Interface.PortGroups);
 
 					continue;
 				}
@@ -609,10 +655,11 @@ namespace RedLogic
 
 			for (const auto& [connectionId, connection] : module->Graph.Connections())
 			{
-				const RuntimePath sourcePath = AppendNode(instancePath, connection.SourceNodeId());
-				const RuntimePath destinationPath = AppendNode(instancePath, connection.DestinationNodeId());
+				const RuntimePath& sourcePath = runtimePaths.at(connection.SourceNodeId());
+				const RuntimePath& destinationPath = runtimePaths.at(connection.DestinationNodeId());
 				const auto source = compiled.PathOutputLookup_.find({ sourcePath, connection.SourcePortKey() });
 				const auto destination = compiled.PathInputLookup_.find({ destinationPath, connection.DestinationPortKey() });
+				++metrics.ConnectionInstantiationCount;
 
 				if (source == compiled.PathOutputLookup_.end() || destination == compiled.PathInputLookup_.end())
 				{
@@ -651,34 +698,37 @@ namespace RedLogic
 				compiled.Outputs_[source->second].FanOut.push_back(connectionIndex);
 			}
 
-			for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
+			const auto moduleBundles = bundlesByModule.find(currentModuleId);
+
+			if (moduleBundles != bundlesByModule.end())
 			{
-				if (bundle.Module != currentModuleId)
-					continue;
-
-				std::vector<CompiledCircuit::RuntimeConnectionIndex> lanes;
-				lanes.reserve(bundle.Members.size());
-				bool resolved = true;
-
-				for (const ConnectionId connectionId : bundle.Members)
+				for (const ConnectionBundle* const bundle : moduleBundles->second)
 				{
-					const auto connection = compiled.PathConnectionLookup_.find({ instancePath, connectionId });
+					std::vector<CompiledCircuit::RuntimeConnectionIndex> lanes;
+					lanes.reserve(bundle->Members.size());
+					bool resolved = true;
+					++metrics.BundleInstanceVisitCount;
 
-					if (connection == compiled.PathConnectionLookup_.end())
-						resolved = false;
-					else
-						lanes.push_back(connection->second);
+					for (const ConnectionId connectionId : bundle->Members)
+					{
+						const auto connection = compiled.PathConnectionLookup_.find({ instancePath, connectionId });
+
+						if (connection == compiled.PathConnectionLookup_.end())
+							resolved = false;
+						else
+							lanes.push_back(connection->second);
+					}
+
+					if (resolved && !lanes.empty())
+						compiled.PathConnectionBundleLookup_.try_emplace({ instancePath, bundle->Id }, std::move(lanes));
 				}
-
-				if (resolved && !lanes.empty())
-					compiled.PathConnectionBundleLookup_.try_emplace({ instancePath, bundleId }, std::move(lanes));
 			}
 
 			ModuleInterfacePorts interfacePorts;
 
 			for (const auto& [port, binding] : *inputBindings)
 			{
-				const RuntimePath boundaryPath = AppendNode(instancePath, binding.Node);
+				const RuntimePath& boundaryPath = runtimePaths.at(binding.Node);
 				const ComponentInstance* const boundaryNode = module->Graph.FindNode(binding.Node);
 				const PortKey endpointKey = boundaryNode->BoundaryBinding()->PortKeys.size() == 1 ? PortKey("input") : port;
 				const auto runtimeInput = compiled.PathInputLookup_.find({ boundaryPath, endpointKey });
@@ -696,7 +746,7 @@ namespace RedLogic
 
 			for (const auto& [port, binding] : *outputBindings)
 			{
-				const RuntimePath boundaryPath = AppendNode(instancePath, binding.Node);
+				const RuntimePath& boundaryPath = runtimePaths.at(binding.Node);
 				const ComponentInstance* const boundaryNode = module->Graph.FindNode(binding.Node);
 				const PortKey endpointKey = boundaryNode->BoundaryBinding()->PortKeys.size() == 1 ? PortKey("output") : port;
 				const auto runtimeOutput = compiled.PathOutputLookup_.find({ boundaryPath, endpointKey });
@@ -726,6 +776,7 @@ namespace RedLogic
 		compiled.ModuleInputLookup_ = rootInterface->Inputs;
 		compiled.ModuleOutputLookup_ = rootInterface->Outputs;
 		CircuitCompileResult result;
+		result.Metrics_ = metrics;
 		result.Circuit_.emplace(std::move(compiled));
 
 		return result;

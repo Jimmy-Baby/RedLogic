@@ -1045,6 +1045,16 @@ namespace RedLogic
 
 	void NodeRenderer::PrunePresentationState(const CircuitGraph& graph)
 	{
+		auto runtimePath = RuntimePaths_.begin();
+
+		while (runtimePath != RuntimePaths_.end())
+		{
+			if (graph.FindNode(runtimePath->first) == nullptr)
+				runtimePath = RuntimePaths_.erase(runtimePath);
+			else
+				++runtimePath;
+		}
+
 		auto node = PresentationStates_.begin();
 
 		while (node != PresentationStates_.end())

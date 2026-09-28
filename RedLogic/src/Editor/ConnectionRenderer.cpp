@@ -312,6 +312,16 @@ namespace RedLogic
 
 	void ConnectionRenderer::PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata)
 	{
+		auto runtimePath = RuntimeConnectionPaths_.begin();
+
+		while (runtimePath != RuntimeConnectionPaths_.end())
+		{
+			if (graph.FindConnection(runtimePath->first) == nullptr)
+				runtimePath = RuntimeConnectionPaths_.erase(runtimePath);
+			else
+				++runtimePath;
+		}
+
 		auto scalar = ScalarPresentationStates_.begin();
 
 		while (scalar != ScalarPresentationStates_.end())

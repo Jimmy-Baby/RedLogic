@@ -342,6 +342,9 @@ bool SimulationBuiltInComparatorStaleEventRejectionTest();
 bool SimulationBuiltInComparatorResetTest();
 bool SimulationBuiltInComparatorNestedModuleTest();
 bool SimulationPlaybackTimingTest();
+bool PerformanceGeneratedBusHierarchyStressTest();
+bool PerformanceBoundedWatchHistoryAmortizationTest();
+bool PerformanceTransferPersistenceAndRefreshStressTest();
 
 int main(const int argumentCount, char* argumentValues[])
 {
@@ -660,6 +663,9 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Built-in comparator reset", SimulationBuiltInComparatorResetTest },
 		TestHarness::TestCase{ "Built-in comparator nested module", SimulationBuiltInComparatorNestedModuleTest },
 		TestHarness::TestCase{ "Fixed-rate simulation playback", SimulationPlaybackTimingTest },
+		TestHarness::TestCase{ "Generated 32-bit bus and hierarchy structural stress", PerformanceGeneratedBusHierarchyStressTest },
+		TestHarness::TestCase{ "Bounded watch history amortized maintenance", PerformanceBoundedWatchHistoryAmortizationTest },
+		TestHarness::TestCase{ "Repeated transfer, persistence, library import, and refresh stress", PerformanceTransferPersistenceAndRefreshStressTest },
 		TestHarness::TestCase{ "Simulation immediate propagation", SimulationImmediatePropagationTest },
 		TestHarness::TestCase{ "Simulation delayed propagation", SimulationDelayedPropagationTest },
 		TestHarness::TestCase{ "Simulation deterministic event order", SimulationDeterministicEventOrderTest },

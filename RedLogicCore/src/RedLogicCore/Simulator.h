@@ -46,6 +46,8 @@ namespace RedLogic
 		std::size_t QueuedEventCount = 0;
 		std::size_t WorkPerformed = 0;
 		std::size_t PropagationWorkPerformed = 0;
+		std::size_t HistoryRecordAppendCount = 0;
+		std::size_t HistoryCompactionWorkPerformed = 0;
 		std::optional<NodeId> LastChangedNode;
 	};
 
@@ -247,10 +249,18 @@ namespace RedLogic
 			std::vector<std::uint32_t> Lanes;
 			std::vector<SignalChangeRecord> ScalarHistory;
 			std::vector<BusSignalChangeRecord> BusHistory;
+			std::size_t FirstScalarHistoryRecord = 0;
+			std::size_t FirstBusHistoryRecord = 0;
 			std::string InvalidReason;
 			bool Valid = false;
 			bool Bus = false;
 			bool Digital = false;
+		};
+
+		struct ProbeHistoryRuntime final
+		{
+			std::vector<SignalChangeRecord> Records;
+			std::size_t FirstRecord = 0;
 		};
 
 		struct BreakpointRuntime final
@@ -285,10 +295,12 @@ namespace RedLogic
 		std::size_t WorkPerformed_ = 0;
 		std::size_t PropagationWorkPerformed_ = 0;
 		std::size_t ProcessedEventCount_ = 0;
+		std::size_t HistoryRecordAppendCount_ = 0;
+		std::size_t HistoryCompactionWorkPerformed_ = 0;
 		std::optional<NodeId> LastChangedNode_;
 		SimulationDiagnostics Diagnostics_;
 		std::vector<RuntimePath> ProbePaths_;
-		std::map<RuntimePath, std::vector<SignalChangeRecord>> ProbeHistories_;
+		std::map<RuntimePath, ProbeHistoryRuntime> ProbeHistories_;
 		std::map<SignalWatchId, SignalWatchRuntime> SignalWatches_;
 		std::vector<std::vector<SignalWatchId>> InputWatches_;
 		std::vector<std::vector<SignalWatchId>> OutputWatches_;

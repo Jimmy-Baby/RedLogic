@@ -23,6 +23,7 @@
 #include "RedLogicCore/Simulator.h"
 #include "RedLogicCore/ModuleLibrary.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -103,7 +104,7 @@ namespace RedLogic
 		void BeginModuleLibraryImport(std::size_t collectionIndex, std::optional<ModuleId> moduleToPlace);
 		void BeginModuleLibraryImport(ModuleLibrary library, std::optional<ModuleId> moduleToPlace);
 		void ExportModules(std::span<const ModuleId> moduleIds);
-		[[nodiscard]] std::vector<ModuleLibraryPaletteEntry> BuildModuleLibraryPaletteEntries() const;
+		void RebuildModuleLibraryPaletteEntries();
 		[[nodiscard]] std::string ModuleLibraryReport(const ModuleLibraryImportResult& result) const;
 		void ShowOperationError(std::string title, std::string message);
 		void SetEditorDiagnostics(std::string summary, std::string explanation, EDiagnosticSeverity severity = EDiagnosticSeverity::Error);
@@ -128,6 +129,7 @@ namespace RedLogic
 		std::optional<CircuitDocument> SimulatedDocument_;
 		std::vector<SignalWatchDefinition> ConfiguredSignalWatches_;
 		std::vector<BreakpointDefinition> ConfiguredBreakpoints_;
+		std::optional<std::uint64_t> ConfiguredSignalWatchRevision_;
 		std::string SimulationError_;
 		SimulationDiagnostics Diagnostics_;
 		ImNodesEditorContext* EditorContext_ = nullptr;
@@ -157,6 +159,7 @@ namespace RedLogic
 
 		ModuleLibraryCollection ModuleLibraryFiles_;
 		std::vector<LoadedModuleLibrary> LoadedModuleLibraries_;
+		std::vector<ModuleLibraryPaletteEntry> ModuleLibraryPaletteEntries_;
 		std::optional<ModuleLibrary> PendingModuleLibrary_;
 		std::vector<ModuleId> PendingModuleLibraryRoots_;
 		std::optional<ModuleId> PendingLibraryModuleToPlace_;

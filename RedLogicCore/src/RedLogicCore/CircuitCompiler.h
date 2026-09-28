@@ -9,6 +9,7 @@
 #include "RedLogicCore/CompiledCircuit.h"
 #include "RedLogicCore/SimulationDiagnostics.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -33,6 +34,18 @@ namespace RedLogic
 		RuntimeIndexCapacityExceeded
 	};
 
+	struct CircuitCompilationMetrics final
+	{
+		std::size_t UniqueModuleDefinitionResolutionCount = 0;
+		std::size_t ModuleDefinitionCacheHitCount = 0;
+		std::size_t ModuleInstantiationCount = 0;
+		std::size_t ComponentInstantiationCount = 0;
+		std::size_t ConnectionInstantiationCount = 0;
+		std::size_t RuntimePathConstructionCount = 0;
+		std::size_t BundleTableScanCount = 0;
+		std::size_t BundleInstanceVisitCount = 0;
+	};
+
 	class CircuitCompileResult final
 	{
 	public:
@@ -40,6 +53,7 @@ namespace RedLogic
 		[[nodiscard]] ECircuitCompileError Error() const noexcept;
 		[[nodiscard]] const std::string& Message() const noexcept;
 		[[nodiscard]] const SimulationDiagnostics& Diagnostics() const noexcept;
+		[[nodiscard]] const CircuitCompilationMetrics& Metrics() const noexcept;
 		[[nodiscard]] const CompiledCircuit* Circuit() const noexcept;
 		[[nodiscard]] CompiledCircuit TakeCircuit();
 
@@ -50,6 +64,7 @@ namespace RedLogic
 		ECircuitCompileError Error_ = ECircuitCompileError::None;
 		std::string Message_;
 		SimulationDiagnostics Diagnostics_;
+		CircuitCompilationMetrics Metrics_;
 	};
 
 	class CircuitCompiler final

@@ -73,6 +73,13 @@ namespace RedLogic
 		std::map<EditorPortEndpoint, int> PortIds_;
 		std::map<EditorPortGroupEndpoint, int> PortGroupIds_;
 		std::map<EditorPortEndpoint, int> PortFallbackIds_;
+		std::map<int, NodeId> NodesByEditorId_;
+		std::map<int, ConnectionId> ConnectionsByEditorId_;
+		std::map<int, ConnectionBundleId> ConnectionBundlesByEditorId_;
+		std::map<int, AnnotationId> AnnotationsByEditorId_;
+		std::map<int, GroupId> GroupsByEditorId_;
+		std::map<int, EditorPortEndpoint> PortsByEditorId_;
+		std::map<int, EditorPortGroupEndpoint> PortGroupsByEditorId_;
 		int NextId_ = 1;
 	};
 }

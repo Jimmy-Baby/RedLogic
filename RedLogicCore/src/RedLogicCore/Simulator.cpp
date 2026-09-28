@@ -18,15 +18,27 @@ namespace RedLogic
 	namespace
 	{
 		template <typename Record, typename Matches>
-		void AppendBoundedRecord(std::vector<Record>& history, Record record, const std::size_t maximumRecords, Matches matches)
+		bool AppendBoundedRecord(
+			std::vector<Record>& history, std::size_t& firstRecord, Record record, const std::size_t maximumRecords,
+			std::size_t& compactionWork, Matches matches
+		)
 		{
 			if (!history.empty() && matches(history.back(), record))
-				return;
+				return false;
 
-			if (history.size() >= maximumRecords)
-				history.erase(history.begin(), history.begin() + static_cast<std::ptrdiff_t>(history.size() - maximumRecords + 1));
+			if (history.size() - firstRecord >= maximumRecords)
+				++firstRecord;
 
 			history.push_back(std::move(record));
+
+			if (firstRecord >= maximumRecords)
+			{
+				compactionWork += history.size() - firstRecord;
+				history.erase(history.begin(), history.begin() + static_cast<std::ptrdiff_t>(firstRecord));
+				firstRecord = 0;
+			}
+
+			return true;
 		}
 
 		bool BreakpointRequiresComparisonValue(const EBreakpointCondition condition) noexcept
@@ -123,6 +135,8 @@ namespace RedLogic
 		Status_ = ESimulationStatus::Stable;
 		Diagnostics_.Clear();
 		ProcessedEventCount_ = 0;
+		HistoryRecordAppendCount_ = 0;
+		HistoryCompactionWorkPerformed_ = 0;
 		LastChangedNode_.reset();
 		BeginSettlingAttempt();
 		EventQueue_.Clear();
@@ -139,7 +153,8 @@ namespace RedLogic
 		for (auto& [path, history] : ProbeHistories_)
 		{
 			static_cast<void>(path);
-			history.clear();
+			history.Records.clear();
+			history.FirstRecord = 0;
 		}
 
 		for (auto& [watchId, watch] : SignalWatches_)
@@ -147,6 +162,8 @@ namespace RedLogic
 			static_cast<void>(watchId);
 			watch.ScalarHistory.clear();
 			watch.BusHistory.clear();
+			watch.FirstScalarHistoryRecord = 0;
+			watch.FirstBusHistoryRecord = 0;
 		}
 
 		for (std::vector<EventGeneration>& generations : EventGenerations_)
@@ -334,7 +351,10 @@ namespace RedLogic
 
 	SimulationMetrics Simulator::Metrics() const noexcept
 	{
-		return { CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), WorkPerformed_, PropagationWorkPerformed_, LastChangedNode_ };
+		return {
+			CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), WorkPerformed_, PropagationWorkPerformed_,
+			HistoryRecordAppendCount_, HistoryCompactionWorkPerformed_, LastChangedNode_
+		};
 	}
 
 	const SimulationDiagnostics& Simulator::Diagnostics() const noexcept
@@ -639,7 +659,10 @@ namespace RedLogic
 	{
 		const auto history = ProbeHistories_.find(path);
 
-		return history == ProbeHistories_.end() ? std::span<const SignalChangeRecord>() : std::span(history->second);
+		if (history == ProbeHistories_.end())
+			return {};
+
+		return std::span(history->second.Records).subspan(history->second.FirstRecord);
 	}
 
 	void Simulator::ClearProbeHistory()
@@ -656,7 +679,8 @@ namespace RedLogic
 		if (history == ProbeHistories_.end() || component == Circuit_.PathComponentLookup_.end())
 			return false;
 
-		history->second.clear();
+		history->second.Records.clear();
+		history->second.FirstRecord = 0;
 		const CompiledCircuit::Component& runtimeComponent = Circuit_.Components_[component->second];
 		const SignalStrength currentValue = runtimeComponent.InputCount == 0 ? SignalStrength(0) : InputSignals_[runtimeComponent.FirstInput];
 		RecordProbeInput(component->second, currentValue);
@@ -764,6 +788,8 @@ namespace RedLogic
 			{
 				watch.ScalarHistory = std::move(previous->second.ScalarHistory);
 				watch.BusHistory = std::move(previous->second.BusHistory);
+				watch.FirstScalarHistoryRecord = previous->second.FirstScalarHistoryRecord;
+				watch.FirstBusHistoryRecord = previous->second.FirstBusHistoryRecord;
 			}
 
 			const SignalWatchId watchId = definition.Id;
@@ -842,14 +868,20 @@ namespace RedLogic
 	{
 		const auto watch = SignalWatches_.find(watchId);
 
-		return watch == SignalWatches_.end() ? std::span<const SignalChangeRecord>() : std::span(watch->second.ScalarHistory);
+		if (watch == SignalWatches_.end())
+			return {};
+
+		return std::span(watch->second.ScalarHistory).subspan(watch->second.FirstScalarHistoryRecord);
 	}
 
 	std::span<const BusSignalChangeRecord> Simulator::BusSignalWatchHistory(const SignalWatchId watchId) const noexcept
 	{
 		const auto watch = SignalWatches_.find(watchId);
 
-		return watch == SignalWatches_.end() ? std::span<const BusSignalChangeRecord>() : std::span(watch->second.BusHistory);
+		if (watch == SignalWatches_.end())
+			return {};
+
+		return std::span(watch->second.BusHistory).subspan(watch->second.FirstBusHistoryRecord);
 	}
 
 	void Simulator::ClearSignalWatchHistories()
@@ -870,6 +902,8 @@ namespace RedLogic
 
 		watch->second.ScalarHistory.clear();
 		watch->second.BusHistory.clear();
+		watch->second.FirstScalarHistoryRecord = 0;
+		watch->second.FirstBusHistoryRecord = 0;
 
 		if (watch->second.Valid)
 			RecordSignalWatchBaseline(watchId);
@@ -1604,11 +1638,14 @@ namespace RedLogic
 		if (historyIterator == ProbeHistories_.end())
 			return;
 
-		std::vector<SignalChangeRecord>& history = historyIterator->second;
-		AppendBoundedRecord(history, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, [](const SignalChangeRecord& left, const SignalChangeRecord& right)
+		ProbeHistoryRuntime& history = historyIterator->second;
+		const bool appended = AppendBoundedRecord(
+			history.Records, history.FirstRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
+			[](const SignalChangeRecord& left, const SignalChangeRecord& right)
 		{
 			return left.Value == right.Value;
 		});
+		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
 	void Simulator::RecordInputWatches(const CompiledCircuit::RuntimePortIndex input)
@@ -1653,11 +1690,13 @@ namespace RedLogic
 	void Simulator::RecordScalarWatch(const SignalWatchId watchId, const SignalStrength value)
 	{
 		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
-		AppendBoundedRecord(watch.ScalarHistory, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_,
+		const bool appended = AppendBoundedRecord(
+			watch.ScalarHistory, watch.FirstScalarHistoryRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
 			[](const SignalChangeRecord& left, const SignalChangeRecord& right)
 			{
 				return left.Value == right.Value;
 			});
+		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
 	void Simulator::RecordBusWatch(const SignalWatchId watchId)
@@ -1687,10 +1726,13 @@ namespace RedLogic
 				record.Lanes.push_back(strength);
 		}
 
-		AppendBoundedRecord(watch.BusHistory, std::move(record), MaximumProbeHistoryRecords_, [](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
+		const bool appended = AppendBoundedRecord(
+			watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
+			[](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
 		{
 			return left.Value == right.Value && left.Lanes == right.Lanes;
 		});
+		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
 	void Simulator::RecordSignalWatchBaseline(const SignalWatchId watchId)

@@ -489,6 +489,7 @@ namespace RedLogic
 		AnnotationTable Annotations_;
 		GroupTable Groups_;
 		ConnectionBundleTable ConnectionBundles_;
+		std::map<ConnectionId, ConnectionBundleId> ConnectionBundleMemberships_;
 		SignalWatchTable SignalWatches_;
 		BreakpointTable Breakpoints_;
 	};

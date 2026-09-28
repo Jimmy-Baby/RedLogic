@@ -229,6 +229,7 @@ namespace RedLogic
 		PendingLayoutOperation_.reset();
 		ConnectionFeedback_.clear();
 		ModuleCreationError_.clear();
+		ModuleDefinitionCache_.Reset();
 		ConnectionPreviewColor_ = 0;
 		ConnectionPreviewActive_ = false;
 		CreateModuleRequested_ = false;
@@ -282,6 +283,7 @@ namespace RedLogic
 
 		NodeRenderer_.Synchronize(activeRuntimePath, presentationRevision);
 		ConnectionRenderer_.Synchronize(activeRuntimePath, presentationRevision);
+		ModuleDefinitionCache_.Synchronize(commandHistory.CurrentRevision());
 
 		if (!ConnectionFeedback_.empty() && ImGui::GetTime() >= ConnectionFeedbackExpiresAt_)
 			ConnectionFeedback_.clear();
@@ -320,19 +322,16 @@ namespace RedLogic
 				}
 
 				const ModuleDefinition* const referencedModule = component.ReferencedModuleId().has_value() ? document.FindModule(*component.ReferencedModuleId()) : nullptr;
-				std::optional<ComponentDefinition> moduleDefinition;
 				const ComponentDefinition* definition = componentRegistry.Find(component.TypeId());
 
 				if (referencedModule != nullptr)
 				{
-					moduleDefinition = MakeModuleComponentDefinition(*referencedModule, componentRegistry);
-					definition = &*moduleDefinition;
+					definition = &ModuleDefinitionCache_.ResolveModule(*component.ReferencedModuleId(), *referencedModule, componentRegistry);
 					ModuleNodeIdsScratch_.push_back(editorNodeId);
 				}
 				else if (component.BoundaryBinding().has_value())
 				{
-					moduleDefinition = MakeModuleBoundaryComponentDefinition(component, *module, componentRegistry);
-					definition = &*moduleDefinition;
+					definition = &ModuleDefinitionCache_.ResolveBoundary(ActiveModuleId_, component, *module, componentRegistry);
 				}
 				const bool affected = diagnostics.AffectsNode(ActiveModuleId_, nodeId);
 

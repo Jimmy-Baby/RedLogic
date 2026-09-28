@@ -54,6 +54,7 @@ namespace RedLogic
 		[[nodiscard]] bool Redo(CircuitDocument& document);
 		[[nodiscard]] bool IsDirty() const noexcept;
 		[[nodiscard]] std::size_t EntryCount() const noexcept;
+		[[nodiscard]] std::uint64_t CurrentRevision() const noexcept;
 
 		[[nodiscard]] std::optional<NodeId> AddComponent(
 			CircuitDocument& document, ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,

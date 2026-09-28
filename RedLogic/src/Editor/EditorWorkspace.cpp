@@ -230,9 +230,8 @@ namespace RedLogic
 		const float canvasHeight = std::max(upperHeight - navigationHeight, 0.0F);
 
 		ImGui::SetCursorPos(workspaceOrigin);
-		const std::vector<ModuleLibraryPaletteEntry> libraryPaletteEntries = BuildModuleLibraryPaletteEntries();
 		ComponentPalette_.Render(
-			ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, libraryPaletteEntries, ModuleNavigation_.ActiveModuleId());
+			ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, ModuleLibraryPaletteEntries_, ModuleNavigation_.ActiveModuleId());
 
 		const std::optional<ComponentPlacementRequest> placementRequest = ComponentPalette_.ConsumePlacementRequest();
 
@@ -1655,6 +1654,7 @@ namespace RedLogic
 		const PlatformOperationResult loadedPaths = PlatformServices_.LoadModuleLibraryCollection(paths);
 		ModuleLibraryFiles_.Reset(paths);
 		LoadedModuleLibraries_.clear();
+		ModuleLibraryPaletteEntries_.clear();
 
 		if (!loadedPaths.Succeeded())
 		{
@@ -1685,6 +1685,8 @@ namespace RedLogic
 
 		if (!failures.empty())
 			SetEditorDiagnostics("Some local module libraries could not be loaded", std::move(failures), EDiagnosticSeverity::Warning);
+
+		RebuildModuleLibraryPaletteEntries();
 	}
 
 	void EditorWorkspace::StoreModuleLibraryCollection()
@@ -1840,9 +1842,9 @@ namespace RedLogic
 		OpenModuleLibraryReportModal_ = true;
 	}
 
-	std::vector<ModuleLibraryPaletteEntry> EditorWorkspace::BuildModuleLibraryPaletteEntries() const
+	void EditorWorkspace::RebuildModuleLibraryPaletteEntries()
 	{
-		std::vector<ModuleLibraryPaletteEntry> entries;
+		ModuleLibraryPaletteEntries_.clear();
 
 		for (const LoadedModuleLibrary& loaded : LoadedModuleLibraries_)
 		{
@@ -1853,13 +1855,11 @@ namespace RedLogic
 				if (module == nullptr)
 					continue;
 
-				entries.push_back(
+				ModuleLibraryPaletteEntries_.push_back(
 					{ loaded.CollectionIndex, exported.Module, loaded.Library.DisplayName, exported.DisplayName, module->Description,
 					  ModuleLibraryDependencyCount(loaded.Library, exported.Module) });
 			}
 		}
-
-		return entries;
 	}
 
 	std::string EditorWorkspace::ModuleLibraryReport(const ModuleLibraryImportResult& result) const
@@ -2161,11 +2161,17 @@ namespace RedLogic
 		Simulator_ = std::move(simulator);
 		ConfiguredSignalWatches_.clear();
 		ConfiguredBreakpoints_.clear();
+		ConfiguredSignalWatchRevision_.reset();
 		SynchronizeSignalWatches();
 	}
 
 	void EditorWorkspace::SynchronizeSignalWatches()
 	{
+		const std::uint64_t currentRevision = CommandHistory_.CurrentRevision();
+
+		if (Simulator_ != nullptr && ConfiguredSignalWatchRevision_ == currentRevision)
+			return;
+
 		std::vector<SignalWatchDefinition> definitions;
 		definitions.reserve(Document_.EditorMetadata().SignalWatches().size());
 		std::vector<BreakpointDefinition> breakpoints;
@@ -2187,6 +2193,7 @@ namespace RedLogic
 		{
 			ConfiguredSignalWatches_.clear();
 			ConfiguredBreakpoints_.clear();
+			ConfiguredSignalWatchRevision_.reset();
 			BreakpointDiagnostics_.clear();
 
 			return;
@@ -2206,6 +2213,7 @@ namespace RedLogic
 
 		Simulator_->ConfigureBreakpoints(breakpoints);
 		ConfiguredBreakpoints_ = std::move(breakpoints);
+		ConfiguredSignalWatchRevision_ = currentRevision;
 		BreakpointDiagnostics_.clear();
 
 		for (const BreakpointDefinition& breakpoint : ConfiguredBreakpoints_)

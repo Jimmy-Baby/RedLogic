@@ -651,17 +651,25 @@ namespace RedLogic
 
 	bool CircuitEditorMetadata::AddConnectionBundle(ConnectionBundle bundle)
 	{
+		if (ConnectionBundles_.contains(bundle.Id))
+			return false;
+
 		std::set<ConnectionId> members;
 
 		for (const ConnectionId connectionId : bundle.Members)
 		{
-			if (!members.insert(connectionId).second || FindConnectionBundleContaining(connectionId) != nullptr)
+			if (!members.insert(connectionId).second || ConnectionBundleMemberships_.contains(connectionId))
 				return false;
 		}
 
 		const ConnectionBundleId id = bundle.Id;
+		const auto [iterator, inserted] = ConnectionBundles_.emplace(id, std::move(bundle));
+		static_cast<void>(inserted);
 
-		return ConnectionBundles_.try_emplace(id, std::move(bundle)).second;
+		for (const ConnectionId connectionId : iterator->second.Members)
+			ConnectionBundleMemberships_.emplace(connectionId, id);
+
+		return true;
 	}
 
 	const ConnectionBundle* CircuitEditorMetadata::FindConnectionBundle(const ConnectionBundleId id) const noexcept
@@ -673,12 +681,12 @@ namespace RedLogic
 
 	const ConnectionBundle* CircuitEditorMetadata::FindConnectionBundleContaining(const ConnectionId connectionId) const noexcept
 	{
-		const auto iterator = std::ranges::find_if(ConnectionBundles_, [connectionId](const auto& entry)
-		{
-			return std::ranges::find(entry.second.Members, connectionId) != entry.second.Members.end();
-		});
+		const auto membership = ConnectionBundleMemberships_.find(connectionId);
 
-		return iterator == ConnectionBundles_.end() ? nullptr : &iterator->second;
+		if (membership == ConnectionBundleMemberships_.end())
+			return nullptr;
+
+		return FindConnectionBundle(membership->second);
 	}
 
 	bool CircuitEditorMetadata::SetConnectionBundle(ConnectionBundle bundle)
@@ -692,20 +700,37 @@ namespace RedLogic
 
 		for (const ConnectionId connectionId : bundle.Members)
 		{
-			const ConnectionBundle* const owner = FindConnectionBundleContaining(connectionId);
+			const auto owner = ConnectionBundleMemberships_.find(connectionId);
 
-			if (!members.insert(connectionId).second || (owner != nullptr && owner->Id != bundle.Id))
+			if (!members.insert(connectionId).second || (owner != ConnectionBundleMemberships_.end() && owner->second != bundle.Id))
 				return false;
 		}
 
+		for (const ConnectionId connectionId : iterator->second.Members)
+			ConnectionBundleMemberships_.erase(connectionId);
+
+		const ConnectionBundleId id = bundle.Id;
 		iterator->second = std::move(bundle);
+
+		for (const ConnectionId connectionId : iterator->second.Members)
+			ConnectionBundleMemberships_.emplace(connectionId, id);
 
 		return true;
 	}
 
 	bool CircuitEditorMetadata::RemoveConnectionBundle(const ConnectionBundleId id)
 	{
-		return ConnectionBundles_.erase(id) != 0;
+		const auto iterator = ConnectionBundles_.find(id);
+
+		if (iterator == ConnectionBundles_.end())
+			return false;
+
+		for (const ConnectionId connectionId : iterator->second.Members)
+			ConnectionBundleMemberships_.erase(connectionId);
+
+		ConnectionBundles_.erase(iterator);
+
+		return true;
 	}
 
 	const CircuitEditorMetadata::ConnectionBundleTable& CircuitEditorMetadata::ConnectionBundles() const noexcept

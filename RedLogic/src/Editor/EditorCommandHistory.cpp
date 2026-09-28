@@ -97,6 +97,11 @@ namespace RedLogic
 		return Entries_.size();
 	}
 
+	std::uint64_t EditorCommandHistory::CurrentRevision() const noexcept
+	{
+		return CurrentRevision_;
+	}
+
 	std::optional<NodeId> EditorCommandHistory::AddComponent(
 		CircuitDocument& document, const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,
 		ComponentPropertyValues propertyValues, const NodePosition position, const std::optional<ModuleId> referencedModuleId

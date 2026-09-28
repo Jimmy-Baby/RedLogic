@@ -92,4 +92,64 @@ namespace RedLogic
 
 		return definition;
 	}
+
+	void ModuleComponentDefinitionCache::Synchronize(const std::uint64_t documentRevision)
+	{
+		if (Synchronized_ && DocumentRevision_ == documentRevision)
+			return;
+
+		ModuleDefinitions_.clear();
+		BoundaryDefinitions_.clear();
+		DocumentRevision_ = documentRevision;
+		Synchronized_ = true;
+	}
+
+	void ModuleComponentDefinitionCache::Reset() noexcept
+	{
+		ModuleDefinitions_.clear();
+		BoundaryDefinitions_.clear();
+		DocumentRevision_ = 0;
+		RequestCount_ = 0;
+		BuildCount_ = 0;
+		Synchronized_ = false;
+	}
+
+	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveModule(
+		const ModuleId moduleId, const ModuleDefinition& module, const ComponentRegistry& componentRegistry
+	)
+	{
+		++RequestCount_;
+		auto [iterator, inserted] = ModuleDefinitions_.try_emplace(moduleId);
+
+		if (inserted)
+		{
+			iterator->second = MakeModuleComponentDefinition(module, componentRegistry);
+			++BuildCount_;
+		}
+
+		return iterator->second;
+	}
+
+	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveBoundary(
+		const ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule,
+		const ComponentRegistry& componentRegistry
+	)
+	{
+		++RequestCount_;
+		const std::pair key{ ownerModuleId, component.Id() };
+		auto [iterator, inserted] = BoundaryDefinitions_.try_emplace(key);
+
+		if (inserted)
+		{
+			iterator->second = MakeModuleBoundaryComponentDefinition(component, ownerModule, componentRegistry);
+			++BuildCount_;
+		}
+
+		return iterator->second;
+	}
+
+	ModuleComponentDefinitionCacheMetrics ModuleComponentDefinitionCache::Metrics() const noexcept
+	{
+		return { RequestCount_, BuildCount_, ModuleDefinitions_.size() + BoundaryDefinitions_.size() };
+	}
 }

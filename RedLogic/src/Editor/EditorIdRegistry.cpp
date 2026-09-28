@@ -22,6 +22,13 @@ namespace RedLogic
 		PortIds_.clear();
 		PortGroupIds_.clear();
 		PortFallbackIds_.clear();
+		NodesByEditorId_.clear();
+		ConnectionsByEditorId_.clear();
+		ConnectionBundlesByEditorId_.clear();
+		AnnotationsByEditorId_.clear();
+		GroupsByEditorId_.clear();
+		PortsByEditorId_.clear();
+		PortGroupsByEditorId_.clear();
 		NextId_ = 1;
 	}
 
@@ -44,6 +51,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		NodeIds_.try_emplace(nodeId, editorId);
+		NodesByEditorId_.try_emplace(editorId, nodeId);
 
 		return editorId;
 	}
@@ -70,6 +78,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		ConnectionIds_.try_emplace(connectionId, editorId);
+		ConnectionsByEditorId_.try_emplace(editorId, connectionId);
 
 		return editorId;
 	}
@@ -83,6 +92,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		ConnectionBundleIds_.try_emplace(bundleId, editorId);
+		ConnectionBundlesByEditorId_.try_emplace(editorId, bundleId);
 
 		return editorId;
 	}
@@ -96,6 +106,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		AnnotationIds_.try_emplace(annotationId, editorId);
+		AnnotationsByEditorId_.try_emplace(editorId, annotationId);
 
 		return editorId;
 	}
@@ -109,6 +120,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		GroupIds_.try_emplace(groupId, editorId);
+		GroupsByEditorId_.try_emplace(editorId, groupId);
 
 		return editorId;
 	}
@@ -122,6 +134,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		PortIds_.try_emplace(endpoint, editorId);
+		PortsByEditorId_.try_emplace(editorId, endpoint);
 
 		return editorId;
 	}
@@ -135,6 +148,7 @@ namespace RedLogic
 
 		const int editorId = AllocateId();
 		PortGroupIds_.try_emplace(endpoint, editorId);
+		PortGroupsByEditorId_.try_emplace(editorId, endpoint);
 
 		return editorId;
 	}
@@ -154,79 +168,51 @@ namespace RedLogic
 
 	std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept
 	{
-		for (const auto& [nodeId, mappedEditorId] : NodeIds_)
-		{
-			if (mappedEditorId == editorNodeId)
-				return nodeId;
-		}
+		const auto iterator = NodesByEditorId_.find(editorNodeId);
 
-		return std::nullopt;
+		return iterator == NodesByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<ConnectionId> EditorIdRegistry::FindConnectionId(const int editorConnectionId) const noexcept
 	{
-		for (const auto& [connectionId, mappedEditorId] : ConnectionIds_)
-		{
-			if (mappedEditorId == editorConnectionId)
-				return connectionId;
-		}
+		const auto iterator = ConnectionsByEditorId_.find(editorConnectionId);
 
-		return std::nullopt;
+		return iterator == ConnectionsByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<ConnectionBundleId> EditorIdRegistry::FindConnectionBundleId(const int editorConnectionId) const noexcept
 	{
-		for (const auto& [bundleId, mappedEditorId] : ConnectionBundleIds_)
-		{
-			if (mappedEditorId == editorConnectionId)
-				return bundleId;
-		}
+		const auto iterator = ConnectionBundlesByEditorId_.find(editorConnectionId);
 
-		return std::nullopt;
+		return iterator == ConnectionBundlesByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<AnnotationId> EditorIdRegistry::FindAnnotationId(const int editorNodeId) const noexcept
 	{
-		for (const auto& [annotationId, mappedEditorId] : AnnotationIds_)
-		{
-			if (mappedEditorId == editorNodeId)
-				return annotationId;
-		}
+		const auto iterator = AnnotationsByEditorId_.find(editorNodeId);
 
-		return std::nullopt;
+		return iterator == AnnotationsByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<GroupId> EditorIdRegistry::FindGroupId(const int editorNodeId) const noexcept
 	{
-		for (const auto& [groupId, mappedEditorId] : GroupIds_)
-		{
-			if (mappedEditorId == editorNodeId)
-				return groupId;
-		}
+		const auto iterator = GroupsByEditorId_.find(editorNodeId);
 
-		return std::nullopt;
+		return iterator == GroupsByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<EditorPortEndpoint> EditorIdRegistry::FindPortEndpoint(const int editorPortId) const noexcept
 	{
-		for (const auto& [endpoint, mappedEditorId] : PortIds_)
-		{
-			if (mappedEditorId == editorPortId)
-				return endpoint;
-		}
+		const auto iterator = PortsByEditorId_.find(editorPortId);
 
-		return std::nullopt;
+		return iterator == PortsByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	std::optional<EditorPortGroupEndpoint> EditorIdRegistry::FindPortGroupEndpoint(const int editorPortGroupId) const noexcept
 	{
-		for (const auto& [endpoint, mappedEditorId] : PortGroupIds_)
-		{
-			if (mappedEditorId == editorPortGroupId)
-				return endpoint;
-		}
+		const auto iterator = PortGroupsByEditorId_.find(editorPortGroupId);
 
-		return std::nullopt;
+		return iterator == PortGroupsByEditorId_.end() ? std::nullopt : std::optional(iterator->second);
 	}
 
 	int EditorIdRegistry::AllocateId()

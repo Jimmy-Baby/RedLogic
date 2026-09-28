@@ -60,6 +60,20 @@ namespace RedLogic
 			ModuleId AddSubtract8;
 		};
 
+		struct DatapathModuleIds final
+		{
+			ModuleId Multiplexer1;
+			ModuleId Multiplexer8;
+			ModuleId Multiplexer8To1;
+			ModuleId Decoder3To8;
+			ModuleId And8;
+			ModuleId Or8;
+			ModuleId Xor8;
+			ModuleId Not8;
+			ModuleId ShiftLeft1;
+			ModuleId ShiftRight1;
+		};
+
 		struct BinaryInterfaceNodes final
 		{
 			NodeId A;
@@ -415,7 +429,7 @@ namespace RedLogic
 
 		std::vector<PortKey> AddBusInterfacePort(
 			ModuleInterfaceDefinition& moduleInterface, const std::string_view name, const std::string_view description,
-			const EModulePortDirection direction, const std::size_t width
+			const EModulePortDirection direction, const std::size_t width, const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal
 		)
 		{
 			std::vector<PortKey> lanes;
@@ -431,9 +445,304 @@ namespace RedLogic
 			}
 
 			moduleInterface.PortGroups.push_back(
-				{ PortGroupKey(name), std::string(name), std::string(description), EPortGroupKind::Bus, direction, lanes, EPortGroupValueFormat::Hexadecimal });
+				{ PortGroupKey(name), std::string(name), std::string(description), EPortGroupKind::Bus, direction, lanes, valueFormat });
 
 			return lanes;
+		}
+
+		[[nodiscard]] ModuleId BuildMultiplexer1Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			const ModuleId moduleId = assembly.AddModule("1-Bit 2:1 Multiplexer");
+			assembly.SetInterface(moduleId, { PortKey("A"), PortKey("B"), PortKey("Select") }, { PortKey("Y") });
+			const NodeId inputA = assembly.AddLabelledNode(moduleId, KModuleInputType, "A", { 40.0F, 90.0F });
+			const NodeId inputB = assembly.AddLabelledNode(moduleId, KModuleInputType, "B", { 40.0F, 310.0F });
+			const NodeId select = assembly.AddLabelledNode(moduleId, KModuleInputType, "Select", { 40.0F, 560.0F });
+			const NodeId invertedSelect = AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT Select", { 370.0F, 560.0F });
+			const NodeId selectA = AddModuleInstance(assembly, moduleId, logicModules.And2, "A when Select=0", { 710.0F, 150.0F });
+			const NodeId selectB = AddModuleInstance(assembly, moduleId, logicModules.And2, "B when Select=1", { 710.0F, 390.0F });
+			const NodeId merge = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Selected value", { 1080.0F, 270.0F });
+			const NodeId output = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Y", { 1450.0F, 270.0F });
+			assembly.Connect(moduleId, inputA, "output", selectA, "A");
+			assembly.Connect(moduleId, invertedSelect, "Y", selectA, "B");
+			assembly.Connect(moduleId, inputB, "output", selectB, "A");
+			assembly.Connect(moduleId, select, "output", selectB, "B");
+			assembly.Connect(moduleId, select, "output", invertedSelect, "A");
+			assembly.Connect(moduleId, selectA, "Y", merge, "A");
+			assembly.Connect(moduleId, selectB, "Y", merge, "B");
+			assembly.Connect(moduleId, merge, "Y", output, "input");
+			assembly.Annotate(moduleId, "1-Bit 2:1 Multiplexer", "Select=0 routes A; Select=1 routes B. The definition is composed from NOT, AND2, and OR2 modules.",
+			                  { 40.0F, -150.0F, 1510.0F, 100.0F });
+			assembly.Group(moduleId, "Data", "Scalar data inputs.", { 10.0F, 20.0F, 280.0F, 430.0F }, { inputA, inputB });
+			assembly.Group(moduleId, "Select", "Control input and its complement.", { 10.0F, 490.0F, 620.0F, 260.0F }, { select, invertedSelect });
+			assembly.Group(moduleId, "Output", "Selected scalar result.", { 1380.0F, 190.0F, 280.0F, 250.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildBinaryBitwise8Module(
+			DocumentAssembly& assembly, const ModuleId scalarModuleId, const std::string_view name, const std::string_view operation
+		)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule(std::string(name));
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Left operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Right operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Bitwise result; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId inputA = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 100.0F }, inputAKeys);
+			const NodeId inputB = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "B[7:0]", { 40.0F, 500.0F }, inputBKeys);
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1500.0F, 300.0F }, outputKeys);
+			std::vector<NodeId> gates;
+			gates.reserve(KWidth);
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float x = 390.0F + static_cast<float>(lane % 4) * 260.0F;
+				const float y = 100.0F + static_cast<float>(lane / 4) * 400.0F;
+				const NodeId gate = AddModuleInstance(assembly, moduleId, scalarModuleId, "Lane " + laneText, { x, y });
+				gates.push_back(gate);
+				assembly.Connect(moduleId, inputA, "A" + laneText, gate, "A");
+				assembly.Connect(moduleId, inputB, "B" + laneText, gate, "B");
+				assembly.Connect(moduleId, gate, "Y", output, "Y" + laneText);
+			}
+
+			assembly.Annotate(moduleId, std::string(name), std::string(operation) + " is applied independently by eight inspectable scalar gate instances. Lane 0 remains least-significant.",
+			                  { 40.0F, -150.0F, 1580.0F, 100.0F });
+			assembly.Group(moduleId, "Data", "Ordered input buses.", { 10.0F, 20.0F, 300.0F, 780.0F }, { inputA, inputB });
+			assembly.Group(moduleId, "Scalar lanes", "One scalar logic module per lane.", { 330.0F, 20.0F, 1110.0F, 780.0F }, std::move(gates));
+			assembly.Group(moduleId, "Output", "Ordered result bus.", { 1440.0F, 210.0F, 300.0F, 400.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildNot8Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit NOT");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(moduleInterface, "A", "Input value; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Inverted value; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 300.0F }, inputKeys);
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1500.0F, 300.0F }, outputKeys);
+			std::vector<NodeId> gates;
+			gates.reserve(KWidth);
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float x = 390.0F + static_cast<float>(lane % 4) * 260.0F;
+				const float y = 100.0F + static_cast<float>(lane / 4) * 400.0F;
+				const NodeId gate = AddModuleInstance(assembly, moduleId, logicModules.Not, "Lane " + laneText, { x, y });
+				gates.push_back(gate);
+				assembly.Connect(moduleId, input, "A" + laneText, gate, "A");
+				assembly.Connect(moduleId, gate, "Y", output, "Y" + laneText);
+			}
+
+			assembly.Annotate(moduleId, "8-Bit NOT", "Eight inspectable NOT instances invert the ordered scalar lanes independently.", { 40.0F, -150.0F, 1580.0F, 100.0F });
+			assembly.Group(moduleId, "Data", "Ordered input bus.", { 10.0F, 210.0F, 300.0F, 400.0F }, { input });
+			assembly.Group(moduleId, "Scalar lanes", "One NOT module per lane.", { 330.0F, 20.0F, 1110.0F, 780.0F }, std::move(gates));
+			assembly.Group(moduleId, "Output", "Ordered result bus.", { 1440.0F, 210.0F, 300.0F, 400.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildMultiplexer8Module(DocumentAssembly& assembly, const ModuleId multiplexer1Module)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit 2:1 Multiplexer");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Data input selected when Select is zero.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Data input selected when Select is one.", EModulePortDirection::Input, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Select", "Shared scalar selector.", EModulePortDirection::Input);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Selected data bus.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId inputA = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 80.0F }, inputAKeys);
+			const NodeId inputB = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "B[7:0]", { 40.0F, 470.0F }, inputBKeys);
+			const NodeId select = assembly.AddLabelledNode(moduleId, KModuleInputType, "Select", { 390.0F, 850.0F });
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1500.0F, 280.0F }, outputKeys);
+			std::vector<NodeId> multiplexers;
+			multiplexers.reserve(KWidth);
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float x = 390.0F + static_cast<float>(lane % 4) * 260.0F;
+				const float y = 90.0F + static_cast<float>(lane / 4) * 390.0F;
+				const NodeId multiplexer = AddModuleInstance(assembly, moduleId, multiplexer1Module, "Lane " + laneText, { x, y });
+				multiplexers.push_back(multiplexer);
+				assembly.Connect(moduleId, inputA, "A" + laneText, multiplexer, "A");
+				assembly.Connect(moduleId, inputB, "B" + laneText, multiplexer, "B");
+				assembly.Connect(moduleId, select, "output", multiplexer, "Select");
+				assembly.Connect(moduleId, multiplexer, "Y", output, "Y" + laneText);
+			}
+
+			assembly.Annotate(moduleId, "8-Bit 2:1 Multiplexer", "One shared scalar Select controls eight inspectable 1-bit multiplexer lanes.", { 40.0F, -150.0F, 1580.0F, 100.0F });
+			assembly.Group(moduleId, "Data", "Ordered A and B buses.", { 10.0F, 20.0F, 300.0F, 760.0F }, { inputA, inputB });
+			assembly.Group(moduleId, "Select", "Shared scalar control.", { 320.0F, 790.0F, 360.0F, 230.0F }, { select });
+			assembly.Group(moduleId, "Routing lanes", "One scalar multiplexer per bit.", { 330.0F, 20.0F, 1110.0F, 760.0F }, std::move(multiplexers));
+			assembly.Group(moduleId, "Output", "Ordered selected bus.", { 1440.0F, 190.0F, 300.0F, 430.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildMultiplexer8To1Module(DocumentAssembly& assembly, const ModuleId multiplexer8Module)
+		{
+			constexpr std::size_t KWidth = 8;
+			constexpr std::size_t KInputCount = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit 8:1 Multiplexer");
+			ModuleInterfaceDefinition moduleInterface;
+			std::array<std::vector<PortKey>, KInputCount> dataKeys;
+
+			for (std::size_t inputIndex = 0; inputIndex < KInputCount; ++inputIndex)
+			{
+				const std::string name = "D" + std::to_string(inputIndex);
+				dataKeys[inputIndex] = AddBusInterfacePort(moduleInterface, name, "Eight-bit data input.", EModulePortDirection::Input, KWidth);
+			}
+
+			const std::vector<PortKey> selectKeys = AddBusInterfacePort(
+				moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Selected eight-bit input.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			std::array<NodeId, KInputCount> dataInputs;
+
+			for (std::size_t inputIndex = 0; inputIndex < KInputCount; ++inputIndex)
+			{
+				const std::string name = "D" + std::to_string(inputIndex);
+				dataInputs[inputIndex] = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, name + "[7:0]", { 40.0F, 50.0F + static_cast<float>(inputIndex) * 190.0F }, dataKeys[inputIndex]);
+			}
+
+			const NodeId select = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "Select[2:0]", { 520.0F, 1650.0F }, selectKeys);
+			std::array<NodeId, 4> firstStage;
+			std::array<NodeId, 2> secondStage;
+
+			for (std::size_t index = 0; index < firstStage.size(); ++index)
+			{
+				firstStage[index] = AddModuleInstance(assembly, moduleId, multiplexer8Module, "Stage 0 pair " + std::to_string(index), { 560.0F, 130.0F + static_cast<float>(index) * 380.0F });
+				assembly.ConnectBus(moduleId, dataInputs[index * 2], "D" + std::to_string(index * 2), firstStage[index], "A", "Pair A");
+				assembly.ConnectBus(moduleId, dataInputs[index * 2 + 1], "D" + std::to_string(index * 2 + 1), firstStage[index], "B", "Pair B");
+				assembly.Connect(moduleId, select, "Select0", firstStage[index], "Select");
+			}
+
+			for (std::size_t index = 0; index < secondStage.size(); ++index)
+			{
+				secondStage[index] = AddModuleInstance(assembly, moduleId, multiplexer8Module, "Stage 1 pair " + std::to_string(index), { 1160.0F, 320.0F + static_cast<float>(index) * 760.0F });
+				assembly.ConnectBus(moduleId, firstStage[index * 2], "Y", secondStage[index], "A", "Stage 0 low");
+				assembly.ConnectBus(moduleId, firstStage[index * 2 + 1], "Y", secondStage[index], "B", "Stage 0 high");
+				assembly.Connect(moduleId, select, "Select1", secondStage[index], "Select");
+			}
+
+			const NodeId finalStage = AddModuleInstance(assembly, moduleId, multiplexer8Module, "Stage 2", { 1730.0F, 700.0F });
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 2310.0F, 700.0F }, outputKeys);
+			assembly.ConnectBus(moduleId, secondStage[0], "Y", finalStage, "A", "Stage 1 low");
+			assembly.ConnectBus(moduleId, secondStage[1], "Y", finalStage, "B", "Stage 1 high");
+			assembly.Connect(moduleId, select, "Select2", finalStage, "Select");
+			assembly.ConnectBus(moduleId, finalStage, "Y", output, "Y", "Selected output");
+			assembly.Annotate(moduleId, "8-Bit 8:1 Multiplexer", "A three-level tree of seven 8-bit 2:1 multiplexers. Select lane 0 controls adjacent pairs; lane 2 controls the final choice.",
+			                  { 40.0F, -160.0F, 2390.0F, 110.0F });
+			assembly.Group(moduleId, "Data", "Eight ordered input buses.", { 10.0F, 10.0F, 330.0F, 1580.0F }, std::vector<NodeId>(dataInputs.begin(), dataInputs.end()));
+			assembly.Group(moduleId, "Select", "Three-bit grouped control, least-significant lane first.", { 420.0F, 1580.0F, 520.0F, 260.0F }, { select });
+			assembly.Group(moduleId, "Output", "Selected ordered bus.", { 2240.0F, 610.0F, 340.0F, 430.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildDecoder3To8Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			const ModuleId moduleId = assembly.AddModule("3-to-8 Decoder");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> selectKeys = AddBusInterfacePort(
+				moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(
+				moduleInterface, "Y", "One-hot decoded output; lane index equals the selected value.", EModulePortDirection::Output, 8, EPortGroupValueFormat::Binary);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId select = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "Select[2:0]", { 40.0F, 560.0F }, selectKeys);
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1940.0F, 560.0F }, outputKeys);
+			std::array<NodeId, 3> invertedSelect;
+			std::vector<NodeId> decodeGates;
+			decodeGates.reserve(16);
+
+			for (std::size_t bit = 0; bit < invertedSelect.size(); ++bit)
+			{
+				const std::string bitText = std::to_string(bit);
+				invertedSelect[bit] = AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT Select" + bitText, { 390.0F, 300.0F + static_cast<float>(bit) * 260.0F });
+				assembly.Connect(moduleId, select, "Select" + bitText, invertedSelect[bit], "A");
+			}
+
+			for (std::size_t value = 0; value < 8; ++value)
+			{
+				const std::string valueText = std::to_string(value);
+				const NodeId lowPair = AddModuleInstance(assembly, moduleId, logicModules.And2, "Y" + valueText + " low pair", { 850.0F, 40.0F + static_cast<float>(value) * 180.0F });
+				const NodeId decoded = AddModuleInstance(assembly, moduleId, logicModules.And2, "Y" + valueText, { 1390.0F, 40.0F + static_cast<float>(value) * 180.0F });
+				decodeGates.push_back(lowPair);
+				decodeGates.push_back(decoded);
+
+				for (std::size_t bit = 0; bit < 3; ++bit)
+				{
+					const bool bitSet = (value & (std::size_t{ 1 } << bit)) != 0;
+					const NodeId source = bitSet ? select : invertedSelect[bit];
+					const std::string sourcePort = bitSet ? "Select" + std::to_string(bit) : "Y";
+					const NodeId destination = bit < 2 ? lowPair : decoded;
+					const std::string destinationPort = bit == 1 ? "B" : (bit == 2 ? "B" : "A");
+					assembly.Connect(moduleId, source, sourcePort, destination, destinationPort);
+				}
+
+				assembly.Connect(moduleId, lowPair, "Y", decoded, "A");
+				assembly.Connect(moduleId, decoded, "Y", output, "Y" + valueText);
+			}
+
+			assembly.Annotate(moduleId, "3-to-8 Decoder", "Select[2:0] is decoded into one active output. Every minterm uses inspectable NOT and AND2 modules.",
+			                  { 40.0F, -160.0F, 2020.0F, 110.0F });
+			assembly.Group(moduleId, "Select", "Grouped three-bit control and complements.", { 10.0F, 210.0F, 700.0F, 960.0F },
+			               { select, invertedSelect[0], invertedSelect[1], invertedSelect[2] });
+			assembly.Group(moduleId, "Decode lanes", "Eight explicit three-input minterms composed from AND2.", { 760.0F, 0.0F, 1040.0F, 1530.0F }, std::move(decodeGates));
+			assembly.Group(moduleId, "Output", "Ordered one-hot output bus.", { 1870.0F, 470.0F, 340.0F, 430.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildShiftModule(DocumentAssembly& assembly, const std::string_view name, const bool shiftLeft)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule(std::string(name));
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(moduleInterface, "A", "Input value; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Shifted result; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 250.0F }, inputKeys);
+			ComponentPropertyValues zeroProperties;
+			zeroProperties.try_emplace("strength", PropertyValue(0));
+			zeroProperties.try_emplace("label", PropertyValue("Zero fill"));
+			const NodeId zero = assembly.AddNode(moduleId, "redlogic.constant", "Zero fill", { 480.0F, 600.0F }, std::move(zeroProperties));
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1040.0F, 250.0F }, outputKeys);
+
+			for (std::size_t outputLane = 0; outputLane < KWidth; ++outputLane)
+			{
+				const bool fillLane = shiftLeft ? outputLane == 0 : outputLane == KWidth - 1;
+				const std::string outputPort = "Y" + std::to_string(outputLane);
+
+				if (fillLane)
+				{
+					assembly.Connect(moduleId, zero, "output", output, outputPort);
+
+					continue;
+				}
+
+				const std::size_t inputLane = shiftLeft ? outputLane - 1 : outputLane + 1;
+				assembly.Connect(moduleId, input, "A" + std::to_string(inputLane), output, outputPort);
+			}
+
+			const std::string direction = shiftLeft ? "left" : "right";
+			const std::string discardedLane = shiftLeft ? "lane 7" : "lane 0";
+			assembly.Annotate(moduleId, std::string(name), "Direct lane wiring shifts one place " + direction + "; " + discardedLane + " is discarded and a constant zero fills the vacated lane.",
+			                  { 40.0F, -150.0F, 1120.0F, 100.0F });
+			assembly.Group(moduleId, "Data", "Ordered input bus.", { 10.0F, 160.0F, 300.0F, 430.0F }, { input });
+			assembly.Group(moduleId, "Constant fill", "Explicit zero source; no runtime shift shortcut.", { 390.0F, 520.0F, 380.0F, 250.0F }, { zero });
+			assembly.Group(moduleId, "Output", "Rewired ordered result bus.", { 970.0F, 160.0F, 340.0F, 430.0F }, { output });
+
+			return moduleId;
 		}
 
 		[[nodiscard]] ModuleId BuildHalfAdderModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
@@ -959,6 +1268,126 @@ namespace RedLogic
 			return assembly.AddNode(moduleId, "redlogic.display-8", std::string(label), position, std::move(properties));
 		}
 
+		void AddScalarMultiplexerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddLever(assembly, rootModuleId, "A", { 100.0F, rowY + 70.0F });
+			const NodeId inputB = AddLever(assembly, rootModuleId, "B", { 100.0F, rowY + 220.0F }, true);
+			const NodeId select = AddLever(assembly, rootModuleId, "Select", { 410.0F, rowY + 360.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "1-Bit 2:1 Multiplexer", { 760.0F, rowY + 180.0F });
+			const NodeId output = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Y", { 1370.0F, rowY + 180.0F });
+			assembly.Connect(rootModuleId, inputA, "output", instance, "A");
+			assembly.Connect(rootModuleId, inputB, "output", instance, "B");
+			assembly.Connect(rootModuleId, select, "output", instance, "Select");
+			assembly.Connect(rootModuleId, instance, "Y", output, "input");
+			assembly.Group(rootModuleId, "1-Bit 2:1 Multiplexer", "Data is left, Select is below, and Y is right. Double-click the module to inspect its scalar gate composition.",
+			               { 30.0F, rowY, 1580.0F, 480.0F }, { inputA, inputB, select, instance, output });
+		}
+
+		void AddWideMultiplexerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A = 0x55", { 100.0F, rowY + 70.0F }, 0x55);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B = 0xAA", { 100.0F, rowY + 260.0F }, 0xAA);
+			const NodeId select = AddLever(assembly, rootModuleId, "Select", { 500.0F, rowY + 440.0F });
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "8-Bit 2:1 Multiplexer", { 820.0F, rowY + 220.0F });
+			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "Y", { 1480.0F, rowY + 220.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", instance, "A", "Data A [7:0]");
+			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "Data B [7:0]");
+			assembly.Connect(rootModuleId, select, "output", instance, "Select");
+			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Selected Y [7:0]");
+			assembly.Group(rootModuleId, "8-Bit 2:1 Multiplexer", "Two data buses occupy the left region, scalar Select is below, and the result display is right.",
+			               { 30.0F, rowY, 1750.0F, 570.0F }, { inputA, inputB, select, instance, output });
+		}
+
+		void AddEightToOneMultiplexerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			std::array<NodeId, 8> inputs;
+			std::vector<NodeId> groupNodes;
+			groupNodes.reserve(13);
+
+			for (std::size_t inputIndex = 0; inputIndex < inputs.size(); ++inputIndex)
+			{
+				const std::string indexText = std::to_string(inputIndex);
+				inputs[inputIndex] = AddEightBitInput(
+					assembly, rootModuleId, "D" + indexText + " = 0x" + indexText + indexText, { 100.0F, rowY + 50.0F + static_cast<float>(inputIndex) * 130.0F },
+					static_cast<std::uint8_t>(inputIndex * 0x11));
+				groupNodes.push_back(inputs[inputIndex]);
+			}
+
+			std::array<NodeId, 3> selectors;
+
+			for (std::size_t bit = 0; bit < selectors.size(); ++bit)
+			{
+				selectors[bit] = AddLever(assembly, rootModuleId, "Select" + std::to_string(bit), { 590.0F, rowY + 1080.0F + static_cast<float>(bit) * 130.0F });
+				groupNodes.push_back(selectors[bit]);
+			}
+
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "8-Bit 8:1 Multiplexer", { 940.0F, rowY + 520.0F });
+			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "Y", { 1590.0F, rowY + 520.0F });
+
+			for (std::size_t inputIndex = 0; inputIndex < inputs.size(); ++inputIndex)
+			{
+				const std::string inputName = "D" + std::to_string(inputIndex);
+				assembly.ConnectBus(rootModuleId, inputs[inputIndex], "value", instance, inputName, inputName + " [7:0]");
+			}
+
+			for (std::size_t bit = 0; bit < selectors.size(); ++bit)
+				assembly.Connect(rootModuleId, selectors[bit], "output", instance, "Select" + std::to_string(bit));
+
+			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Selected Y [7:0]");
+			groupNodes.push_back(instance);
+			groupNodes.push_back(output);
+			assembly.Group(rootModuleId, "8-Bit 8:1 Multiplexer", "Eight data buses remain left of the routing tree. Select[2:0] is grouped below the data region; Y is right.",
+			               { 30.0F, rowY, 1870.0F, 1510.0F }, std::move(groupNodes));
+		}
+
+		void AddDecoderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
+		{
+			std::array<NodeId, 3> selectors;
+
+			for (std::size_t bit = 0; bit < selectors.size(); ++bit)
+				selectors[bit] = AddLever(assembly, rootModuleId, "Select" + std::to_string(bit), { 130.0F, rowY + 100.0F + static_cast<float>(bit) * 150.0F });
+
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, "3-to-8 Decoder", { 720.0F, rowY + 240.0F });
+			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "One-hot Y", { 1380.0F, rowY + 240.0F });
+
+			for (std::size_t bit = 0; bit < selectors.size(); ++bit)
+				assembly.Connect(rootModuleId, selectors[bit], "output", instance, "Select" + std::to_string(bit));
+
+			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "One-hot Y [7:0]");
+			assembly.Group(rootModuleId, "3-to-8 Decoder", "Grouped Select[2:0] is left; the one-hot output bus is right. Lane index matches the binary selector.",
+			               { 30.0F, rowY, 1660.0F, 590.0F }, { selectors[0], selectors[1], selectors[2], instance, output });
+		}
+
+		void AddBinaryDatapathExample(
+			DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const std::string_view name,
+			const std::uint8_t inputAValue, const std::uint8_t inputBValue, const float rowY
+		)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A", { 100.0F, rowY + 70.0F }, inputAValue);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B", { 100.0F, rowY + 260.0F }, inputBValue);
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, name, { 760.0F, rowY + 170.0F });
+			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "Y", { 1390.0F, rowY + 170.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", instance, "A", "A [7:0]");
+			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "B [7:0]");
+			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Y [7:0]");
+			assembly.Group(rootModuleId, std::string(name), "Ordered data buses are left; the inspectable lane composition is centered; Y is right.",
+			               { 30.0F, rowY, 1660.0F, 500.0F }, { inputA, inputB, instance, output });
+		}
+
+		void AddUnaryDatapathExample(
+			DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const std::string_view name,
+			const std::uint8_t inputValue, const float rowY
+		)
+		{
+			const NodeId input = AddEightBitInput(assembly, rootModuleId, "A", { 100.0F, rowY + 140.0F }, inputValue);
+			const NodeId instance = AddModuleInstance(assembly, rootModuleId, moduleId, name, { 700.0F, rowY + 140.0F });
+			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "Y", { 1330.0F, rowY + 140.0F });
+			assembly.ConnectBus(rootModuleId, input, "value", instance, "A", "A [7:0]");
+			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Y [7:0]");
+			assembly.Group(rootModuleId, std::string(name), "The ordered input bus is left, the inspectable definition is centered, and Y is right.",
+			               { 30.0F, rowY, 1600.0F, 420.0F }, { input, instance, output });
+		}
+
 		void AddHalfAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
 		{
 			const NodeId inputA = AddLever(assembly, rootModuleId, "A", { 100.0F, rowY + 80.0F });
@@ -1354,6 +1783,8 @@ namespace RedLogic
 				return BuildLogicLibrary();
 			case EBuiltInExampleProject::ArithmeticLibrary:
 				return BuildArithmeticLibrary();
+			case EBuiltInExampleProject::DatapathLibrary:
+				return BuildDatapathLibrary();
 			case EBuiltInExampleProject::SequentialLogicLibrary:
 				return BuildSequentialLogicLibrary();
 			case EBuiltInExampleProject::FourBitSynchronousCounter:
@@ -1424,6 +1855,46 @@ namespace RedLogic
 		AddEightBitAdderExample(assembly, rootModuleId, arithmeticModules.RippleAdder8, 1480.0F);
 		AddIncrementerExample(assembly, rootModuleId, arithmeticModules.Incrementer8, 2080.0F);
 		AddAddSubtractExample(assembly, rootModuleId, arithmeticModules.AddSubtract8, 2560.0F);
+
+		return assembly.Finish();
+	}
+
+	CircuitDocument ExampleProjectBuilder::BuildDatapathLibrary() const
+	{
+		DocumentAssembly assembly("Datapath Library", "Datapath Library", ComponentRegistry_);
+		LogicModuleIds logicModules;
+		logicModules.Not = BuildNotModule(assembly);
+		logicModules.Nor2 = BuildNor2Module(assembly);
+		logicModules.Or2 = BuildOr2Module(assembly);
+		logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+		logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+		logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
+		DatapathModuleIds datapathModules;
+		datapathModules.Multiplexer1 = BuildMultiplexer1Module(assembly, logicModules);
+		datapathModules.Multiplexer8 = BuildMultiplexer8Module(assembly, datapathModules.Multiplexer1);
+		datapathModules.Multiplexer8To1 = BuildMultiplexer8To1Module(assembly, datapathModules.Multiplexer8);
+		datapathModules.Decoder3To8 = BuildDecoder3To8Module(assembly, logicModules);
+		datapathModules.And8 = BuildBinaryBitwise8Module(assembly, logicModules.And2, "8-Bit AND", "AND");
+		datapathModules.Or8 = BuildBinaryBitwise8Module(assembly, logicModules.Or2, "8-Bit OR", "OR");
+		datapathModules.Xor8 = BuildBinaryBitwise8Module(assembly, logicModules.Xor2, "8-Bit XOR", "XOR");
+		datapathModules.Not8 = BuildNot8Module(assembly, logicModules);
+		datapathModules.ShiftLeft1 = BuildShiftModule(assembly, "Shift Left by One", true);
+		datapathModules.ShiftRight1 = BuildShiftModule(assembly, "Shift Right by One", false);
+		const ModuleId rootModuleId = assembly.RootModuleId();
+		assembly.Annotate(
+			rootModuleId, "Datapath Library",
+			"Inspectable routing, decoding, bitwise, and shift modules. Every bus orders lane 0 as the least-significant bit; collapsed links remain labelled scalar bundles.",
+			{ 30.0F, -170.0F, 1880.0F, 110.0F });
+		AddScalarMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer1, 0.0F);
+		AddWideMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer8, 530.0F);
+		AddEightToOneMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer8To1, 1150.0F);
+		AddDecoderExample(assembly, rootModuleId, datapathModules.Decoder3To8, 2720.0F);
+		AddBinaryDatapathExample(assembly, rootModuleId, datapathModules.And8, "8-Bit AND", 0x55, 0x0F, 3370.0F);
+		AddBinaryDatapathExample(assembly, rootModuleId, datapathModules.Or8, "8-Bit OR", 0x50, 0x0F, 3920.0F);
+		AddBinaryDatapathExample(assembly, rootModuleId, datapathModules.Xor8, "8-Bit XOR", 0x55, 0xFF, 4470.0F);
+		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.Not8, "8-Bit NOT", 0x55, 5020.0F);
+		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.ShiftLeft1, "Shift Left by One", 0x81, 5490.0F);
+		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.ShiftRight1, "Shift Right by One", 0x81, 5960.0F);
 
 		return assembly.Finish();
 	}

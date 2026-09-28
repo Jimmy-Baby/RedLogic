@@ -16,6 +16,7 @@ namespace RedLogic
 	[[nodiscard]] CircuitDocument CreateVisualShowcaseDocument();
 	[[nodiscard]] CircuitDocument CreateLogicLibraryExampleDocument();
 	[[nodiscard]] CircuitDocument CreateArithmeticLibraryExampleDocument();
+	[[nodiscard]] CircuitDocument CreateDatapathLibraryExampleDocument();
 	[[nodiscard]] CircuitDocument CreateSequentialLogicLibraryExampleDocument();
 	[[nodiscard]] CircuitDocument CreateFourBitSynchronousCounterExampleDocument();
 }

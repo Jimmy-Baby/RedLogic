@@ -943,6 +943,9 @@ namespace RedLogic
 				if (ImGui::MenuItem("Arithmetic Library"))
 					RequestFileAction(EPendingFileAction::OpenArithmeticLibraryExample);
 
+				if (ImGui::MenuItem("Datapath Library"))
+					RequestFileAction(EPendingFileAction::OpenDatapathLibraryExample);
+
 				if (ImGui::MenuItem("Sequential Logic Library"))
 					RequestFileAction(EPendingFileAction::OpenSequentialLogicLibraryExample);
 
@@ -1483,6 +1486,11 @@ namespace RedLogic
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateArithmeticLibraryExampleDocument());
+				break;
+			case EPendingFileAction::OpenDatapathLibraryExample:
+				ProjectPath_.reset();
+				ClearEditorDiagnostics();
+				ReplaceDocument(CreateDatapathLibraryExampleDocument());
 				break;
 			case EPendingFileAction::OpenSequentialLogicLibraryExample:
 				ProjectPath_.reset();

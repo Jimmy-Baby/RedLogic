@@ -18,6 +18,7 @@ namespace RedLogic
 		VisualShowcase,
 		LogicLibrary,
 		ArithmeticLibrary,
+		DatapathLibrary,
 		SequentialLogicLibrary,
 		FourBitSynchronousCounter
 	};
@@ -32,6 +33,7 @@ namespace RedLogic
 		[[nodiscard]] CircuitDocument BuildVisualShowcase() const;
 		[[nodiscard]] CircuitDocument BuildLogicLibrary() const;
 		[[nodiscard]] CircuitDocument BuildArithmeticLibrary() const;
+		[[nodiscard]] CircuitDocument BuildDatapathLibrary() const;
 		[[nodiscard]] CircuitDocument BuildSequentialLogicLibrary() const;
 		[[nodiscard]] CircuitDocument BuildFourBitSynchronousCounter() const;
 

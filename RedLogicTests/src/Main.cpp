@@ -132,6 +132,13 @@ bool ArithmeticAddSubtractAdditionTest();
 bool ArithmeticAddSubtractSubtractionTest();
 bool ArithmeticDeterministicSettlingTest();
 bool ArithmeticLibrarySaveReopenTest();
+bool DatapathLibraryExampleDocumentTest();
+bool DatapathScalarMultiplexerTruthTableTest();
+bool DatapathDecoderEverySelectionTest();
+bool DatapathBitwiseVectorsTest();
+bool DatapathShiftVectorsTest();
+bool DatapathEightToOneMultiplexerEverySelectorTest();
+bool DatapathDeterministicSettlingTest();
 bool SequentialLogicLibraryExampleDocumentTest();
 bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
@@ -461,6 +468,13 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Arithmetic Library subtraction", ArithmeticAddSubtractSubtractionTest },
 		TestHarness::TestCase{ "Arithmetic Library deterministic settling", ArithmeticDeterministicSettlingTest },
 		TestHarness::TestCase{ "Arithmetic Library save and reopen", ArithmeticLibrarySaveReopenTest },
+		TestHarness::TestCase{ "Datapath Library example document", DatapathLibraryExampleDocumentTest },
+		TestHarness::TestCase{ "Datapath scalar multiplexer truth table", DatapathScalarMultiplexerTruthTableTest },
+		TestHarness::TestCase{ "Datapath decoder every selection", DatapathDecoderEverySelectionTest },
+		TestHarness::TestCase{ "Datapath bitwise vectors", DatapathBitwiseVectorsTest },
+		TestHarness::TestCase{ "Datapath shift vectors", DatapathShiftVectorsTest },
+		TestHarness::TestCase{ "Datapath 8:1 multiplexer every selector", DatapathEightToOneMultiplexerEverySelectorTest },
+		TestHarness::TestCase{ "Datapath deterministic settling", DatapathDeterministicSettlingTest },
 		TestHarness::TestCase{ "Sequential Logic Library example document", SequentialLogicLibraryExampleDocumentTest },
 		TestHarness::TestCase{ "Sequential SR latch set/reset sequence", SequentialSrLatchSetResetTest },
 		TestHarness::TestCase{ "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },

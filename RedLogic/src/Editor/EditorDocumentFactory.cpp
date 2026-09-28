@@ -100,6 +100,11 @@ namespace RedLogic
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildSequentialLogicLibrary();
 	}
 
+	CircuitDocument CreateStorageLibraryExampleDocument()
+	{
+		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildStorageLibrary();
+	}
+
 	CircuitDocument CreateFourBitSynchronousCounterExampleDocument()
 	{
 		return ExampleProjectBuilder(BuiltInComponentRegistry()).BuildFourBitSynchronousCounter();

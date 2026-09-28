@@ -144,6 +144,11 @@ bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
 bool SequentialDFlipFlopEdgeTest();
 bool SequentialTFlipFlopToggleResetTest();
+bool StorageLibraryExampleDocumentTest();
+bool StorageRegisterSequenceTest();
+bool StorageEnabledRegisterSequenceTest();
+bool StorageLibrarySaveReopenTest();
+bool StorageLibraryLongDeterministicRunTest();
 bool FourBitSynchronousCounterExampleDocumentTest();
 bool FourBitSynchronousCounterMilestoneTest();
 bool FourBitSynchronousCounterLongRunTest();
@@ -480,6 +485,11 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },
 		TestHarness::TestCase{ "Sequential rising-edge D flip-flop sequence", SequentialDFlipFlopEdgeTest },
 		TestHarness::TestCase{ "Sequential T flip-flop toggle/reset sequence", SequentialTFlipFlopToggleResetTest },
+		TestHarness::TestCase{ "Storage Library example document", StorageLibraryExampleDocumentTest },
+		TestHarness::TestCase{ "Storage 8-bit register sequence", StorageRegisterSequenceTest },
+		TestHarness::TestCase{ "Storage 8-bit enabled register sequence", StorageEnabledRegisterSequenceTest },
+		TestHarness::TestCase{ "Storage Library save and reopen", StorageLibrarySaveReopenTest },
+		TestHarness::TestCase{ "Storage Library long deterministic run", StorageLibraryLongDeterministicRunTest },
 		TestHarness::TestCase{ "4-bit synchronous counter example document", FourBitSynchronousCounterExampleDocumentTest },
 		TestHarness::TestCase{ "4-bit synchronous counter milestone sequence", FourBitSynchronousCounterMilestoneTest },
 		TestHarness::TestCase{ "4-bit synchronous counter long deterministic run", FourBitSynchronousCounterLongRunTest },

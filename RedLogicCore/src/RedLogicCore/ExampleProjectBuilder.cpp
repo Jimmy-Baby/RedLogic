@@ -50,6 +50,12 @@ namespace RedLogic
 			ModuleId TFlipFlop;
 		};
 
+		struct StorageModuleIds final
+		{
+			ModuleId Register8;
+			ModuleId EnabledRegister8;
+		};
+
 		struct ArithmeticModuleIds final
 		{
 			ModuleId HalfAdder;
@@ -235,6 +241,19 @@ namespace RedLogic
 
 				if (!Document_.UpdateGroup(*groupId, std::move(group)))
 					Fail("Could not collapse an example group description");
+			}
+
+			void WatchBus(
+				const NodeId nodeId, const std::string_view group, const EPortDirection direction, std::string displayName,
+				const bool includeLaneDetails = true
+			)
+			{
+				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(
+					PortGroupSignalWatchTarget{ RuntimePath{ { nodeId } }, PortGroupKey(group), direction }, std::move(displayName), EPortGroupValueFormat::Hexadecimal,
+					includeLaneDetails);
+
+				if (!watchId.has_value())
+					Fail("Could not create an example signal watch");
 			}
 
 			[[nodiscard]] CircuitDocument Finish()
@@ -1084,6 +1103,107 @@ namespace RedLogic
 			return moduleId;
 		}
 
+		[[nodiscard]] ModuleId BuildRegister8Module(DocumentAssembly& assembly, const ModuleId dFlipFlopModule)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit Register");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(
+				moduleInterface, "D", "Data sampled on the rising clock edge; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Clock", "Shared rising-edge clock.", EModulePortDirection::Input);
+			AddScalarInterfacePort(moduleInterface, "Reset", "Shared asynchronous active-high reset.", EModulePortDirection::Input);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(
+				moduleInterface, "Q", "Stored value; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "D[7:0]", { 40.0F, 260.0F }, inputKeys);
+			const NodeId clock = assembly.AddLabelledNode(moduleId, KModuleInputType, "Clock", { 40.0F, 710.0F });
+			const NodeId reset = assembly.AddLabelledNode(moduleId, KModuleInputType, "Reset", { 40.0F, 890.0F });
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Q[7:0]", { 2320.0F, 300.0F }, outputKeys);
+			std::vector<NodeId> flipFlops;
+			flipFlops.reserve(KWidth);
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float x = 380.0F + static_cast<float>(lane % 4) * 470.0F;
+				const float y = 100.0F + static_cast<float>(lane / 4) * 430.0F;
+				const NodeId flipFlop = AddModuleInstance(assembly, moduleId, dFlipFlopModule, "Bit " + laneText + " D Flip-Flop", { x, y });
+				flipFlops.push_back(flipFlop);
+				assembly.Connect(moduleId, input, "D" + laneText, flipFlop, "D");
+				assembly.Connect(moduleId, clock, "output", flipFlop, "CLK");
+				assembly.Connect(moduleId, reset, "output", flipFlop, "RESET");
+				assembly.Connect(moduleId, flipFlop, "Q", output, "Q" + laneText);
+			}
+
+			assembly.Annotate(
+				moduleId, "8-Bit Register",
+				"Eight independent rising-edge D flip-flop instances share Clock and Reset. D[7:0] and Q[7:0] are ordered views over ordinary scalar ports and connections. Allow at least 16 simulation ticks per clock phase.",
+				{ 40.0F, -170.0F, 2520.0F, 115.0F });
+			assembly.Group(moduleId, "Data input", "Ordered D[7:0] bus; lane 0 is least-significant.", { 10.0F, 180.0F, 300.0F, 360.0F }, { input });
+			assembly.Group(moduleId, "Clock and Reset", "Shared scalar controls fan out to all eight state elements.", { 10.0F, 640.0F, 300.0F, 430.0F }, { clock, reset });
+			assembly.Group(moduleId, "Eight state bits", "Each bit owns an independent inspectable D flip-flop runtime path.", { 330.0F, 20.0F, 1900.0F, 940.0F },
+			               std::move(flipFlops));
+			assembly.Group(moduleId, "Stored output", "Ordered Q[7:0] bus.", { 2260.0F, 210.0F, 300.0F, 420.0F }, { output });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildEnabledRegister8Module(DocumentAssembly& assembly, const ModuleId multiplexer1Module, const ModuleId dFlipFlopModule)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit Enabled Register");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(
+				moduleInterface, "D", "Data selected when Enable is high; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Enable", "High captures D on the next rising edge; low recirculates Q.", EModulePortDirection::Input);
+			AddScalarInterfacePort(moduleInterface, "Clock", "Shared rising-edge clock.", EModulePortDirection::Input);
+			AddScalarInterfacePort(moduleInterface, "Reset", "Shared asynchronous active-high reset.", EModulePortDirection::Input);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(
+				moduleInterface, "Q", "Stored value; lane zero is least-significant.", EModulePortDirection::Output, KWidth);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "D[7:0]", { 40.0F, 260.0F }, inputKeys);
+			const NodeId enable = assembly.AddLabelledNode(moduleId, KModuleInputType, "Enable", { 40.0F, 840.0F });
+			const NodeId clock = assembly.AddLabelledNode(moduleId, KModuleInputType, "Clock", { 40.0F, 1020.0F });
+			const NodeId reset = assembly.AddLabelledNode(moduleId, KModuleInputType, "Reset", { 40.0F, 1200.0F });
+			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Q[7:0]", { 3050.0F, 300.0F }, outputKeys);
+			std::vector<NodeId> multiplexers;
+			std::vector<NodeId> flipFlops;
+			multiplexers.reserve(KWidth);
+			flipFlops.reserve(KWidth);
+
+			for (std::size_t lane = 0; lane < KWidth; ++lane)
+			{
+				const std::string laneText = std::to_string(lane);
+				const float columnX = 360.0F + static_cast<float>(lane % 4) * 660.0F;
+				const float rowY = 100.0F + static_cast<float>(lane / 4) * 470.0F;
+				const NodeId multiplexer = AddModuleInstance(assembly, moduleId, multiplexer1Module, "Bit " + laneText + " hold/capture mux", { columnX, rowY });
+				const NodeId flipFlop = AddModuleInstance(assembly, moduleId, dFlipFlopModule, "Bit " + laneText + " D Flip-Flop", { columnX + 290.0F, rowY });
+				multiplexers.push_back(multiplexer);
+				flipFlops.push_back(flipFlop);
+				assembly.Connect(moduleId, flipFlop, "Q", multiplexer, "A");
+				assembly.Connect(moduleId, input, "D" + laneText, multiplexer, "B");
+				assembly.Connect(moduleId, enable, "output", multiplexer, "Select");
+				assembly.Connect(moduleId, multiplexer, "Y", flipFlop, "D");
+				assembly.Connect(moduleId, clock, "output", flipFlop, "CLK");
+				assembly.Connect(moduleId, reset, "output", flipFlop, "RESET");
+				assembly.Connect(moduleId, flipFlop, "Q", output, "Q" + laneText);
+			}
+
+			assembly.Annotate(
+				moduleId, "8-Bit Enabled Register",
+				"Eight ordinary 1-bit multiplexers select held Q when Enable=0 or external D when Enable=1. Eight independent rising-edge D flip-flop instances store the selected lanes. Allow at least 24 simulation ticks per clock phase for mux and storage delays.",
+				{ 40.0F, -170.0F, 3260.0F, 115.0F });
+			assembly.Group(moduleId, "Data input", "Ordered D[7:0] bus; lane 0 is least-significant.", { 10.0F, 180.0F, 300.0F, 360.0F }, { input });
+			assembly.Group(moduleId, "Enable, Clock, and Reset", "Enable selects capture or recirculation; Clock and Reset fan out to all state bits.",
+			               { 10.0F, 760.0F, 300.0F, 620.0F }, { enable, clock, reset });
+			multiplexers.insert(multiplexers.end(), flipFlops.begin(), flipFlops.end());
+			assembly.Group(moduleId, "Eight enabled storage lanes", "Each lane contains one hold/capture multiplexer and one independent D flip-flop instance.",
+			               { 330.0F, 20.0F, 2540.0F, 1040.0F }, std::move(multiplexers));
+			assembly.Group(moduleId, "Stored output", "Ordered Q[7:0] bus.", { 2990.0F, 210.0F, 300.0F, 420.0F }, { output });
+
+			return moduleId;
+		}
+
 		[[nodiscard]] ModuleId BuildAnd3Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
 		{
 			const ModuleId moduleId = assembly.AddModule("AND3");
@@ -1787,6 +1907,8 @@ namespace RedLogic
 				return BuildDatapathLibrary();
 			case EBuiltInExampleProject::SequentialLogicLibrary:
 				return BuildSequentialLogicLibrary();
+			case EBuiltInExampleProject::StorageLibrary:
+				return BuildStorageLibrary();
 			case EBuiltInExampleProject::FourBitSynchronousCounter:
 				return BuildFourBitSynchronousCounter();
 		}
@@ -1923,6 +2045,90 @@ namespace RedLogic
 		AddDLatchExample(assembly, rootModuleId, sequentialModules.DLatch, 500.0F);
 		AddDFlipFlopExample(assembly, rootModuleId, sequentialModules.DFlipFlop, 1060.0F);
 		AddTFlipFlopExample(assembly, rootModuleId, sequentialModules.TFlipFlop, 1650.0F);
+
+		return assembly.Finish();
+	}
+
+	CircuitDocument ExampleProjectBuilder::BuildStorageLibrary() const
+	{
+		DocumentAssembly assembly("Storage Library", "Storage Library", ComponentRegistry_);
+		LogicModuleIds logicModules;
+		logicModules.Not = BuildNotModule(assembly);
+		logicModules.Nor2 = BuildNor2Module(assembly);
+		logicModules.Or2 = BuildOr2Module(assembly);
+		logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+		logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+		SequentialModuleIds sequentialModules;
+		sequentialModules.SrLatch = BuildSrLatchModule(assembly, logicModules);
+		sequentialModules.DLatch = BuildDLatchModule(assembly, sequentialModules);
+		sequentialModules.DFlipFlop = BuildDFlipFlopModule(assembly, logicModules, sequentialModules);
+		const ModuleId multiplexer1 = BuildMultiplexer1Module(assembly, logicModules);
+		StorageModuleIds storageModules;
+		storageModules.Register8 = BuildRegister8Module(assembly, sequentialModules.DFlipFlop);
+		storageModules.EnabledRegister8 = BuildEnabledRegister8Module(assembly, multiplexer1, sequentialModules.DFlipFlop);
+		const ModuleId rootModuleId = assembly.RootModuleId();
+
+		ComponentPropertyValues basicClockProperties;
+		basicClockProperties.try_emplace("highLength", PropertyValue(static_cast<std::int64_t>(24)));
+		basicClockProperties.try_emplace("lowLength", PropertyValue(static_cast<std::int64_t>(24)));
+		basicClockProperties.try_emplace("initialPhase", PropertyValue(PropertyEnumValue("low")));
+		basicClockProperties.try_emplace("label", PropertyValue("Clock 24/24 ticks"));
+		const NodeId basicInput = AddEightBitInput(assembly, rootModuleId, "D = 0x3C", { 100.0F, 90.0F }, 0x3C);
+		const NodeId basicClock = assembly.AddNode(rootModuleId, "redlogic.clock", "Clock 24/24 ticks", { 100.0F, 280.0F }, std::move(basicClockProperties));
+		ComponentPropertyValues basicResetProperties;
+		basicResetProperties.try_emplace("pulseLength", PropertyValue(static_cast<std::int64_t>(8)));
+		basicResetProperties.try_emplace("label", PropertyValue("Reset (8 ticks)"));
+		const NodeId basicReset = assembly.AddNode(rootModuleId, "redlogic.button", "Reset (8 ticks)", { 430.0F, 390.0F }, std::move(basicResetProperties));
+		const NodeId basicRegister = AddModuleInstance(assembly, rootModuleId, storageModules.Register8, "8-Bit Register", { 760.0F, 180.0F });
+		const NodeId basicDisplay = AddEightBitDisplay(assembly, rootModuleId, "Q", { 1420.0F, 180.0F });
+		const NodeId basicClockProbe = AddProbe(assembly, rootModuleId, "Register Clock", { 430.0F, 250.0F });
+		const NodeId basicResetProbe = AddProbe(assembly, rootModuleId, "Register Reset", { 760.0F, 390.0F });
+		assembly.ConnectBus(rootModuleId, basicInput, "value", basicRegister, "D", "D[7:0]");
+		assembly.Connect(rootModuleId, basicClock, "output", basicRegister, "Clock");
+		assembly.Connect(rootModuleId, basicClock, "output", basicClockProbe, "input");
+		assembly.Connect(rootModuleId, basicReset, "output", basicRegister, "Reset");
+		assembly.Connect(rootModuleId, basicReset, "output", basicResetProbe, "input");
+		assembly.ConnectBus(rootModuleId, basicRegister, "Q", basicDisplay, "value", "Q[7:0]");
+		assembly.Group(
+			rootModuleId, "8-Bit Register", "D and Q use collapsed eight-lane buses. Clock phases are 24 ticks, exceeding the D flip-flop's 16-tick minimum.",
+			{ 30.0F, 0.0F, 1680.0F, 560.0F }, { basicInput, basicClock, basicReset, basicRegister, basicDisplay, basicClockProbe, basicResetProbe });
+
+		ComponentPropertyValues enabledClockProperties;
+		enabledClockProperties.try_emplace("highLength", PropertyValue(static_cast<std::int64_t>(24)));
+		enabledClockProperties.try_emplace("lowLength", PropertyValue(static_cast<std::int64_t>(24)));
+		enabledClockProperties.try_emplace("initialPhase", PropertyValue(PropertyEnumValue("low")));
+		enabledClockProperties.try_emplace("label", PropertyValue("Clock 24/24 ticks"));
+		const NodeId enabledInput = AddEightBitInput(assembly, rootModuleId, "D = 0xA5", { 100.0F, 740.0F }, 0xA5);
+		const NodeId enable = AddLever(assembly, rootModuleId, "Enable", { 100.0F, 930.0F });
+		const NodeId enabledClock = assembly.AddNode(rootModuleId, "redlogic.clock", "Clock 24/24 ticks", { 430.0F, 860.0F }, std::move(enabledClockProperties));
+		ComponentPropertyValues enabledResetProperties;
+		enabledResetProperties.try_emplace("pulseLength", PropertyValue(static_cast<std::int64_t>(8)));
+		enabledResetProperties.try_emplace("label", PropertyValue("Reset (8 ticks)"));
+		const NodeId enabledReset = assembly.AddNode(rootModuleId, "redlogic.button", "Reset (8 ticks)", { 430.0F, 1080.0F }, std::move(enabledResetProperties));
+		const NodeId enabledRegister = AddModuleInstance(assembly, rootModuleId, storageModules.EnabledRegister8, "8-Bit Enabled Register", { 850.0F, 850.0F });
+		const NodeId enabledDisplay = AddEightBitDisplay(assembly, rootModuleId, "Q", { 1510.0F, 850.0F });
+		const NodeId enabledClockProbe = AddProbe(assembly, rootModuleId, "Enabled Register Clock", { 760.0F, 690.0F });
+		const NodeId enabledResetProbe = AddProbe(assembly, rootModuleId, "Enabled Register Reset", { 850.0F, 1130.0F });
+		assembly.ConnectBus(rootModuleId, enabledInput, "value", enabledRegister, "D", "D[7:0]");
+		assembly.Connect(rootModuleId, enable, "output", enabledRegister, "Enable");
+		assembly.Connect(rootModuleId, enabledClock, "output", enabledRegister, "Clock");
+		assembly.Connect(rootModuleId, enabledClock, "output", enabledClockProbe, "input");
+		assembly.Connect(rootModuleId, enabledReset, "output", enabledRegister, "Reset");
+		assembly.Connect(rootModuleId, enabledReset, "output", enabledResetProbe, "input");
+		assembly.ConnectBus(rootModuleId, enabledRegister, "Q", enabledDisplay, "value", "Q[7:0]");
+		assembly.Group(
+			rootModuleId, "8-Bit Enabled Register", "Enable=0 recirculates Q through ordinary multiplexers; Enable=1 selects D before the next rising edge.",
+			{ 30.0F, 650.0F, 1770.0F, 650.0F },
+			{ enabledInput, enable, enabledClock, enabledReset, enabledRegister, enabledDisplay, enabledClockProbe, enabledResetProbe });
+
+		assembly.WatchBus(basicRegister, "D", EPortDirection::Input, "Register D[7:0]");
+		assembly.WatchBus(basicRegister, "Q", EPortDirection::Output, "Register Q[7:0]");
+		assembly.WatchBus(enabledRegister, "D", EPortDirection::Input, "Enabled Register D[7:0]");
+		assembly.WatchBus(enabledRegister, "Q", EPortDirection::Output, "Enabled Register Q[7:0]");
+		assembly.Annotate(
+			rootModuleId, "Storage Library",
+			"Two inspectable 8-bit registers built from existing rising-edge D flip-flop and multiplexer modules. Reset is deterministic and asynchronous; buses remain ordered scalar views.",
+			{ 30.0F, -180.0F, 1770.0F, 115.0F });
 
 		return assembly.Finish();
 	}

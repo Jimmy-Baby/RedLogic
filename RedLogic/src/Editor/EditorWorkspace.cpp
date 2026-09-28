@@ -949,6 +949,9 @@ namespace RedLogic
 				if (ImGui::MenuItem("Sequential Logic Library"))
 					RequestFileAction(EPendingFileAction::OpenSequentialLogicLibraryExample);
 
+				if (ImGui::MenuItem("Storage Library"))
+					RequestFileAction(EPendingFileAction::OpenStorageLibraryExample);
+
 				ImGui::EndMenu();
 			}
 
@@ -1496,6 +1499,11 @@ namespace RedLogic
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateSequentialLogicLibraryExampleDocument());
+				break;
+			case EPendingFileAction::OpenStorageLibraryExample:
+				ProjectPath_.reset();
+				ClearEditorDiagnostics();
+				ReplaceDocument(CreateStorageLibraryExampleDocument());
 				break;
 			case EPendingFileAction::OpenFourBitSynchronousCounterExample:
 				ProjectPath_.reset();

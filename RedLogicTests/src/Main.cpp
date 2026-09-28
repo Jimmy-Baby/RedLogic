@@ -139,6 +139,11 @@ bool DatapathBitwiseVectorsTest();
 bool DatapathShiftVectorsTest();
 bool DatapathEightToOneMultiplexerEverySelectorTest();
 bool DatapathDeterministicSettlingTest();
+bool AluLibraryExampleDocumentTest();
+bool AluEveryOpcodeTest();
+bool AluArithmeticBoundaryFlagsTest();
+bool AluSubtractionNoBorrowTest();
+bool AluNonArithmeticFlagsTest();
 bool SequentialLogicLibraryExampleDocumentTest();
 bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
@@ -480,6 +485,11 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Datapath shift vectors", DatapathShiftVectorsTest },
 		TestHarness::TestCase{ "Datapath 8:1 multiplexer every selector", DatapathEightToOneMultiplexerEverySelectorTest },
 		TestHarness::TestCase{ "Datapath deterministic settling", DatapathDeterministicSettlingTest },
+		TestHarness::TestCase{ "ALU Library example document", AluLibraryExampleDocumentTest },
+		TestHarness::TestCase{ "ALU every opcode", AluEveryOpcodeTest },
+		TestHarness::TestCase{ "ALU arithmetic boundary flags", AluArithmeticBoundaryFlagsTest },
+		TestHarness::TestCase{ "ALU subtraction no-borrow convention", AluSubtractionNoBorrowTest },
+		TestHarness::TestCase{ "ALU non-arithmetic flags", AluNonArithmeticFlagsTest },
 		TestHarness::TestCase{ "Sequential Logic Library example document", SequentialLogicLibraryExampleDocumentTest },
 		TestHarness::TestCase{ "Sequential SR latch set/reset sequence", SequentialSrLatchSetResetTest },
 		TestHarness::TestCase{ "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },

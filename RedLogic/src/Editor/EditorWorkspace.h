@@ -66,6 +66,7 @@ namespace RedLogic
 			OpenLogicLibraryExample,
 			OpenArithmeticLibraryExample,
 			OpenDatapathLibraryExample,
+			OpenAluLibraryExample,
 			OpenSequentialLogicLibraryExample,
 			OpenStorageLibraryExample,
 			OpenFourBitSynchronousCounterExample,

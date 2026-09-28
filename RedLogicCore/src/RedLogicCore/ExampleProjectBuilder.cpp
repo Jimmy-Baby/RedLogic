@@ -80,6 +80,12 @@ namespace RedLogic
 			ModuleId ShiftRight1;
 		};
 
+		struct AluFlagModuleIds final
+		{
+			ModuleId ZeroDetector8;
+			ModuleId SignedOverflow;
+		};
+
 		struct BinaryInterfaceNodes final
 		{
 			NodeId A;
@@ -952,6 +958,192 @@ namespace RedLogic
 			return moduleId;
 		}
 
+		[[nodiscard]] ModuleId BuildZeroDetector8Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit Zero Detector");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputKeys = AddBusInterfacePort(
+				moduleInterface, "Result", "ALU result; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Zero", "Powered only when every result lane is zero.", EModulePortDirection::Output);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId input = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "Result[7:0]", { 40.0F, 320.0F }, inputKeys);
+			std::array<NodeId, 4> pairOrs;
+			std::array<NodeId, 2> halfOrs;
+
+			for (std::size_t pair = 0; pair < pairOrs.size(); ++pair)
+			{
+				pairOrs[pair] = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Pair " + std::to_string(pair), { 400.0F, 80.0F + static_cast<float>(pair) * 220.0F });
+				assembly.Connect(moduleId, input, "Result" + std::to_string(pair * 2), pairOrs[pair], "A");
+				assembly.Connect(moduleId, input, "Result" + std::to_string(pair * 2 + 1), pairOrs[pair], "B");
+			}
+
+			for (std::size_t half = 0; half < halfOrs.size(); ++half)
+			{
+				halfOrs[half] = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Half " + std::to_string(half), { 820.0F, 190.0F + static_cast<float>(half) * 440.0F });
+				assembly.Connect(moduleId, pairOrs[half * 2], "Y", halfOrs[half], "A");
+				assembly.Connect(moduleId, pairOrs[half * 2 + 1], "Y", halfOrs[half], "B");
+			}
+
+			const NodeId anyBit = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Any result bit", { 1230.0F, 410.0F });
+			const NodeId invert = AddModuleInstance(assembly, moduleId, logicModules.Not, "Zero when none", { 1600.0F, 410.0F });
+			const NodeId zero = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Zero", { 1980.0F, 410.0F });
+			assembly.Connect(moduleId, halfOrs[0], "Y", anyBit, "A");
+			assembly.Connect(moduleId, halfOrs[1], "Y", anyBit, "B");
+			assembly.Connect(moduleId, anyBit, "Y", invert, "A");
+			assembly.Connect(moduleId, invert, "Y", zero, "input");
+			assembly.Annotate(
+				moduleId, "Zero flag", "A balanced OR tree detects any powered Result lane. One final NOT powers Zero only when Result[7:0] is entirely clear.",
+				{ 40.0F, -160.0F, 2050.0F, 105.0F });
+			assembly.Group(moduleId, "Reduction tree", "Four pair ORs feed two half ORs and one final OR before inversion.", { 320.0F, 10.0F, 1550.0F, 960.0F },
+			               { pairOrs[0], pairOrs[1], pairOrs[2], pairOrs[3], halfOrs[0], halfOrs[1], anyBit, invert });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildSignedOverflowModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
+		{
+			const ModuleId moduleId = assembly.AddModule("Signed Overflow Detector");
+			assembly.SetInterface(
+				moduleId, { PortKey("ASign"), PortKey("BSign"), PortKey("ResultSign"), PortKey("Add"), PortKey("Subtract") }, { PortKey("Overflow") });
+			const NodeId aSign = assembly.AddLabelledNode(moduleId, KModuleInputType, "ASign", { 40.0F, 80.0F });
+			const NodeId bSign = assembly.AddLabelledNode(moduleId, KModuleInputType, "BSign", { 40.0F, 260.0F });
+			const NodeId resultSign = assembly.AddLabelledNode(moduleId, KModuleInputType, "ResultSign", { 40.0F, 440.0F });
+			const NodeId add = assembly.AddLabelledNode(moduleId, KModuleInputType, "Add", { 40.0F, 700.0F });
+			const NodeId subtract = assembly.AddLabelledNode(moduleId, KModuleInputType, "Subtract", { 40.0F, 880.0F });
+			const NodeId operandSignsDiffer = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "A sign XOR B sign", { 390.0F, 180.0F });
+			const NodeId resultDiffersFromA = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "A sign XOR Result sign", { 390.0F, 440.0F });
+			const NodeId operandSignsEqual = AddModuleInstance(assembly, moduleId, logicModules.Not, "Operand signs equal", { 790.0F, 180.0F });
+			const NodeId addOverflow = AddModuleInstance(assembly, moduleId, logicModules.And2, "ADD sign overflow", { 1160.0F, 280.0F });
+			const NodeId subtractOverflow = AddModuleInstance(assembly, moduleId, logicModules.And2, "SUB sign overflow", { 1160.0F, 520.0F });
+			const NodeId selectedAddOverflow = AddModuleInstance(assembly, moduleId, logicModules.And2, "ADD selected", { 1540.0F, 280.0F });
+			const NodeId selectedSubtractOverflow = AddModuleInstance(assembly, moduleId, logicModules.And2, "SUB selected", { 1540.0F, 600.0F });
+			const NodeId merge = AddModuleInstance(assembly, moduleId, logicModules.Or2, "Selected overflow", { 1920.0F, 440.0F });
+			const NodeId overflow = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Overflow", { 2300.0F, 440.0F });
+			assembly.Connect(moduleId, aSign, "output", operandSignsDiffer, "A");
+			assembly.Connect(moduleId, bSign, "output", operandSignsDiffer, "B");
+			assembly.Connect(moduleId, aSign, "output", resultDiffersFromA, "A");
+			assembly.Connect(moduleId, resultSign, "output", resultDiffersFromA, "B");
+			assembly.Connect(moduleId, operandSignsDiffer, "Y", operandSignsEqual, "A");
+			assembly.Connect(moduleId, operandSignsEqual, "Y", addOverflow, "A");
+			assembly.Connect(moduleId, resultDiffersFromA, "Y", addOverflow, "B");
+			assembly.Connect(moduleId, operandSignsDiffer, "Y", subtractOverflow, "A");
+			assembly.Connect(moduleId, resultDiffersFromA, "Y", subtractOverflow, "B");
+			assembly.Connect(moduleId, addOverflow, "Y", selectedAddOverflow, "A");
+			assembly.Connect(moduleId, add, "output", selectedAddOverflow, "B");
+			assembly.Connect(moduleId, subtractOverflow, "Y", selectedSubtractOverflow, "A");
+			assembly.Connect(moduleId, subtract, "output", selectedSubtractOverflow, "B");
+			assembly.Connect(moduleId, selectedAddOverflow, "Y", merge, "A");
+			assembly.Connect(moduleId, selectedSubtractOverflow, "Y", merge, "B");
+			assembly.Connect(moduleId, merge, "Y", overflow, "input");
+			assembly.Annotate(
+				moduleId, "Signed overflow", "ADD requires equal operand signs and a changed result sign. SUB requires different operand signs and a result sign different from A. Add and Subtract gate both terms.",
+				{ 40.0F, -170.0F, 2390.0F, 115.0F });
+			assembly.Group(moduleId, "Sign relations", "Shared XOR terms compare operand and result signs.", { 310.0F, 70.0F, 800.0F, 620.0F },
+			               { operandSignsDiffer, resultDiffersFromA, operandSignsEqual });
+			assembly.Group(moduleId, "Operation gating", "Only decoded ADD or SUB may raise Overflow.", { 1100.0F, 180.0F, 1180.0F, 670.0F },
+			               { addOverflow, subtractOverflow, selectedAddOverflow, selectedSubtractOverflow, merge });
+
+			return moduleId;
+		}
+
+		[[nodiscard]] ModuleId BuildAlu8Module(
+			DocumentAssembly& assembly, const LogicModuleIds& logicModules, const ModuleId addSubtractModule, const DatapathModuleIds& datapathModules,
+			const AluFlagModuleIds& flagModules
+		)
+		{
+			constexpr std::size_t KWidth = 8;
+			const ModuleId moduleId = assembly.AddModule("8-Bit ALU");
+			ModuleInterfaceDefinition moduleInterface;
+			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Left operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Right operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
+			const std::vector<PortKey> opcodeKeys = AddBusInterfacePort(
+				moduleInterface, "Opcode", "Operation selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> resultKeys = AddBusInterfacePort(moduleInterface, "Result", "Selected operation result.", EModulePortDirection::Output, KWidth);
+			AddScalarInterfacePort(moduleInterface, "Carry", "ADD carry-out or SUB no-borrow; clear for all other operations.", EModulePortDirection::Output);
+			AddScalarInterfacePort(moduleInterface, "Zero", "Powered when every selected Result lane is zero.", EModulePortDirection::Output);
+			AddScalarInterfacePort(moduleInterface, "Negative", "Equal to selected Result lane 7.", EModulePortDirection::Output);
+			AddScalarInterfacePort(moduleInterface, "Overflow", "Signed ADD or SUB overflow; clear for all other operations.", EModulePortDirection::Output);
+			assembly.SetInterface(moduleId, std::move(moduleInterface));
+			const NodeId inputA = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "A[7:0]", { 40.0F, 100.0F }, inputAKeys);
+			const NodeId inputB = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "B[7:0]", { 40.0F, 480.0F }, inputBKeys);
+			const NodeId opcode = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "Opcode[2:0]", { 40.0F, 900.0F }, opcodeKeys);
+			const NodeId addSubtract = AddModuleInstance(assembly, moduleId, addSubtractModule, "000 ADD / 001 SUB", { 500.0F, 80.0F });
+			const NodeId bitwiseAnd = AddModuleInstance(assembly, moduleId, datapathModules.And8, "010 AND", { 500.0F, 400.0F });
+			const NodeId bitwiseOr = AddModuleInstance(assembly, moduleId, datapathModules.Or8, "011 OR", { 500.0F, 650.0F });
+			const NodeId bitwiseXor = AddModuleInstance(assembly, moduleId, datapathModules.Xor8, "100 XOR", { 500.0F, 900.0F });
+			const NodeId bitwiseNot = AddModuleInstance(assembly, moduleId, datapathModules.Not8, "101 NOT A", { 1120.0F, 420.0F });
+			const NodeId shiftLeft = AddModuleInstance(assembly, moduleId, datapathModules.ShiftLeft1, "110 Shift Left A", { 1120.0F, 700.0F });
+			const NodeId shiftRight = AddModuleInstance(assembly, moduleId, datapathModules.ShiftRight1, "111 Shift Right A", { 1120.0F, 980.0F });
+			const NodeId decoder = AddModuleInstance(assembly, moduleId, datapathModules.Decoder3To8, "Opcode decoder", { 1730.0F, 1040.0F });
+			const NodeId resultMultiplexer = AddModuleInstance(assembly, moduleId, datapathModules.Multiplexer8To1, "Result selector", { 1730.0F, 500.0F });
+			const NodeId result = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Result[7:0]", { 2440.0F, 390.0F }, resultKeys);
+			assembly.ConnectBus(moduleId, inputA, "A", addSubtract, "A", "Arithmetic A[7:0]");
+			assembly.ConnectBus(moduleId, inputB, "B", addSubtract, "B", "Arithmetic B[7:0]");
+			assembly.Connect(moduleId, opcode, "Opcode0", addSubtract, "Subtract");
+			assembly.ConnectBus(moduleId, inputA, "A", bitwiseAnd, "A", "AND A[7:0]");
+			assembly.ConnectBus(moduleId, inputB, "B", bitwiseAnd, "B", "AND B[7:0]");
+			assembly.ConnectBus(moduleId, inputA, "A", bitwiseOr, "A", "OR A[7:0]");
+			assembly.ConnectBus(moduleId, inputB, "B", bitwiseOr, "B", "OR B[7:0]");
+			assembly.ConnectBus(moduleId, inputA, "A", bitwiseXor, "A", "XOR A[7:0]");
+			assembly.ConnectBus(moduleId, inputB, "B", bitwiseXor, "B", "XOR B[7:0]");
+			assembly.ConnectBus(moduleId, inputA, "A", bitwiseNot, "A", "NOT A[7:0]");
+			assembly.ConnectBus(moduleId, inputA, "A", shiftLeft, "A", "Shift-left A[7:0]");
+			assembly.ConnectBus(moduleId, inputA, "A", shiftRight, "A", "Shift-right A[7:0]");
+			assembly.ConnectBus(moduleId, addSubtract, "Result", resultMultiplexer, "D0", "ADD Result[7:0]");
+			assembly.ConnectBus(moduleId, addSubtract, "Result", resultMultiplexer, "D1", "SUB Result[7:0]");
+			assembly.ConnectBus(moduleId, bitwiseAnd, "Y", resultMultiplexer, "D2", "AND Result[7:0]");
+			assembly.ConnectBus(moduleId, bitwiseOr, "Y", resultMultiplexer, "D3", "OR Result[7:0]");
+			assembly.ConnectBus(moduleId, bitwiseXor, "Y", resultMultiplexer, "D4", "XOR Result[7:0]");
+			assembly.ConnectBus(moduleId, bitwiseNot, "Y", resultMultiplexer, "D5", "NOT Result[7:0]");
+			assembly.ConnectBus(moduleId, shiftLeft, "Y", resultMultiplexer, "D6", "Shift-left Result[7:0]");
+			assembly.ConnectBus(moduleId, shiftRight, "Y", resultMultiplexer, "D7", "Shift-right Result[7:0]");
+			assembly.ConnectBus(moduleId, opcode, "Opcode", decoder, "Select", "Decoded Opcode[2:0]");
+			assembly.ConnectBus(moduleId, opcode, "Opcode", resultMultiplexer, "Select", "Selected Opcode[2:0]");
+			assembly.ConnectBus(moduleId, resultMultiplexer, "Y", result, "Result", "Selected Result[7:0]");
+
+			const NodeId zeroDetector = AddModuleInstance(assembly, moduleId, flagModules.ZeroDetector8, "Zero detector", { 2800.0F, 300.0F });
+			const NodeId overflowDetector = AddModuleInstance(assembly, moduleId, flagModules.SignedOverflow, "Overflow detector", { 2800.0F, 780.0F });
+			const NodeId arithmeticSelected = AddModuleInstance(assembly, moduleId, logicModules.Or2, "ADD or SUB selected", { 2410.0F, 1040.0F });
+			const NodeId carryGate = AddModuleInstance(assembly, moduleId, logicModules.And2, "Arithmetic Carry", { 2800.0F, 1080.0F });
+			const NodeId carry = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Carry", { 3380.0F, 300.0F });
+			const NodeId zero = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Zero", { 3380.0F, 500.0F });
+			const NodeId negative = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Negative", { 3380.0F, 700.0F });
+			const NodeId overflow = assembly.AddLabelledNode(moduleId, KModuleOutputType, "Overflow", { 3380.0F, 900.0F });
+			assembly.ConnectBus(moduleId, resultMultiplexer, "Y", zeroDetector, "Result", "Zero test Result[7:0]");
+			assembly.Connect(moduleId, zeroDetector, "Zero", zero, "input");
+			assembly.Connect(moduleId, resultMultiplexer, "Y7", negative, "input");
+			assembly.Connect(moduleId, decoder, "Y0", arithmeticSelected, "A");
+			assembly.Connect(moduleId, decoder, "Y1", arithmeticSelected, "B");
+			assembly.Connect(moduleId, addSubtract, "CarryOut", carryGate, "A");
+			assembly.Connect(moduleId, arithmeticSelected, "Y", carryGate, "B");
+			assembly.Connect(moduleId, carryGate, "Y", carry, "input");
+			assembly.Connect(moduleId, inputA, "A7", overflowDetector, "ASign");
+			assembly.Connect(moduleId, inputB, "B7", overflowDetector, "BSign");
+			assembly.Connect(moduleId, resultMultiplexer, "Y7", overflowDetector, "ResultSign");
+			assembly.Connect(moduleId, decoder, "Y0", overflowDetector, "Add");
+			assembly.Connect(moduleId, decoder, "Y1", overflowDetector, "Subtract");
+			assembly.Connect(moduleId, overflowDetector, "Overflow", overflow, "input");
+			assembly.Annotate(
+				moduleId, "8-Bit ALU opcode table", "000 ADD, 001 SUB, 010 AND, 011 OR, 100 XOR, 101 NOT A, 110 Shift Left A, 111 Shift Right A. The decoder and 8:1 multiplexer are ordinary nested modules.",
+				{ 40.0F, -190.0F, 3480.0F, 125.0F });
+			assembly.Annotate(
+				moduleId, "Flags", "Carry is ADD carry-out or SUB no-borrow and is gated off otherwise. Zero reduces the selected result. Negative is Result7. Overflow uses signed ADD/SUB sign rules and decoded operation enables.",
+				{ 2360.0F, 1350.0F, 1120.0F, 105.0F });
+			assembly.Group(moduleId, "Inputs", "Ordered operand and opcode buses.", { 10.0F, 20.0F, 330.0F, 1110.0F }, { inputA, inputB, opcode });
+			assembly.Group(moduleId, "000 ADD / 001 SUB", "One add/subtract module shares the ripple path; Opcode0 selects subtraction.", { 410.0F, 20.0F, 650.0F, 330.0F }, { addSubtract });
+			assembly.Group(moduleId, "010 AND / 011 OR / 100 XOR", "Parallel bitwise operation modules.", { 410.0F, 340.0F, 650.0F, 830.0F },
+			               { bitwiseAnd, bitwiseOr, bitwiseXor });
+			assembly.Group(moduleId, "101 NOT / 110 SHL / 111 SHR", "Unary logic and direct-wiring shift modules.", { 1040.0F, 340.0F, 560.0F, 930.0F },
+			               { bitwiseNot, shiftLeft, shiftRight });
+			assembly.Group(moduleId, "Decode and select", "The opcode decoder drives flag enables; the 8:1 multiplexer selects Result.", { 1640.0F, 400.0F, 960.0F, 880.0F },
+			               { decoder, resultMultiplexer, result });
+			assembly.Group(moduleId, "Flags", "Explicit zero, sign, carry, and overflow circuitry.", { 2690.0F, 210.0F, 940.0F, 1050.0F },
+			               { zeroDetector, overflowDetector, arithmeticSelected, carryGate, carry, zero, negative, overflow });
+
+			return moduleId;
+		}
+
 		[[nodiscard]] ModuleId BuildSrLatchModule(DocumentAssembly& assembly, const LogicModuleIds& logicModules)
 		{
 			const ModuleId moduleId = assembly.AddModule("SR Latch");
@@ -1379,6 +1571,19 @@ namespace RedLogic
 			return assembly.AddNode(moduleId, "redlogic.input-8", std::string(label), position, std::move(properties));
 		}
 
+		[[nodiscard]] NodeId AddThreeBitInput(
+			DocumentAssembly& assembly, const ModuleId moduleId, const std::string_view label, const NodePosition position,
+			const std::uint8_t initialValue
+		)
+		{
+			ComponentPropertyValues properties;
+			properties.try_emplace("initialValue", PropertyValue(static_cast<int>(initialValue)));
+			properties.try_emplace("displayFormat", PropertyValue(PropertyEnumValue("binary")));
+			properties.try_emplace("label", PropertyValue(label));
+
+			return assembly.AddNode(moduleId, "redlogic.input-3", std::string(label), position, std::move(properties));
+		}
+
 		[[nodiscard]] NodeId AddEightBitDisplay(DocumentAssembly& assembly, const ModuleId moduleId, const std::string_view label, const NodePosition position)
 		{
 			ComponentPropertyValues properties;
@@ -1506,6 +1711,31 @@ namespace RedLogic
 			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Y [7:0]");
 			assembly.Group(rootModuleId, std::string(name), "The ordered input bus is left, the inspectable definition is centered, and Y is right.",
 			               { 30.0F, rowY, 1600.0F, 420.0F }, { input, instance, output });
+		}
+
+		void AddAluExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId aluModuleId)
+		{
+			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A = 0x37", { 100.0F, 100.0F }, 0x37);
+			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B = 0x15", { 100.0F, 310.0F }, 0x15);
+			const NodeId opcode = AddThreeBitInput(assembly, rootModuleId, "Opcode = 000 ADD", { 100.0F, 560.0F }, 0);
+			const NodeId alu = AddModuleInstance(assembly, rootModuleId, aluModuleId, "8-Bit ALU", { 760.0F, 330.0F });
+			const NodeId result = AddEightBitDisplay(assembly, rootModuleId, "Result", { 1470.0F, 250.0F });
+			const NodeId carry = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Carry", { 1470.0F, 520.0F });
+			const NodeId zero = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Zero", { 1740.0F, 520.0F });
+			const NodeId negative = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Negative", { 1470.0F, 720.0F });
+			const NodeId overflow = assembly.AddLabelledNode(rootModuleId, "redlogic.lamp", "Overflow", { 1740.0F, 720.0F });
+			assembly.ConnectBus(rootModuleId, inputA, "value", alu, "A", "A[7:0]");
+			assembly.ConnectBus(rootModuleId, inputB, "value", alu, "B", "B[7:0]");
+			assembly.ConnectBus(rootModuleId, opcode, "value", alu, "Opcode", "Opcode[2:0]");
+			assembly.ConnectBus(rootModuleId, alu, "Result", result, "value", "Result[7:0]");
+			assembly.Connect(rootModuleId, alu, "Carry", carry, "input");
+			assembly.Connect(rootModuleId, alu, "Zero", zero, "input");
+			assembly.Connect(rootModuleId, alu, "Negative", negative, "input");
+			assembly.Connect(rootModuleId, alu, "Overflow", overflow, "input");
+			assembly.WatchBus(alu, "Result", EPortDirection::Output, "ALU Result");
+			assembly.Group(
+				rootModuleId, "8-Bit ALU", "Change A, B, and Opcode, then let the scalar circuit settle. Double-click the ALU to inspect every operation, selector, and flag path.",
+				{ 30.0F, 0.0F, 1980.0F, 950.0F }, { inputA, inputB, opcode, alu, result, carry, zero, negative, overflow });
 		}
 
 		void AddHalfAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1905,6 +2135,8 @@ namespace RedLogic
 				return BuildArithmeticLibrary();
 			case EBuiltInExampleProject::DatapathLibrary:
 				return BuildDatapathLibrary();
+			case EBuiltInExampleProject::AluLibrary:
+				return BuildAluLibrary();
 			case EBuiltInExampleProject::SequentialLogicLibrary:
 				return BuildSequentialLogicLibrary();
 			case EBuiltInExampleProject::StorageLibrary:
@@ -2017,6 +2249,44 @@ namespace RedLogic
 		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.Not8, "8-Bit NOT", 0x55, 5020.0F);
 		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.ShiftLeft1, "Shift Left by One", 0x81, 5490.0F);
 		AddUnaryDatapathExample(assembly, rootModuleId, datapathModules.ShiftRight1, "Shift Right by One", 0x81, 5960.0F);
+
+		return assembly.Finish();
+	}
+
+	CircuitDocument ExampleProjectBuilder::BuildAluLibrary() const
+	{
+		DocumentAssembly assembly("ALU Library", "ALU Library", ComponentRegistry_);
+		LogicModuleIds logicModules;
+		logicModules.Not = BuildNotModule(assembly);
+		logicModules.Nor2 = BuildNor2Module(assembly);
+		logicModules.Or2 = BuildOr2Module(assembly);
+		logicModules.Nand2 = BuildNand2Module(assembly, logicModules);
+		logicModules.And2 = BuildAnd2Module(assembly, logicModules);
+		logicModules.Xor2 = BuildXor2Module(assembly, logicModules);
+		const ModuleId halfAdder = BuildHalfAdderModule(assembly, logicModules);
+		const ModuleId fullAdder = BuildFullAdderModule(assembly, logicModules, halfAdder);
+		const ModuleId addSubtract8 = BuildAddSubtractModule(assembly, logicModules, fullAdder);
+		DatapathModuleIds datapathModules;
+		datapathModules.Multiplexer1 = BuildMultiplexer1Module(assembly, logicModules);
+		datapathModules.Multiplexer8 = BuildMultiplexer8Module(assembly, datapathModules.Multiplexer1);
+		datapathModules.Multiplexer8To1 = BuildMultiplexer8To1Module(assembly, datapathModules.Multiplexer8);
+		datapathModules.Decoder3To8 = BuildDecoder3To8Module(assembly, logicModules);
+		datapathModules.And8 = BuildBinaryBitwise8Module(assembly, logicModules.And2, "8-Bit AND", "AND");
+		datapathModules.Or8 = BuildBinaryBitwise8Module(assembly, logicModules.Or2, "8-Bit OR", "OR");
+		datapathModules.Xor8 = BuildBinaryBitwise8Module(assembly, logicModules.Xor2, "8-Bit XOR", "XOR");
+		datapathModules.Not8 = BuildNot8Module(assembly, logicModules);
+		datapathModules.ShiftLeft1 = BuildShiftModule(assembly, "Shift Left by One", true);
+		datapathModules.ShiftRight1 = BuildShiftModule(assembly, "Shift Right by One", false);
+		AluFlagModuleIds flagModules;
+		flagModules.ZeroDetector8 = BuildZeroDetector8Module(assembly, logicModules);
+		flagModules.SignedOverflow = BuildSignedOverflowModule(assembly, logicModules);
+		const ModuleId alu8 = BuildAlu8Module(assembly, logicModules, addSubtract8, datapathModules, flagModules);
+		const ModuleId rootModuleId = assembly.RootModuleId();
+		assembly.Annotate(
+			rootModuleId, "ALU Library",
+			"The 8-Bit ALU composes ordinary arithmetic, logic, routing, shift, decoder, and flag modules. Every bus remains an ordered view over scalar ports and connections.",
+			{ 30.0F, -180.0F, 1980.0F, 115.0F });
+		AddAluExample(assembly, rootModuleId, alu8);
 
 		return assembly.Finish();
 	}

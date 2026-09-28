@@ -9,15 +9,18 @@
 #include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ExampleProjectBuilder.h"
+#include "RedLogicCore/ModuleLibrary.h"
 #include "RedLogicCore/Simulator.h"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -161,6 +164,53 @@ namespace
 			return std::nullopt;
 
 		return AluResult{ *value, *carry, *zero, *negative, *overflow };
+	}
+
+	AluResult ExpectedAluResult(const std::uint8_t a, const std::uint8_t b, const std::uint8_t opcode)
+	{
+		AluResult result;
+
+		switch (opcode)
+		{
+			case 0:
+			{
+				const std::uint16_t sum = static_cast<std::uint16_t>(a) + b;
+				result.Value = static_cast<std::uint8_t>(sum);
+				result.Carry = sum > 0xFF;
+				result.Overflow = ((~(a ^ b) & (a ^ result.Value)) & 0x80) != 0;
+				break;
+			}
+			case 1:
+				result.Value = static_cast<std::uint8_t>(a - b);
+				result.Carry = a >= b;
+				result.Overflow = (((a ^ b) & (a ^ result.Value)) & 0x80) != 0;
+				break;
+			case 2:
+				result.Value = a & b;
+				break;
+			case 3:
+				result.Value = a | b;
+				break;
+			case 4:
+				result.Value = a ^ b;
+				break;
+			case 5:
+				result.Value = static_cast<std::uint8_t>(~a);
+				break;
+			case 6:
+				result.Value = static_cast<std::uint8_t>(a << 1);
+				break;
+			case 7:
+				result.Value = static_cast<std::uint8_t>(a >> 1);
+				break;
+			default:
+				return result;
+		}
+
+		result.Zero = result.Value == 0;
+		result.Negative = (result.Value & 0x80) != 0;
+
+		return result;
 	}
 
 	bool HasOrderedBus(
@@ -508,7 +558,8 @@ bool AluArithmeticBoundaryFlagsTest()
 		std::uint8_t Opcode;
 		AluResult Expected;
 	};
-	constexpr std::array vectors{
+	constexpr std::array vectors
+	{
 		Vector{ 0x00, 0x00, 0, { 0x00, false, true, false, false } },
 		Vector{ 0xFF, 0x01, 0, { 0x00, true, true, false, false } },
 		Vector{ 0x7F, 0x01, 0, { 0x80, false, false, true, true } },
@@ -554,6 +605,94 @@ bool AluNonArithmeticFlagsTest()
 		const std::optional<AluResult> result = SimulateAlu(*simulator, 0x7F, 0x7F, opcode);
 
 		if (!result.has_value() || result->Carry || result->Overflow || result->Zero != (result->Value == 0) || result->Negative != ((result->Value & 0x80) != 0))
+			return false;
+	}
+
+	return true;
+}
+
+bool AluDeterministicPseudoRandomVectorsTest()
+{
+	constexpr std::uint32_t KVectorSeed = 0x5EED'0200;
+	constexpr std::size_t KVectorCount = 24;
+	const RedLogic::CircuitDocument document = BuildAluDocument();
+	std::optional<RedLogic::Simulator> simulator = CreateAluSimulator(document);
+	std::mt19937 generator(KVectorSeed);
+	std::array<std::pair<std::uint8_t, std::uint8_t>, KVectorCount> vectors;
+
+	if (!simulator.has_value())
+		return false;
+
+	for (auto& [a, b] : vectors)
+	{
+		a = static_cast<std::uint8_t>(generator());
+		b = static_cast<std::uint8_t>(generator());
+	}
+
+	for (const auto& [a, b] : vectors)
+	{
+		for (std::uint8_t opcode = 0; opcode < 8; ++opcode)
+		{
+			const AluResult expected = ExpectedAluResult(a, b, opcode);
+
+			if (SimulateAlu(*simulator, a, b, opcode) != std::optional<AluResult>(expected))
+				return false;
+		}
+	}
+
+	const auto& [repeatA, repeatB] = vectors[7];
+
+	for (int repetition = 0; repetition < 8; ++repetition)
+	{
+		if (SimulateAlu(*simulator, repeatA, repeatB, 0) != std::optional<AluResult>(ExpectedAluResult(repeatA, repeatB, 0)))
+			return false;
+	}
+
+	return true;
+}
+
+bool AluImportedLibraryHierarchySimulationTest()
+{
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const RedLogic::CircuitDocument source = BuildAluDocument();
+	RedLogic::ModuleId aluId;
+	const RedLogic::ModuleDefinition* const alu = FindModuleByName(source, "8-Bit ALU", aluId);
+	const std::array exportedModules{ aluId };
+	const RedLogic::ModuleLibraryResult built = alu == nullptr ? RedLogic::ModuleLibraryResult{} : RedLogic::BuildModuleLibrary(
+		source, exportedModules, "Milestone 0.2 ALU", "Imported hierarchy simulation acceptance", std::nullopt, registry
+	);
+	const RedLogic::ModuleLibraryJsonResult serialized = built.Succeeded() ?
+		RedLogic::SerializeModuleLibrary(*built.Library, registry) : RedLogic::ModuleLibraryJsonResult{};
+	const RedLogic::ModuleLibraryResult reopened = serialized.Succeeded() ?
+		RedLogic::DeserializeModuleLibrary(*serialized.Json, registry) : RedLogic::ModuleLibraryResult{};
+	RedLogic::CircuitDocument destination(
+		"Imported ALU", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1)
+	);
+	RedLogic::ModuleDefinition root;
+	root.Name = "Root";
+	static_cast<void>(destination.AddModule(destination.RootModuleId(), std::move(root)));
+	const RedLogic::ModuleLibraryImportResult imported = reopened.Succeeded() ?
+		RedLogic::ImportModuleLibrary(destination, *reopened.Library, registry) : RedLogic::ModuleLibraryImportResult{};
+	std::optional<RedLogic::Simulator> simulator = imported.Succeeded() ? CreateAluSimulator(destination) : std::nullopt;
+
+	if (!built.Succeeded() || !serialized.Succeeded() || !reopened.Succeeded() || !imported.Succeeded() || !simulator.has_value() ||
+		imported.ModuleIds->find(aluId) == imported.ModuleIds->end() || imported.AddedModules.size() != built.Library->Content.Modules().size())
+	{
+		return false;
+	}
+
+	constexpr std::array vectors{
+		std::array<std::uint8_t, 3>{ 0x37, 0x15, 0 }, std::array<std::uint8_t, 3>{ 0x37, 0x15, 1 },
+		std::array<std::uint8_t, 3>{ 0xA5, 0x3C, 2 }, std::array<std::uint8_t, 3>{ 0xA5, 0x3C, 4 },
+		std::array<std::uint8_t, 3>{ 0x7F, 0x01, 0 }, std::array<std::uint8_t, 3>{ 0x80, 0x01, 1 },
+		std::array<std::uint8_t, 3>{ 0x81, 0x00, 6 }, std::array<std::uint8_t, 3>{ 0x81, 0x00, 7 }
+	};
+
+	for (const auto& vector : vectors)
+	{
+		const AluResult expected = ExpectedAluResult(vector[0], vector[1], vector[2]);
+
+		if (SimulateAlu(*simulator, vector[0], vector[1], vector[2]) != std::optional<AluResult>(expected))
 			return false;
 	}
 

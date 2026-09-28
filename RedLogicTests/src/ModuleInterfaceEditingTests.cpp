@@ -310,6 +310,126 @@ bool ModuleInterfaceSaveReopenTest()
 		FindBoundaryNode(*loaded.Document, KChildModuleId, *input.Port).has_value() && FindBoundaryNode(*loaded.Document, KChildModuleId, *output.Port).has_value() && !removeError;
 }
 
+bool ModuleInterfacePostInstanceLifecycleTest()
+{
+	RedLogic::CircuitDocument document = MakeDocument();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	constexpr std::array<float, 3> instanceY{ 100.0F, 300.0F, 500.0F };
+
+	for (std::size_t index = 0; index < instanceY.size(); ++index)
+	{
+		const std::optional<RedLogic::NodeId> instance = document.CreateNode(
+			KRootModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child " + std::to_string(index + 1), {},
+			{ 300.0F, instanceY[index] }, KChildModuleId
+		);
+
+		if (!instance.has_value())
+			return false;
+	}
+
+	RedLogic::EditorCommandHistory history;
+	history.Reset(document);
+	const RedLogic::CircuitDocument original = document;
+	const RedLogic::ModuleInterfaceEditResult firstInput =
+		history.AddModulePort(document, KChildModuleId, RedLogic::EModulePortDirection::Input);
+	const RedLogic::ModuleInterfaceEditResult secondInput =
+		history.AddModulePort(document, KChildModuleId, RedLogic::EModulePortDirection::Input);
+	const RedLogic::ModuleInterfaceEditResult output =
+		history.AddModulePort(document, KChildModuleId, RedLogic::EModulePortDirection::Output);
+	const RedLogic::ModuleInterfaceEditResult busInput = history.AddModuleBus(
+		document, KChildModuleId, MakeBus("Data", RedLogic::EModulePortDirection::Input, 8, RedLogic::EPortGroupValueFormat::Hexadecimal)
+	);
+	const RedLogic::ModuleInterfaceEditResult busOutput = history.AddModuleBus(
+		document, KChildModuleId, MakeBus("Result", RedLogic::EModulePortDirection::Output, 8, RedLogic::EPortGroupValueFormat::Hexadecimal)
+	);
+
+	if (!firstInput.Succeeded() || !secondInput.Succeeded() || !output.Succeeded() || !busInput.Succeeded() || !busOutput.Succeeded())
+		return false;
+
+	const RedLogic::ModuleDefinition* root = document.FindModule(KRootModuleId);
+	const std::optional<RedLogic::NodeId> source =
+		document.CreateNode(KRootModuleId, RedLogic::ComponentTypeId("redlogic.constant"), "Source", {}, { 0.0F, 100.0F });
+
+	if (root == nullptr || !source.has_value())
+		return false;
+
+	std::vector<RedLogic::ConnectionId> connections;
+
+	for (const auto& [nodeId, node] : root->Graph.Nodes())
+	{
+		if (node.ReferencedModuleId() != std::optional(KChildModuleId))
+			continue;
+
+		const RedLogic::ConnectionCreationResult connection = document.CreateConnection(
+			KRootModuleId, *source, RedLogic::PortKey("output"), nodeId, *firstInput.Port, 0, registry
+		);
+
+		if (!connection.Succeeded())
+			return false;
+
+		connections.push_back(*connection.Id);
+	}
+
+	const RedLogic::ModuleInterfaceEditResult renamedInput =
+		history.ChangeModulePortName(document, KChildModuleId, *firstInput.Port, "Enable");
+	const RedLogic::ModuleInterfaceEditResult renamedOutput =
+		history.ChangeModulePortName(document, KChildModuleId, *output.Port, "Ready");
+	const RedLogic::ModuleInterfaceEditResult reordered = history.MoveModulePort(document, KChildModuleId, *secondInput.Port, -1);
+	root = document.FindModule(KRootModuleId);
+	bool connectionsRetained = renamedInput.Succeeded() && renamedOutput.Succeeded() && reordered.Succeeded();
+
+	for (const RedLogic::ConnectionId connectionId : connections)
+	{
+		const RedLogic::Connection* const connection = root == nullptr ? nullptr : root->Graph.FindConnection(connectionId);
+		connectionsRetained &= connection != nullptr && connection->DestinationPortKey() == *firstInput.Port;
+	}
+
+	const RedLogic::ModulePortRemovalAnalysis removal =
+		RedLogic::ModuleAuthoring::AnalyzeScalarPortRemoval(document, KChildModuleId, *firstInput.Port);
+	const RedLogic::ModuleInterfaceEditResult removed = history.RemoveModulePort(document, KChildModuleId, *firstInput.Port);
+	const RedLogic::CircuitDocument finalDocument = document;
+	const std::size_t entryCount = history.EntryCount();
+
+	if (!connectionsRetained || !removal.Succeeded() || removal.Instances.size() != 3 || removal.ExternalConnectionCount() != 3 || !removed.Succeeded() ||
+		entryCount != 9 || document.ModuleInstanceCount(KChildModuleId) != 3)
+	{
+		return false;
+	}
+
+	for (std::size_t index = 0; index < entryCount; ++index)
+	{
+		if (!history.Undo(document))
+			return false;
+	}
+
+	if (!document.HasSameContents(original))
+		return false;
+
+	for (std::size_t index = 0; index < entryCount; ++index)
+	{
+		if (!history.Redo(document))
+			return false;
+	}
+
+	if (!document.HasSameContents(finalDocument))
+		return false;
+
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-interface-post-instance-lifecycle.redlogic";
+	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
+	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
+	std::error_code removeError;
+	static_cast<void>(std::filesystem::remove(path, removeError));
+	const RedLogic::ModuleDefinition* const reopenedChild = loaded.Succeeded() ? loaded.Document->FindModule(KChildModuleId) : nullptr;
+	const RedLogic::PortGroupDefinition* const reopenedInputBus = reopenedChild == nullptr ? nullptr : reopenedChild->Interface.FindPortGroup(*busInput.PortGroup);
+	const RedLogic::PortGroupDefinition* const reopenedOutputBus = reopenedChild == nullptr ? nullptr : reopenedChild->Interface.FindPortGroup(*busOutput.PortGroup);
+	const RedLogic::ModulePortDefinition* const reopenedOutput = reopenedChild == nullptr ? nullptr : reopenedChild->Interface.FindPort(*output.Port);
+
+	return saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSamePersistedContents(document) && reopenedChild != nullptr &&
+		reopenedChild->Interface.FindPort(*firstInput.Port) == nullptr && reopenedChild->Interface.FindPort(*secondInput.Port) != nullptr &&
+		reopenedOutput != nullptr && reopenedOutput->DisplayName == "Ready" && reopenedInputBus != nullptr && reopenedOutputBus != nullptr &&
+		reopenedInputBus->Lanes.size() == 8 && reopenedOutputBus->Lanes.size() == 8 && !removeError;
+}
+
 bool ModulePortRemovalUnconnectedTest()
 {
 	RedLogic::CircuitDocument document = MakeDocument();

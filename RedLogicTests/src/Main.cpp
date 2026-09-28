@@ -147,6 +147,8 @@ bool AluEveryOpcodeTest();
 bool AluArithmeticBoundaryFlagsTest();
 bool AluSubtractionNoBorrowTest();
 bool AluNonArithmeticFlagsTest();
+bool AluDeterministicPseudoRandomVectorsTest();
+bool AluImportedLibraryHierarchySimulationTest();
 bool SequentialLogicLibraryExampleDocumentTest();
 bool SequentialSrLatchSetResetTest();
 bool SequentialDLatchCaptureTest();
@@ -221,6 +223,7 @@ bool ModuleInterfaceScalarPortAdditionTest();
 bool ModuleInterfaceLiveRefreshAndPreservationTest();
 bool ModuleInterfaceCommandHistoryTest();
 bool ModuleInterfaceSaveReopenTest();
+bool ModuleInterfacePostInstanceLifecycleTest();
 bool ModulePortRemovalUnconnectedTest();
 bool ModulePortRemovalConnectedInstancesTest();
 bool ModulePortRemovalMultiBoundaryHistoryTest();
@@ -496,6 +499,8 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "ALU arithmetic boundary flags", AluArithmeticBoundaryFlagsTest },
 		TestHarness::TestCase{ "ALU subtraction no-borrow convention", AluSubtractionNoBorrowTest },
 		TestHarness::TestCase{ "ALU non-arithmetic flags", AluNonArithmeticFlagsTest },
+		TestHarness::TestCase{ "ALU deterministic fixed-seed vectors and repeated reset", AluDeterministicPseudoRandomVectorsTest },
+		TestHarness::TestCase{ "ALU imported library hierarchy simulation", AluImportedLibraryHierarchySimulationTest },
 		TestHarness::TestCase{ "Sequential Logic Library example document", SequentialLogicLibraryExampleDocumentTest },
 		TestHarness::TestCase{ "Sequential SR latch set/reset sequence", SequentialSrLatchSetResetTest },
 		TestHarness::TestCase{ "Sequential gated D latch capture sequence", SequentialDLatchCaptureTest },
@@ -570,6 +575,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Module interface live refresh and connection preservation", ModuleInterfaceLiveRefreshAndPreservationTest },
 		TestHarness::TestCase{ "Module interface undo, redo, and save boundary", ModuleInterfaceCommandHistoryTest },
 		TestHarness::TestCase{ "Module interface save and reopen", ModuleInterfaceSaveReopenTest },
+		TestHarness::TestCase{ "Module interface post-instance lifecycle", ModuleInterfacePostInstanceLifecycleTest },
 		TestHarness::TestCase{ "Unconnected module port removal", ModulePortRemovalUnconnectedTest },
 		TestHarness::TestCase{ "Connected module input and output removal across instances", ModulePortRemovalConnectedInstancesTest },
 		TestHarness::TestCase{ "Multi-port boundary removal undo and redo", ModulePortRemovalMultiBoundaryHistoryTest },

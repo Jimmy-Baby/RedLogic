@@ -10,11 +10,12 @@
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
+#include <format>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -139,20 +140,19 @@ namespace RedLogic
 
 		[[nodiscard]] std::string ModuleCycleExplanation(const ModuleCycle& cycle)
 		{
-			std::ostringstream explanation;
-			explanation << "Module expansion would recurse forever: ";
+			std::string explanation = "Module expansion would recurse forever: ";
 
 			for (std::size_t index = 0; index < cycle.Modules.size(); ++index)
 			{
 				if (index != 0)
-					explanation << " -> ";
+					explanation += " -> ";
 
-				explanation << "module " << cycle.Modules[index].Value();
+				std::format_to(std::back_inserter(explanation), "module {}", cycle.Modules[index].Value());
 			}
 
-			explanation << ". Break the module-instance reference cycle before compiling hierarchy.";
+			explanation += ". Break the module-instance reference cycle before compiling hierarchy.";
 
-			return explanation.str();
+			return explanation;
 		}
 	}
 
@@ -669,16 +669,14 @@ namespace RedLogic
 
 				if (source == compiled.PathOutputLookup_.end() || destination == compiled.PathInputLookup_.end())
 				{
-					std::ostringstream explanation;
-					explanation << "Connection " << connectionId.Value() << " in module " << currentModuleId.Value() << " at runtime path '" << RuntimePath{ instancePath }.ToString() << "' references ";
+					const bool missingSource = source == compiled.PathOutputLookup_.end();
+					const std::string missingEndpoint = missingSource ?
+						std::format("missing output port '{}' on node {}", connection.SourcePortKey().Value(), connection.SourceNodeId().Value()) :
+						std::format("missing input port '{}' on node {}", connection.DestinationPortKey().Value(), connection.DestinationNodeId().Value());
+					const std::string explanation = std::format("Connection {} in module {} at runtime path '{}' references {}. The referenced module interface may have changed; reconnect the instance.",
+						connectionId.Value(), currentModuleId.Value(), RuntimePath{ instancePath }.ToString(), missingEndpoint);
 
-					if (source == compiled.PathOutputLookup_.end())
-						explanation << "missing output port '" << connection.SourcePortKey().Value() << "' on node " << connection.SourceNodeId().Value();
-					else
-						explanation << "missing input port '" << connection.DestinationPortKey().Value() << "' on node " << connection.DestinationNodeId().Value();
-
-					explanation << ". The referenced module interface may have changed; reconnect the instance.";
-					fail(ECircuitCompileError::MissingConnectionEndpoint, "Connection does not match the compiled module interface", explanation.str(), currentModuleId,
+					fail(ECircuitCompileError::MissingConnectionEndpoint, "Connection does not match the compiled module interface", explanation, currentModuleId,
 						source == compiled.PathOutputLookup_.end() ? connection.SourceNodeId() : connection.DestinationNodeId(), connectionId);
 
 					return std::nullopt;

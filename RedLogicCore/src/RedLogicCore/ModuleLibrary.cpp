@@ -15,11 +15,10 @@
 #include <array>
 #include <atomic>
 #include <fstream>
-#include <iomanip>
+#include <format>
 #include <iterator>
 #include <limits>
 #include <set>
-#include <sstream>
 #include <utility>
 
 namespace RedLogic::ModuleLibraryDetail
@@ -106,10 +105,7 @@ namespace RedLogic::ModuleLibraryDetail
 			hash *= 1099511628211ULL;
 		}
 
-		std::ostringstream stream;
-		stream << "fnv1a64:" << std::hex << std::setfill('0') << std::setw(16) << hash;
-
-		return stream.str();
+		return std::format("fnv1a64:{:016x}", hash);
 	}
 
 	std::optional<ModuleId> FreeModuleId(const CircuitDocument& document)

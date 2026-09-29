@@ -17,9 +17,9 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <format>
 #include <iterator>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1892,31 +1892,30 @@ namespace RedLogic
 
 	std::string EditorWorkspace::ModuleLibraryReport(const ModuleLibraryImportResult& result)
 	{
-		std::ostringstream report;
-		report << "Module-library import completed.";
+		std::string report = "Module-library import completed.";
 
 		for (const ModuleLibraryImportDecision& decision : result.Decisions)
 		{
-			report << '\n';
+			report += '\n';
 
 			switch (decision.Action)
 			{
 				case EModuleLibraryImportAction::Add:
-					report << "Added " << decision.DestinationName << '.';
+					std::format_to(std::back_inserter(report), "Added {}.", decision.DestinationName);
 
 					break;
 				case EModuleLibraryImportAction::Reuse:
-					report << "Reused " << decision.DestinationName << '.';
+					std::format_to(std::back_inserter(report), "Reused {}.", decision.DestinationName);
 
 					break;
 				case EModuleLibraryImportAction::Rename:
-					report << "Renamed " << decision.SourceName << " to " << decision.DestinationName << '.';
+					std::format_to(std::back_inserter(report), "Renamed {} to {}.", decision.SourceName, decision.DestinationName);
 
 					break;
 			}
 		}
 
-		return report.str();
+		return report;
 	}
 
 	void EditorWorkspace::ShowOperationError(std::string title, std::string message)

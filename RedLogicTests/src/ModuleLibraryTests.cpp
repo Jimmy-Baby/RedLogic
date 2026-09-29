@@ -190,9 +190,10 @@ bool ModuleLibraryAtomicSaveTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
 	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-library-atomic.redlogiclib";
+	const std::string originalContents = "preserved destination";
 	{
 		std::ofstream original(path, std::ios::binary | std::ios::trunc);
-		original << "preserved destination";
+		original.write(originalContents.data(), static_cast<std::streamsize>(originalContents.size()));
 	}
 
 	if (!built.Succeeded())
@@ -209,7 +210,7 @@ bool ModuleLibraryAtomicSaveTest()
 	std::error_code removeError;
 	static_cast<void>(std::filesystem::remove(path, removeError));
 
-	return !rejected.Succeeded() && preserved == "preserved destination" && saved.Succeeded() && loaded.Succeeded() && !removeError;
+	return !rejected.Succeeded() && preserved == originalContents && saved.Succeeded() && loaded.Succeeded() && !removeError;
 }
 
 bool ModuleLibraryImportPreviewTest()

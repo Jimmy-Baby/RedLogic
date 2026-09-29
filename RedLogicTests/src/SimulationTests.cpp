@@ -14,9 +14,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <optional>
+#include <print>
 #include <span>
 #include <string>
 #include <string_view>
@@ -2293,7 +2293,7 @@ bool SimulationLargeGeneratedCircuitLinearWorkTest()
 	constexpr std::size_t KLargeSourceCount = 4'096;
 	const WorkMeasurement small = measure(KSmallSourceCount);
 	const WorkMeasurement large = measure(KLargeSourceCount);
-	std::cout << "[METRIC] generated-circuit sources=" << KLargeSourceCount << " component/event-work=" << large.ComponentAndEventWork << " propagation-work=" << large.PropagationWork << '\n';
+	std::println("[METRIC] generated-circuit sources={} component/event-work={} propagation-work={}", KLargeSourceCount, large.ComponentAndEventWork, large.PropagationWork);
 
 	return small.Succeeded && large.Succeeded && small.ComponentAndEventWork == KSmallSourceCount + 1 && large.ComponentAndEventWork == KLargeSourceCount + 1 &&
 		small.PropagationWork == KSmallSourceCount * 2 && large.PropagationWork == KLargeSourceCount * 2 && large.ComponentAndEventWork <= small.ComponentAndEventWork * 4 &&

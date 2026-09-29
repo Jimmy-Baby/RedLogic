@@ -6,9 +6,10 @@
 
 #include "Platform/Application.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <iostream>
+#include <print>
 #include <string_view>
 
 #undef main
@@ -23,19 +24,19 @@ int main(const int argumentCount, char** const arguments)
 	}
 	catch (const RedLogic::ApplicationInitializationError& exception)
 	{
-		std::cerr << "RedLogic initialization failed: " << exception.what() << '\n';
+		std::println(stderr, "RedLogic initialization failed: {}", exception.what());
 
 		return EXIT_FAILURE;
 	}
 	catch (const std::exception& exception)
 	{
-		std::cerr << "RedLogic frame loop failed: " << exception.what() << '\n';
+		std::println(stderr, "RedLogic frame loop failed: {}", exception.what());
 
 		return EXIT_FAILURE;
 	}
 	catch (...)
 	{
-		std::cerr << "RedLogic frame loop failed: unknown error\n";
+		std::println(stderr, "RedLogic frame loop failed: unknown error");
 
 		return EXIT_FAILURE;
 	}

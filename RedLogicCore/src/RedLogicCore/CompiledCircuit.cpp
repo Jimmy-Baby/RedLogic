@@ -6,23 +6,24 @@
 
 #include "RedLogicCore/CompiledCircuit.h"
 
-#include <sstream>
+#include <format>
+#include <iterator>
 
 namespace RedLogic
 {
 	std::string RuntimePath::ToString() const
 	{
-		std::ostringstream result;
+		std::string result;
 
 		for (std::size_t index = 0; index < Nodes.size(); ++index)
 		{
 			if (index != 0)
-				result << '/';
+				result += '/';
 
-			result << Nodes[index].Value();
+			std::format_to(std::back_inserter(result), "{}", Nodes[index].Value());
 		}
 
-		return result.str();
+		return result;
 	}
 
 	std::string RuntimeConnectionPath::ToString() const

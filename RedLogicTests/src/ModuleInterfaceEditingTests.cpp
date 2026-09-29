@@ -16,9 +16,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
-#include <iostream>
 #include <optional>
+#include <print>
 #include <set>
 #include <string>
 #include <utility>
@@ -901,7 +902,7 @@ bool ScalarInterfaceReorderSkipsBusLanesTest()
 
 		if (!moved.Succeeded() || !moved.Changed || history.EntryCount() != 1 || document.FindModule(moduleId)->Interface != expected)
 		{
-			std::cerr << "Scalar reorder: initial move mismatch\n";
+			std::println(stderr, "Scalar reorder: initial move mismatch");
 
 			return false;
 		}
@@ -910,7 +911,7 @@ bool ScalarInterfaceReorderSkipsBusLanesTest()
 
 		if (!saved.Succeeded())
 		{
-			std::cerr << "Scalar reorder: serialization failed\n";
+			std::println(stderr, "Scalar reorder: serialization failed");
 
 			return false;
 		}
@@ -920,7 +921,7 @@ bool ScalarInterfaceReorderSkipsBusLanesTest()
 		if (!loaded.Succeeded() || loaded.Document->FindModule(moduleId)->Interface != expected || !history.Undo(document) || document.FindModule(moduleId)->Interface != original ||
 			!history.Redo(document) || document.FindModule(moduleId)->Interface != expected)
 		{
-			std::cerr << "Scalar reorder: round trip or history mismatch\n";
+			std::println(stderr, "Scalar reorder: round trip or history mismatch");
 
 			return false;
 		}
@@ -934,7 +935,7 @@ bool ScalarInterfaceReorderSkipsBusLanesTest()
 		if (!restored.Succeeded() || firstEdge.Error != EModuleInterfaceEditError::None || firstEdge.Changed || lastEdge.Error != EModuleInterfaceEditError::None || lastEdge.Changed ||
 			lane.Error != EModuleInterfaceEditError::TransformationFailed || history.EntryCount() != entryCount || document.FindModule(moduleId)->Interface != original)
 		{
-			std::cerr << "Scalar reorder: boundary no-op or grouped-lane rejection mismatch\n";
+			std::println(stderr, "Scalar reorder: boundary no-op or grouped-lane rejection mismatch");
 
 			return false;
 		}

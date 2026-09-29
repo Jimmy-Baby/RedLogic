@@ -13,9 +13,10 @@
 #include "Editor/EditorWorkspace.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <iostream>
+#include <print>
 #include <string>
 #include <string_view>
 
@@ -289,11 +290,11 @@ namespace RedLogic
 		const GlContextConfiguration& preferredContextConfiguration = KRenderConfiguration.GlContexts.front();
 
 		if (selectedContextConfiguration != &preferredContextConfiguration)
-			std::cerr << "RedLogic warning: OpenGL " << preferredContextConfiguration.MajorVersion << '.' << preferredContextConfiguration.MinorVersion << " core is unavailable; using OpenGL "
-					  << selectedContextConfiguration->MajorVersion << '.' << selectedContextConfiguration->MinorVersion << " core\n";
+			std::println(stderr, "RedLogic warning: OpenGL {}.{} core is unavailable; using OpenGL {}.{} core", preferredContextConfiguration.MajorVersion,
+				preferredContextConfiguration.MinorVersion, selectedContextConfiguration->MajorVersion, selectedContextConfiguration->MinorVersion);
 
 		if (KRenderConfiguration.EnableMultisampling && selectedMultisampleSamples == 0)
-			std::cerr << "RedLogic warning: " << KRenderConfiguration.MultisampleSamples << "x multisampling is unavailable; continuing without multisampling\n";
+			std::println(stderr, "RedLogic warning: {}x multisampling is unavailable; continuing without multisampling", KRenderConfiguration.MultisampleSamples);
 
 		if (selectedMultisampleSamples > 0)
 			glEnable(GL_MULTISAMPLE);
@@ -302,7 +303,7 @@ namespace RedLogic
 		const int swapIntervalResult = SDL_GL_SetSwapInterval(KSwapInterval);
 
 		if (swapIntervalResult != 0)
-			std::cerr << "RedLogic warning: setting the OpenGL swap interval to " << KSwapInterval << " failed: " << SDL_GetError() << '\n';
+			std::println(stderr, "RedLogic warning: setting the OpenGL swap interval to {} failed: {}", KSwapInterval, SDL_GetError());
 
 		IMGUI_CHECKVERSION();
 		ImGuiContext_ = ImGui::CreateContext();

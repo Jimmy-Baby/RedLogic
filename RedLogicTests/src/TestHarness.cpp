@@ -7,7 +7,7 @@
 #include "TestHarness.h"
 
 #include <exception>
-#include <iostream>
+#include <print>
 
 namespace TestHarness
 {
@@ -25,24 +25,24 @@ namespace TestHarness
 			}
 			catch (const std::exception& exception)
 			{
-				std::cout << "[FAIL] " << test.Name << ": " << exception.what() << '\n';
+				std::println("[FAIL] {}: {}", test.Name, exception.what());
 				++failed;
 
 				continue;
 			}
 			catch (...)
 			{
-				std::cout << "[FAIL] " << test.Name << ": unknown exception\n";
+				std::println("[FAIL] {}: unknown exception", test.Name);
 				++failed;
 
 				continue;
 			}
 
-			std::cout << (passed ? "[PASS] " : "[FAIL] ") << test.Name << '\n';
+			std::println("{}{}", passed ? "[PASS] " : "[FAIL] ", test.Name);
 			failed += passed ? 0 : 1;
 		}
 
-		std::cout << tests.size() << " test(s), " << failed << " failure(s)\n";
+		std::println("{} test(s), {} failure(s)", tests.size(), failed);
 
 		return failed == 0 ? 0 : 1;
 	}

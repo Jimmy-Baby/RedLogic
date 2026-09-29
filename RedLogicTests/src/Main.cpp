@@ -9,8 +9,9 @@
 #include "TestHarness.h"
 
 #include <array>
+#include <cstdio>
 #include <filesystem>
-#include <iostream>
+#include <print>
 
 bool EditorCommandBoundedHistoryTest();
 bool BusRoutingTransitionInterruptionTest();
@@ -378,12 +379,13 @@ int main(const int argumentCount, char* argumentValues[])
 		if (!loaded.Succeeded())
 		{
 			for (const RedLogic::PersistenceError& error : loaded.Errors)
-				std::cerr << error.ToString() << '\n';
+				std::println(stderr, "{}", error.ToString());
 
 			return 1;
 		}
 
-		std::cout << "Opened '" << loaded.Document->Name() << "' as in-memory format version " << loaded.Document->Format().Version << " with " << loaded.Document->Modules().size() << " module(s).\n";
+		std::println("Opened '{}' as in-memory format version {} with {} module(s).", loaded.Document->Name(), loaded.Document->Format().Version,
+			loaded.Document->Modules().size());
 
 		return 0;
 	}

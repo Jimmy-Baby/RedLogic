@@ -18,8 +18,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
 #include <optional>
+#include <print>
 #include <string>
 #include <utility>
 #include <vector>
@@ -243,9 +243,9 @@ bool PerformanceGeneratedBusHierarchyStressTest()
 	const bool linearWork = reset.Succeeded() && reset.WorkPerformed <= structuralSize * 2 && reset.PropagationWorkPerformed <= connectionCount * 4;
 	const bool watchBaselines = simulationMetrics.HistoryRecordAppendCount == watches.size() * 2;
 
-	std::cout << "[METRIC] bus-hierarchy modules=" << fixture->Document.Modules().size() << " instances=" << metrics.ModuleInstantiationCount << " components=" << componentCount
-			  << " connections=" << connectionCount << " paths=" << metrics.RuntimePathConstructionCount << " bundle-visits=" << metrics.BundleInstanceVisitCount
-			  << " reset-work=" << reset.WorkPerformed << " propagation-work=" << reset.PropagationWorkPerformed << " history-appends=" << simulationMetrics.HistoryRecordAppendCount << '\n';
+	std::println("[METRIC] bus-hierarchy modules={} instances={} components={} connections={} paths={} bundle-visits={} reset-work={} propagation-work={} history-appends={}",
+		fixture->Document.Modules().size(), metrics.ModuleInstantiationCount, componentCount, connectionCount, metrics.RuntimePathConstructionCount, metrics.BundleInstanceVisitCount,
+		reset.WorkPerformed, reset.PropagationWorkPerformed, simulationMetrics.HistoryRecordAppendCount);
 
 	return linearWork && watchBaselines;
 }
@@ -286,7 +286,7 @@ bool PerformanceBoundedWatchHistoryAmortizationTest()
 	const bool bounded = history.size() == KHistoryLimit && history.back().Value == SignalStrength(0);
 	const bool amortized = metrics.HistoryRecordAppendCount == KToggleCount + 1 && metrics.HistoryCompactionWorkPerformed <= metrics.HistoryRecordAppendCount;
 
-	std::cout << "[METRIC] watch-history appends=" << metrics.HistoryRecordAppendCount << " compaction-work=" << metrics.HistoryCompactionWorkPerformed << " retained=" << history.size() << '\n';
+	std::println("[METRIC] watch-history appends={} compaction-work={} retained={}", metrics.HistoryRecordAppendCount, metrics.HistoryCompactionWorkPerformed, history.size());
 
 	return bounded && amortized;
 }
@@ -383,9 +383,8 @@ bool PerformanceTransferPersistenceAndRefreshStressTest()
 	const bool refreshCacheStable = steadyMetrics.RequestCount == 2'048 && steadyMetrics.BuildCount == 1 && steadyMetrics.EntryCount == 1 && refreshedMetrics.RequestCount == 2'049 &&
 		refreshedMetrics.BuildCount == 2 && refreshedMetrics.EntryCount == 1;
 
-	std::cout << "[METRIC] transfer pastes=" << KTransferIterations << " nodes=" << pastedNodeCount << " connections=" << pastedConnectionCount << " bundles=" << pastedBundleCount
-			  << " library-added=" << addedModuleCount << " library-reused=" << reusedModuleCount << " definition-requests=" << refreshedMetrics.RequestCount
-			  << " definition-builds=" << refreshedMetrics.BuildCount << '\n';
+	std::println("[METRIC] transfer pastes={} nodes={} connections={} bundles={} library-added={} library-reused={} definition-requests={} definition-builds={}", KTransferIterations,
+		pastedNodeCount, pastedConnectionCount, pastedBundleCount, addedModuleCount, reusedModuleCount, refreshedMetrics.RequestCount, refreshedMetrics.BuildCount);
 
 	return transferCounts && importReuse && refreshCacheStable;
 }

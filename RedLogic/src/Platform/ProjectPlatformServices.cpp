@@ -22,9 +22,9 @@
 #include <atomic>
 #include <cstdint>
 #include <fstream>
+#include <format>
 #include <iterator>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 #include <system_error>
 #include <type_traits>
@@ -37,10 +37,7 @@ namespace
 		wchar_t* message = nullptr;
 		const DWORD flags = FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS;
 		const DWORD length = FormatMessageW(flags, nullptr, static_cast<DWORD>(result), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), reinterpret_cast<wchar_t*>(&message), 0, nullptr);
-		std::string text = "Windows error 0x";
-		std::ostringstream stream;
-		stream << std::hex << std::uppercase << static_cast<unsigned long>(result);
-		text += stream.str();
+		std::string text = std::format("Windows error 0x{:X}", static_cast<unsigned long>(result));
 
 		if (length != 0 && message != nullptr)
 		{

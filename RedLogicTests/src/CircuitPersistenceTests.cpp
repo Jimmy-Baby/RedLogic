@@ -130,9 +130,10 @@ bool CircuitPersistenceAtomicReplacementTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = MakeRoundTripDocument();
 	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-persistence-atomic-replacement.redlogic";
+	const std::string originalContents = "original destination contents";
 	{
 		std::ofstream original(path, std::ios::binary | std::ios::trunc);
-		original << "original destination contents";
+		original.write(originalContents.data(), static_cast<std::streamsize>(originalContents.size()));
 	}
 
 	const RedLogic::CircuitDocument invalid("Invalid", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(999));
@@ -145,7 +146,7 @@ bool CircuitPersistenceAtomicReplacementTest()
 	std::error_code removeError;
 	static_cast<void>(std::filesystem::remove(path, removeError));
 
-	return !rejected.Succeeded() && preserved == "original destination contents" && saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) && !removeError;
+	return !rejected.Succeeded() && preserved == originalContents && saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) && !removeError;
 }
 
 bool CircuitPersistenceMalformedJsonTest()
@@ -169,9 +170,10 @@ bool CircuitPersistenceMalformedFileTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const std::filesystem::path malformedPath = std::filesystem::temp_directory_path() / "redlogic-malformed-project.redlogic";
+	const std::string malformedContents = R"({"format":{"identifier":"redlogic.circuit","version":1},"modules":[)";
 	{
 		std::ofstream stream(malformedPath, std::ios::binary | std::ios::trunc);
-		stream << R"({"format":{"identifier":"redlogic.circuit","version":1},"modules":[)";
+		stream.write(malformedContents.data(), static_cast<std::streamsize>(malformedContents.size()));
 	}
 
 	const RedLogic::DocumentLoadResult malformed = RedLogic::LoadRedLogicDocument(malformedPath, registry);

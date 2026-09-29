@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: ExampleProjectBuilder.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/ExampleProjectBuilder.h"
 
 #include "RedLogicCore/BuiltInComponentRuntime.h"
@@ -116,10 +122,10 @@ namespace RedLogic
 				ModuleInterfaceDefinition moduleInterface;
 
 				for (PortKey& input : inputs)
-				moduleInterface.Ports.push_back({ input, input.Value(), "Example module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
+					moduleInterface.Ports.push_back({ input, input.Value(), "Example module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
 
 				for (PortKey& output : outputs)
-				moduleInterface.Ports.push_back({ output, output.Value(), "Example module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
+					moduleInterface.Ports.push_back({ output, output.Value(), "Example module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
 
 				SetInterface(moduleId, std::move(moduleInterface));
 			}
@@ -141,8 +147,10 @@ namespace RedLogic
 					PortKey key(std::string(groupName) + std::to_string(lane));
 					lanes.push_back(key);
 					moduleInterface.Ports.push_back(
-						{ key, key.Value(), "Visual showcase bus lane.", direction, ESignalKind::Redstone,
-						  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+						{
+							key, key.Value(), "Visual showcase bus lane.", direction, ESignalKind::Redstone,
+						direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
+						});
 				}
 
 				moduleInterface.PortGroups.push_back({ PortGroupKey(groupName), std::string(groupName), "Visual showcase bus.", EPortGroupKind::Bus, direction, std::move(lanes), valueFormat });
@@ -150,10 +158,8 @@ namespace RedLogic
 				SetInterface(moduleId, std::move(moduleInterface));
 			}
 
-			[[nodiscard]] NodeId AddNode(
-				const ModuleId moduleId, const std::string_view typeId, std::string label, const NodePosition position, ComponentPropertyValues properties = {},
-				const std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt
-			)
+			[[nodiscard]] NodeId AddNode(const ModuleId moduleId, const std::string_view typeId, std::string label, const NodePosition position, ComponentPropertyValues properties = {},
+				const std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt)
 			{
 				const std::optional<NodeId> nodeId = Document_.CreateNode(moduleId, ComponentTypeId(typeId), std::move(label), std::move(properties), position, referencedModuleId, std::move(boundaryBinding));
 
@@ -163,7 +169,8 @@ namespace RedLogic
 				return *nodeId;
 			}
 
-			[[nodiscard]] NodeId AddLabelledNode(const ModuleId moduleId, const std::string_view typeId, const std::string_view label, const NodePosition position, const std::optional<ModuleId> referencedModuleId = std::nullopt)
+			[[nodiscard]] NodeId AddLabelledNode(const ModuleId moduleId, const std::string_view typeId, const std::string_view label, const NodePosition position,
+				const std::optional<ModuleId> referencedModuleId = std::nullopt)
 			{
 				ComponentPropertyValues properties;
 				properties.try_emplace("label", PropertyValue(label));
@@ -183,21 +190,20 @@ namespace RedLogic
 				return AddNode(moduleId, typeId, std::string(label), position, std::move(properties), std::nullopt, ModuleBoundaryBinding{ std::move(lanes) });
 			}
 
-			void Connect(const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourcePort, const NodeId destinationNodeId, const std::string_view destinationPort, const int attenuation = 0)
+			void Connect(const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourcePort, const NodeId destinationNodeId, const std::string_view destinationPort,
+				const int attenuation = 0)
 			{
-				const ConnectionCreationResult result =
-					Document_.CreateConnection(moduleId, sourceNodeId, PortKey(sourcePort), destinationNodeId, PortKey(destinationPort), attenuation, ComponentRegistry_);
+				const ConnectionCreationResult result = Document_.CreateConnection(moduleId, sourceNodeId, PortKey(sourcePort), destinationNodeId, PortKey(destinationPort), attenuation, ComponentRegistry_);
 
 				if (!result.Succeeded())
 					Fail("Could not create an example connection: " + std::string(ConnectionValidationMessage(result.Error)));
 			}
 
-			void ConnectBus(
-				const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourceGroup, const NodeId destinationNodeId,
-				const std::string_view destinationGroup, const std::optional<std::string>& displayLabel = std::nullopt
-			)
+			void ConnectBus(const ModuleId moduleId, const NodeId sourceNodeId, const std::string_view sourceGroup, const NodeId destinationNodeId, const std::string_view destinationGroup,
+				const std::optional<std::string>& displayLabel = std::nullopt)
 			{
-				const BusConnectionCreationResult result = Document_.CreateBusConnection(moduleId, sourceNodeId, PortGroupKey(sourceGroup), destinationNodeId, PortGroupKey(destinationGroup), 0, ComponentRegistry_);
+				const BusConnectionCreationResult result = Document_.CreateBusConnection(moduleId, sourceNodeId, PortGroupKey(sourceGroup), destinationNodeId, PortGroupKey(destinationGroup), 0,
+					ComponentRegistry_);
 
 				if (!result.Succeeded())
 					Fail("Could not create an example bus connection: " + BusConnectionValidationMessage(result.Validation));
@@ -226,14 +232,11 @@ namespace RedLogic
 					Fail("Could not collapse an example group description");
 			}
 
-			SignalWatchId WatchBus(
-				const NodeId nodeId, const std::string_view group, const EPortDirection direction, std::string displayName,
-				const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, const bool includeLaneDetails = true
-			)
+			SignalWatchId WatchBus(const NodeId nodeId, const std::string_view group, const EPortDirection direction, std::string displayName,
+				const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, const bool includeLaneDetails = true)
 			{
-				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(
-					PortGroupSignalWatchTarget{ RuntimePath{ { nodeId } }, PortGroupKey(group), direction }, std::move(displayName), valueFormat,
-					includeLaneDetails);
+				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(PortGroupSignalWatchTarget{RuntimePath{{nodeId}}, PortGroupKey(group), direction}, std::move(displayName),
+					valueFormat, includeLaneDetails);
 
 				if (!watchId.has_value())
 					Fail("Could not create an example signal watch");
@@ -243,8 +246,8 @@ namespace RedLogic
 
 			SignalWatchId WatchPort(const NodeId nodeId, const std::string_view port, const EPortDirection direction, std::string displayName)
 			{
-				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(
-					ComponentPortSignalWatchTarget{ RuntimePath{ { nodeId } }, PortKey(port), direction }, std::move(displayName), EPortGroupValueFormat::UnsignedDecimal, false);
+				const std::optional<SignalWatchId> watchId = Document_.CreateSignalWatch(ComponentPortSignalWatchTarget{RuntimePath{{nodeId}}, PortKey(port), direction}, std::move(displayName),
+					EPortGroupValueFormat::UnsignedDecimal, false);
 
 				if (!watchId.has_value())
 					Fail("Could not create an example scalar signal watch");
@@ -254,8 +257,7 @@ namespace RedLogic
 
 			void AddDisabledValueBreakpoint(const SignalWatchId watchId, const std::uint64_t value, std::string label)
 			{
-				const std::optional<BreakpointId> breakpointId =
-					Document_.CreateBreakpoint(watchId, EBreakpointCondition::BusValueEquals, value, std::nullopt, false, std::move(label));
+				const std::optional<BreakpointId> breakpointId = Document_.CreateBreakpoint(watchId, EBreakpointCondition::BusValueEquals, value, std::nullopt, false, std::move(label));
 
 				if (!breakpointId.has_value())
 					Fail("Could not create an example breakpoint");
@@ -440,14 +442,14 @@ namespace RedLogic
 		void AddScalarInterfacePort(ModuleInterfaceDefinition& moduleInterface, const std::string_view key, const std::string_view description, const EModulePortDirection direction)
 		{
 			moduleInterface.Ports.push_back(
-				{ PortKey(key), std::string(key), std::string(description), direction, ESignalKind::Redstone,
-				  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+				{
+					PortKey(key), std::string(key), std::string(description), direction, ESignalKind::Redstone,
+				direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
+				});
 		}
 
-		std::vector<PortKey> AddBusInterfacePort(
-			ModuleInterfaceDefinition& moduleInterface, const std::string_view name, const std::string_view description,
-			const EModulePortDirection direction, const std::size_t width, const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal
-		)
+		std::vector<PortKey> AddBusInterfacePort(ModuleInterfaceDefinition& moduleInterface, const std::string_view name, const std::string_view description, const EModulePortDirection direction,
+			const std::size_t width, const EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal)
 		{
 			std::vector<PortKey> lanes;
 			lanes.reserve(width);
@@ -457,8 +459,10 @@ namespace RedLogic
 				const std::string key = std::string(name) + std::to_string(lane);
 				lanes.emplace_back(key);
 				moduleInterface.Ports.push_back(
-					{ PortKey(key), key, std::string(description), direction, ESignalKind::Redstone,
-					  direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple });
+					{
+						PortKey(key), key, std::string(description), direction, ESignalKind::Redstone,
+					direction == EModulePortDirection::Input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
+					});
 			}
 
 			moduleInterface.PortGroups.push_back({ PortGroupKey(name), std::string(name), std::string(description), EPortGroupKind::Bus, direction, lanes, valueFormat });
@@ -522,7 +526,7 @@ namespace RedLogic
 			}
 
 			assembly.Annotate(moduleId, std::string(name), std::string(operation) + " is applied independently by eight inspectable scalar gate instances. Lane 0 remains least-significant.",
-			                  { 40.0F, -150.0F, 1580.0F, 100.0F });
+				{40.0F, -150.0F, 1580.0F, 100.0F});
 			assembly.Group(moduleId, "Data", "Ordered input buses.", { 10.0F, 20.0F, 300.0F, 780.0F }, { inputA, inputB });
 			assembly.Group(moduleId, "Scalar lanes", "One scalar logic module per lane.", { 330.0F, 20.0F, 1110.0F, 780.0F }, std::move(gates));
 			assembly.Group(moduleId, "Output", "Ordered result bus.", { 1440.0F, 210.0F, 300.0F, 400.0F }, { output });
@@ -615,7 +619,8 @@ namespace RedLogic
 				dataKeys[inputIndex] = AddBusInterfacePort(moduleInterface, name, "Eight-bit data input.", EModulePortDirection::Input, KWidth);
 			}
 
-			const std::vector<PortKey> selectKeys = AddBusInterfacePort(moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> selectKeys = AddBusInterfacePort(moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3,
+				EPortGroupValueFormat::Binary);
 			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "Selected eight-bit input.", EModulePortDirection::Output, KWidth);
 			assembly.SetInterface(moduleId, std::move(moduleInterface));
 			std::array<NodeId, KInputCount> dataInputs;
@@ -653,8 +658,8 @@ namespace RedLogic
 			assembly.Connect(moduleId, select, "Select2", finalStage, "Select");
 			assembly.ConnectBus(moduleId, finalStage, "Y", output, "Y", "Selected output");
 			assembly.Annotate(moduleId, "8-Bit 8:1 Multiplexer", "A three-level tree of seven 8-bit 2:1 multiplexers. Select lane 0 controls adjacent pairs; lane 2 controls the final choice.",
-			                  { 40.0F, -160.0F, 2390.0F, 110.0F });
-			assembly.Group(moduleId, "Data", "Eight ordered input buses.", { 10.0F, 10.0F, 330.0F, 1580.0F }, std::vector<NodeId>(dataInputs.begin(), dataInputs.end()));
+				{40.0F, -160.0F, 2390.0F, 110.0F});
+			assembly.Group(moduleId, "Data", "Eight ordered input buses.", { 10.0F, 10.0F, 330.0F, 1580.0F }, std::vector(dataInputs.begin(), dataInputs.end()));
 			assembly.Group(moduleId, "Select", "Three-bit grouped control, least-significant lane first.", { 420.0F, 1580.0F, 520.0F, 260.0F }, { select });
 			assembly.Group(moduleId, "Output", "Selected ordered bus.", { 2240.0F, 610.0F, 340.0F, 430.0F }, { output });
 
@@ -665,9 +670,10 @@ namespace RedLogic
 		{
 			const ModuleId moduleId = assembly.AddModule("3-to-8 Decoder");
 			ModuleInterfaceDefinition moduleInterface;
-			const std::vector<PortKey> selectKeys = AddBusInterfacePort(moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
-			const std::vector<PortKey> outputKeys = AddBusInterfacePort(
-				moduleInterface, "Y", "One-hot decoded output; lane index equals the selected value.", EModulePortDirection::Output, 8, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> selectKeys = AddBusInterfacePort(moduleInterface, "Select", "Three-bit selector; lane zero is least-significant.", EModulePortDirection::Input, 3,
+				EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> outputKeys = AddBusInterfacePort(moduleInterface, "Y", "One-hot decoded output; lane index equals the selected value.", EModulePortDirection::Output, 8,
+				EPortGroupValueFormat::Binary);
 			assembly.SetInterface(moduleId, std::move(moduleInterface));
 			const NodeId select = assembly.AddBusBoundaryNode(moduleId, KModuleInputType, "Select[2:0]", { 40.0F, 560.0F }, selectKeys);
 			const NodeId output = assembly.AddBusBoundaryNode(moduleId, KModuleOutputType, "Y[7:0]", { 1940.0F, 560.0F }, outputKeys);
@@ -746,7 +752,7 @@ namespace RedLogic
 			const std::string direction = shiftLeft ? "left" : "right";
 			const std::string discardedLane = shiftLeft ? "lane 7" : "lane 0";
 			assembly.Annotate(moduleId, std::string(name), "Direct lane wiring shifts one place " + direction + "; " + discardedLane + " is discarded and a constant zero fills the vacated lane.",
-			                  { 40.0F, -150.0F, 1120.0F, 100.0F });
+				{40.0F, -150.0F, 1120.0F, 100.0F});
 			assembly.Group(moduleId, "Data", "Ordered input bus.", { 10.0F, 160.0F, 300.0F, 430.0F }, { input });
 			assembly.Group(moduleId, "Constant fill", "Explicit zero source; no runtime shift shortcut.", { 390.0F, 520.0F, 380.0F, 250.0F }, { zero });
 			assembly.Group(moduleId, "Output", "Rewired ordered result bus.", { 970.0F, 160.0F, 340.0F, 430.0F }, { output });
@@ -840,11 +846,10 @@ namespace RedLogic
 
 			assembly.Connect(moduleId, adders.back(), "CarryOut", carryOut, "input");
 			assembly.Annotate(moduleId, widthText + "-Bit Ripple Adder",
-			                  "A, B, and Result are ordered buses with lane 0 as the least-significant bit. Every lane is one navigable Full Adder instance.",
-			                  { 40.0F, -160.0F, outputX + 160.0F, 100.0F });
+				"A, B, and Result are ordered buses with lane 0 as the least-significant bit. Every lane is one navigable Full Adder instance.", {40.0F, -160.0F, outputX + 160.0F, 100.0F});
 			assembly.Annotate(moduleId, "Carry ripples from lane 0 to lane " + std::to_string(width - 1),
-			                  "Each stage waits on the preceding CarryOut. Worst-case settling is 8 ticks per lane; sample after " + std::to_string(width * 8) + " ticks.",
-			                  { 350.0F, 900.0F, outputX - 260.0F, 90.0F });
+				"Each stage waits on the preceding CarryOut. Worst-case settling is 8 ticks per lane; sample after " + std::to_string(width * 8) + " ticks.",
+				{350.0F, 900.0F, outputX - 260.0F, 90.0F});
 
 			return moduleId;
 		}
@@ -931,7 +936,7 @@ namespace RedLogic
 
 			assembly.Connect(moduleId, adders.back(), "CarryOut", carryOut, "input");
 			assembly.Annotate(moduleId, "8-Bit Add/Subtract", "Subtract conditionally inverts every B lane through XOR2 and also supplies the lane-zero carry-in: A + (B XOR Subtract) + Subtract.",
-			                  { 40.0F, -180.0F, 3940.0F, 115.0F });
+				{40.0F, -180.0F, 3940.0F, 115.0F});
 			assembly.Annotate(moduleId, "Carry and timing", "Carry propagates from lane 0 toward lane 7. B inversion adds up to 4 ticks before the 64-tick ripple path.", { 350.0F, 950.0F, 3440.0F, 90.0F });
 
 			return moduleId;
@@ -970,9 +975,10 @@ namespace RedLogic
 			assembly.Connect(moduleId, halfOrs[1], "Y", anyBit, "B");
 			assembly.Connect(moduleId, anyBit, "Y", invert, "A");
 			assembly.Connect(moduleId, invert, "Y", zero, "input");
-			assembly.Annotate(moduleId, "Zero flag", "A balanced OR tree detects any powered Result lane. One final NOT powers Zero only when Result[7:0] is entirely clear.", { 40.0F, -160.0F, 2050.0F, 105.0F });
-			assembly.Group(moduleId, "Reduction tree", "Four pair ORs feed two half ORs and one final OR before inversion.", { 320.0F, 10.0F, 1550.0F, 960.0F },
-			               { pairOrs[0], pairOrs[1], pairOrs[2], pairOrs[3], halfOrs[0], halfOrs[1], anyBit, invert });
+			assembly.Annotate(moduleId, "Zero flag", "A balanced OR tree detects any powered Result lane. One final NOT powers Zero only when Result[7:0] is entirely clear.",
+				{40.0F, -160.0F, 2050.0F, 105.0F});
+			assembly.Group(moduleId, "Reduction tree", "Four pair ORs feed two half ORs and one final OR before inversion.", {320.0F, 10.0F, 1550.0F, 960.0F},
+				{pairOrs[0], pairOrs[1], pairOrs[2], pairOrs[3], halfOrs[0], halfOrs[1], anyBit, invert});
 
 			return moduleId;
 		}
@@ -1011,24 +1017,26 @@ namespace RedLogic
 			assembly.Connect(moduleId, selectedAddOverflow, "Y", merge, "A");
 			assembly.Connect(moduleId, selectedSubtractOverflow, "Y", merge, "B");
 			assembly.Connect(moduleId, merge, "Y", overflow, "input");
-			assembly.Annotate(
-				moduleId, "Signed overflow", "ADD requires equal operand signs and a changed result sign. SUB requires different operand signs and a result sign different from A. Add and Subtract gate both terms.",
-				{ 40.0F, -170.0F, 2390.0F, 115.0F });
+			assembly.Annotate(moduleId, "Signed overflow",
+				"ADD requires equal operand signs and a changed result sign. SUB requires different operand signs and a result sign different from A. Add and Subtract gate both terms.",
+				{40.0F, -170.0F, 2390.0F, 115.0F});
 			assembly.Group(moduleId, "Sign relations", "Shared XOR terms compare operand and result signs.", { 310.0F, 70.0F, 800.0F, 620.0F }, { operandSignsDiffer, resultDiffersFromA, operandSignsEqual });
-			assembly.Group(moduleId, "Operation gating", "Only decoded ADD or SUB may raise Overflow.", { 1100.0F, 180.0F, 1180.0F, 670.0F },
-			               { addOverflow, subtractOverflow, selectedAddOverflow, selectedSubtractOverflow, merge });
+			assembly.Group(moduleId, "Operation gating", "Only decoded ADD or SUB may raise Overflow.", {1100.0F, 180.0F, 1180.0F, 670.0F},
+				{addOverflow, subtractOverflow, selectedAddOverflow, selectedSubtractOverflow, merge});
 
 			return moduleId;
 		}
 
-		[[nodiscard]] ModuleId BuildAlu8Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules, const ModuleId addSubtractModule, const DatapathModuleIds& datapathModules, const AluFlagModuleIds& flagModules)
+		[[nodiscard]] ModuleId BuildAlu8Module(DocumentAssembly& assembly, const LogicModuleIds& logicModules, const ModuleId addSubtractModule, const DatapathModuleIds& datapathModules,
+			const AluFlagModuleIds& flagModules)
 		{
 			constexpr std::size_t KWidth = 8;
 			const ModuleId moduleId = assembly.AddModule("8-Bit ALU");
 			ModuleInterfaceDefinition moduleInterface;
 			const std::vector<PortKey> inputAKeys = AddBusInterfacePort(moduleInterface, "A", "Left operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
 			const std::vector<PortKey> inputBKeys = AddBusInterfacePort(moduleInterface, "B", "Right operand; lane zero is least-significant.", EModulePortDirection::Input, KWidth);
-			const std::vector<PortKey> opcodeKeys = AddBusInterfacePort(moduleInterface, "Opcode", "Operation selector; lane zero is least-significant.", EModulePortDirection::Input, 3, EPortGroupValueFormat::Binary);
+			const std::vector<PortKey> opcodeKeys = AddBusInterfacePort(moduleInterface, "Opcode", "Operation selector; lane zero is least-significant.", EModulePortDirection::Input, 3,
+				EPortGroupValueFormat::Binary);
 			const std::vector<PortKey> resultKeys = AddBusInterfacePort(moduleInterface, "Result", "Selected operation result.", EModulePortDirection::Output, KWidth);
 			AddScalarInterfacePort(moduleInterface, "Carry", "ADD carry-out or SUB no-borrow; clear for all other operations.", EModulePortDirection::Output);
 			AddScalarInterfacePort(moduleInterface, "Zero", "Powered when every selected Result lane is zero.", EModulePortDirection::Output);
@@ -1094,19 +1102,21 @@ namespace RedLogic
 			assembly.Connect(moduleId, decoder, "Y0", overflowDetector, "Add");
 			assembly.Connect(moduleId, decoder, "Y1", overflowDetector, "Subtract");
 			assembly.Connect(moduleId, overflowDetector, "Overflow", overflow, "input");
-			assembly.Annotate(
-				moduleId, "8-Bit ALU opcode table", "000 ADD, 001 SUB, 010 AND, 011 OR, 100 XOR, 101 NOT A, 110 Shift Left A, 111 Shift Right A. The decoder and 8:1 multiplexer are ordinary nested modules.",
-				{ 40.0F, -190.0F, 3480.0F, 125.0F });
-			assembly.Annotate(
-				moduleId, "Flags", "Carry is ADD carry-out or SUB no-borrow and is gated off otherwise. Zero reduces the selected result. Negative is Result7. Overflow uses signed ADD/SUB sign rules and decoded operation enables.",
-				{ 2360.0F, 1350.0F, 1120.0F, 105.0F });
+			assembly.Annotate(moduleId, "8-Bit ALU opcode table",
+				"000 ADD, 001 SUB, 010 AND, 011 OR, 100 XOR, 101 NOT A, 110 Shift Left A, 111 Shift Right A. The decoder and 8:1 multiplexer are ordinary nested modules.",
+				{40.0F, -190.0F, 3480.0F, 125.0F});
+			assembly.Annotate(moduleId, "Flags",
+				"Carry is ADD carry-out or SUB no-borrow and is gated off otherwise. Zero reduces the selected result. Negative is Result7. Overflow uses signed ADD/SUB sign rules and decoded "
+				"operation enables.",
+				{2360.0F, 1350.0F, 1120.0F, 105.0F});
 			assembly.Group(moduleId, "Inputs", "Ordered operand and opcode buses.", { 10.0F, 20.0F, 330.0F, 1110.0F }, { inputA, inputB, opcode });
 			assembly.Group(moduleId, "000 ADD / 001 SUB", "One add/subtract module shares the ripple path; Opcode0 selects subtraction.", { 410.0F, 20.0F, 650.0F, 330.0F }, { addSubtract });
 			assembly.Group(moduleId, "010 AND / 011 OR / 100 XOR", "Parallel bitwise operation modules.", { 410.0F, 340.0F, 650.0F, 830.0F }, { bitwiseAnd, bitwiseOr, bitwiseXor });
 			assembly.Group(moduleId, "101 NOT / 110 SHL / 111 SHR", "Unary logic and direct-wiring shift modules.", { 1040.0F, 340.0F, 560.0F, 930.0F }, { bitwiseNot, shiftLeft, shiftRight });
-			assembly.Group(moduleId, "Decode and select", "The opcode decoder drives flag enables; the 8:1 multiplexer selects Result.", { 1640.0F, 400.0F, 960.0F, 880.0F }, { decoder, resultMultiplexer, result });
-			assembly.Group(moduleId, "Flags", "Explicit zero, sign, carry, and overflow circuitry.", { 2690.0F, 210.0F, 940.0F, 1050.0F },
-			               { zeroDetector, overflowDetector, arithmeticSelected, carryGate, carry, zero, negative, overflow });
+			assembly.Group(moduleId, "Decode and select", "The opcode decoder drives flag enables; the 8:1 multiplexer selects Result.", {1640.0F, 400.0F, 960.0F, 880.0F},
+				{decoder, resultMultiplexer, result});
+			assembly.Group(moduleId, "Flags", "Explicit zero, sign, carry, and overflow circuitry.", {2690.0F, 210.0F, 940.0F, 1050.0F},
+				{zeroDetector, overflowDetector, arithmeticSelected, carryGate, carry, zero, negative, overflow});
 
 			return moduleId;
 		}
@@ -1132,12 +1142,12 @@ namespace RedLogic
 			assembly.Connect(moduleId, qNor, "Y", outputQ, "input");
 			assembly.Connect(moduleId, qbNor, "Y", outputQB, "input");
 			assembly.Connect(moduleId, feedbackDelay, "output", feedbackProbe, "input");
-			assembly.Annotate(
-				moduleId, "SR Latch: active-high S and R",
-				"Cross-coupled NOR2 modules retain state. The two-tick Q feedback repeater breaks symmetric startup, establishes Q=0/QB=1, and prevents zero-delay feedback. Set settles in 4 ticks; reset settles in 6. Never assert S and R together.",
-				{ 40.0F, -170.0F, 1430.0F, 115.0F });
-			assembly.Group(moduleId, "Delayed feedback storage", "The NOR pair stores state; Q feedback contains an explicit two-simulation-tick delay.", { 390.0F, 20.0F, 1040.0F, 690.0F },
-			               { qNor, qbNor, feedbackDelay, outputQ, outputQB, feedbackProbe });
+			assembly.Annotate(moduleId, "SR Latch: active-high S and R",
+				"Cross-coupled NOR2 modules retain state. The two-tick Q feedback repeater breaks symmetric startup, establishes Q=0/QB=1, and prevents zero-delay feedback. Set settles in 4 ticks; "
+				"reset settles in 6. Never assert S and R together.",
+				{40.0F, -170.0F, 1430.0F, 115.0F});
+			assembly.Group(moduleId, "Delayed feedback storage", "The NOR pair stores state; Q feedback contains an explicit two-simulation-tick delay.", {390.0F, 20.0F, 1040.0F, 690.0F},
+				{qNor, qbNor, feedbackDelay, outputQ, outputQB, feedbackProbe});
 
 			return moduleId;
 		}
@@ -1179,12 +1189,12 @@ namespace RedLogic
 			assembly.Connect(moduleId, latch, "QB", outputQB, "input");
 			assembly.Connect(moduleId, setDrive, "output", setProbe, "input");
 			assembly.Connect(moduleId, resetDrive, "output", resetProbe, "input");
-			assembly.Annotate(
-				moduleId, "Gated D Latch: transparent while EN is high",
-				"Two input torches and two torch/junction gates derive mutually exclusive S and R. RESET blocks set and drives reset directly. Data capture settles in at most 10 simulation ticks; RESET settles in 6.",
-				{ 40.0F, -170.0F, 2180.0F, 115.0F });
-			assembly.Group(moduleId, "Input gating", "Direct torch/junction logic minimizes the D-to-storage path.", { 270.0F, 40.0F, 1270.0F, 780.0F },
-			               { notD, notEnable, setBlock, setDrive, resetBlock, resetData, resetDrive, setProbe });
+			assembly.Annotate(moduleId, "Gated D Latch: transparent while EN is high",
+				"Two input torches and two torch/junction gates derive mutually exclusive S and R. RESET blocks set and drives reset directly. Data capture settles in at most 10 simulation ticks; "
+				"RESET settles in 6.",
+				{40.0F, -170.0F, 2180.0F, 115.0F});
+			assembly.Group(moduleId, "Input gating", "Direct torch/junction logic minimizes the D-to-storage path.", {270.0F, 40.0F, 1270.0F, 780.0F},
+				{notD, notEnable, setBlock, setDrive, resetBlock, resetData, resetDrive, setProbe});
 			assembly.Group(moduleId, "Storage", "The optimized SR latch retains Q and exposes the internal reset request.", { 1600.0F, 160.0F, 620.0F, 700.0F }, { latch, outputQ, outputQB, resetProbe });
 
 			return moduleId;
@@ -1216,13 +1226,13 @@ namespace RedLogic
 			assembly.Connect(moduleId, slave, "QB", outputQB, "input");
 			assembly.Connect(moduleId, masterEnable, "Y", masterEnableProbe, "input");
 			assembly.Connect(moduleId, master, "Q", masterProbe, "input");
-			assembly.Annotate(
-				moduleId, "Rising-edge D Flip-Flop: master/slave storage",
+			assembly.Annotate(moduleId, "Rising-edge D Flip-Flop: master/slave storage",
 				"A single two-tick NOT path closes the master as CLK opens the slave. Stable D transfers to Q within 10 simulation ticks of a rising edge. Use at least 16 ticks per clock phase.",
-				{ 40.0F, -170.0F, 1770.0F, 115.0F });
-			assembly.Group(moduleId, "Clock phasing", "One NOT module creates the complementary master enable with minimum physical delay.", { 300.0F, 260.0F, 390.0F, 520.0F }, { masterEnable, masterEnableProbe });
-			assembly.Group(moduleId, "Master/slave storage", "The master is transparent in the low phase; the slave transfers it in the high phase.", { 730.0F, 20.0F, 1080.0F, 730.0F },
-			               { master, slave, outputQ, outputQB, masterProbe });
+				{40.0F, -170.0F, 1770.0F, 115.0F});
+			assembly.Group(moduleId, "Clock phasing", "One NOT module creates the complementary master enable with minimum physical delay.", {300.0F, 260.0F, 390.0F, 520.0F},
+				{masterEnable, masterEnableProbe});
+			assembly.Group(moduleId, "Master/slave storage", "The master is transparent in the low phase; the slave transfers it in the high phase.", {730.0F, 20.0F, 1080.0F, 730.0F},
+				{master, slave, outputQ, outputQB, masterProbe});
 
 			return moduleId;
 		}
@@ -1248,11 +1258,12 @@ namespace RedLogic
 			assembly.Connect(moduleId, flipFlop, "Q", outputQ, "input");
 			assembly.Connect(moduleId, flipFlop, "QB", outputQB, "input");
 			assembly.Connect(moduleId, nextState, "Y", nextStateProbe, "input");
-			assembly.Annotate(
-				moduleId, "T Flip-Flop with asynchronous RESET",
-				"XOR feedback computes D = Q XOR T; the rising-edge D flip-flop stores it. Next-state logic settles in 4 ticks; use at least 10 ticks per clock phase. RESET drives Q low independently of T and clock.",
-				{ 40.0F, -170.0F, 1650.0F, 115.0F });
-			assembly.Group(moduleId, "Delayed next-state feedback", "The XOR path contains torches, so the state feedback is not a zero-delay loop.", { 350.0F, 20.0F, 620.0F, 360.0F }, { nextState, nextStateProbe });
+			assembly.Annotate(moduleId, "T Flip-Flop with asynchronous RESET",
+				"XOR feedback computes D = Q XOR T; the rising-edge D flip-flop stores it. Next-state logic settles in 4 ticks; use at least 10 ticks per clock phase. RESET drives Q low "
+				"independently of T and clock.",
+				{40.0F, -170.0F, 1650.0F, 115.0F});
+			assembly.Group(moduleId, "Delayed next-state feedback", "The XOR path contains torches, so the state feedback is not a zero-delay loop.", {350.0F, 20.0F, 620.0F, 360.0F},
+				{nextState, nextStateProbe});
 			assembly.Group(moduleId, "Edge-triggered storage", "The D flip-flop stores the XOR result and applies asynchronous reset.", { 1030.0F, 240.0F, 720.0F, 480.0F }, { flipFlop, outputQ, outputQB });
 
 			return moduleId;
@@ -1288,10 +1299,10 @@ namespace RedLogic
 				assembly.Connect(moduleId, flipFlop, "Q", output, "Q" + laneText);
 			}
 
-			assembly.Annotate(
-				moduleId, "8-Bit Register",
-				"Eight independent rising-edge D flip-flop instances share Clock and Reset. D[7:0] and Q[7:0] are ordered views over ordinary scalar ports and connections. Allow at least 16 simulation ticks per clock phase.",
-				{ 40.0F, -170.0F, 2520.0F, 115.0F });
+			assembly.Annotate(moduleId, "8-Bit Register",
+				"Eight independent rising-edge D flip-flop instances share Clock and Reset. D[7:0] and Q[7:0] are ordered views over ordinary scalar ports and connections. Allow at least 16 "
+				"simulation ticks per clock phase.",
+				{40.0F, -170.0F, 2520.0F, 115.0F});
 			assembly.Group(moduleId, "Data input", "Ordered D[7:0] bus; lane 0 is least-significant.", { 10.0F, 180.0F, 300.0F, 360.0F }, { input });
 			assembly.Group(moduleId, "Clock and Reset", "Shared scalar controls fan out to all eight state elements.", { 10.0F, 640.0F, 300.0F, 430.0F }, { clock, reset });
 			assembly.Group(moduleId, "Eight state bits", "Each bit owns an independent inspectable D flip-flop runtime path.", { 330.0F, 20.0F, 1900.0F, 940.0F }, std::move(flipFlops));
@@ -1339,15 +1350,16 @@ namespace RedLogic
 				assembly.Connect(moduleId, flipFlop, "Q", output, "Q" + laneText);
 			}
 
-			assembly.Annotate(
-				moduleId, "8-Bit Enabled Register",
-				"Eight ordinary 1-bit multiplexers select held Q when Enable=0 or external D when Enable=1. Eight independent rising-edge D flip-flop instances store the selected lanes. Allow at least 24 simulation ticks per clock phase for mux and storage delays.",
-				{ 40.0F, -170.0F, 3260.0F, 115.0F });
+			assembly.Annotate(moduleId, "8-Bit Enabled Register",
+				"Eight ordinary 1-bit multiplexers select held Q when Enable=0 or external D when Enable=1. Eight independent rising-edge D flip-flop instances store the selected lanes. Allow at "
+				"least 24 simulation ticks per clock phase for mux and storage delays.",
+				{40.0F, -170.0F, 3260.0F, 115.0F});
 			assembly.Group(moduleId, "Data input", "Ordered D[7:0] bus; lane 0 is least-significant.", { 10.0F, 180.0F, 300.0F, 360.0F }, { input });
-			assembly.Group(moduleId, "Enable, Clock, and Reset", "Enable selects capture or recirculation; Clock and Reset fan out to all state bits.", { 10.0F, 760.0F, 300.0F, 620.0F }, { enable, clock, reset });
+			assembly.Group(moduleId, "Enable, Clock, and Reset", "Enable selects capture or recirculation; Clock and Reset fan out to all state bits.", {10.0F, 760.0F, 300.0F, 620.0F},
+				{enable, clock, reset});
 			multiplexers.insert(multiplexers.end(), flipFlops.begin(), flipFlops.end());
-			assembly.Group(moduleId, "Eight enabled storage lanes", "Each lane contains one hold/capture multiplexer and one independent D flip-flop instance.",
-			               { 330.0F, 20.0F, 2540.0F, 1040.0F }, std::move(multiplexers));
+			assembly.Group(moduleId, "Eight enabled storage lanes", "Each lane contains one hold/capture multiplexer and one independent D flip-flop instance.", {330.0F, 20.0F, 2540.0F, 1040.0F},
+				std::move(multiplexers));
 			assembly.Group(moduleId, "Stored output", "Ordered Q[7:0] bus.", { 2990.0F, 210.0F, 300.0F, 420.0F }, { output });
 
 			return moduleId;
@@ -1359,14 +1371,13 @@ namespace RedLogic
 			assembly.SetInterface(moduleId, { PortKey("A"), PortKey("B"), PortKey("C") }, { PortKey("Y") });
 			const std::array inputs
 			{
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "A", { 40.0F, 100.0F }), assembly.AddLabelledNode(moduleId, KModuleInputType, "B", { 40.0F, 320.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "C", { 40.0F, 540.0F })
+				assembly.AddLabelledNode(moduleId, KModuleInputType, "A", {40.0F, 100.0F}), assembly.AddLabelledNode(moduleId, KModuleInputType, "B", {40.0F, 320.0F}),
+				assembly.AddLabelledNode(moduleId, KModuleInputType, "C", {40.0F, 540.0F})
 			};
 			const std::array inversions
 			{
-				AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT A", { 360.0F, 100.0F }),
-				AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT B", { 360.0F, 320.0F }),
-				AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT C", { 360.0F, 540.0F })
+				AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT A", {360.0F, 100.0F}),
+				AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT B", {360.0F, 320.0F}), AddModuleInstance(assembly, moduleId, logicModules.Not, "NOT C", {360.0F, 540.0F})
 			};
 			const NodeId merge = assembly.AddLabelledNode(moduleId, KJunctionType, "!A OR !B OR !C", { 800.0F, 320.0F });
 			const NodeId invert = AddModuleInstance(assembly, moduleId, logicModules.Not, "Invert De Morgan sum", { 1110.0F, 320.0F });
@@ -1380,9 +1391,10 @@ namespace RedLogic
 
 			assembly.Connect(moduleId, merge, "output", invert, "A");
 			assembly.Connect(moduleId, invert, "Y", output, "input");
-			assembly.Annotate(moduleId, "AND3: Y = A AND B AND C", "Three parallel input inversions and one output inversion implement De Morgan's law in 4 simulation ticks.", { 40.0F, -170.0F, 1620.0F, 115.0F });
-			assembly.Group(moduleId, "Parallel De Morgan AND", "The three input inversions run concurrently; the junction adds no delay.", { 260.0F, 0.0F, 1800.0F, 760.0F },
-			               { inversions[0], inversions[1], inversions[2], merge, invert, output });
+			assembly.Annotate(moduleId, "AND3: Y = A AND B AND C", "Three parallel input inversions and one output inversion implement De Morgan's law in 4 simulation ticks.",
+				{40.0F, -170.0F, 1620.0F, 115.0F});
+			assembly.Group(moduleId, "Parallel De Morgan AND", "The three input inversions run concurrently; the junction adds no delay.", {260.0F, 0.0F, 1800.0F, 760.0F},
+				{inversions[0], inversions[1], inversions[2], merge, invert, output});
 
 			return moduleId;
 		}
@@ -1393,10 +1405,8 @@ namespace RedLogic
 			assembly.SetInterface(moduleId, { PortKey("Q0"), PortKey("Q1"), PortKey("Q2"), PortKey("Q3") }, { PortKey("D0"), PortKey("D1"), PortKey("D2"), PortKey("D3") });
 			const std::array inputs
 			{
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q0", { 40.0F, 100.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q1", { 40.0F, 300.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q2", { 40.0F, 500.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q3", { 40.0F, 700.0F })
+				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q0", {40.0F, 100.0F}), assembly.AddLabelledNode(moduleId, KModuleInputType, "Q1", {40.0F, 300.0F}),
+				assembly.AddLabelledNode(moduleId, KModuleInputType, "Q2", {40.0F, 500.0F}), assembly.AddLabelledNode(moduleId, KModuleInputType, "Q3", {40.0F, 700.0F})
 			};
 			const NodeId invertQ0 = AddModuleInstance(assembly, moduleId, logicModules.Not, "D0 = NOT Q0", { 360.0F, 100.0F });
 			const NodeId xorQ1Q0 = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "D1 = Q1 XOR Q0", { 500.0F, 300.0F });
@@ -1406,15 +1416,13 @@ namespace RedLogic
 			const NodeId xorQ3Carry = AddModuleInstance(assembly, moduleId, logicModules.Xor2, "D3 = Q3 XOR carry", { 1250.0F, 700.0F });
 			const std::array outputs
 			{
-				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D0", { 1660.0F, 100.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D1", { 1660.0F, 300.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D2", { 1660.0F, 500.0F }),
-				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D3", { 1660.0F, 700.0F })
+				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D0", {1660.0F, 100.0F}), assembly.AddLabelledNode(moduleId, KModuleOutputType, "D1", {1660.0F, 300.0F}),
+				assembly.AddLabelledNode(moduleId, KModuleOutputType, "D2", {1660.0F, 500.0F}), assembly.AddLabelledNode(moduleId, KModuleOutputType, "D3", {1660.0F, 700.0F})
 			};
 			const std::array probes
 			{
-				AddProbe(assembly, moduleId, "Next D0", { 1320.0F, 60.0F }), AddProbe(assembly, moduleId, "Next D1", { 1320.0F, 260.0F }),
-				AddProbe(assembly, moduleId, "Next D2", { 1320.0F, 460.0F }), AddProbe(assembly, moduleId, "Next D3", { 1660.0F, 850.0F })
+				AddProbe(assembly, moduleId, "Next D0", {1320.0F, 60.0F}), AddProbe(assembly, moduleId, "Next D1", {1320.0F, 260.0F}),
+				AddProbe(assembly, moduleId, "Next D2", {1320.0F, 460.0F}), AddProbe(assembly, moduleId, "Next D3", {1660.0F, 850.0F})
 			};
 
 			assembly.Connect(moduleId, inputs[0], "output", invertQ0, "A");
@@ -1439,10 +1447,10 @@ namespace RedLogic
 			}
 
 			assembly.Annotate(moduleId, "Synchronous binary incrementer",
-			                  "D0 = !Q0; D1 = Q1 XOR Q0; D2 = Q2 XOR (Q0 AND Q1); D3 = Q3 XOR (Q0 AND Q1 AND Q2). Parallel carry generation limits the longest path to 8 simulation ticks.",
-			                  { 40.0F, -170.0F, 1750.0F, 115.0F });
-			assembly.Group(moduleId, "Combinational equation network", "Reusable NOT, XOR2, and AND2 instances implement all four next-state equations.", { 260.0F, 0.0F, 1800.0F, 1080.0F },
-			               { invertQ0, xorQ1Q0, q0AndQ1, xorQ2Carry, q0AndQ1AndQ2, xorQ3Carry, outputs[0], outputs[1], outputs[2], outputs[3], probes[0], probes[1], probes[2], probes[3] });
+				"D0 = !Q0; D1 = Q1 XOR Q0; D2 = Q2 XOR (Q0 AND Q1); D3 = Q3 XOR (Q0 AND Q1 AND Q2). Parallel carry generation limits the longest path to 8 simulation ticks.",
+				{40.0F, -170.0F, 1750.0F, 115.0F});
+			assembly.Group(moduleId, "Combinational equation network", "Reusable NOT, XOR2, and AND2 instances implement all four next-state equations.", {260.0F, 0.0F, 1800.0F, 1080.0F},
+				{invertQ0, xorQ1Q0, q0AndQ1, xorQ2Carry, q0AndQ1AndQ2, xorQ3Carry, outputs[0], outputs[1], outputs[2], outputs[3], probes[0], probes[1], probes[2], probes[3]});
 
 			return moduleId;
 		}
@@ -1475,7 +1483,8 @@ namespace RedLogic
 				assembly.Connect(rootModuleId, *inputB, "output", instance, "B");
 
 			assembly.Connect(rootModuleId, instance, "Y", output, "input");
-			assembly.Group(rootModuleId, std::string(gateName), "Toggle the labelled input levers and inspect output Y. Double-click the module to open it.", { 30.0F, rowY, 1030.0F, 320.0F }, std::move(groupNodes));
+			assembly.Group(rootModuleId, std::string(gateName), "Toggle the labelled input levers and inspect output Y. Double-click the module to open it.", {30.0F, rowY, 1030.0F, 320.0F},
+				std::move(groupNodes));
 		}
 
 		[[nodiscard]] NodeId AddLever(DocumentAssembly& assembly, const ModuleId moduleId, const std::string_view label, const NodePosition position, const bool initialState = false)
@@ -1560,7 +1569,7 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, select, "output", instance, "Select");
 			assembly.Connect(rootModuleId, instance, "Y", output, "input");
 			assembly.Group(rootModuleId, "1-Bit 2:1 Multiplexer", "Data is left, Select is below, and Y is right. Double-click the module to inspect its scalar gate composition.",
-			               { 30.0F, rowY, 1580.0F, 480.0F }, { inputA, inputB, select, instance, output });
+				{30.0F, rowY, 1580.0F, 480.0F}, {inputA, inputB, select, instance, output});
 		}
 
 		void AddWideMultiplexerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1574,8 +1583,8 @@ namespace RedLogic
 			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "Data B [7:0]");
 			assembly.Connect(rootModuleId, select, "output", instance, "Select");
 			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Selected Y [7:0]");
-			assembly.Group(rootModuleId, "8-Bit 2:1 Multiplexer", "Two data buses occupy the left region, scalar Select is below, and the result display is right.",
-			               { 30.0F, rowY, 1750.0F, 570.0F }, { inputA, inputB, select, instance, output });
+			assembly.Group(rootModuleId, "8-Bit 2:1 Multiplexer", "Two data buses occupy the left region, scalar Select is below, and the result display is right.", {30.0F, rowY, 1750.0F, 570.0F},
+				{inputA, inputB, select, instance, output});
 		}
 
 		void AddEightToOneMultiplexerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1587,8 +1596,7 @@ namespace RedLogic
 			for (std::size_t inputIndex = 0; inputIndex < inputs.size(); ++inputIndex)
 			{
 				const std::string indexText = std::to_string(inputIndex);
-				inputs[inputIndex] = AddEightBitInput(
-					assembly, rootModuleId, "D" + indexText + " = 0x" + indexText + indexText, { 100.0F, rowY + 50.0F + static_cast<float>(inputIndex) * 130.0F },
+				inputs[inputIndex] = AddEightBitInput(assembly, rootModuleId, "D" + indexText + " = 0x" + indexText + indexText, {100.0F, rowY + 50.0F + static_cast<float>(inputIndex) * 130.0F},
 					static_cast<std::uint8_t>(inputIndex * 0x11));
 				groupNodes.push_back(inputs[inputIndex]);
 			}
@@ -1617,7 +1625,7 @@ namespace RedLogic
 			groupNodes.push_back(instance);
 			groupNodes.push_back(output);
 			assembly.Group(rootModuleId, "8-Bit 8:1 Multiplexer", "Eight data buses remain left of the routing tree. Select[2:0] is grouped below the data region; Y is right.",
-			               { 30.0F, rowY, 1870.0F, 1510.0F }, std::move(groupNodes));
+				{30.0F, rowY, 1870.0F, 1510.0F}, std::move(groupNodes));
 		}
 
 		void AddDecoderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1634,11 +1642,12 @@ namespace RedLogic
 				assembly.Connect(rootModuleId, selectors[bit], "output", instance, "Select" + std::to_string(bit));
 
 			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "One-hot Y [7:0]");
-			assembly.Group(rootModuleId, "3-to-8 Decoder", "Grouped Select[2:0] is left; the one-hot output bus is right. Lane index matches the binary selector.",
-			               { 30.0F, rowY, 1660.0F, 590.0F }, { selectors[0], selectors[1], selectors[2], instance, output });
+			assembly.Group(rootModuleId, "3-to-8 Decoder", "Grouped Select[2:0] is left; the one-hot output bus is right. Lane index matches the binary selector.", {30.0F, rowY, 1660.0F, 590.0F},
+				{selectors[0], selectors[1], selectors[2], instance, output});
 		}
 
-		void AddBinaryDatapathExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const std::string_view name, const std::uint8_t inputAValue, const std::uint8_t inputBValue, const float rowY)
+		void AddBinaryDatapathExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const std::string_view name, const std::uint8_t inputAValue,
+			const std::uint8_t inputBValue, const float rowY)
 		{
 			const NodeId inputA = AddEightBitInput(assembly, rootModuleId, "A", { 100.0F, rowY + 70.0F }, inputAValue);
 			const NodeId inputB = AddEightBitInput(assembly, rootModuleId, "B", { 100.0F, rowY + 260.0F }, inputBValue);
@@ -1647,8 +1656,8 @@ namespace RedLogic
 			assembly.ConnectBus(rootModuleId, inputA, "value", instance, "A", "A [7:0]");
 			assembly.ConnectBus(rootModuleId, inputB, "value", instance, "B", "B [7:0]");
 			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Y [7:0]");
-			assembly.Group(rootModuleId, std::string(name), "Ordered data buses are left; the inspectable lane composition is centered; Y is right.",
-			               { 30.0F, rowY, 1660.0F, 500.0F }, { inputA, inputB, instance, output });
+			assembly.Group(rootModuleId, std::string(name), "Ordered data buses are left; the inspectable lane composition is centered; Y is right.", {30.0F, rowY, 1660.0F, 500.0F},
+				{inputA, inputB, instance, output});
 		}
 
 		void AddUnaryDatapathExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const std::string_view name, const std::uint8_t inputValue, const float rowY)
@@ -1658,7 +1667,8 @@ namespace RedLogic
 			const NodeId output = AddEightBitDisplay(assembly, rootModuleId, "Y", { 1330.0F, rowY + 140.0F });
 			assembly.ConnectBus(rootModuleId, input, "value", instance, "A", "A [7:0]");
 			assembly.ConnectBus(rootModuleId, instance, "Y", output, "value", "Y [7:0]");
-			assembly.Group(rootModuleId, std::string(name), "The ordered input bus is left, the inspectable definition is centered, and Y is right.", { 30.0F, rowY, 1600.0F, 420.0F }, { input, instance, output });
+			assembly.Group(rootModuleId, std::string(name), "The ordered input bus is left, the inspectable definition is centered, and Y is right.", {30.0F, rowY, 1600.0F, 420.0F},
+				{input, instance, output});
 		}
 
 		[[nodiscard]] ModuleId BuildAluHierarchy(DocumentAssembly& assembly)
@@ -1711,9 +1721,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, alu, "Negative", negative, "input");
 			assembly.Connect(rootModuleId, alu, "Overflow", overflow, "input");
 			assembly.WatchBus(alu, "Result", EPortDirection::Output, "ALU Result");
-			assembly.Group(
-				rootModuleId, "8-Bit ALU", "Change A, B, and Opcode, then let the scalar circuit settle. Double-click the ALU to inspect every operation, selector, and flag path.",
-				{ 30.0F, 0.0F, 1980.0F, 950.0F }, { inputA, inputB, opcode, alu, result, carry, zero, negative, overflow });
+			assembly.Group(rootModuleId, "8-Bit ALU", "Change A, B, and Opcode, then let the scalar circuit settle. Double-click the ALU to inspect every operation, selector, and flag path.",
+				{30.0F, 0.0F, 1980.0F, 950.0F}, {inputA, inputB, opcode, alu, result, carry, zero, negative, overflow});
 		}
 
 		void AddAluWorkbench(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId aluModuleId)
@@ -1749,7 +1758,8 @@ namespace RedLogic
 			assembly.Annotate(rootModuleId, "Opcodes 100-111", "100 XOR  |  101 NOT A  |  110 Shift Left A  |  111 Shift Right A", { 720.0F, -190.0F, 660.0F, 110.0F });
 			assembly.Group(rootModuleId, "Controls", "Direct hexadecimal operands and binary opcode selector.", { 30.0F, 0.0F, 330.0F, 900.0F }, { inputA, inputB, opcode });
 			assembly.Group(rootModuleId, "ALU", "Double-click to inspect arithmetic, logic, shifting, selection, and flag modules.", { 400.0F, 0.0F, 400.0F, 900.0F }, { alu });
-			assembly.Group(rootModuleId, "Result and Flags", "Exact settled result with Carry, Zero, Negative, and Overflow indicators.", { 840.0F, 0.0F, 540.0F, 900.0F }, { result, carry, zero, negative, overflow });
+			assembly.Group(rootModuleId, "Result and Flags", "Exact settled result with Carry, Zero, Negative, and Overflow indicators.", {840.0F, 0.0F, 540.0F, 900.0F},
+				{result, carry, zero, negative, overflow});
 		}
 
 		void AddHalfAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1779,7 +1789,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, carryIn, "output", instance, "CarryIn");
 			assembly.Connect(rootModuleId, instance, "Sum", sum, "input");
 			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
-			assembly.Group(rootModuleId, "Full Adder", "CarryIn participates in the sum and CarryOut exposes overflow.", { 30.0F, rowY, 1200.0F, 430.0F }, { inputA, inputB, carryIn, instance, sum, carryOut });
+			assembly.Group(rootModuleId, "Full Adder", "CarryIn participates in the sum and CarryOut exposes overflow.", { 30.0F, rowY, 1200.0F, 430.0F },
+				{ inputA, inputB, carryIn, instance, sum, carryOut });
 		}
 
 		void AddFourBitAdderExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1831,8 +1842,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, carryIn, "output", instance, "CarryIn");
 			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "8-bit result");
 			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
-			assembly.Group(rootModuleId, "8-Bit Ripple Adder", "Collapsed A, B, and Result links each represent eight ordinary scalar connections.", { 30.0F, rowY, 1740.0F, 550.0F },
-			               { inputA, inputB, carryIn, instance, display, carryOut });
+			assembly.Group(rootModuleId, "8-Bit Ripple Adder", "Collapsed A, B, and Result links each represent eight ordinary scalar connections.", {30.0F, rowY, 1740.0F, 550.0F},
+				{inputA, inputB, carryIn, instance, display, carryOut});
 		}
 
 		void AddIncrementerExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1860,8 +1871,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, subtract, "output", instance, "Subtract");
 			assembly.ConnectBus(rootModuleId, instance, "Result", display, "value", "Add/subtract result");
 			assembly.Connect(rootModuleId, instance, "CarryOut", carryOut, "input");
-			assembly.Group(rootModuleId, "8-Bit Add/Subtract", "Subtract=1 inverts B and supplies carry-in, implementing modulo-256 two's-complement subtraction.",
-			               { 30.0F, rowY, 1740.0F, 530.0F }, { inputA, inputB, subtract, instance, display, carryOut });
+			assembly.Group(rootModuleId, "8-Bit Add/Subtract", "Subtract=1 inverts B and supplies carry-in, implementing modulo-256 two's-complement subtraction.", {30.0F, rowY, 1740.0F, 530.0F},
+				{inputA, inputB, subtract, instance, display, carryOut});
 		}
 
 		void AddSrLatchExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1880,7 +1891,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, instance, "QB", qbLamp, "input");
 			assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
 			assembly.Connect(rootModuleId, instance, "QB", qbProbe, "input");
-			assembly.Group(rootModuleId, "SR Latch", "Pulse S for 4 ticks or R for 6 ticks. Q and QB are both monitored.", { 30.0F, rowY, 1530.0F, 440.0F }, { inputS, inputR, instance, qLamp, qbLamp, qProbe, qbProbe });
+			assembly.Group(rootModuleId, "SR Latch", "Pulse S for 4 ticks or R for 6 ticks. Q and QB are both monitored.", {30.0F, rowY, 1530.0F, 440.0F},
+				{inputS, inputR, instance, qLamp, qbLamp, qProbe, qbProbe});
 		}
 
 		void AddDLatchExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1897,8 +1909,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, inputReset, "output", instance, "RESET");
 			assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
 			assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
-			assembly.Group(rootModuleId, "Gated D Latch", "Q follows D while EN is high, holds while EN is low, and clears when RESET is high.", { 30.0F, rowY, 1530.0F, 480.0F },
-			               { inputD, inputEnable, inputReset, instance, qLamp, qProbe });
+			assembly.Group(rootModuleId, "Gated D Latch", "Q follows D while EN is high, holds while EN is low, and clears when RESET is high.", {30.0F, rowY, 1530.0F, 480.0F},
+				{inputD, inputEnable, inputReset, instance, qLamp, qProbe});
 		}
 
 		void AddDFlipFlopExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1917,8 +1929,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
 			assembly.Connect(rootModuleId, clock, "output", clockProbe, "input");
 			assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
-			assembly.Group(rootModuleId, "Rising-edge D Flip-Flop", "The 10-tick clock phases match the optimized propagation and setup/hold intervals.", { 30.0F, rowY, 1580.0F, 530.0F },
-			               { inputD, clock, inputReset, instance, qLamp, clockProbe, qProbe });
+			assembly.Group(rootModuleId, "Rising-edge D Flip-Flop", "The 10-tick clock phases match the optimized propagation and setup/hold intervals.", {30.0F, rowY, 1580.0F, 530.0F},
+				{inputD, clock, inputReset, instance, qLamp, clockProbe, qProbe});
 		}
 
 		void AddTFlipFlopExample(DocumentAssembly& assembly, const ModuleId rootModuleId, const ModuleId moduleId, const float rowY)
@@ -1937,8 +1949,8 @@ namespace RedLogic
 			assembly.Connect(rootModuleId, instance, "Q", qLamp, "input");
 			assembly.Connect(rootModuleId, clock, "output", clockProbe, "input");
 			assembly.Connect(rootModuleId, instance, "Q", qProbe, "input");
-			assembly.Group(rootModuleId, "T Flip-Flop with Reset", "T=1 toggles on each rising edge; T=0 holds. RESET asynchronously clears Q.", { 30.0F, rowY, 1580.0F, 530.0F },
-			               { inputT, clock, inputReset, instance, qLamp, clockProbe, qProbe });
+			assembly.Group(rootModuleId, "T Flip-Flop with Reset", "T=1 toggles on each rising edge; T=0 holds. RESET asynchronously clears Q.", {30.0F, rowY, 1580.0F, 530.0F},
+				{inputT, clock, inputReset, instance, qLamp, clockProbe, qProbe});
 		}
 
 		[[nodiscard]] CircuitDocument AssembleProbeExample(const ComponentRegistry& componentRegistry)
@@ -2058,8 +2070,8 @@ namespace RedLogic
 			};
 			constexpr std::array KRowNames
 			{
-				"Zero value / Binary", "Alternating bits / Hexadecimal", "All bits active / Signed decimal",
-				"Changing values / Unsigned decimal", "Selected treatment - click the bus", "Hovered treatment - point at the bus"
+				"Zero value / Binary", "Alternating bits / Hexadecimal", "All bits active / Signed decimal", "Changing values / Unsigned decimal",
+				"Selected treatment - click the bus", "Hovered treatment - point at the bus"
 			};
 
 			for (std::size_t row = 0; row < sourceModules.size(); ++row)
@@ -2208,10 +2220,9 @@ namespace RedLogic
 		arithmeticModules.Incrementer8 = BuildIncrementerModule(assembly, arithmeticModules.FullAdder);
 		arithmeticModules.AddSubtract8 = BuildAddSubtractModule(assembly, logicModules, arithmeticModules.FullAdder);
 		const ModuleId rootModuleId = assembly.RootModuleId();
-		assembly.Annotate(
-			rootModuleId, "Arithmetic Library",
+		assembly.Annotate(rootModuleId, "Arithmetic Library",
 			"Inspectable arithmetic built from ordinary logic and module instances. Bus lane 0 is least-significant; collapsed links remain ordered scalar connections.",
-			{ 30.0F, -170.0F, 1770.0F, 105.0F });
+			{30.0F, -170.0F, 1770.0F, 105.0F});
 		AddHalfAdderExample(assembly, rootModuleId, arithmeticModules.HalfAdder, 0.0F);
 		AddFullAdderExample(assembly, rootModuleId, arithmeticModules.FullAdder, 390.0F);
 		AddFourBitAdderExample(assembly, rootModuleId, arithmeticModules.RippleAdder4, 870.0F);
@@ -2244,10 +2255,9 @@ namespace RedLogic
 		datapathModules.ShiftLeft1 = BuildShiftModule(assembly, "Shift Left by One", true);
 		datapathModules.ShiftRight1 = BuildShiftModule(assembly, "Shift Right by One", false);
 		const ModuleId rootModuleId = assembly.RootModuleId();
-		assembly.Annotate(
-			rootModuleId, "Datapath Library",
+		assembly.Annotate(rootModuleId, "Datapath Library",
 			"Inspectable routing, decoding, bitwise, and shift modules. Every bus orders lane 0 as the least-significant bit; collapsed links remain labelled scalar bundles.",
-			{ 30.0F, -170.0F, 1880.0F, 110.0F });
+			{30.0F, -170.0F, 1880.0F, 110.0F});
 		AddScalarMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer1, 0.0F);
 		AddWideMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer8, 530.0F);
 		AddEightToOneMultiplexerExample(assembly, rootModuleId, datapathModules.Multiplexer8To1, 1150.0F);
@@ -2267,10 +2277,9 @@ namespace RedLogic
 		DocumentAssembly assembly("ALU Library", "ALU Library", ComponentRegistry_);
 		const ModuleId alu8 = BuildAluHierarchy(assembly);
 		const ModuleId rootModuleId = assembly.RootModuleId();
-		assembly.Annotate(
-			rootModuleId, "ALU Library",
+		assembly.Annotate(rootModuleId, "ALU Library",
 			"The 8-Bit ALU composes ordinary arithmetic, logic, routing, shift, decoder, and flag modules. Every bus remains an ordered view over scalar ports and connections.",
-			{ 30.0F, -180.0F, 1980.0F, 115.0F });
+			{30.0F, -180.0F, 1980.0F, 115.0F});
 		AddAluExample(assembly, rootModuleId, alu8);
 
 		return assembly.Finish();
@@ -2302,10 +2311,10 @@ namespace RedLogic
 		sequentialModules.DFlipFlop = BuildDFlipFlopModule(assembly, logicModules, sequentialModules);
 		sequentialModules.TFlipFlop = BuildTFlipFlopModule(assembly, logicModules, sequentialModules);
 		const ModuleId rootModuleId = assembly.RootModuleId();
-		assembly.Annotate(
-			rootModuleId, "Sequential Logic Library",
-			"Inspectable state elements built from the combinational Logic Library, Redstone Torches, Repeaters, probes, and ordinary connections. All feedback contains physical simulation delay; optimized example clocks use 10-tick phases.",
-			{ 30.0F, -180.0F, 1580.0F, 115.0F });
+		assembly.Annotate(rootModuleId, "Sequential Logic Library",
+			"Inspectable state elements built from the combinational Logic Library, Redstone Torches, Repeaters, probes, and ordinary connections. All feedback contains physical simulation delay; "
+			"optimized example clocks use 10-tick phases.",
+			{30.0F, -180.0F, 1580.0F, 115.0F});
 		AddSrLatchExample(assembly, rootModuleId, sequentialModules.SrLatch, 0.0F);
 		AddDLatchExample(assembly, rootModuleId, sequentialModules.DLatch, 500.0F);
 		AddDFlipFlopExample(assembly, rootModuleId, sequentialModules.DFlipFlop, 1060.0F);
@@ -2354,9 +2363,8 @@ namespace RedLogic
 		assembly.Connect(rootModuleId, basicReset, "output", basicRegister, "Reset");
 		assembly.Connect(rootModuleId, basicReset, "output", basicResetProbe, "input");
 		assembly.ConnectBus(rootModuleId, basicRegister, "Q", basicDisplay, "value", "Q[7:0]");
-		assembly.Group(
-			rootModuleId, "8-Bit Register", "D and Q use collapsed eight-lane buses. Clock phases are 24 ticks, exceeding the D flip-flop's 16-tick minimum.",
-			{ 30.0F, 0.0F, 1680.0F, 560.0F }, { basicInput, basicClock, basicReset, basicRegister, basicDisplay, basicClockProbe, basicResetProbe });
+		assembly.Group(rootModuleId, "8-Bit Register", "D and Q use collapsed eight-lane buses. Clock phases are 24 ticks, exceeding the D flip-flop's 16-tick minimum.",
+			{30.0F, 0.0F, 1680.0F, 560.0F}, {basicInput, basicClock, basicReset, basicRegister, basicDisplay, basicClockProbe, basicResetProbe});
 
 		ComponentPropertyValues enabledClockProperties;
 		enabledClockProperties.try_emplace("highLength", PropertyValue(static_cast<std::int64_t>(24)));
@@ -2381,19 +2389,16 @@ namespace RedLogic
 		assembly.Connect(rootModuleId, enabledReset, "output", enabledRegister, "Reset");
 		assembly.Connect(rootModuleId, enabledReset, "output", enabledResetProbe, "input");
 		assembly.ConnectBus(rootModuleId, enabledRegister, "Q", enabledDisplay, "value", "Q[7:0]");
-		assembly.Group(
-			rootModuleId, "8-Bit Enabled Register", "Enable=0 recirculates Q through ordinary multiplexers; Enable=1 selects D before the next rising edge.",
-			{ 30.0F, 650.0F, 1770.0F, 650.0F },
-			{ enabledInput, enable, enabledClock, enabledReset, enabledRegister, enabledDisplay, enabledClockProbe, enabledResetProbe });
+		assembly.Group(rootModuleId, "8-Bit Enabled Register", "Enable=0 recirculates Q through ordinary multiplexers; Enable=1 selects D before the next rising edge.",
+			{30.0F, 650.0F, 1770.0F, 650.0F}, {enabledInput, enable, enabledClock, enabledReset, enabledRegister, enabledDisplay, enabledClockProbe, enabledResetProbe});
 
 		assembly.WatchBus(basicRegister, "D", EPortDirection::Input, "Register D[7:0]");
 		assembly.WatchBus(basicRegister, "Q", EPortDirection::Output, "Register Q[7:0]");
 		assembly.WatchBus(enabledRegister, "D", EPortDirection::Input, "Enabled Register D[7:0]");
 		assembly.WatchBus(enabledRegister, "Q", EPortDirection::Output, "Enabled Register Q[7:0]");
-		assembly.Annotate(
-			rootModuleId, "Storage Library",
+		assembly.Annotate(rootModuleId, "Storage Library",
 			"Two inspectable 8-bit registers built from existing rising-edge D flip-flop and multiplexer modules. Reset is deterministic and asynchronous; buses remain ordered scalar views.",
-			{ 30.0F, -180.0F, 1770.0F, 115.0F });
+			{30.0F, -180.0F, 1770.0F, 115.0F});
 
 		return assembly.Finish();
 	}
@@ -2469,22 +2474,21 @@ namespace RedLogic
 		for (std::size_t bit = 0; bit < 4; ++bit)
 			assembly.Connect(rootModuleId, qWires[bit], "output", display, "b" + std::to_string(bit));
 
-		assembly.Annotate(
-			rootModuleId, "4-bit Synchronous Counter",
-			"All four reusable D flip-flops sample their combinational D inputs on the same rising edge. Press RESET to clear the count. Eleven-tick phases are the verified minimum for the 8-tick next-state path and register transfer interval.",
-			{ 30.0F, -180.0F, 3480.0F, 115.0F });
-		assembly.Group(rootModuleId, "Clock and Reset", "One optimized clock drives a labelled distribution bus. RESET is a minimum 6-tick asynchronous clear pulse.",
-		               { 30.0F, 500.0F, 620.0F, 760.0F }, { clock, reset, clockProbe, resetProbe });
-		assembly.Group(rootModuleId, "Next-State Logic", "Double-click to inspect the NOT/XOR/AND equation network. D0-D3 are labelled before storage.",
-		               { 700.0F, 0.0F, 1940.0F, 470.0F }, { nextState, dWires[0], dWires[1], dWires[2], dWires[3] });
-		assembly.Group(rootModuleId, "State Register", "Four instances share one inspectable rising-edge D flip-flop definition and common CLK/RESET buses.",
-		               { 700.0F, 520.0F, 1940.0F, 880.0F },
-		               {
-			               flipFlops[0], flipFlops[1], flipFlops[2], flipFlops[3], qWires[0], qWires[1], qWires[2], qWires[3], clockTaps[0], clockTaps[1], clockTaps[2], clockTaps[3],
-			               resetTaps[0], resetTaps[1], resetTaps[2], resetTaps[3]
-		               });
-		assembly.Group(rootModuleId, "Outputs", "Q0-Q3 drive individual lamps, waveform probes, and the 4-bit hexadecimal display.", { 2750.0F, 500.0F, 760.0F, 1280.0F },
-		               { lamps[0], lamps[1], lamps[2], lamps[3], qProbes[0], qProbes[1], qProbes[2], qProbes[3], display });
+		assembly.Annotate(rootModuleId, "4-bit Synchronous Counter",
+			"All four reusable D flip-flops sample their combinational D inputs on the same rising edge. Press RESET to clear the count. Eleven-tick phases are the verified minimum for the 8-tick "
+			"next-state path and register transfer interval.",
+			{30.0F, -180.0F, 3480.0F, 115.0F});
+		assembly.Group(rootModuleId, "Clock and Reset", "One optimized clock drives a labelled distribution bus. RESET is a minimum 6-tick asynchronous clear pulse.", {30.0F, 500.0F, 620.0F, 760.0F},
+			{clock, reset, clockProbe, resetProbe});
+		assembly.Group(rootModuleId, "Next-State Logic", "Double-click to inspect the NOT/XOR/AND equation network. D0-D3 are labelled before storage.", {700.0F, 0.0F, 1940.0F, 470.0F},
+			{nextState, dWires[0], dWires[1], dWires[2], dWires[3]});
+		assembly.Group(rootModuleId, "State Register", "Four instances share one inspectable rising-edge D flip-flop definition and common CLK/RESET buses.", {700.0F, 520.0F, 1940.0F, 880.0F},
+			{
+				flipFlops[0], flipFlops[1], flipFlops[2], flipFlops[3], qWires[0], qWires[1], qWires[2], qWires[3], clockTaps[0], clockTaps[1], clockTaps[2], clockTaps[3], resetTaps[0], resetTaps[1],
+				resetTaps[2], resetTaps[3]
+			});
+		assembly.Group(rootModuleId, "Outputs", "Q0-Q3 drive individual lamps, waveform probes, and the 4-bit hexadecimal display.", {2750.0F, 500.0F, 760.0F, 1280.0F},
+			{lamps[0], lamps[1], lamps[2], lamps[3], qProbes[0], qProbes[1], qProbes[2], qProbes[3], display});
 
 		return assembly.Finish();
 	}

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: ComponentRuntimeBehavior.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/ComponentRuntimeBehavior.h"
 
 namespace RedLogic
@@ -36,15 +42,15 @@ namespace RedLogic
 	{
 		switch (Type)
 		{
-		case EComponentUserActionType::Toggle:
-		case EComponentUserActionType::Press:
-		case EComponentUserActionType::Increment:
-		case EComponentUserActionType::Decrement:
-			return !NumericPayload.has_value();
-		case EComponentUserActionType::SetValue:
-			return NumericPayload.has_value();
-		case EComponentUserActionType::ToggleBit:
-			return NumericPayload.has_value() && *NumericPayload >= 0 && *NumericPayload <= KMaximumBitIndex;
+			case EComponentUserActionType::Toggle:
+			case EComponentUserActionType::Press:
+			case EComponentUserActionType::Increment:
+			case EComponentUserActionType::Decrement:
+				return !NumericPayload.has_value();
+			case EComponentUserActionType::SetValue:
+				return NumericPayload.has_value();
+			case EComponentUserActionType::ToggleBit:
+				return NumericPayload.has_value() && *NumericPayload >= 0 && *NumericPayload <= KMaximumBitIndex;
 		}
 
 		return false;

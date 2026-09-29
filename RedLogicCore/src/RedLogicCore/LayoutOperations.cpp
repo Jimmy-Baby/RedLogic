@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: LayoutOperations.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/LayoutOperations.h"
 
 #include <algorithm>
@@ -34,8 +40,7 @@ namespace
 
 	bool IsFiniteBounds(const RedLogic::EditorBounds& bounds)
 	{
-		return std::isfinite(bounds.X) && std::isfinite(bounds.Y) && std::isfinite(bounds.Width) && std::isfinite(bounds.Height) &&
-			bounds.Width >= 0.0F && bounds.Height >= 0.0F;
+		return std::isfinite(bounds.X) && std::isfinite(bounds.Y) && std::isfinite(bounds.Width) && std::isfinite(bounds.Height) && bounds.Width >= 0.0F && bounds.Height >= 0.0F;
 	}
 
 	double CenterX(const RedLogic::EditorBounds& bounds)
@@ -47,7 +52,6 @@ namespace
 	{
 		return static_cast<double>(bounds.Y) + (static_cast<double>(bounds.Height) * 0.5);
 	}
-
 }
 
 namespace RedLogic
@@ -57,7 +61,8 @@ namespace RedLogic
 		return Explanation.empty();
 	}
 
-	LayoutOperationResult LayoutOperations::Apply(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation, const float gridSpacing)
+	LayoutOperationResult LayoutOperations::Apply(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation,
+		const float gridSpacing)
 	{
 		LayoutOperationResult result;
 		const ModuleDefinition* const module = document.FindModule(moduleId);
@@ -125,12 +130,12 @@ namespace RedLogic
 			}
 		}
 
-		positioned.erase(std::remove_if(positioned.begin(), positioned.end(), [&nodesOwnedBySelectedGroups](const PositionedObject& object)
+		std::erase_if(positioned, [&nodesOwnedBySelectedGroups](const PositionedObject& object)
 		{
 			const NodeId* const nodeId = std::get_if<NodeId>(&object.Id);
 
 			return nodeId != nullptr && nodesOwnedBySelectedGroups.contains(*nodeId);
-		}), positioned.end());
+		});
 		result.ObjectCount = positioned.size();
 
 		const std::size_t minimumObjectCount = operation == ELayoutOperation::SnapToGrid ? 1 : 2;
@@ -144,16 +149,20 @@ namespace RedLogic
 
 		const auto horizontalOrder = [](const PositionedObject& left, const PositionedObject& right)
 		{
-			return std::tuple(CenterX(left.Original), left.Original.X, KeyFor(left.Id)) <
-				std::tuple(CenterX(right.Original), right.Original.X, KeyFor(right.Id));
+			return std::tuple(CenterX(left.Original), left.Original.X, KeyFor(left.Id)) < std::tuple(CenterX(right.Original), right.Original.X, KeyFor(right.Id));
 		};
 		const auto verticalOrder = [](const PositionedObject& left, const PositionedObject& right)
 		{
-			return std::tuple(CenterY(left.Original), left.Original.Y, KeyFor(left.Id)) <
-				std::tuple(CenterY(right.Original), right.Original.Y, KeyFor(right.Id));
+			return std::tuple(CenterY(left.Original), left.Original.Y, KeyFor(left.Id)) < std::tuple(CenterY(right.Original), right.Original.Y, KeyFor(right.Id));
 		};
-		const double minimumX = std::ranges::min(positioned, {}, [](const PositionedObject& object) { return object.Original.X; }).Original.X;
-		const double minimumY = std::ranges::min(positioned, {}, [](const PositionedObject& object) { return object.Original.Y; }).Original.Y;
+		const double minimumX = std::ranges::min(positioned, {}, [](const PositionedObject& object)
+		{
+			return object.Original.X;
+		}).Original.X;
+		const double minimumY = std::ranges::min(positioned, {}, [](const PositionedObject& object)
+		{
+			return object.Original.Y;
+		}).Original.Y;
 		double rightEdge = std::numeric_limits<double>::lowest();
 		double bottomEdge = std::numeric_limits<double>::lowest();
 

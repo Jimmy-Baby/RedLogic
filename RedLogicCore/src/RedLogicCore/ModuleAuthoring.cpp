@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: ModuleAuthoring.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/ModuleAuthoring.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -206,10 +212,8 @@ namespace RedLogic
 			return Id(candidate);
 		}
 
-		ModuleExtractionAnalysis BuildModuleExtractionAnalysis(
-			const CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
-			const ComponentRegistry& componentRegistry, ModuleSelectionBoundary* const boundary
-		)
+		ModuleExtractionAnalysis BuildModuleExtractionAnalysis(const CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
+			const ComponentRegistry& componentRegistry, ModuleSelectionBoundary* const boundary)
 		{
 			const ModuleDefinition* const owner = document.FindModule(ownerModuleId);
 
@@ -272,11 +276,7 @@ namespace RedLogic
 
 			ModuleExtractionPreview preview;
 			preview.SuggestedName = UniqueModuleName(document);
-			preview.InstancePosition =
-			{
-				selection.MinimumX + ((selection.MaximumX - selection.MinimumX) * 0.5F),
-				selection.MinimumY + ((selection.MaximumY - selection.MinimumY) * 0.5F)
-			};
+			preview.InstancePosition = { selection.MinimumX + ((selection.MaximumX - selection.MinimumX) * 0.5F), selection.MinimumY + ((selection.MaximumY - selection.MinimumY) * 0.5F) };
 			std::set<std::string, std::less<>> usedPortNames;
 
 			for (const auto& [endpoint, connections] : selection.IncomingConnections)
@@ -613,15 +613,14 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleExtractionAnalysis ModuleAuthoring::AnalyzeModuleSelection(const CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry)
+	ModuleExtractionAnalysis ModuleAuthoring::AnalyzeModuleSelection(const CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
+		const ComponentRegistry& componentRegistry)
 	{
 		return BuildModuleExtractionAnalysis(document, ownerModuleId, selectedNodeIds, componentRegistry, nullptr);
 	}
 
-	ModuleExtractionResult ModuleAuthoring::CreateModuleFromSelection(
-		CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
-		ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
-	)
+	ModuleExtractionResult ModuleAuthoring::CreateModuleFromSelection(CircuitDocument& document, const ModuleId ownerModuleId, const std::span<const NodeId> selectedNodeIds,
+		ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry)
 	{
 		const auto failure = [](const EModuleExtractionError error, std::string explanation)
 		{
@@ -802,7 +801,8 @@ namespace RedLogic
 
 		ComponentPropertyValues instanceProperties;
 		instanceProperties.try_emplace("label", PropertyValue(configuration.Name));
-		const std::optional<NodeId> instanceNodeId = candidate.CreateNode(ownerModuleId, ComponentTypeId("redlogic.module-instance"), configuration.Name, std::move(instanceProperties), analysis.Preview->InstancePosition, *moduleId);
+		const std::optional<NodeId> instanceNodeId = candidate.CreateNode(ownerModuleId, ComponentTypeId("redlogic.module-instance"), configuration.Name, std::move(instanceProperties),
+			analysis.Preview->InstancePosition, *moduleId);
 
 		if (!instanceNodeId.has_value())
 			return failure(EModuleExtractionError::NodeIdsExhausted, "No stable node IDs remain for the replacement module instance.");
@@ -824,9 +824,8 @@ namespace RedLogic
 			y /= static_cast<float>(connections.size());
 			ComponentPropertyValues properties;
 			properties.try_emplace("label", PropertyValue(port.Value()));
-			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(
-				*moduleId, ComponentTypeId("redlogic.module-input"), port.Value(), std::move(properties), { 0.0F, y }, std::nullopt, ModuleBoundaryBinding{ { port } }
-			);
+			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(*moduleId, ComponentTypeId("redlogic.module-input"), port.Value(), std::move(properties), {0.0F, y}, std::nullopt,
+				ModuleBoundaryBinding{{port}});
 
 			if (!boundaryNodeId.has_value())
 				return failure(EModuleExtractionError::NodeIdsExhausted, "No stable node IDs remain for the module input nodes.");
@@ -834,22 +833,21 @@ namespace RedLogic
 			for (const Connection& connection : connections)
 			{
 				const EConnectionValidationError validation = candidate.ValidateConnection(*moduleId, *boundaryNodeId, PortKey("output"), connection.DestinationNodeId(),
-				                                                                           connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
+					connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
 
 				const Connection boundaryConnection(connection.Id(), *boundaryNodeId, PortKey("output"), connection.DestinationNodeId(), connection.DestinationPortKey(), connection.Attenuation());
 
 				if (validation != EConnectionValidationError::None || !candidate.AddConnection(*moduleId, boundaryConnection))
-					return failure(EModuleExtractionError::InvalidBoundaryConnection, "An incoming boundary wire cannot be represented by a module input: " + std::string(ConnectionValidationMessage(validation)) + ".");
+					return failure(EModuleExtractionError::InvalidBoundaryConnection,
+						"An incoming boundary wire cannot be represented by a module input: " + std::string(ConnectionValidationMessage(validation)) + ".");
 			}
 
-			const ConnectionCreationResult outerConnection =
-				candidate.CreateConnection(ownerModuleId, externalEndpoint.Node, externalEndpoint.Port, *instanceNodeId, port, 0, componentRegistry);
+			const ConnectionCreationResult outerConnection = candidate.CreateConnection(ownerModuleId, externalEndpoint.Node, externalEndpoint.Port, *instanceNodeId, port, 0, componentRegistry);
 
 			if (!outerConnection.Succeeded())
 			{
-				const EModuleExtractionError error = outerConnection.Error == EConnectionValidationError::ConnectionIdsExhausted
-					? EModuleExtractionError::ConnectionIdsExhausted
-					: EModuleExtractionError::InvalidBoundaryConnection;
+				const EModuleExtractionError error = outerConnection.Error == EConnectionValidationError::ConnectionIdsExhausted ? EModuleExtractionError::ConnectionIdsExhausted :
+																																   EModuleExtractionError::InvalidBoundaryConnection;
 
 				return failure(error, "An external input wire cannot be reconnected to the module instance: " + std::string(ConnectionValidationMessage(outerConnection.Error)) + ".");
 			}
@@ -864,35 +862,32 @@ namespace RedLogic
 			const float y = (sourcePosition == nullptr ? 0.0F : sourcePosition->Y) - boundary.MinimumY;
 			ComponentPropertyValues properties;
 			properties.try_emplace("label", PropertyValue(port.Value()));
-			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(
-				*moduleId, ComponentTypeId("redlogic.module-output"), port.Value(), std::move(properties), { outputX, y }, std::nullopt, ModuleBoundaryBinding{ { port } }
-			);
+			const std::optional<NodeId> boundaryNodeId = candidate.CreateNode(*moduleId, ComponentTypeId("redlogic.module-output"), port.Value(), std::move(properties), {outputX, y}, std::nullopt,
+				ModuleBoundaryBinding{{port}});
 
 			if (!boundaryNodeId.has_value())
 				return failure(EModuleExtractionError::NodeIdsExhausted, "No stable node IDs remain for the module output nodes.");
 
-			const ConnectionCreationResult innerConnection =
-				candidate.CreateConnection(*moduleId, internalEndpoint.Node, internalEndpoint.Port, *boundaryNodeId, PortKey("input"), 0, componentRegistry);
+			const ConnectionCreationResult innerConnection = candidate.CreateConnection(*moduleId, internalEndpoint.Node, internalEndpoint.Port, *boundaryNodeId, PortKey("input"), 0, componentRegistry);
 
 			if (!innerConnection.Succeeded())
 			{
-				const EModuleExtractionError error = innerConnection.Error == EConnectionValidationError::ConnectionIdsExhausted
-					? EModuleExtractionError::ConnectionIdsExhausted
-					: EModuleExtractionError::InvalidBoundaryConnection;
+				const EModuleExtractionError error = innerConnection.Error == EConnectionValidationError::ConnectionIdsExhausted ? EModuleExtractionError::ConnectionIdsExhausted :
+																																   EModuleExtractionError::InvalidBoundaryConnection;
 
 				return failure(error, "An outgoing boundary wire cannot be represented by a module output: " + std::string(ConnectionValidationMessage(innerConnection.Error)) + ".");
 			}
 
 			for (const Connection& connection : connections)
 			{
-				const EConnectionValidationError validation = candidate.ValidateConnection(ownerModuleId, *instanceNodeId, port, connection.DestinationNodeId(),
-				                                                                           connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
+				const EConnectionValidationError validation = candidate.ValidateConnection(ownerModuleId, *instanceNodeId, port, connection.DestinationNodeId(), connection.DestinationPortKey(),
+					connection.Attenuation(), componentRegistry);
 
 				const Connection boundaryConnection(connection.Id(), *instanceNodeId, port, connection.DestinationNodeId(), connection.DestinationPortKey(), connection.Attenuation());
 
 				if (validation != EConnectionValidationError::None || !candidate.AddConnection(ownerModuleId, boundaryConnection))
 					return failure(EModuleExtractionError::InvalidBoundaryConnection,
-					               "An external output wire cannot be reconnected to the module instance: " + std::string(ConnectionValidationMessage(validation)) + ".");
+						"An external output wire cannot be reconnected to the module instance: " + std::string(ConnectionValidationMessage(validation)) + ".");
 			}
 		}
 
@@ -1038,8 +1033,7 @@ namespace RedLogic
 
 		for (const auto& [nodeId, node] : module->Graph.Nodes())
 		{
-			const bool containsPort = node.BoundaryBinding().has_value() &&
-				std::ranges::find(node.BoundaryBinding()->PortKeys, portKey) != node.BoundaryBinding()->PortKeys.end();
+			const bool containsPort = node.BoundaryBinding().has_value() && std::ranges::find(node.BoundaryBinding()->PortKeys, portKey) != node.BoundaryBinding()->PortKeys.end();
 
 			if (!containsPort)
 				continue;
@@ -1070,8 +1064,8 @@ namespace RedLogic
 
 		for (const auto& [connectionId, connection] : module->Graph.Connections())
 		{
-			const bool attached = input ? connection.SourceNodeId() == *result.BoundaryNode && connection.SourcePortKey() == boundaryEndpoint
-			                            : connection.DestinationNodeId() == *result.BoundaryNode && connection.DestinationPortKey() == boundaryEndpoint;
+			const bool attached = input ? connection.SourceNodeId() == *result.BoundaryNode && connection.SourcePortKey() == boundaryEndpoint :
+										  connection.DestinationNodeId() == *result.BoundaryNode && connection.DestinationPortKey() == boundaryEndpoint;
 
 			if (attached)
 				result.InternalConnections.push_back(connectionId);
@@ -1086,16 +1080,14 @@ namespace RedLogic
 			const ModuleDefinition* const owner = document.FindModule(instance.OwnerModule);
 
 			if (owner != nullptr)
-			{
 				for (const auto& [connectionId, connection] : owner->Graph.Connections())
 				{
-					const bool attached = input ? connection.DestinationNodeId() == instance.InstanceNode && connection.DestinationPortKey() == portKey
-					                            : connection.SourceNodeId() == instance.InstanceNode && connection.SourcePortKey() == portKey;
+					const bool attached = input ? connection.DestinationNodeId() == instance.InstanceNode && connection.DestinationPortKey() == portKey :
+												  connection.SourceNodeId() == instance.InstanceNode && connection.SourcePortKey() == portKey;
 
 					if (attached)
 						impact.ExternalConnections.push_back(connectionId);
 				}
-			}
 
 			if (instance.OwnerModule != document.RootModuleId())
 				nestedLocations.insert(instance.OwnerModule);
@@ -1111,10 +1103,9 @@ namespace RedLogic
 			const ModuleDefinition* const owner = document.FindModule(bundle.Module);
 			const ComponentInstance* const source = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.SourceNode);
 			const ComponentInstance* const destination = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.DestinationNode);
-			const PortGroupDefinition* const sourceGroup = source != nullptr && source->ReferencedModuleId() == moduleId
-				? module->Interface.FindPortGroup(bundle.SourcePortGroup) : nullptr;
-			const PortGroupDefinition* const destinationGroup = destination != nullptr && destination->ReferencedModuleId() == moduleId
-				? module->Interface.FindPortGroup(bundle.DestinationPortGroup) : nullptr;
+			const PortGroupDefinition* const sourceGroup = source != nullptr && source->ReferencedModuleId() == moduleId ? module->Interface.FindPortGroup(bundle.SourcePortGroup) : nullptr;
+			const PortGroupDefinition* const destinationGroup = destination != nullptr && destination->ReferencedModuleId() == moduleId ?
+				module->Interface.FindPortGroup(bundle.DestinationPortGroup) : nullptr;
 			const bool sourceUsesPort = sourceGroup != nullptr && std::ranges::find(sourceGroup->Lanes, portKey) != sourceGroup->Lanes.end();
 			const bool destinationUsesPort = destinationGroup != nullptr && std::ranges::find(destinationGroup->Lanes, portKey) != destinationGroup->Lanes.end();
 			const bool sourceBoundaryUsesPort = bundle.Module == moduleId && source != nullptr && source->BoundaryBinding().has_value() &&
@@ -1195,7 +1186,6 @@ namespace RedLogic
 		}
 
 		if (width < group->Lanes.size())
-		{
 			for (std::size_t lane = width; lane < group->Lanes.size(); ++lane)
 			{
 				ModulePortRemovalAnalysis laneAnalysis = AnalyzeScalarPortRemoval(document, moduleId, group->Lanes[lane]);
@@ -1210,11 +1200,8 @@ namespace RedLogic
 
 				result.RemovedLanes.push_back(std::move(laneAnalysis));
 			}
-		}
 
-		result.Explanation = width < group->Lanes.size()
-			? "Shrinking removes only the highest scalar lanes and their attached connections."
-			: "Resizing retains every existing scalar lane and stable key.";
+		result.Explanation = width < group->Lanes.size() ? "Shrinking removes only the highest scalar lanes and their attached connections." : "Resizing retains every existing scalar lane and stable key.";
 
 		return result;
 	}
@@ -1266,10 +1253,8 @@ namespace RedLogic
 			const std::optional<NodeId> boundaryNode = FindGroupedBoundaryNode(*candidateModule, *analysis.Definition);
 
 			if (!boundaryNode.has_value() || !candidate.SetModuleInterface(moduleId, std::move(changedInterface)) ||
-				!candidate.SetModuleBoundaryBinding(moduleId, *boundaryNode, ModuleBoundaryBinding{ resizedLanes }))
-			{
+				!candidate.SetModuleBoundaryBinding(moduleId, *boundaryNode, ModuleBoundaryBinding{resizedLanes}))
 				return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The more-significant bus lanes could not be appended.");
-			}
 		}
 
 		document = std::move(candidate);
@@ -1279,7 +1264,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult ModuleAuthoring::RenameBus(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName)
+	ModuleInterfaceEditResult ModuleAuthoring::RenameBus(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::string& displayName)
 	{
 		const ModuleDefinition* const module = document.FindModule(moduleId);
 
@@ -1321,11 +1306,8 @@ namespace RedLogic
 
 		CircuitDocument candidate = document;
 
-		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)) ||
-			!candidate.SetModuleBoundaryDisplayName(moduleId, *boundaryNode, displayName))
-		{
+		if (!candidate.SetModuleInterface(moduleId, std::move(changedInterface)) || !candidate.SetModuleBoundaryDisplayName(moduleId, *boundaryNode, displayName))
 			return InterfaceEditFailure(EModuleInterfaceEditError::TransformationFailed, "The bus display name could not be updated.");
-		}
 
 		document = std::move(candidate);
 		ModuleInterfaceEditResult result = InterfaceEditSuccess();

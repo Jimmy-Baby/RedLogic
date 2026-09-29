@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: SimulationDiagnostics.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/SimulationDiagnostics.h"
 
 #include <algorithm>
@@ -70,8 +76,7 @@ namespace RedLogic
 	{
 		return std::ranges::any_of(Items_, [moduleId, nodeId](const SimulationDiagnostic& diagnostic)
 		{
-			const bool moduleMatches =
-				diagnostic.AffectedModules.empty() || std::ranges::find(diagnostic.AffectedModules, moduleId) != diagnostic.AffectedModules.end();
+			const bool moduleMatches = diagnostic.AffectedModules.empty() || std::ranges::find(diagnostic.AffectedModules, moduleId) != diagnostic.AffectedModules.end();
 
 			return moduleMatches && std::ranges::find(diagnostic.AffectedNodes, nodeId) != diagnostic.AffectedNodes.end();
 		});
@@ -81,8 +86,7 @@ namespace RedLogic
 	{
 		return std::ranges::any_of(Items_, [moduleId, connectionId](const SimulationDiagnostic& diagnostic)
 		{
-			const bool moduleMatches =
-				diagnostic.AffectedModules.empty() || std::ranges::find(diagnostic.AffectedModules, moduleId) != diagnostic.AffectedModules.end();
+			const bool moduleMatches = diagnostic.AffectedModules.empty() || std::ranges::find(diagnostic.AffectedModules, moduleId) != diagnostic.AffectedModules.end();
 
 			return moduleMatches && std::ranges::find(diagnostic.AffectedConnections, connectionId) != diagnostic.AffectedConnections.end();
 		});

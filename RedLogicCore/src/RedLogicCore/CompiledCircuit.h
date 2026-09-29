@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: CompiledCircuit.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/ComponentRuntimeBehavior.h"

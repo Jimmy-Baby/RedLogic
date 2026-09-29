@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: BuiltInComponentRuntime.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 
 #include "RedLogicCore/CircuitCompiler.h"
@@ -754,45 +760,38 @@ namespace RedLogic
 			return CreateMultiBitInputBehavior(instance, definition, 8);
 		});
 		const bool clockRegistered = compiler.RegisterBehavior("redlogic.clock", 1, CreateClockBehavior);
-		const bool torchRegistered =
-			compiler.RegisterBehavior("redlogic.torch", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<TorchRuntimeBehavior>();
-			});
+		const bool torchRegistered = compiler.RegisterBehavior("redlogic.torch", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<TorchRuntimeBehavior>();
+		});
 		const bool repeaterRegistered = compiler.RegisterBehavior("redlogic.repeater", 1, CreateRepeaterBehavior);
 		const bool comparatorRegistered = compiler.RegisterBehavior("redlogic.comparator", 1, CreateComparatorBehavior);
-		const bool junctionRegistered =
-			compiler.RegisterBehavior("redlogic.junction", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<JunctionRuntimeBehavior>();
-			});
-		const bool lampRegistered =
-			compiler.RegisterBehavior("redlogic.lamp", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<LampRuntimeBehavior>();
-			});
-		const bool signalMeterRegistered =
-			compiler.RegisterBehavior("redlogic.signal-meter", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<SignalMeterRuntimeBehavior>();
-			});
-		const bool probeRegistered =
-			compiler.RegisterBehavior("redlogic.probe", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<ProbeRuntimeBehavior>();
-			});
-		const bool hexDisplay4Registered =
-			compiler.RegisterBehavior("redlogic.hex-display-4", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<MultiBitDisplayRuntimeBehavior>(4);
-			});
-		const bool display8Registered =
-			compiler.RegisterBehavior("redlogic.display-8", 1, [](const ComponentInstance&, const ComponentDefinition&)
-			{
-				return std::make_unique<MultiBitDisplayRuntimeBehavior>(8);
-			});
+		const bool junctionRegistered = compiler.RegisterBehavior("redlogic.junction", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<JunctionRuntimeBehavior>();
+		});
+		const bool lampRegistered = compiler.RegisterBehavior("redlogic.lamp", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<LampRuntimeBehavior>();
+		});
+		const bool signalMeterRegistered = compiler.RegisterBehavior("redlogic.signal-meter", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<SignalMeterRuntimeBehavior>();
+		});
+		const bool probeRegistered = compiler.RegisterBehavior("redlogic.probe", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<ProbeRuntimeBehavior>();
+		});
+		const bool hexDisplay4Registered = compiler.RegisterBehavior("redlogic.hex-display-4", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<MultiBitDisplayRuntimeBehavior>(4);
+		});
+		const bool display8Registered = compiler.RegisterBehavior("redlogic.display-8", 1, [](const ComponentInstance&, const ComponentDefinition&)
+		{
+			return std::make_unique<MultiBitDisplayRuntimeBehavior>(8);
+		});
 
-		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered &&
-			repeaterRegistered && comparatorRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
+		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered &&
+			comparatorRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
 	}
 }

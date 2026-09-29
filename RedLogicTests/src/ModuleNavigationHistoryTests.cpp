@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleNavigationHistoryTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/ModuleNavigationHistory.h"
 #include "RedLogicCore/CircuitPersistence.h"
 
@@ -41,11 +47,10 @@ bool ModuleNavigationHistoryTest()
 	const std::array invalidInstances{ RedLogic::NodeId(99) };
 	const bool rejectedInvalidRuntime = !runtimeNavigation.OpenRuntimePath(document, invalidInstances);
 
-	return openedChild && openedNested && returnedToChild && wentBack && wentForward && returnedRoot && backToChild && openedBranch &&
-		navigation.ActiveModuleId() == RedLogic::ModuleId(4) && breadcrumbs.size() == 3 && breadcrumbs[0] == RedLogic::ModuleId(1) && breadcrumbs[1] == RedLogic::ModuleId(2) &&
-		breadcrumbs[2] == RedLogic::ModuleId(4) && runtimePath.Nodes == std::vector{ RedLogic::NodeId(10), RedLogic::NodeId(30) } && navigation.CanGoBack() &&
-		!navigation.CanGoForward() && openedRuntime && rejectedInvalidRuntime && runtimeNavigation.ActiveModuleId() == RedLogic::ModuleId(3) &&
-		runtimeNavigation.ActiveRuntimePath().Nodes == std::vector{ RedLogic::NodeId(10), RedLogic::NodeId(20) };
+	return openedChild && openedNested && returnedToChild && wentBack && wentForward && returnedRoot && backToChild && openedBranch && navigation.ActiveModuleId() == RedLogic::ModuleId(4) &&
+		breadcrumbs.size() == 3 && breadcrumbs[0] == RedLogic::ModuleId(1) && breadcrumbs[1] == RedLogic::ModuleId(2) && breadcrumbs[2] == RedLogic::ModuleId(4) &&
+		runtimePath.Nodes == std::vector{RedLogic::NodeId(10), RedLogic::NodeId(30)} && navigation.CanGoBack() && !navigation.CanGoForward() && openedRuntime && rejectedInvalidRuntime &&
+		runtimeNavigation.ActiveModuleId() == RedLogic::ModuleId(3) && runtimeNavigation.ActiveRuntimePath().Nodes == std::vector{RedLogic::NodeId(10), RedLogic::NodeId(20)};
 }
 
 bool ModuleNavigationBoundedHistoryTest()

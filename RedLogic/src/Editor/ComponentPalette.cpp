@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: ComponentPalette.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/ComponentPalette.h"
 
 #include "Editor/EditorDraw.h"
@@ -23,30 +29,31 @@ namespace
 
 namespace RedLogic
 {
-	void ComponentPalette::Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, const std::span<const ModuleLibraryPaletteEntry> libraryModules, const ModuleId activeModuleId)
+void ComponentPalette::Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, const std::span<const ModuleLibraryPaletteEntry> libraryModules,
+	const ModuleId activeModuleId)
+{
+	ImGui::BeginChild("ComponentPalette", size, true);
+	ImGui::SeparatorText("MODULE LIBRARY");
+	ImGui::SetNextItemWidth(-1.0f);
+	ImGui::InputTextWithHint("##ComponentSearch", "Search library...", SearchText_.data(), SearchText_.size());
+
+	if (EditorDraw::TextButton("Add Library...", EEditorIcon::LibraryImport, ImVec2(-1.0F, 0.0F)))
+		AddLibraryRequest_ = true;
+
+	ImGui::SeparatorText("BUILT-IN COMPONENTS");
+
+	// Rebuild borrowed pointers each frame; retain capacity without retaining registry ownership.
+	VisibleDefinitions_.clear();
+
+	for (const auto& [typeId, definition] : componentRegistry.Definitions())
 	{
-		ImGui::BeginChild("ComponentPalette", size, true);
-		ImGui::SeparatorText("MODULE LIBRARY");
-		ImGui::SetNextItemWidth(-1.0f);
-		ImGui::InputTextWithHint("##ComponentSearch", "Search library...", SearchText_.data(), SearchText_.size());
+		static_cast<void>(typeId);
 
-		if (EditorDraw::TextButton("Add Library...", EEditorIcon::LibraryImport, ImVec2(-1.0F, 0.0F)))
-			AddLibraryRequest_ = true;
+		if (definition.TypeId.Value() != "redlogic.module-instance" && MatchesSearch(definition))
+			VisibleDefinitions_.push_back(&definition);
+	}
 
-		ImGui::SeparatorText("BUILT-IN COMPONENTS");
-
-		// Rebuild borrowed pointers each frame; retain capacity without retaining registry ownership.
-		VisibleDefinitions_.clear();
-
-		for (const auto& [typeId, definition] : componentRegistry.Definitions())
-		{
-			static_cast<void>(typeId);
-
-			if (definition.TypeId.Value() != "redlogic.module-instance" && MatchesSearch(definition))
-				VisibleDefinitions_.push_back(&definition);
-		}
-
-		std::ranges::sort(VisibleDefinitions_, [](const ComponentDefinition* left, const ComponentDefinition* right)
+	std::ranges::sort(VisibleDefinitions_, [](const ComponentDefinition* left, const ComponentDefinition* right)
 		{
 			if (left->Category != right->Category)
 				return left->Category < right->Category;
@@ -54,107 +61,107 @@ namespace RedLogic
 			return left->TypeId < right->TypeId;
 		});
 
-		std::optional<std::string_view> currentCategory;
-		bool categoryOpen = false;
+	std::optional<std::string_view> currentCategory;
+	bool categoryOpen = false;
 
-		for (const ComponentDefinition* definition : VisibleDefinitions_)
+	for (const ComponentDefinition* definition : VisibleDefinitions_)
+	{
+		if (currentCategory != definition->Category)
 		{
-			if (currentCategory != definition->Category)
-			{
-				currentCategory = definition->Category;
-				categoryOpen = ImGui::CollapsingHeader(definition->Category.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-			}
-
-			if (categoryOpen)
-				RenderEntry(*definition);
+			currentCategory = definition->Category;
+			categoryOpen = ImGui::CollapsingHeader(definition->Category.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 		}
 
-		bool moduleSearchMatched = false;
+		if (categoryOpen)
+			RenderEntry(*definition);
+	}
 
-		for (const auto& [moduleId, module] : document.Modules())
+	bool moduleSearchMatched = false;
+
+	for (const auto& [moduleId, module] : document.Modules())
+	{
+		if (moduleId != document.RootModuleId() && MatchesSearch(module))
 		{
-			if (moduleId != document.RootModuleId() && MatchesSearch(module))
-			{
-				moduleSearchMatched = true;
+			moduleSearchMatched = true;
 
-				break;
+			break;
+		}
+	}
+
+	ImGui::SeparatorText("PROJECT MODULES");
+
+	if (moduleSearchMatched || std::string_view(SearchText_.data()).empty())
+		if (ImGui::CollapsingHeader("Project Modules", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			bool renderedModule = false;
+
+			for (const auto& [moduleId, module] : document.Modules())
+			{
+				if (moduleId == document.RootModuleId() || !MatchesSearch(module))
+					continue;
+
+				RenderModuleEntry(moduleId, module, moduleId != activeModuleId);
+				renderedModule = true;
+			}
+
+			if (!renderedModule)
+			{
+				ImGui::TextDisabled("No shared modules yet.");
+				ImGui::TextDisabled("Use Modules to create one.");
 			}
 		}
 
-		ImGui::SeparatorText("PROJECT MODULES");
+	ImGui::SeparatorText("LIBRARY MODULES");
+	bool matchedLibraryModule = false;
+	bool collectionOpen = false;
+	std::optional<std::size_t> currentCollection;
 
-		if (moduleSearchMatched || std::string_view(SearchText_.data()).empty())
-			if (ImGui::CollapsingHeader("Project Modules", ImGuiTreeNodeFlags_DefaultOpen))
-			{
-				bool renderedModule = false;
+	for (const ModuleLibraryPaletteEntry& entry : libraryModules)
+	{
+		if (!MatchesSearch(entry))
+			continue;
 
-				for (const auto& [moduleId, module] : document.Modules())
-				{
-					if (moduleId == document.RootModuleId() || !MatchesSearch(module))
-						continue;
+		matchedLibraryModule = true;
 
-					RenderModuleEntry(moduleId, module, moduleId != activeModuleId);
-					renderedModule = true;
-				}
-
-				if (!renderedModule)
-				{
-					ImGui::TextDisabled("No shared modules yet.");
-					ImGui::TextDisabled("Use Modules to create one.");
-				}
-			}
-
-		ImGui::SeparatorText("LIBRARY MODULES");
-		bool matchedLibraryModule = false;
-		bool collectionOpen = false;
-		std::optional<std::size_t> currentCollection;
-
-		for (const ModuleLibraryPaletteEntry& entry : libraryModules)
+		if (currentCollection != entry.CollectionIndex)
 		{
-			if (!MatchesSearch(entry))
-				continue;
-
-			matchedLibraryModule = true;
-
-			if (currentCollection != entry.CollectionIndex)
-			{
-				if (collectionOpen)
-					ImGui::TreePop();
-
-				ImGui::PushID(static_cast<int>(entry.CollectionIndex));
-				const bool open = ImGui::TreeNodeEx(entry.LibraryName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-
-				if (ImGui::SmallButton("Import All"))
-					LibraryRequest_ = ModuleLibraryPaletteRequest{ entry.CollectionIndex, std::nullopt };
-
-				ImGui::SameLine();
-
-				if (ImGui::SmallButton("Remove"))
-					LibraryRemovalRequest_ = entry.CollectionIndex;
-
-				ImGui::PopID();
-				currentCollection = entry.CollectionIndex;
-				collectionOpen = open;
-			}
-
 			if (collectionOpen)
-				RenderLibraryModuleEntry(entry);
+				ImGui::TreePop();
+
+			ImGui::PushID(static_cast<int>(entry.CollectionIndex));
+			const bool open = ImGui::TreeNodeEx(entry.LibraryName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+
+			if (ImGui::SmallButton("Import All"))
+				LibraryRequest_ = ModuleLibraryPaletteRequest{entry.CollectionIndex, std::nullopt};
+
+			ImGui::SameLine();
+
+			if (ImGui::SmallButton("Remove"))
+				LibraryRemovalRequest_ = entry.CollectionIndex;
+
+			ImGui::PopID();
+			currentCollection = entry.CollectionIndex;
+			collectionOpen = open;
 		}
 
 		if (collectionOpen)
-			ImGui::TreePop();
-
-		if (!matchedLibraryModule)
-			ImGui::TextWrapped(libraryModules.empty() ? "Add a .redlogiclib file to browse reusable modules." : "No library modules match this search.");
-
-		if (VisibleDefinitions_.empty() && !moduleSearchMatched && !matchedLibraryModule)
-		{
-			ImGui::Spacing();
-			ImGui::TextDisabled("No components match this search.");
-		}
-
-		ImGui::EndChild();
+			RenderLibraryModuleEntry(entry);
 	}
+
+	if (collectionOpen)
+		ImGui::TreePop();
+
+	if (!matchedLibraryModule)
+		ImGui::TextWrapped(libraryModules.empty() ? "Add a .redlogiclib file to browse reusable modules." : "No library modules match this search.");
+
+	if (VisibleDefinitions_.empty() && !moduleSearchMatched && !matchedLibraryModule)
+	{
+		ImGui::Spacing();
+		ImGui::TextDisabled("No components match this search.");
+	}
+
+	ImGui::EndChild();
+}
 
 	std::optional<ComponentPlacementRequest> ComponentPalette::ConsumePlacementRequest()
 	{
@@ -174,7 +181,7 @@ namespace RedLogic
 
 	std::optional<ModuleLibraryPaletteRequest> ComponentPalette::ConsumeLibraryRequest()
 	{
-		std::optional<ModuleLibraryPaletteRequest> request = LibraryRequest_;
+		const std::optional<ModuleLibraryPaletteRequest> request = LibraryRequest_;
 		LibraryRequest_.reset();
 
 		return request;
@@ -203,8 +210,7 @@ namespace RedLogic
 		if (searchText.empty())
 			return true;
 
-		return MatchesPaletteSearch(definition.DisplayName, searchText) || MatchesPaletteSearch(definition.Category, searchText) ||
-			MatchesPaletteSearch(definition.Description, searchText);
+		return MatchesPaletteSearch(definition.DisplayName, searchText) || MatchesPaletteSearch(definition.Category, searchText) || MatchesPaletteSearch(definition.Description, searchText);
 	}
 
 	bool ComponentPalette::MatchesSearch(const ModuleDefinition& module) const
@@ -214,8 +220,7 @@ namespace RedLogic
 		if (searchText.empty())
 			return true;
 
-		return MatchesPaletteSearch(module.Name, searchText) ||
-			(module.Description.has_value() && MatchesPaletteSearch(*module.Description, searchText)) || MatchesPaletteSearch("modules", searchText);
+		return MatchesPaletteSearch(module.Name, searchText) || (module.Description.has_value() && MatchesPaletteSearch(*module.Description, searchText)) || MatchesPaletteSearch("modules", searchText);
 	}
 
 	bool ComponentPalette::MatchesSearch(const ModuleLibraryPaletteEntry& entry) const
@@ -291,12 +296,13 @@ namespace RedLogic
 		const ImVec2 iconMinimum(itemMinimum.x + metrics.ItemInnerSpacing.x, iconTop);
 		const ImVec2 iconMaximum(iconMinimum.x + metrics.PaletteIconSize, iconMinimum.y + metrics.PaletteIconSize);
 		EditorDraw::Icon(*ImGui::GetWindowDrawList(), EEditorIcon::Module, iconMinimum, iconMaximum, EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled),
-		                 EditorTheme::Color(enabled ? colors.SelectionActive : colors.Border));
+			EditorTheme::Color(enabled ? colors.SelectionActive : colors.Border));
 
 		const ImVec2 labelSize = ImGui::CalcTextSize(module.Name.c_str());
 		const ImVec2 labelPosition(iconMaximum.x + metrics.ItemInnerSpacing.x, itemMinimum.y + ((itemMaximum.y - itemMinimum.y - labelSize.y) * 0.5f));
 		const ImVec4 labelClip(labelPosition.x, itemMinimum.y, itemMaximum.x - metrics.ItemInnerSpacing.x, itemMaximum.y);
-		ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), labelPosition, EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled), module.Name.c_str(), nullptr, 0.0F, &labelClip);
+		ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), labelPosition, EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled), module.Name.c_str(), nullptr,
+			0.0F, &labelClip);
 
 		if (clicked && enabled)
 			PlacementRequest_ = ComponentPlacementRequest{ ComponentTypeId("redlogic.module-instance"), moduleId };

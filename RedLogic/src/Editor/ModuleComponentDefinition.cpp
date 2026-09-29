@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleComponentDefinition.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/ModuleComponentDefinition.h"
 
 #include <utility>
@@ -120,10 +126,8 @@ namespace RedLogic
 		return iterator->second;
 	}
 
-	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveBoundary(
-		const ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule,
-		const ComponentRegistry& componentRegistry
-	)
+	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveBoundary(const ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule,
+		const ComponentRegistry& componentRegistry)
 	{
 		++RequestCount_;
 		const std::pair key{ ownerModuleId, component.Id() };

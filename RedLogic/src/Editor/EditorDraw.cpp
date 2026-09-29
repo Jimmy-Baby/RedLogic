@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: EditorDraw.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorDraw.h"
 
 #include "Editor/EditorTheme.h"
@@ -441,7 +447,8 @@ namespace RedLogic
 		const bool clicked = ImGui::Button(paddedLabel.c_str(), size);
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 iconMinimum(minimum.x + metrics.FramePadding.x, minimum.y + (ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5F);
-		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), ImGui::GetColorU32(ImGuiCol_Text), ImGui::GetColorU32(ImGuiCol_Text));
+		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), ImGui::GetColorU32(ImGuiCol_Text),
+			ImGui::GetColorU32(ImGuiCol_Text));
 
 		return clicked;
 	}

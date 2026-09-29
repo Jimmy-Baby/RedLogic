@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleComponentDefinition.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -25,7 +31,8 @@ namespace RedLogic
 		void Synchronize(std::uint64_t documentRevision);
 		void Reset() noexcept;
 		[[nodiscard]] const ComponentDefinition& ResolveModule(ModuleId moduleId, const ModuleDefinition& module, const ComponentRegistry& componentRegistry);
-		[[nodiscard]] const ComponentDefinition& ResolveBoundary(ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule, const ComponentRegistry& componentRegistry);
+		[[nodiscard]] const ComponentDefinition& ResolveBoundary(ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule,
+			const ComponentRegistry& componentRegistry);
 		[[nodiscard]] ModuleComponentDefinitionCacheMetrics Metrics() const noexcept;
 
 	private:

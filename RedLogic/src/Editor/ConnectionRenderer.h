@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: ConnectionRenderer.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "Editor/BusRoutingTransition.h"
@@ -31,7 +37,8 @@ namespace RedLogic
 		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected, bool routingAnimated = false);
 		void RenderCollapsedBundle(const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
 		void RenderExpandedBundle(const ConnectionBundle& bundle, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
-		void RenderOverlays(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
+		void RenderOverlays(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum,
+			const ImVec2& canvasMaximum);
 		void PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata);
 
 	private:
@@ -85,9 +92,9 @@ namespace RedLogic
 		void RenderBundleRouting(ConnectionBundleId bundleId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 
 		void RenderScalarPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void RenderBundleOverlay(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, bool hovered, bool selected) const;
-		void RenderBundlePulse(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void RenderExpandedBundleOverlay(const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+		static void RenderBundleOverlay(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, bool hovered, bool selected);
+		static void RenderBundlePulse(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
+		static void RenderExpandedBundleOverlay(const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 		void RenderTooltip(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* simulator);
 		[[nodiscard]] const RuntimeConnectionPath& RuntimeConnectionPathFor(ConnectionId connectionId);
 

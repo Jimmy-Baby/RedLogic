@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: SimulationPlayback.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/Simulator.h"

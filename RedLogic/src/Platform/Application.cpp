@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: Application.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Platform/Application.h"
 
 #include "Platform/RenderConfiguration.h"
@@ -44,8 +50,8 @@ namespace
 
 		return SetGlAttribute(SDL_GL_CONTEXT_FLAGS, 0, "context flags", error) && SetGlAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "context profile", error) &&
 			SetGlAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, contextConfiguration.MajorVersion, "major version", error) &&
-			SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error) &&
-			SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error) && SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error) &&
+			SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error) && SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error) &&
+			SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error) &&
 			SetGlAttribute(SDL_GL_STENCIL_SIZE, renderConfiguration.StencilBufferBits, "stencil size", error) &&
 			SetGlAttribute(SDL_GL_MULTISAMPLEBUFFERS, multisampleSamples > 0 ? 1 : 0, "multisample buffer", error) &&
 			SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
@@ -60,7 +66,8 @@ namespace
 		const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
 
 		SDL_ClearError();
-		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight, KWindowFlags);
+		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight,
+			KWindowFlags);
 
 		if (window == nullptr)
 		{
@@ -282,8 +289,8 @@ namespace RedLogic
 		const GlContextConfiguration& preferredContextConfiguration = KRenderConfiguration.GlContexts.front();
 
 		if (selectedContextConfiguration != &preferredContextConfiguration)
-			std::cerr << "RedLogic warning: OpenGL " << preferredContextConfiguration.MajorVersion << '.' << preferredContextConfiguration.MinorVersion
-				<< " core is unavailable; using OpenGL " << selectedContextConfiguration->MajorVersion << '.' << selectedContextConfiguration->MinorVersion << " core\n";
+			std::cerr << "RedLogic warning: OpenGL " << preferredContextConfiguration.MajorVersion << '.' << preferredContextConfiguration.MinorVersion << " core is unavailable; using OpenGL "
+					  << selectedContextConfiguration->MajorVersion << '.' << selectedContextConfiguration->MinorVersion << " core\n";
 
 		if (KRenderConfiguration.EnableMultisampling && selectedMultisampleSamples == 0)
 			std::cerr << "RedLogic warning: " << KRenderConfiguration.MultisampleSamples << "x multisampling is unavailable; continuing without multisampling\n";

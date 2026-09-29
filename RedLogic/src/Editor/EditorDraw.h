@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: EditorDraw.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <string_view>

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: CircuitPersistence.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: PerformanceStressTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
@@ -56,20 +62,16 @@ namespace
 		return document.AddModule(moduleId, std::move(module));
 	}
 
-	std::vector<RedLogic::NodeId> AddRepeatedInstances(
-		RedLogic::CircuitDocument& document, const RedLogic::ModuleId ownerModuleId, const RedLogic::ModuleId referencedModuleId,
-		const std::size_t count, const std::string& label
-	)
+	std::vector<RedLogic::NodeId> AddRepeatedInstances(RedLogic::CircuitDocument& document, const RedLogic::ModuleId ownerModuleId, const RedLogic::ModuleId referencedModuleId,
+		const std::size_t count, const std::string& label)
 	{
 		std::vector<RedLogic::NodeId> nodes;
 		nodes.reserve(count);
 
 		for (std::size_t index = 0; index < count; ++index)
 		{
-			const std::optional<RedLogic::NodeId> node = document.CreateNode(
-				ownerModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), label + " " + std::to_string(index), {},
-				{ static_cast<float>(index * 40), 0.0F }, referencedModuleId
-			);
+			const std::optional<RedLogic::NodeId> node = document.CreateNode(ownerModuleId, RedLogic::ComponentTypeId("redlogic.module-instance"), label + " " + std::to_string(index), {},
+				{static_cast<float>(index * 40), 0.0F}, referencedModuleId);
 
 			if (!node.has_value())
 				return {};
@@ -95,8 +97,7 @@ namespace
 		const PortGroupDefinition* inputGroup = inputBus.PortGroup.has_value() && datapath != nullptr ? datapath->Interface.FindPortGroup(*inputBus.PortGroup) : nullptr;
 		const PortGroupDefinition* outputGroup = outputBus.PortGroup.has_value() && datapath != nullptr ? datapath->Interface.FindPortGroup(*outputBus.PortGroup) : nullptr;
 
-		if (!inputBus.Succeeded() || !outputBus.Succeeded() || !inputBus.BoundaryNode.has_value() || !outputBus.BoundaryNode.has_value() || inputGroup == nullptr ||
-			outputGroup == nullptr)
+		if (!inputBus.Succeeded() || !outputBus.Succeeded() || !inputBus.BoundaryNode.has_value() || !outputBus.BoundaryNode.has_value() || inputGroup == nullptr || outputGroup == nullptr)
 			return std::nullopt;
 
 		std::vector<ConnectionId> datapathConnections;
@@ -104,7 +105,8 @@ namespace
 
 		for (std::size_t lane = 0; lane < KBusWidth; ++lane)
 		{
-			const ConnectionCreationResult created = document.CreateConnection(KDatapathModuleId, *inputBus.BoundaryNode, inputGroup->Lanes[lane], *outputBus.BoundaryNode, outputGroup->Lanes[lane], 0, componentRegistry);
+			const ConnectionCreationResult created = document.CreateConnection(KDatapathModuleId, *inputBus.BoundaryNode, inputGroup->Lanes[lane], *outputBus.BoundaryNode, outputGroup->Lanes[lane], 0,
+				componentRegistry);
 
 			if (!created.Succeeded())
 				return std::nullopt;
@@ -112,10 +114,8 @@ namespace
 			datapathConnections.push_back(*created.Id);
 		}
 
-		const ConnectionBundleCreationResult datapathBundle = document.CreateConnectionBundle(
-			KDatapathModuleId, *inputBus.BoundaryNode, *inputBus.PortGroup, *outputBus.BoundaryNode, *outputBus.PortGroup,
-			std::move(datapathConnections), "Datapath", true, componentRegistry
-		);
+		const ConnectionBundleCreationResult datapathBundle = document.CreateConnectionBundle(KDatapathModuleId, *inputBus.BoundaryNode, *inputBus.PortGroup, *outputBus.BoundaryNode,
+			*outputBus.PortGroup, std::move(datapathConnections), "Datapath", true, componentRegistry);
 
 		if (!datapathBundle.Succeeded())
 			return std::nullopt;
@@ -158,10 +158,8 @@ namespace
 
 		for (std::size_t index = 0; index < KFanOut; ++index)
 		{
-			const std::optional<NodeId> lamp = document.CreateNode(
-				KRootModuleId, ComponentTypeId("redlogic.lamp"), "Fan-out sink " + std::to_string(index), {},
-				{ static_cast<float>((index % 32) * 30), 600.0F + static_cast<float>((index / 32) * 30) }
-			);
+			const std::optional<NodeId> lamp = document.CreateNode(KRootModuleId, ComponentTypeId("redlogic.lamp"), "Fan-out sink " + std::to_string(index), {},
+				{static_cast<float>((index % 32) * 30), 600.0F + static_cast<float>((index / 32) * 30)});
 
 			if (!lamp.has_value())
 				return std::nullopt;
@@ -220,9 +218,9 @@ bool PerformanceGeneratedBusHierarchyStressTest()
 	const CircuitCompilationMetrics metrics = compilation->Metrics();
 	const CompiledCircuit* const circuit = compilation->Circuit();
 
-	if (circuit == nullptr || metrics.UniqueModuleDefinitionResolutionCount != fixture->Document.Modules().size() ||
-		metrics.RuntimePathConstructionCount != metrics.ComponentInstantiationCount || metrics.BundleTableScanCount != fixture->BundleCount ||
-		metrics.BundleInstanceVisitCount > metrics.ModuleInstantiationCount || metrics.ModuleDefinitionCacheHitCount < metrics.ModuleInstantiationCount)
+	if (circuit == nullptr || metrics.UniqueModuleDefinitionResolutionCount != fixture->Document.Modules().size() || metrics.RuntimePathConstructionCount != metrics.ComponentInstantiationCount ||
+		metrics.BundleTableScanCount != fixture->BundleCount || metrics.BundleInstanceVisitCount > metrics.ModuleInstantiationCount ||
+		metrics.ModuleDefinitionCacheHitCount < metrics.ModuleInstantiationCount)
 		return false;
 
 	const std::size_t componentCount = circuit->ComponentCount();
@@ -245,10 +243,9 @@ bool PerformanceGeneratedBusHierarchyStressTest()
 	const bool linearWork = reset.Succeeded() && reset.WorkPerformed <= structuralSize * 2 && reset.PropagationWorkPerformed <= connectionCount * 4;
 	const bool watchBaselines = simulationMetrics.HistoryRecordAppendCount == watches.size() * 2;
 
-	std::cout << "[METRIC] bus-hierarchy modules=" << fixture->Document.Modules().size() << " instances=" << metrics.ModuleInstantiationCount
-		<< " components=" << componentCount << " connections=" << connectionCount << " paths=" << metrics.RuntimePathConstructionCount
-		<< " bundle-visits=" << metrics.BundleInstanceVisitCount << " reset-work=" << reset.WorkPerformed << " propagation-work="
-		<< reset.PropagationWorkPerformed << " history-appends=" << simulationMetrics.HistoryRecordAppendCount << '\n';
+	std::cout << "[METRIC] bus-hierarchy modules=" << fixture->Document.Modules().size() << " instances=" << metrics.ModuleInstantiationCount << " components=" << componentCount
+			  << " connections=" << connectionCount << " paths=" << metrics.RuntimePathConstructionCount << " bundle-visits=" << metrics.BundleInstanceVisitCount
+			  << " reset-work=" << reset.WorkPerformed << " propagation-work=" << reset.PropagationWorkPerformed << " history-appends=" << simulationMetrics.HistoryRecordAppendCount << '\n';
 
 	return linearWork && watchBaselines;
 }
@@ -263,9 +260,9 @@ bool PerformanceBoundedWatchHistoryAmortizationTest()
 	ComponentPropertyValues properties;
 	properties.try_emplace("initialState", PropertyValue(false));
 	const std::optional<NodeId> lever = document.CreateNode(KRootModuleId, ComponentTypeId("redlogic.lever"), "History source", std::move(properties), {});
-	const std::optional<SignalWatchId> watch = lever.has_value() ? document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { *lever } }, PortKey("output"), EPortDirection::Output }, "History source"
-	) : std::nullopt;
+	const std::optional<SignalWatchId> watch = lever.has_value() ?
+		document.CreateSignalWatch(ComponentPortSignalWatchTarget{RuntimePath{{*lever}}, PortKey("output"), EPortDirection::Output}, "History source") :
+		std::nullopt;
 	std::optional<CircuitCompileResult> compilation = watch.has_value() ? CompileFixture(document, componentRegistry) : std::nullopt;
 
 	if (!compilation.has_value())
@@ -289,8 +286,7 @@ bool PerformanceBoundedWatchHistoryAmortizationTest()
 	const bool bounded = history.size() == KHistoryLimit && history.back().Value == SignalStrength(0);
 	const bool amortized = metrics.HistoryRecordAppendCount == KToggleCount + 1 && metrics.HistoryCompactionWorkPerformed <= metrics.HistoryRecordAppendCount;
 
-	std::cout << "[METRIC] watch-history appends=" << metrics.HistoryRecordAppendCount << " compaction-work="
-		<< metrics.HistoryCompactionWorkPerformed << " retained=" << history.size() << '\n';
+	std::cout << "[METRIC] watch-history appends=" << metrics.HistoryRecordAppendCount << " compaction-work=" << metrics.HistoryCompactionWorkPerformed << " retained=" << history.size() << '\n';
 
 	return bounded && amortized;
 }
@@ -314,9 +310,9 @@ bool PerformanceTransferPersistenceAndRefreshStressTest()
 	for (std::size_t iteration = 0; iteration < KTransferIterations; ++iteration)
 	{
 		const ClipboardSerializationResult copied = SelectionClipboard::Serialize(fixture->Document, KRootModuleId, selection, componentRegistry);
-		const ClipboardPasteResult pasted = copied.Succeeded() ? SelectionClipboard::Paste(
-			fixture->Document, KRootModuleId, *copied.Text, { 1'200.0F + static_cast<float>(iteration * 80), 300.0F }, componentRegistry
-		) : ClipboardPasteResult{};
+		const ClipboardPasteResult pasted = copied.Succeeded() ?
+			SelectionClipboard::Paste(fixture->Document, KRootModuleId, *copied.Text, {1'200.0F + static_cast<float>(iteration * 80), 300.0F}, componentRegistry) :
+			ClipboardPasteResult{};
 
 		if (!pasted.Succeeded() || pasted.Nodes.size() != 2 || pasted.Connections.size() != KBusWidth || pasted.ConnectionBundles.size() != 1)
 			return false;
@@ -382,15 +378,14 @@ bool PerformanceTransferPersistenceAndRefreshStressTest()
 			return false;
 	}
 
-	const bool transferCounts = pastedNodeCount == KTransferIterations * 2 && pastedConnectionCount == KTransferIterations * KBusWidth &&
-		pastedBundleCount == KTransferIterations;
+	const bool transferCounts = pastedNodeCount == KTransferIterations * 2 && pastedConnectionCount == KTransferIterations * KBusWidth && pastedBundleCount == KTransferIterations;
 	const bool importReuse = addedModuleCount == 4 && reusedModuleCount == (KTransferIterations - 1) * 4 && importDestination.Modules().size() == 5;
-	const bool refreshCacheStable = steadyMetrics.RequestCount == 2'048 && steadyMetrics.BuildCount == 1 && steadyMetrics.EntryCount == 1 &&
-		refreshedMetrics.RequestCount == 2'049 && refreshedMetrics.BuildCount == 2 && refreshedMetrics.EntryCount == 1;
+	const bool refreshCacheStable = steadyMetrics.RequestCount == 2'048 && steadyMetrics.BuildCount == 1 && steadyMetrics.EntryCount == 1 && refreshedMetrics.RequestCount == 2'049 &&
+		refreshedMetrics.BuildCount == 2 && refreshedMetrics.EntryCount == 1;
 
-	std::cout << "[METRIC] transfer pastes=" << KTransferIterations << " nodes=" << pastedNodeCount << " connections=" << pastedConnectionCount
-		<< " bundles=" << pastedBundleCount << " library-added=" << addedModuleCount << " library-reused=" << reusedModuleCount
-		<< " definition-requests=" << refreshedMetrics.RequestCount << " definition-builds=" << refreshedMetrics.BuildCount << '\n';
+	std::cout << "[METRIC] transfer pastes=" << KTransferIterations << " nodes=" << pastedNodeCount << " connections=" << pastedConnectionCount << " bundles=" << pastedBundleCount
+			  << " library-added=" << addedModuleCount << " library-reused=" << reusedModuleCount << " definition-requests=" << refreshedMetrics.RequestCount
+			  << " definition-builds=" << refreshedMetrics.BuildCount << '\n';
 
 	return transferCounts && importReuse && refreshCacheStable;
 }

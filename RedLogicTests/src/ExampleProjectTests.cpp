@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ExampleProjectTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -196,8 +202,7 @@ namespace
 			{
 				const RedLogic::EditorBounds& a = bounds[first];
 				const RedLogic::EditorBounds& b = bounds[second];
-				const bool separated =
-					a.X + a.Width + KMinimumGap <= b.X || b.X + b.Width + KMinimumGap <= a.X || a.Y + a.Height + KMinimumGap <= b.Y || b.Y + b.Height + KMinimumGap <= a.Y;
+				const bool separated = a.X + a.Width + KMinimumGap <= b.X || b.X + b.Width + KMinimumGap <= a.X || a.Y + a.Height + KMinimumGap <= b.Y || b.Y + b.Height + KMinimumGap <= a.Y;
 
 				if (!separated)
 					return false;
@@ -303,7 +308,7 @@ bool LogicLibraryExampleDocumentTest()
 			knownName |= module.Name == gateName;
 
 		if (!knownName || module.Interface.PortCount(RedLogic::EModulePortDirection::Input) == 0 ||
-			RedLogic::ModulePortKeys(module.Interface, RedLogic::EModulePortDirection::Output) != std::vector{ RedLogic::PortKey("Y") })
+			RedLogic::ModulePortKeys(module.Interface, RedLogic::EModulePortDirection::Output) != std::vector{RedLogic::PortKey("Y")})
 			return false;
 
 		bool hasAnnotation = false;
@@ -323,8 +328,7 @@ bool LogicLibraryExampleDocumentTest()
 				return false;
 
 			const std::string_view type = node.TypeId().Value();
-			const bool allowed = type == "redlogic.module-input" || type == "redlogic.module-output" || type == "redlogic.torch" || type == "redlogic.junction" ||
-				type == "redlogic.module-instance";
+			const bool allowed = type == "redlogic.module-input" || type == "redlogic.module-output" || type == "redlogic.torch" || type == "redlogic.junction" || type == "redlogic.module-instance";
 
 			if (!allowed || (node.ReferencedModuleId().has_value() && *node.ReferencedModuleId() >= moduleId))
 				return false;
@@ -351,7 +355,7 @@ bool LogicLibraryExampleDocumentTest()
 bool LogicLibraryNotTruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"NOT", false, 1, [](const bool a, const bool)
 		{
 			return !a;
@@ -362,7 +366,7 @@ bool LogicLibraryNotTruthTableTest()
 bool LogicLibraryNor2TruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"NOR2", true, 1, [](const bool a, const bool b)
 		{
 			return !(a || b);
@@ -373,7 +377,7 @@ bool LogicLibraryNor2TruthTableTest()
 bool LogicLibraryOr2TruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"OR2", true, 0, [](const bool a, const bool b)
 		{
 			return a || b;
@@ -384,7 +388,7 @@ bool LogicLibraryOr2TruthTableTest()
 bool LogicLibraryNand2TruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"NAND2", true, 1, [](const bool a, const bool b)
 		{
 			return !(a && b);
@@ -395,7 +399,7 @@ bool LogicLibraryNand2TruthTableTest()
 bool LogicLibraryAnd2TruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"AND2", true, 2, [](const bool a, const bool b)
 		{
 			return a && b;
@@ -406,7 +410,7 @@ bool LogicLibraryAnd2TruthTableTest()
 bool LogicLibraryXor2TruthTableTest()
 {
 	return SimulateTruthTable(
-	{
+		{
 		"XOR2", true, 2, [](const bool a, const bool b)
 		{
 			return a != b;
@@ -467,7 +471,7 @@ bool SequentialLogicLibraryExampleDocumentTest()
 		bool hasProbe = false;
 
 		if (module == nullptr || module->Interface.PortCount(RedLogic::EModulePortDirection::Input) == 0 ||
-			RedLogic::ModulePortKeys(module->Interface, RedLogic::EModulePortDirection::Output) != std::vector{ RedLogic::PortKey("Q"), RedLogic::PortKey("QB") })
+			RedLogic::ModulePortKeys(module->Interface, RedLogic::EModulePortDirection::Output) != std::vector{RedLogic::PortKey("Q"), RedLogic::PortKey("QB")})
 			return false;
 
 		for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
@@ -483,8 +487,8 @@ bool SequentialLogicLibraryExampleDocumentTest()
 
 			hasProbe |= node.TypeId().Value() == "redlogic.probe";
 			const std::string_view type = node.TypeId().Value();
-			const bool allowed = type == "redlogic.module-input" || type == "redlogic.module-output" || type == "redlogic.torch" || type == "redlogic.repeater" ||
-				type == "redlogic.junction" || type == "redlogic.probe" || type == "redlogic.module-instance";
+			const bool allowed = type == "redlogic.module-input" || type == "redlogic.module-output" || type == "redlogic.torch" || type == "redlogic.repeater" || type == "redlogic.junction" ||
+				type == "redlogic.probe" || type == "redlogic.module-instance";
 
 			if (!allowed)
 				return false;
@@ -501,8 +505,7 @@ bool SequentialSrLatchSetResetTest()
 {
 	std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator("SR Latch");
 
-	if (!simulator.has_value() || !simulator->Reset().Succeeded() || !Advance(*simulator, KSequentialStartupTicks) || !OutputIs(*simulator, "Q", false) ||
-		!OutputIs(*simulator, "QB", true))
+	if (!simulator.has_value() || !simulator->Reset().Succeeded() || !Advance(*simulator, KSequentialStartupTicks) || !OutputIs(*simulator, "Q", false) || !OutputIs(*simulator, "QB", true))
 		return false;
 
 	if (!SetInput(*simulator, "S", true) || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", true) || !OutputIs(*simulator, "QB", false) ||
@@ -520,9 +523,9 @@ bool SequentialDLatchCaptureTest()
 {
 	std::optional<RedLogic::Simulator> simulator = CreateSequentialModuleSimulator("Gated D Latch");
 
-	if (!simulator.has_value() || !simulator->Reset().Succeeded() || !Advance(*simulator, KSequentialStartupTicks) || !OutputIs(*simulator, "Q", false) ||
-		!SetInput(*simulator, "D", true) || !Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", false) || !SetInput(*simulator, "EN", true) ||
-		!Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", true))
+	if (!simulator.has_value() || !simulator->Reset().Succeeded() || !Advance(*simulator, KSequentialStartupTicks) || !OutputIs(*simulator, "Q", false) || !SetInput(*simulator, "D", true) ||
+		!Advance(*simulator, KSequentialSettleTicks) || !OutputIs(*simulator, "Q", false) || !SetInput(*simulator, "EN", true) || !Advance(*simulator, KSequentialSettleTicks) ||
+		!OutputIs(*simulator, "Q", true))
 		return false;
 
 	if (!SetInput(*simulator, "EN", false) || !Advance(*simulator, KSequentialSettleTicks) || !SetInput(*simulator, "D", false) || !Advance(*simulator, KSequentialSettleTicks) ||
@@ -580,10 +583,9 @@ bool FourBitSynchronousCounterExampleDocumentTest()
 	RedLogic::ModuleId and3ModuleId;
 
 	if (!errors.empty() || document.IsDirty() || document.Name() != "4-bit Synchronous Counter" || root == nullptr ||
-		FindModuleByName(document, "Rising-edge D Flip-Flop", dFlipFlopModuleId) == nullptr ||
-		FindModuleByName(document, "4-Bit Counter Next-State Logic", nextStateModuleId) == nullptr || FindModuleByName(document, "AND3", and3ModuleId) == nullptr ||
-		!OrganizationLayoutHasClearance(document, document.RootModuleId()) || !OrganizationLayoutHasClearance(document, nextStateModuleId) ||
-		!OrganizationLayoutHasClearance(document, and3ModuleId))
+		FindModuleByName(document, "Rising-edge D Flip-Flop", dFlipFlopModuleId) == nullptr || FindModuleByName(document, "4-Bit Counter Next-State Logic", nextStateModuleId) == nullptr ||
+		FindModuleByName(document, "AND3", and3ModuleId) == nullptr || !OrganizationLayoutHasClearance(document, document.RootModuleId()) ||
+		!OrganizationLayoutHasClearance(document, nextStateModuleId) || !OrganizationLayoutHasClearance(document, and3ModuleId))
 		return false;
 
 	std::size_t clockCount = 0;
@@ -621,9 +623,9 @@ bool FourBitSynchronousCounterExampleDocumentTest()
 
 	if (nextState == nullptr ||
 		RedLogic::ModulePortKeys(nextState->Interface, RedLogic::EModulePortDirection::Input) !=
-			std::vector{ RedLogic::PortKey("Q0"), RedLogic::PortKey("Q1"), RedLogic::PortKey("Q2"), RedLogic::PortKey("Q3") } ||
+			std::vector{RedLogic::PortKey("Q0"), RedLogic::PortKey("Q1"), RedLogic::PortKey("Q2"), RedLogic::PortKey("Q3")} ||
 		RedLogic::ModulePortKeys(nextState->Interface, RedLogic::EModulePortDirection::Output) !=
-			std::vector{ RedLogic::PortKey("D0"), RedLogic::PortKey("D1"), RedLogic::PortKey("D2"), RedLogic::PortKey("D3") })
+			std::vector{RedLogic::PortKey("D0"), RedLogic::PortKey("D1"), RedLogic::PortKey("D2"), RedLogic::PortKey("D3")})
 		return false;
 
 	return clockCount == 1 && resetCount == 1 && flipFlopCount == 4 && nextStateCount == 1 && lampCount == 4 && displayCount == 1 && probeCount >= 6;
@@ -726,8 +728,8 @@ bool FourBitSynchronousCounterLongRunTest()
 
 	const bool completedLongRun = simulator.CurrentTick().Value() == 90'112 && simulator.ComponentDisplayValue(display) == 0;
 
-	return completedLongRun && simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() &&
-		simulator.AdvanceTicks(6).Succeeded() && simulator.ComponentDisplayValue(display) == 0;
+	return completedLongRun && simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() && simulator.AdvanceTicks(6).Succeeded() &&
+		simulator.ComponentDisplayValue(display) == 0;
 }
 
 bool FourBitSynchronousCounterSaveReopenTest()
@@ -761,8 +763,8 @@ bool FourBitSynchronousCounterSaveReopenTest()
 		if (passed)
 		{
 			RedLogic::Simulator simulator(compilation.TakeCircuit());
-			passed = simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() &&
-				simulator.AdvanceTicks(6).Succeeded() && simulator.ComponentDisplayValue(display) == 0;
+			passed = simulator.Reset().Succeeded() && simulator.ApplyUserAction(reset, RedLogic::EComponentUserActionType::Press).Succeeded() && simulator.AdvanceTicks(6).Succeeded() &&
+				simulator.ComponentDisplayValue(display) == 0;
 
 			for (int count = 1; passed && count <= 16; ++count)
 				passed = simulator.AdvanceTicks(count == 1 ? 16U : 22U).Succeeded() && simulator.ComponentDisplayValue(display) == (count & 0xF);

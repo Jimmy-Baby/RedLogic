@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: EditorTheme.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: TestHarness.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <span>

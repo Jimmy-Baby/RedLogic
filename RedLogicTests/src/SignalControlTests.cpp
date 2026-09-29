@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: SignalControlTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -58,8 +64,7 @@ namespace
 	bool VerifyDialAndMeter(const RedLogic::Simulator& simulator, const RedLogic::RuntimePath& dialPath, const RedLogic::RuntimePath& meterPath, const int expected)
 	{
 		return simulator.ComponentDisplayValue(dialPath) == expected && simulator.ComponentDisplayValue(meterPath) == expected &&
-			HasStrength(simulator.OutputSignal(dialPath, RedLogic::PortKey("output")), expected) &&
-			HasStrength(simulator.ResolvedInputSignal(meterPath, RedLogic::PortKey("input")), expected);
+			HasStrength(simulator.OutputSignal(dialPath, RedLogic::PortKey("output")), expected) && HasStrength(simulator.ResolvedInputSignal(meterPath, RedLogic::PortKey("input")), expected);
 	}
 }
 
@@ -75,8 +80,8 @@ bool SimulationBuiltInSignalControlsAllValuesTest()
 
 	for (int value = RedLogic::SignalStrength::KMinimum; value <= RedLogic::SignalStrength::KMaximum; ++value)
 	{
-		if (!simulator->ApplyUserAction(dialPath, RedLogic::ComponentUserAction::SetValue(value)).Succeeded() ||
-			!VerifyDialAndMeter(*simulator, dialPath, meterPath, value) || simulator->CurrentTick() != RedLogic::SimulationTick(0))
+		if (!simulator->ApplyUserAction(dialPath, RedLogic::ComponentUserAction::SetValue(value)).Succeeded() || !VerifyDialAndMeter(*simulator, dialPath, meterPath, value) ||
+			simulator->CurrentTick() != RedLogic::SimulationTick(0))
 			return false;
 	}
 
@@ -107,8 +112,8 @@ bool SimulationBuiltInSignalMeterStrongestSourceTest()
 
 	const RedLogic::RuntimePath secondDialPath{ { KSecondDialNodeId } };
 
-	return simulator->ApplyUserAction(secondDialPath, RedLogic::ComponentUserAction::SetValue(2)).Succeeded() &&
-		simulator->ComponentDisplayValue(meterPath) == 4 && HasStrength(simulator->ResolvedInputSignal(meterPath, RedLogic::PortKey("input")), 4);
+	return simulator->ApplyUserAction(secondDialPath, RedLogic::ComponentUserAction::SetValue(2)).Succeeded() && simulator->ComponentDisplayValue(meterPath) == 4 &&
+		HasStrength(simulator->ResolvedInputSignal(meterPath, RedLogic::PortKey("input")), 4);
 }
 
 bool SimulationBuiltInSignalDialBoundsTest()
@@ -128,10 +133,8 @@ bool SimulationBuiltInSignalDialInvalidPayloadTest()
 {
 	RedLogic::CircuitDocument document = MakeDialMeterDocument(7);
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const bool lowPropertyRejected = document.SetNodeProperty(KRootModuleId, KDialNodeId, "initialValue", RedLogic::PropertyValue(-1), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool highPropertyRejected = document.SetNodeProperty(KRootModuleId, KDialNodeId, "initialValue", RedLogic::PropertyValue(16), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool lowPropertyRejected = document.SetNodeProperty(KRootModuleId, KDialNodeId, "initialValue", RedLogic::PropertyValue(-1), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool highPropertyRejected = document.SetNodeProperty(KRootModuleId, KDialNodeId, "initialValue", RedLogic::PropertyValue(16), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
 	const std::unique_ptr<RedLogic::Simulator> simulator = Compile(document);
 	const RedLogic::RuntimePath dialPath{ { KDialNodeId } };
 
@@ -164,8 +167,7 @@ bool SimulationBuiltInSignalDialResetTest()
 	const RedLogic::ModuleDefinition* const root = document.FindModule(KRootModuleId);
 	const RedLogic::ComponentInstance* const dial = root == nullptr ? nullptr : root->Graph.FindNode(KDialNodeId);
 
-	return dial != nullptr && dial->PropertyValues().at("initialValue") == RedLogic::PropertyValue(11) && simulator->Reset().Succeeded() &&
-		VerifyDialAndMeter(*simulator, dialPath, meterPath, 11);
+	return dial != nullptr && dial->PropertyValues().at("initialValue") == RedLogic::PropertyValue(11) && simulator->Reset().Succeeded() && VerifyDialAndMeter(*simulator, dialPath, meterPath, 11);
 }
 
 bool SimulationBuiltInSignalDialNestedRuntimePathTest()
@@ -192,8 +194,7 @@ bool SimulationBuiltInSignalDialNestedRuntimePathTest()
 	if (simulator == nullptr || !simulator->Reset().Succeeded() || !VerifyDialAndMeter(*simulator, dialPath, meterPath, 5))
 		return false;
 
-	return simulator->ApplyUserAction(dialPath, RedLogic::ComponentUserAction::SetValue(14)).Succeeded() &&
-		VerifyDialAndMeter(*simulator, dialPath, meterPath, 14);
+	return simulator->ApplyUserAction(dialPath, RedLogic::ComponentUserAction::SetValue(14)).Succeeded() && VerifyDialAndMeter(*simulator, dialPath, meterPath, 14);
 }
 
 bool SimulationBuiltInSignalDialPersistenceTest()

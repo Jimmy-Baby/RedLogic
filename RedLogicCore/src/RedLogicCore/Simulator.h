@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: Simulator.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -113,10 +119,8 @@ namespace RedLogic
 		static constexpr std::size_t KDefaultMaximumQueuedEvents = 100'000;
 		static constexpr std::size_t KDefaultMaximumProbeHistoryRecords = 4'096;
 
-		explicit Simulator(
-			CompiledCircuit circuit, std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick, std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents,
-			std::size_t maximumProbeHistoryRecords = KDefaultMaximumProbeHistoryRecords
-		);
+		explicit Simulator(CompiledCircuit circuit, std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick, std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents,
+			std::size_t maximumProbeHistoryRecords = KDefaultMaximumProbeHistoryRecords);
 
 		[[nodiscard]] SimulationResult Reset();
 		[[nodiscard]] SimulationResult AdvanceOneTick();

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: SignalMonitorPanel.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/SignalMonitorPanel.h"
 
 #include "Editor/EditorCommandHistory.h"
@@ -28,15 +34,8 @@ namespace RedLogic
 		constexpr float KTimelineHeight = 20.0F;
 		constexpr const char* KBreakpointConditionNames[] =
 		{
-			"Value changed",
-			"Became powered",
-			"Became unpowered",
-			"Rising edge",
-			"Falling edge",
-			"Scalar strength equals",
-			"Scalar strength >=",
-			"Bus value equals",
-			"Bus value equals under mask"
+			"Value changed", "Became powered", "Became unpowered", "Rising edge", "Falling edge", "Scalar strength equals",
+			"Scalar strength >=", "Bus value equals", "Bus value equals under mask"
 		};
 
 		bool ConditionRequiresComparison(const EBreakpointCondition condition) noexcept
@@ -147,10 +146,8 @@ namespace RedLogic
 		}
 
 		template <typename TRecord, typename TValue>
-		void DrawStrengthTrace(
-			ImDrawList& drawList, const std::span<const TRecord> history, const double viewStartTick, const double viewEndTick, const float plotLeft,
-			const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight, const bool digital, const TValue& valueAt
-		)
+		void DrawStrengthTrace(ImDrawList& drawList, const std::span<const TRecord> history, const double viewStartTick, const double viewEndTick, const float plotLeft, const float plotRight,
+			const float pixelsPerTick, const float rowTop, const float rowHeight, const bool digital, const TValue& valueAt)
 		{
 			if (history.empty())
 				return;
@@ -199,8 +196,8 @@ namespace RedLogic
 			drawList.AddLine(ImVec2(fromX, y), ImVec2(plotRight, y), color, width);
 		}
 
-		void DrawTrace(ImDrawList& drawList, const std::span<const SignalChangeRecord> history, const double viewStartTick, const double viewEndTick,
-			const float plotLeft, const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight, const bool digital = false)
+		void DrawTrace(ImDrawList& drawList, const std::span<const SignalChangeRecord> history, const double viewStartTick, const double viewEndTick, const float plotLeft, const float plotRight,
+			const float pixelsPerTick, const float rowTop, const float rowHeight, const bool digital = false)
 		{
 			DrawStrengthTrace(drawList, history, viewStartTick, viewEndTick, plotLeft, plotRight, pixelsPerTick, rowTop, rowHeight, digital, [](const SignalChangeRecord& record)
 			{
@@ -208,11 +205,8 @@ namespace RedLogic
 			});
 		}
 
-		void DrawBusTrace(
-			ImDrawList& drawList, const std::span<const BusSignalChangeRecord> history, const double viewStartTick, const double viewEndTick,
-			const float plotLeft, const float plotRight, const float pixelsPerTick, const float rowTop, const float rowHeight,
-			const std::size_t laneCount, const EPortGroupValueFormat valueFormat
-		)
+		void DrawBusTrace(ImDrawList& drawList, const std::span<const BusSignalChangeRecord> history, const double viewStartTick, const double viewEndTick, const float plotLeft, const float plotRight,
+			const float pixelsPerTick, const float rowTop, const float rowHeight, const std::size_t laneCount, const EPortGroupValueFormat valueFormat)
 		{
 			if (history.empty())
 				return;
@@ -299,7 +293,9 @@ namespace RedLogic
 		const BreakpointTrigger* trigger = simulator != nullptr && simulator->TriggeredBreakpoint().has_value() ? &*simulator->TriggeredBreakpoint() : nullptr;
 
 		if (trigger == nullptr)
+		{
 			PresentedTrigger_.reset();
+		}
 		else if (!PresentedTrigger_.has_value() || *PresentedTrigger_ != std::pair(trigger->Id, trigger->Tick))
 		{
 			PresentedTrigger_ = std::pair(trigger->Id, trigger->Tick);
@@ -433,7 +429,9 @@ namespace RedLogic
 				MutationError_.clear();
 			}
 			else
+			{
 				MutationError_ = "Could not remove the selected watch.";
+			}
 		}
 
 		ImGui::SameLine();
@@ -486,8 +484,7 @@ namespace RedLogic
 				{
 					HiddenWatches_.erase(breakpoint.Target);
 					LiveFollow_ = true;
-					InspectionTick_ = trigger != nullptr && trigger->Id == breakpointId ? trigger->Tick.Value() :
-						simulator == nullptr ? 0 : simulator->CurrentTick().Value();
+					InspectionTick_ = trigger != nullptr && trigger->Id == breakpointId ? trigger->Tick.Value() : simulator == nullptr ? 0 : simulator->CurrentTick().Value();
 					JumpToWatchRequest_ = breakpoint.Target;
 				}
 
@@ -523,7 +520,7 @@ namespace RedLogic
 			{
 				ImGui::InputText("Label", &BreakpointEdit_->Label);
 				ImGui::Combo("Condition", &BreakpointEdit_->ConditionIndex, KBreakpointConditionNames, static_cast<int>(std::size(KBreakpointConditionNames)));
-				const EBreakpointCondition condition = static_cast<EBreakpointCondition>(BreakpointEdit_->ConditionIndex);
+				const auto condition = static_cast<EBreakpointCondition>(BreakpointEdit_->ConditionIndex);
 
 				if (ConditionRequiresComparison(condition))
 					ImGui::InputScalar("Comparison", ImGuiDataType_U64, &BreakpointEdit_->ComparisonValue);
@@ -554,7 +551,9 @@ namespace RedLogic
 						ImGui::CloseCurrentPopup();
 					}
 					else
+					{
 						MutationError_ = "Could not save breakpoint; its target or definition is invalid.";
+					}
 				}
 
 				ImGui::SameLine();
@@ -833,13 +832,9 @@ namespace RedLogic
 			});
 
 			if (hasBreakpoint)
-			{
 				EditorDraw::BreakpointMarker(*drawList, iconMinimum, iconMaximum, armed, hit, ImGui::GetTime() - TriggerStartedAt_);
-			}
 			else if (bus)
-			{
 				EditorDraw::Icon(*drawList, EEditorIcon::Bus, iconMinimum, iconMaximum, labelColor, labelColor);
-			}
 
 			const char* const prefix = canExpand ? expanded ? "v " : "> " : "";
 			drawList->AddText(ImVec2(labelX, rowTop + 2.0F * metrics.UiScale), labelColor, prefix);
@@ -888,12 +883,10 @@ namespace RedLogic
 					drawList->AddLine(ImVec2(plotLeft, laneTop + rowHeight), ImVec2(plotRight, laneTop + rowHeight), EditorTheme::Color(colors.Grid));
 
 					if (!history.empty() && lane < history.front().Lanes.size())
-					{
 						DrawStrengthTrace(*drawList, history, viewStartTick, ViewEndTick_, plotLeft, plotRight, pixelsPerTick, laneTop, rowHeight, false, [lane](const BusSignalChangeRecord& record)
 						{
 							return record.Lanes[lane];
 						});
-					}
 				}
 			}
 		}
@@ -978,7 +971,9 @@ namespace RedLogic
 						ImGui::TextColored(EditorTheme::SignalColor(value->Value()), "%s: %d", label.c_str(), displayedValue);
 					}
 					else
+					{
 						ImGui::TextDisabled("%s: --", label.c_str());
+					}
 				}
 			}
 
@@ -994,7 +989,7 @@ namespace RedLogic
 
 	std::optional<SignalWatchId> SignalMonitorPanel::ConsumeJumpToWatchRequest()
 	{
-		std::optional<SignalWatchId> request = JumpToWatchRequest_;
+		const std::optional<SignalWatchId> request = JumpToWatchRequest_;
 		JumpToWatchRequest_.reset();
 
 		return request;

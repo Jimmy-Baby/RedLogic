@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorCommandHistoryTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -79,15 +85,15 @@ bool EditorCommandTopologyHistoryTest()
 	RedLogic::ComponentPropertyValues properties;
 	properties.try_emplace("strength", RedLogic::PropertyValue(static_cast<std::int64_t>(15)));
 	properties.try_emplace("label", RedLogic::PropertyValue("Constant"));
-	const std::optional<RedLogic::NodeId> addedNode =
-		history.AddComponent(document, document.RootModuleId(), RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(properties), { 100.0F, 120.0F });
+	const std::optional<RedLogic::NodeId> addedNode = history.AddComponent(document, document.RootModuleId(), RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(properties),
+		{100.0F, 120.0F});
 
 	if (!addedNode.has_value() || FindNode(document, *addedNode) == nullptr || !history.IsDirty() || history.UndoName() != std::optional<std::string_view>("Add component") ||
 		!history.Undo(document) || FindNode(document, *addedNode) != nullptr || !history.Redo(document) || FindNode(document, *addedNode) == nullptr)
 		return false;
 
-	const RedLogic::ConnectionCreationResult connectionResult =
-		history.CreateConnection(document, document.RootModuleId(), *addedNode, RedLogic::PortKey("output"), nodes->Lamp, RedLogic::PortKey("input"), 0, registry);
+	const RedLogic::ConnectionCreationResult connectionResult = history.CreateConnection(document, document.RootModuleId(), *addedNode, RedLogic::PortKey("output"), nodes->Lamp,
+		RedLogic::PortKey("input"), 0, registry);
 
 	if (!connectionResult.Succeeded() || FindConnection(document, *connectionResult.Id) == nullptr || history.UndoName() != std::optional<std::string_view>("Create connection"))
 		return false;
@@ -100,9 +106,8 @@ bool EditorCommandTopologyHistoryTest()
 		FindNode(document, nodes->Lamp) == nullptr || FindConnection(document, *connectionResult.Id) == nullptr)
 		return false;
 
-	if (!history.DeleteConnection(document, document.RootModuleId(), *connectionResult.Id) || FindConnection(document, *connectionResult.Id) != nullptr ||
-		!history.Undo(document) || FindConnection(document, *connectionResult.Id) == nullptr || !history.Redo(document) ||
-		FindConnection(document, *connectionResult.Id) != nullptr)
+	if (!history.DeleteConnection(document, document.RootModuleId(), *connectionResult.Id) || FindConnection(document, *connectionResult.Id) != nullptr || !history.Undo(document) ||
+		FindConnection(document, *connectionResult.Id) == nullptr || !history.Redo(document) || FindConnection(document, *connectionResult.Id) != nullptr)
 		return false;
 
 	return true;
@@ -120,18 +125,16 @@ bool EditorCommandPropertyHistoryTest()
 		return false;
 
 	if (history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Switch", registry, true) != RedLogic::EDocumentUpdateError::None ||
-		history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Control", registry, true) != RedLogic::EDocumentUpdateError::None ||
-		history.EntryCount() != 1 || FindNode(document, nodes->Lever)->DisplayLabel() != "Control")
+		history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Control", registry, true) != RedLogic::EDocumentUpdateError::None || history.EntryCount() != 1 ||
+		FindNode(document, nodes->Lever)->DisplayLabel() != "Control")
 		return false;
 
 	history.EndCoalescing();
 
-	if (!history.Undo(document) || FindNode(document, nodes->Lever)->DisplayLabel() != "Lever" || !history.Redo(document) ||
-		FindNode(document, nodes->Lever)->DisplayLabel() != "Control")
+	if (!history.Undo(document) || FindNode(document, nodes->Lever)->DisplayLabel() != "Lever" || !history.Redo(document) || FindNode(document, nodes->Lever)->DisplayLabel() != "Control")
 		return false;
 
-	if (history.ChangeComponentProperty(document, document.RootModuleId(), nodes->Lever, "initialState", RedLogic::PropertyValue(true), registry) !=
-		RedLogic::EDocumentUpdateError::None ||
+	if (history.ChangeComponentProperty(document, document.RootModuleId(), nodes->Lever, "initialState", RedLogic::PropertyValue(true), registry) != RedLogic::EDocumentUpdateError::None ||
 		FindNode(document, nodes->Lever)->PropertyValues().at("initialState") != RedLogic::PropertyValue(true) || !history.Undo(document) ||
 		FindNode(document, nodes->Lever)->PropertyValues().at("initialState") != RedLogic::PropertyValue(false))
 		return false;
@@ -145,16 +148,15 @@ bool EditorCommandPropertyHistoryTest()
 
 	history.EndCoalescing();
 
-	if (!history.Undo(document) || FindConnection(document, *connectionId)->Attenuation() != 0 || !history.Redo(document) ||
-		FindConnection(document, *connectionId)->Attenuation() != 7)
+	if (!history.Undo(document) || FindConnection(document, *connectionId)->Attenuation() != 0 || !history.Redo(document) || FindConnection(document, *connectionId)->Attenuation() != 7)
 		return false;
 
 	history.MarkSaved(document);
 	const std::size_t savedEntryCount = history.EntryCount();
 
 	if (history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 8, true) != RedLogic::EDocumentUpdateError::None ||
-		history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 7, true) != RedLogic::EDocumentUpdateError::None ||
-		history.EntryCount() != savedEntryCount || history.IsDirty())
+		history.ChangeConnectionAttenuation(document, document.RootModuleId(), *connectionId, 7, true) != RedLogic::EDocumentUpdateError::None || history.EntryCount() != savedEntryCount ||
+		history.IsDirty())
 		return false;
 
 	return true;
@@ -174,15 +176,14 @@ bool EditorCommandMoveAndRevisionTest()
 	const std::array firstMoves{ RedLogic::NodeMove{ nodes->Lever, { 120.0F, 140.0F } }, RedLogic::NodeMove{ nodes->Lamp, { 420.0F, 240.0F } } };
 	const std::array finalMoves{ RedLogic::NodeMove{ nodes->Lever, { 150.0F, 170.0F } }, RedLogic::NodeMove{ nodes->Lamp, { 460.0F, 280.0F } } };
 
-	if (!history.MoveNodes(document, document.RootModuleId(), firstMoves, true) || !history.MoveNodes(document, document.RootModuleId(), finalMoves, true) ||
-		history.EntryCount() != 1)
+	if (!history.MoveNodes(document, document.RootModuleId(), firstMoves, true) || !history.MoveNodes(document, document.RootModuleId(), finalMoves, true) || history.EntryCount() != 1)
 		return false;
 
 	history.EndCoalescing();
 
-	if (!history.Undo(document) || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != RedLogic::NodePosition{ 80.0F, 80.0F } ||
-		*document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lamp) != RedLogic::NodePosition{ 360.0F, 80.0F } || !history.Redo(document) ||
-		*document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != RedLogic::NodePosition{ 150.0F, 170.0F })
+	if (!history.Undo(document) || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != RedLogic::NodePosition{80.0F, 80.0F} ||
+		*document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lamp) != RedLogic::NodePosition{360.0F, 80.0F} || !history.Redo(document) ||
+		*document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != RedLogic::NodePosition{150.0F, 170.0F})
 		return false;
 
 	history.MarkSaved(document);
@@ -190,8 +191,7 @@ bool EditorCommandMoveAndRevisionTest()
 	if (history.IsDirty() || !history.Undo(document) || !history.IsDirty() || !history.Redo(document) || history.IsDirty() || !history.Undo(document))
 		return false;
 
-	if (history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Branch", registry) != RedLogic::EDocumentUpdateError::None || history.CanRedo() ||
-		!history.IsDirty())
+	if (history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Branch", registry) != RedLogic::EDocumentUpdateError::None || history.CanRedo() || !history.IsDirty())
 		return false;
 
 	RedLogic::CircuitDocument replacement = RedLogic::CreateStartupCircuitDocument();
@@ -224,8 +224,7 @@ bool EditorCommandSaveBoundaryHistoryTest()
 
 	history.MarkSaved(document);
 	const bool savedRevisionClean = !history.IsDirty();
-	const bool changedAfterSave =
-		history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "After save", registry) == RedLogic::EDocumentUpdateError::None && history.IsDirty();
+	const bool changedAfterSave = history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "After save", registry) == RedLogic::EDocumentUpdateError::None && history.IsDirty();
 	const bool undoToSaved = history.Undo(document) && !history.IsDirty() && FindNode(document, nodes->Lever)->DisplayLabel() == "Saved label";
 	const bool undoBeforeSaved = history.Undo(document) && history.IsDirty() && FindNode(document, nodes->Lever)->DisplayLabel() == "Lever";
 	const bool redoToSaved = history.Redo(document) && !history.IsDirty() && FindNode(document, nodes->Lever)->DisplayLabel() == "Saved label";
@@ -291,11 +290,10 @@ bool EditorCommandOrganizationHistoryTest()
 	if (!nodes.has_value())
 		return false;
 
-	const std::optional<RedLogic::AnnotationId> annotationId =
-		history.AddAnnotation(document, document.RootModuleId(), "Timing", std::optional<std::string>("A deliberately long note"), { 20.0F, 20.0F, 280.0F, 140.0F });
+	const std::optional<RedLogic::AnnotationId> annotationId = history.AddAnnotation(document, document.RootModuleId(), "Timing", std::optional<std::string>("A deliberately long note"),
+		{20.0F, 20.0F, 280.0F, 140.0F});
 	const std::vector groupedNodes{ nodes->Lever, nodes->Lamp };
-	const std::optional<RedLogic::GroupId> groupId =
-		history.AddGroup(document, document.RootModuleId(), "Control path", std::nullopt, { 40.0F, 40.0F, 540.0F, 220.0F }, groupedNodes);
+	const std::optional<RedLogic::GroupId> groupId = history.AddGroup(document, document.RootModuleId(), "Control path", std::nullopt, { 40.0F, 40.0F, 540.0F, 220.0F }, groupedNodes);
 
 	if (!annotationId.has_value() || !groupId.has_value() || history.EntryCount() != 2)
 		return false;
@@ -309,9 +307,8 @@ bool EditorCommandOrganizationHistoryTest()
 	const RedLogic::NodePosition movedLever = *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever);
 	const RedLogic::NodePosition movedLamp = *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lamp);
 
-	if (movedLever != RedLogic::NodePosition{ originalLever.X + 30.0F, originalLever.Y + 20.0F } ||
-		movedLamp != RedLogic::NodePosition{ originalLamp.X + 30.0F, originalLamp.Y + 20.0F } || !history.Undo(document) ||
-		*document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != originalLever || !history.Redo(document))
+	if (movedLever != RedLogic::NodePosition{originalLever.X + 30.0F, originalLever.Y + 20.0F} || movedLamp != RedLogic::NodePosition{originalLamp.X + 30.0F, originalLamp.Y + 20.0F} ||
+		!history.Undo(document) || *document.EditorMetadata().FindNodePosition(document.RootModuleId(), nodes->Lever) != originalLever || !history.Redo(document))
 		return false;
 
 	RedLogic::EditorAnnotation changed = *document.EditorMetadata().FindAnnotation(*annotationId);
@@ -327,8 +324,8 @@ bool EditorCommandOrganizationHistoryTest()
 	const std::array<RedLogic::NodeId, 0> noNodes{};
 	const std::array<RedLogic::ConnectionId, 0> noConnections{};
 
-	if (!history.DeleteItems(document, document.RootModuleId(), noNodes, noConnections, annotationIds, groupIds) ||
-		document.EditorMetadata().FindAnnotation(*annotationId) != nullptr || document.EditorMetadata().FindGroup(*groupId) != nullptr || !history.Undo(document))
+	if (!history.DeleteItems(document, document.RootModuleId(), noNodes, noConnections, annotationIds, groupIds) || document.EditorMetadata().FindAnnotation(*annotationId) != nullptr ||
+		document.EditorMetadata().FindGroup(*groupId) != nullptr || !history.Undo(document))
 		return false;
 
 	return document.EditorMetadata().FindAnnotation(*annotationId) != nullptr && document.EditorMetadata().FindGroup(*groupId) != nullptr;
@@ -376,8 +373,8 @@ bool EditorCommandBoundedHistoryTest()
 
 	const std::size_t count = history.EntryCount();
 
-	return history.ChangeModuleName(document, document.RootModuleId(), "Coalesced again", true).Succeeded() && history.EntryCount() == count &&
-		history.Undo(document) && document.FindModule(document.RootModuleId())->Name == "Branched";
+	return history.ChangeModuleName(document, document.RootModuleId(), "Coalesced again", true).Succeeded() && history.EntryCount() == count && history.Undo(document) &&
+		document.FindModule(document.RootModuleId())->Name == "Branched";
 }
 
 bool EditorCommandMoveFailureIsAtomicTest()
@@ -391,8 +388,7 @@ bool EditorCommandMoveFailureIsAtomicTest()
 	const std::array staleMoves{ NodeMove{ valid, { 123.0F, 456.0F } }, NodeMove{ NodeId(999999), { 1.0F, 2.0F } } };
 	const std::array invalidMoves{ NodeMove{ valid, { 123.0F, 456.0F } }, NodeMove{ valid, { std::numeric_limits<float>::infinity(), 2.0F } } };
 
-	return !history.MoveNodes(document, document.RootModuleId(), staleMoves, false) &&
-		!history.MoveNodes(document, document.RootModuleId(), invalidMoves, false) && document.HasSameContents(before) &&
+	return !history.MoveNodes(document, document.RootModuleId(), staleMoves, false) && !history.MoveNodes(document, document.RootModuleId(), invalidMoves, false) && document.HasSameContents(before) &&
 		!document.IsDirty() && !history.IsDirty() && history.EntryCount() == 0 && history.CurrentRevision() == 0;
 }
 
@@ -408,8 +404,8 @@ bool EditorCommandDuplicateFailureIsAtomicTest()
 	const std::array staleSelection{ valid, NodeId(999999) };
 	const std::array repeatedSelection{ valid, valid };
 
-	if (history.DuplicateComponents(document, document.RootModuleId(), staleSelection, { 32.0F, 32.0F }, registry).Succeeded() ||
-		history.DuplicateComponents(document, document.RootModuleId(), repeatedSelection, { 32.0F, 32.0F }, registry).Succeeded())
+	if (history.DuplicateComponents(document, document.RootModuleId(), staleSelection, {32.0F, 32.0F}, registry).Succeeded() ||
+		history.DuplicateComponents(document, document.RootModuleId(), repeatedSelection, {32.0F, 32.0F}, registry).Succeeded())
 		return false;
 
 	return document.HasSameContents(before) && !history.IsDirty() && history.EntryCount() == 0;

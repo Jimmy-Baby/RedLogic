@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: ComponentPalette.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: CircuitDocument.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/CircuitDocument.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -15,8 +21,7 @@ namespace RedLogic
 	{
 		bool HasValidEditorBounds(const EditorBounds bounds) noexcept
 		{
-			return std::isfinite(bounds.X) && std::isfinite(bounds.Y) && std::isfinite(bounds.Width) && std::isfinite(bounds.Height) &&
-				bounds.Width >= 0.0F && bounds.Height >= 0.0F;
+			return std::isfinite(bounds.X) && std::isfinite(bounds.Y) && std::isfinite(bounds.Width) && std::isfinite(bounds.Height) && bounds.Width >= 0.0F && bounds.Height >= 0.0F;
 		}
 
 		const PortDefinition* FindPort(const std::vector<PortDefinition>& ports, const PortKey& key) noexcept
@@ -67,8 +72,8 @@ namespace RedLogic
 				const bool validFormat = group.DefaultValueFormat == EPortGroupValueFormat::Binary || group.DefaultValueFormat == EPortGroupValueFormat::Hexadecimal ||
 					group.DefaultValueFormat == EPortGroupValueFormat::UnsignedDecimal || group.DefaultValueFormat == EPortGroupValueFormat::SignedDecimal;
 
-				if (group.Key.Value().empty() || group.DisplayName.empty() || group.Description.empty() || group.Kind != EPortGroupKind::Bus || !validDirection || !validWidth ||
-					!validFormat || !groupKeys.insert(group.Key).second)
+				if (group.Key.Value().empty() || group.DisplayName.empty() || group.Description.empty() || group.Kind != EPortGroupKind::Bus || !validDirection || !validWidth || !validFormat ||
+					!groupKeys.insert(group.Key).second)
 					return false;
 
 				std::set<PortKey> laneKeys;
@@ -151,10 +156,8 @@ namespace RedLogic
 			EPortDirection Direction = EPortDirection::Input;
 		};
 
-		ResolvedPortGroup ResolvePortGroup(
-			const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node,
-			const PortGroupKey& groupKey, const ComponentRegistry& componentRegistry
-		) noexcept
+		ResolvedPortGroup ResolvePortGroup(const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node, const PortGroupKey& groupKey,
+			const ComponentRegistry& componentRegistry) noexcept
 		{
 			if (node.ReferencedModuleId().has_value())
 			{
@@ -189,7 +192,6 @@ namespace RedLogic
 
 			return group == component->PortGroups.end() ? ResolvedPortGroup{} : ResolvedPortGroup{ &*group, group->Direction };
 		}
-
 	}
 
 	const ModulePortDefinition* ModuleInterfaceDefinition::FindPort(const PortKey& key) const noexcept
@@ -237,11 +239,7 @@ namespace RedLogic
 		if (description.empty())
 			description = input ? "Module input." : "Module output.";
 
-		return
-		{
-			std::move(key), std::move(displayName), std::move(description), direction, ESignalKind::Redstone,
-			input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple
-		};
+		return { std::move(key), std::move(displayName), std::move(description), direction, ESignalKind::Redstone, input ? EConnectionMultiplicity::Single : EConnectionMultiplicity::Multiple };
 	}
 
 	ModuleInterfaceDefinition MakeModuleInterfaceDefinition(std::vector<PortKey> inputs, std::vector<PortKey> outputs)
@@ -272,18 +270,17 @@ namespace RedLogic
 		return keys;
 	}
 
-	ComponentInstance::ComponentInstance(
-		const NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-		const std::optional<ModuleId> referencedModuleId, std::optional<UnknownComponentPlaceholder> unknownPlaceholder,
-		std::optional<ModuleBoundaryBinding> boundaryBinding
-	)
-		: Id_(id),
-		  TypeId_(std::move(typeId)),
-		  DisplayLabel_(std::move(displayLabel)),
-		  PropertyValues_(std::move(propertyValues)),
-		  ReferencedModuleId_(referencedModuleId),
-		  UnknownPlaceholder_(std::move(unknownPlaceholder)),
-		  BoundaryBinding_(std::move(boundaryBinding)) {}
+	ComponentInstance::ComponentInstance(const NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues, const std::optional<ModuleId> referencedModuleId,
+		std::optional<UnknownComponentPlaceholder> unknownPlaceholder, std::optional<ModuleBoundaryBinding> boundaryBinding)
+		: Id_(id)
+		, TypeId_(std::move(typeId))
+		, DisplayLabel_(std::move(displayLabel))
+		, PropertyValues_(std::move(propertyValues))
+		, ReferencedModuleId_(referencedModuleId)
+		, UnknownPlaceholder_(std::move(unknownPlaceholder))
+		, BoundaryBinding_(std::move(boundaryBinding))
+	{
+	}
 
 	NodeId ComponentInstance::Id() const noexcept
 	{
@@ -370,8 +367,8 @@ namespace RedLogic
 
 	bool Connection::HasSameEndpointsAndAttenuation(const Connection& other) const noexcept
 	{
-		return SourceNodeId_ == other.SourceNodeId_ && SourcePortKey_ == other.SourcePortKey_ && DestinationNodeId_ == other.DestinationNodeId_ &&
-			DestinationPortKey_ == other.DestinationPortKey_ && Attenuation_ == other.Attenuation_;
+		return SourceNodeId_ == other.SourceNodeId_ && SourcePortKey_ == other.SourcePortKey_ && DestinationNodeId_ == other.DestinationNodeId_ && DestinationPortKey_ == other.DestinationPortKey_ &&
+			Attenuation_ == other.Attenuation_;
 	}
 
 	bool CircuitGraph::AddNode(ComponentInstance node)
@@ -1227,10 +1224,8 @@ namespace RedLogic
 				const Connection& connection = entry.second;
 				const ComponentInstance* const source = owner.Graph.FindNode(connection.SourceNodeId());
 				const ComponentInstance* const destination = owner.Graph.FindNode(connection.DestinationNodeId());
-				const bool missingOutput = source != nullptr && source->ReferencedModuleId() == id &&
-					!ContainsPort(module->second.Interface, connection.SourcePortKey(), EModulePortDirection::Output);
-				const bool missingInput =
-					destination != nullptr && destination->ReferencedModuleId() == id &&
+				const bool missingOutput = source != nullptr && source->ReferencedModuleId() == id && !ContainsPort(module->second.Interface, connection.SourcePortKey(), EModulePortDirection::Output);
+				const bool missingInput = destination != nullptr && destination->ReferencedModuleId() == id &&
 					!ContainsPort(module->second.Interface, connection.DestinationPortKey(), EModulePortDirection::Input);
 
 				return missingOutput || missingInput;
@@ -1256,8 +1251,7 @@ namespace RedLogic
 			const ComponentInstance* const source = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.SourceNode);
 			const ComponentInstance* const destination = owner == nullptr ? nullptr : owner->Graph.FindNode(bundle.DestinationNode);
 			const bool affectedSource = source != nullptr && (source->ReferencedModuleId() == moduleId || (bundle.Module == moduleId && source->BoundaryBinding().has_value()));
-			const bool affectedDestination = destination != nullptr &&
-				(destination->ReferencedModuleId() == moduleId || (bundle.Module == moduleId && destination->BoundaryBinding().has_value()));
+			const bool affectedDestination = destination != nullptr && (destination->ReferencedModuleId() == moduleId || (bundle.Module == moduleId && destination->BoundaryBinding().has_value()));
 			bool valid = owner != nullptr && source != nullptr && destination != nullptr;
 
 			if (valid && affectedSource)
@@ -1265,8 +1259,7 @@ namespace RedLogic
 				const PortGroupDefinition* const group = changedModule->Interface.FindPortGroup(bundle.SourcePortGroup);
 				const bool boundary = bundle.Module == moduleId && source->BoundaryBinding().has_value();
 				const EPortDirection direction = boundary ? EPortDirection::Output : group == nullptr ? EPortDirection::Input : group->Direction;
-				valid = group != nullptr && direction == EPortDirection::Output && (!boundary || group->Lanes == source->BoundaryBinding()->PortKeys) &&
-					bundle.Members.size() == group->Lanes.size();
+				valid = group != nullptr && direction == EPortDirection::Output && (!boundary || group->Lanes == source->BoundaryBinding()->PortKeys) && bundle.Members.size() == group->Lanes.size();
 
 				for (std::size_t lane = 0; valid && lane < bundle.Members.size(); ++lane)
 				{
@@ -1280,8 +1273,7 @@ namespace RedLogic
 				const PortGroupDefinition* const group = changedModule->Interface.FindPortGroup(bundle.DestinationPortGroup);
 				const bool boundary = bundle.Module == moduleId && destination->BoundaryBinding().has_value();
 				const EPortDirection direction = boundary ? EPortDirection::Input : group == nullptr ? EPortDirection::Output : group->Direction;
-				valid = group != nullptr && direction == EPortDirection::Input && (!boundary || group->Lanes == destination->BoundaryBinding()->PortKeys) &&
-					bundle.Members.size() == group->Lanes.size();
+				valid = group != nullptr && direction == EPortDirection::Input && (!boundary || group->Lanes == destination->BoundaryBinding()->PortKeys) && bundle.Members.size() == group->Lanes.size();
 
 				for (std::size_t lane = 0; valid && lane < bundle.Members.size(); ++lane)
 				{
@@ -1334,9 +1326,7 @@ namespace RedLogic
 		}
 
 		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : removedExpansions)
-		{
 			static_cast<void>(EditorMetadata_.SetPortGroupExpanded(expansion.Module, expansion.Node, expansion.Group, false));
-		}
 	}
 
 	bool CircuitDocument::RemoveModulePortAndConnections(const ModuleId moduleId, const PortKey& portKey)
@@ -1363,8 +1353,7 @@ namespace RedLogic
 
 		for (auto& [nodeId, node] : module->second.Graph.Nodes_)
 		{
-			const bool containsPort = node.BoundaryBinding_.has_value() &&
-				std::ranges::find(node.BoundaryBinding_->PortKeys, portKey) != node.BoundaryBinding_->PortKeys.end();
+			const bool containsPort = node.BoundaryBinding_.has_value() && std::ranges::find(node.BoundaryBinding_->PortKeys, portKey) != node.BoundaryBinding_->PortKeys.end();
 
 			if (!containsPort)
 				continue;
@@ -1386,8 +1375,8 @@ namespace RedLogic
 		{
 			const Connection& connection = entry.second;
 
-			return input ? connection.SourceNodeId() == boundaryNodeId && connection.SourcePortKey() == removedEndpoint
-			             : connection.DestinationNodeId() == boundaryNodeId && connection.DestinationPortKey() == removedEndpoint;
+			return input ? connection.SourceNodeId() == boundaryNodeId && connection.SourcePortKey() == removedEndpoint :
+						   connection.DestinationNodeId() == boundaryNodeId && connection.DestinationPortKey() == removedEndpoint;
 		});
 
 		if (singleLane)
@@ -1435,8 +1424,8 @@ namespace RedLogic
 				const ComponentInstance* const source = owner.Graph.FindNode(connection.SourceNodeId());
 				const ComponentInstance* const destination = owner.Graph.FindNode(connection.DestinationNodeId());
 
-				return input ? destination != nullptr && destination->ReferencedModuleId() == moduleId && connection.DestinationPortKey() == portKey
-				             : source != nullptr && source->ReferencedModuleId() == moduleId && connection.SourcePortKey() == portKey;
+				return input ? destination != nullptr && destination->ReferencedModuleId() == moduleId && connection.DestinationPortKey() == portKey :
+							   source != nullptr && source->ReferencedModuleId() == moduleId && connection.SourcePortKey() == portKey;
 			});
 		}
 
@@ -1464,7 +1453,7 @@ namespace RedLogic
 		return true;
 	}
 
-	bool CircuitDocument::SetModuleBoundaryDisplayName(const ModuleId moduleId, const NodeId nodeId, std::string displayName)
+	bool CircuitDocument::SetModuleBoundaryDisplayName(const ModuleId moduleId, const NodeId nodeId, const std::string& displayName)
 	{
 		const auto module = Modules_.find(moduleId);
 
@@ -1513,7 +1502,7 @@ namespace RedLogic
 		const ComponentTypeId typeId = sourceNode->TypeId();
 		const NodePosition* const storedPosition = EditorMetadata_.FindNodePosition(moduleId, nodeId);
 		const NodePosition basePosition = storedPosition == nullptr ? NodePosition{} : *storedPosition;
-		std::vector<NodeId> scalarNodes{ nodeId };
+		std::vector scalarNodes{ nodeId };
 		scalarNodes.reserve(lanes.size());
 
 		for (std::size_t lane = 1; lane < lanes.size(); ++lane)
@@ -1595,8 +1584,7 @@ namespace RedLogic
 		{
 			static_cast<void>(nodeId);
 
-			const bool matchingSinglePort = node.BoundaryBinding_.has_value() && node.BoundaryBinding_->PortKeys.size() == 1 &&
-				node.BoundaryBinding_->PortKeys.front() == portKey;
+			const bool matchingSinglePort = node.BoundaryBinding_.has_value() && node.BoundaryBinding_->PortKeys.size() == 1 && node.BoundaryBinding_->PortKeys.front() == portKey;
 
 			if (!matchingSinglePort)
 				continue;
@@ -1639,11 +1627,8 @@ namespace RedLogic
 		return Modules_;
 	}
 
-	std::optional<NodeId> CircuitDocument::CreateNode(
-		const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues,
-		const NodePosition position, const std::optional<ModuleId> referencedModuleId, std::optional<ModuleBoundaryBinding> boundaryBinding,
-		std::optional<UnknownComponentPlaceholder> unknownPlaceholder
-	)
+	std::optional<NodeId> CircuitDocument::CreateNode(const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues, const NodePosition position,
+		const std::optional<ModuleId> referencedModuleId, std::optional<ModuleBoundaryBinding> boundaryBinding, std::optional<UnknownComponentPlaceholder> unknownPlaceholder)
 	{
 		const auto moduleIterator = Modules_.find(moduleId);
 
@@ -1669,10 +1654,8 @@ namespace RedLogic
 		return nodeId;
 	}
 
-	EConnectionValidationError CircuitDocument::ValidateConnection(
-		const ModuleId moduleId, const NodeId sourceNodeId, const PortKey& sourcePortKey, const NodeId destinationNodeId,
-		const PortKey& destinationPortKey, const int attenuation, const ComponentRegistry& componentRegistry
-	) const noexcept
+	EConnectionValidationError CircuitDocument::ValidateConnection(const ModuleId moduleId, const NodeId sourceNodeId, const PortKey& sourcePortKey, const NodeId destinationNodeId,
+		const PortKey& destinationPortKey, const int attenuation, const ComponentRegistry& componentRegistry) const noexcept
 	{
 		const auto moduleIterator = Modules_.find(moduleId);
 
@@ -1714,11 +1697,9 @@ namespace RedLogic
 		else
 		{
 			const bool isModuleInput = sourceNode->TypeId().Value() == "redlogic.module-input";
-			const ModuleBoundaryBinding* const boundaryBinding =
-				isModuleInput && sourceNode->BoundaryBinding().has_value() ? &*sourceNode->BoundaryBinding() : nullptr;
+			const ModuleBoundaryBinding* const boundaryBinding = isModuleInput && sourceNode->BoundaryBinding().has_value() ? &*sourceNode->BoundaryBinding() : nullptr;
 			const bool matchesBoundaryPort = boundaryBinding != nullptr &&
-				((boundaryBinding->PortKeys.size() == 1 && sourcePortKey == PortKey("output")) ||
-				 std::ranges::find(boundaryBinding->PortKeys, sourcePortKey) != boundaryBinding->PortKeys.end());
+				((boundaryBinding->PortKeys.size() == 1 && sourcePortKey == PortKey("output")) || std::ranges::find(boundaryBinding->PortKeys, sourcePortKey) != boundaryBinding->PortKeys.end());
 
 			if (boundaryBinding != nullptr && matchesBoundaryPort)
 			{
@@ -1775,11 +1756,10 @@ namespace RedLogic
 		else
 		{
 			const bool isModuleOutput = destinationNode->TypeId().Value() == "redlogic.module-output";
-			const ModuleBoundaryBinding* const boundaryBinding =
-				isModuleOutput && destinationNode->BoundaryBinding().has_value() ? &*destinationNode->BoundaryBinding() : nullptr;
+			const ModuleBoundaryBinding* const boundaryBinding = isModuleOutput && destinationNode->BoundaryBinding().has_value() ? &*destinationNode->BoundaryBinding() : nullptr;
 			const bool matchesBoundaryPort = boundaryBinding != nullptr &&
 				((boundaryBinding->PortKeys.size() == 1 && destinationPortKey == PortKey("input")) ||
-				 std::ranges::find(boundaryBinding->PortKeys, destinationPortKey) != boundaryBinding->PortKeys.end());
+					std::ranges::find(boundaryBinding->PortKeys, destinationPortKey) != boundaryBinding->PortKeys.end());
 
 			if (boundaryBinding != nullptr && matchesBoundaryPort)
 			{
@@ -1827,9 +1807,8 @@ namespace RedLogic
 		{
 			const Connection& connection = entry.second;
 
-			return connection.SourceNodeId() == sourceNodeId && connection.SourcePortKey() == sourcePortKey &&
-				connection.DestinationNodeId() == destinationNodeId && connection.DestinationPortKey() == destinationPortKey &&
-				connection.Attenuation() == attenuation;
+			return connection.SourceNodeId() == sourceNodeId && connection.SourcePortKey() == sourcePortKey && connection.DestinationNodeId() == destinationNodeId &&
+				connection.DestinationPortKey() == destinationPortKey && connection.Attenuation() == attenuation;
 		});
 
 		if (duplicate)
@@ -1851,10 +1830,8 @@ namespace RedLogic
 		return EConnectionValidationError::None;
 	}
 
-	ConnectionCreationResult CircuitDocument::CreateConnection(
-		const ModuleId moduleId, const NodeId sourceNodeId, PortKey sourcePortKey, const NodeId destinationNodeId,
-		PortKey destinationPortKey, const int attenuation, const ComponentRegistry& componentRegistry
-	)
+	ConnectionCreationResult CircuitDocument::CreateConnection(const ModuleId moduleId, const NodeId sourceNodeId, PortKey sourcePortKey, const NodeId destinationNodeId, PortKey destinationPortKey,
+		const int attenuation, const ComponentRegistry& componentRegistry)
 	{
 		const EConnectionValidationError error = ValidateConnection(moduleId, sourceNodeId, sourcePortKey, destinationNodeId, destinationPortKey, attenuation, componentRegistry);
 
@@ -1882,11 +1859,8 @@ namespace RedLogic
 		return { connectionId, EConnectionValidationError::None };
 	}
 
-	BusConnectionValidationResult CircuitDocument::ValidateBusConnection(
-		const ModuleId moduleId, const NodeId sourceNodeId, const PortGroupKey& sourcePortGroup,
-		const NodeId destinationNodeId, const PortGroupKey& destinationPortGroup, const int attenuation,
-		const ComponentRegistry& componentRegistry
-	) const noexcept
+	BusConnectionValidationResult CircuitDocument::ValidateBusConnection(const ModuleId moduleId, const NodeId sourceNodeId, const PortGroupKey& sourcePortGroup, const NodeId destinationNodeId,
+		const PortGroupKey& destinationPortGroup, const int attenuation, const ComponentRegistry& componentRegistry) const noexcept
 	{
 		const ModuleDefinition* const module = FindModule(moduleId);
 
@@ -1926,9 +1900,8 @@ namespace RedLogic
 
 		for (std::size_t lane = 0; lane < width; ++lane)
 		{
-			const EConnectionValidationError laneError = ValidateConnection(
-				moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId,
-				destinationGroup.Definition->Lanes[lane], attenuation, componentRegistry);
+			const EConnectionValidationError laneError = ValidateConnection(moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId, destinationGroup.Definition->Lanes[lane],
+				attenuation, componentRegistry);
 
 			if (laneError != EConnectionValidationError::None)
 				return { EBusConnectionValidationError::LaneValidationFailed, lane, laneError };
@@ -1947,11 +1920,8 @@ namespace RedLogic
 		return {};
 	}
 
-	BusConnectionCreationResult CircuitDocument::CreateBusConnection(
-		const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup,
-		const NodeId destinationNodeId, PortGroupKey destinationPortGroup, const int attenuation,
-		const ComponentRegistry& componentRegistry
-	)
+	BusConnectionCreationResult CircuitDocument::CreateBusConnection(const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup, const NodeId destinationNodeId,
+		PortGroupKey destinationPortGroup, const int attenuation, const ComponentRegistry& componentRegistry)
 	{
 		const BusConnectionValidationResult validation = ValidateBusConnection(moduleId, sourceNodeId, sourcePortGroup, destinationNodeId, destinationPortGroup, attenuation, componentRegistry);
 
@@ -1969,8 +1939,7 @@ namespace RedLogic
 
 		for (std::size_t lane = 0; lane < sourceGroup.Definition->Lanes.size(); ++lane)
 		{
-			const ConnectionCreationResult connection = changed.CreateConnection(
-				moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId,
+			const ConnectionCreationResult connection = changed.CreateConnection(moduleId, sourceNodeId, sourceGroup.Definition->Lanes[lane], destinationNodeId,
 				destinationGroup.Definition->Lanes[lane], attenuation, componentRegistry);
 
 			if (!connection.Succeeded())
@@ -1979,8 +1948,7 @@ namespace RedLogic
 			connections.push_back(*connection.Id);
 		}
 
-		const ConnectionBundleCreationResult bundle = changed.CreateConnectionBundle(
-			moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup),
+		const ConnectionBundleCreationResult bundle = changed.CreateConnectionBundle(moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup),
 			connections, std::nullopt, true, componentRegistry);
 
 		if (!bundle.Succeeded())
@@ -2080,7 +2048,8 @@ namespace RedLogic
 		return EDocumentUpdateError::None;
 	}
 
-	EDocumentUpdateError CircuitDocument::SetNodeProperty(const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey, PropertyValue value, const ComponentRegistry& componentRegistry)
+	EDocumentUpdateError CircuitDocument::SetNodeProperty(const ModuleId moduleId, const NodeId nodeId, const std::string_view propertyKey, PropertyValue value,
+		const ComponentRegistry& componentRegistry)
 	{
 		const auto moduleIterator = Modules_.find(moduleId);
 
@@ -2149,9 +2118,8 @@ namespace RedLogic
 		{
 			const Connection& other = entry.second;
 
-			return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_ &&
-				other.SourcePortKey_ == connection.SourcePortKey_ && other.DestinationNodeId_ == connection.DestinationNodeId_ &&
-				other.DestinationPortKey_ == connection.DestinationPortKey_ && other.Attenuation_ == attenuation;
+			return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_ && other.SourcePortKey_ == connection.SourcePortKey_ &&
+				other.DestinationNodeId_ == connection.DestinationNodeId_ && other.DestinationPortKey_ == connection.DestinationPortKey_ && other.Attenuation_ == attenuation;
 		});
 
 		if (duplicate)
@@ -2283,18 +2251,15 @@ namespace RedLogic
 		return EConnectionBundleValidationError::None;
 	}
 
-	ConnectionBundleCreationResult CircuitDocument::CreateConnectionBundle(
-		const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup, const NodeId destinationNodeId,
-		PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel,
-		const bool collapsed, const ComponentRegistry& componentRegistry
-	)
+	ConnectionBundleCreationResult CircuitDocument::CreateConnectionBundle(const ModuleId moduleId, const NodeId sourceNodeId, PortGroupKey sourcePortGroup, const NodeId destinationNodeId,
+		PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel, const bool collapsed, const ComponentRegistry& componentRegistry)
 	{
 		const bool sourceExpanded = EditorMetadata_.IsPortGroupExpanded(moduleId, sourceNodeId, sourcePortGroup);
 		const bool destinationExpanded = EditorMetadata_.IsPortGroupExpanded(moduleId, destinationNodeId, destinationPortGroup);
 		ConnectionBundle bundle
 		{
-			ConnectionBundleId(), moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId,
-			std::move(destinationPortGroup), std::move(members), std::move(displayLabel), collapsed && !sourceExpanded && !destinationExpanded
+			ConnectionBundleId(), moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup), std::move(members),
+			std::move(displayLabel), collapsed && !sourceExpanded && !destinationExpanded
 		};
 		const EConnectionBundleValidationError error = ValidateConnectionBundle(bundle, componentRegistry);
 
@@ -2430,9 +2395,8 @@ namespace RedLogic
 			{
 				const Connection& other = entry.second;
 
-				return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_ &&
-					other.SourcePortKey_ == connection.SourcePortKey_ && other.DestinationNodeId_ == connection.DestinationNodeId_ &&
-					other.DestinationPortKey_ == connection.DestinationPortKey_ && other.Attenuation_ == attenuation;
+				return entry.first != connectionId && other.SourceNodeId_ == connection.SourceNodeId_ && other.SourcePortKey_ == connection.SourcePortKey_ &&
+					other.DestinationNodeId_ == connection.DestinationNodeId_ && other.DestinationPortKey_ == connection.DestinationPortKey_ && other.Attenuation_ == attenuation;
 			});
 
 			if (duplicate)
@@ -2563,10 +2527,8 @@ namespace RedLogic
 		return changed;
 	}
 
-	std::optional<BreakpointId> CircuitDocument::CreateBreakpoint(
-		const SignalWatchId target, const EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue,
-		std::optional<std::uint64_t> mask, const bool enabled, std::optional<std::string> label
-	)
+	std::optional<BreakpointId> CircuitDocument::CreateBreakpoint(const SignalWatchId target, const EBreakpointCondition condition, const std::optional<std::uint64_t> comparisonValue,
+		const std::optional<std::uint64_t> mask, const bool enabled, std::optional<std::string> label)
 	{
 		const std::optional<BreakpointId> id = NextAvailableEditorId<BreakpointId>(EditorMetadata_.Breakpoints());
 
@@ -2639,8 +2601,7 @@ namespace RedLogic
 		if (module == nullptr || !HasValidEditorBounds(group.Bounds) || std::ranges::any_of(group.Nodes, [module](const NodeId nodeId)
 		{
 			return module->Graph.FindNode(nodeId) == nullptr;
-		}) ||
-			!EditorMetadata_.SetGroup(groupId, std::move(group)))
+		}) || !EditorMetadata_.SetGroup(groupId, std::move(group)))
 			return false;
 
 		Dirty_ = true;
@@ -2681,11 +2642,7 @@ namespace RedLogic
 			for (const NodeId nodeId : existing->Nodes)
 			{
 				const NodePosition* const position = EditorMetadata_.FindNodePosition(existing->Module, nodeId);
-				const NodePosition movedPosition
-				{
-					static_cast<float>((position == nullptr ? 0.0F : position->X) + deltaX),
-					static_cast<float>((position == nullptr ? 0.0F : position->Y) + deltaY)
-				};
+				const NodePosition movedPosition{ static_cast<float>((position == nullptr ? 0.0F : position->X) + deltaX), static_cast<float>((position == nullptr ? 0.0F : position->Y) + deltaY) };
 
 				if (!std::isfinite(movedPosition.X) || !std::isfinite(movedPosition.Y))
 					return false;

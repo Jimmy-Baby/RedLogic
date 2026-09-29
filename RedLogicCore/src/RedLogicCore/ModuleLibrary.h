@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: ModuleLibrary.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitPersistence.h"
@@ -103,24 +109,18 @@ namespace RedLogic
 	};
 
 	[[nodiscard]] std::vector<PersistenceError> ValidateModuleLibrary(const ModuleLibrary& library, const ComponentRegistry& componentRegistry);
-	[[nodiscard]] ModuleLibraryResult BuildModuleLibrary(
-		const CircuitDocument& document, std::span<const ModuleId> exportedModules, std::string displayName,
-		std::optional<std::string> description, std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata,
-		const ComponentRegistry& componentRegistry
-	);
+	[[nodiscard]] ModuleLibraryResult BuildModuleLibrary(const CircuitDocument& document, std::span<const ModuleId> exportedModules, std::string displayName, std::optional<std::string> description,
+		std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] ModuleLibraryJsonResult SerializeModuleLibrary(const ModuleLibrary& library, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] ModuleLibraryResult DeserializeModuleLibrary(std::string_view json, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] ModuleLibraryFileSaveResult SaveModuleLibrary(const std::filesystem::path& path, const ModuleLibrary& library, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] ModuleLibraryResult LoadModuleLibrary(const std::filesystem::path& path, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] std::size_t ModuleLibraryDependencyCount(const ModuleLibrary& library, ModuleId rootModuleId);
-	[[nodiscard]] ModuleLibraryImportResult PreviewModuleLibraryImport(
-		const CircuitDocument& destination, const ModuleLibrary& library, std::span<const ModuleId> exportedModules,
-		const ComponentRegistry& componentRegistry
-	);
+	[[nodiscard]] ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry);
 	[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& destination, const ModuleLibrary& library, const ComponentRegistry& componentRegistry);
-	[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& destination, const ModuleLibrary& library, std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry);
-	[[nodiscard]] ModuleLibraryPlacementResult PlaceModuleLibraryModule(
-		CircuitDocument& destination, ModuleId ownerModuleId, const ModuleLibrary& library, ModuleId exportedModule,
-		NodePosition position, const ComponentRegistry& componentRegistry
-	);
+	[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& destination, const ModuleLibrary& library, std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry);
+	[[nodiscard]] ModuleLibraryPlacementResult PlaceModuleLibraryModule(CircuitDocument& destination, ModuleId ownerModuleId, const ModuleLibrary& library, ModuleId exportedModule,
+		NodePosition position, const ComponentRegistry& componentRegistry);
 }

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: RecentProjects.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <cstddef>

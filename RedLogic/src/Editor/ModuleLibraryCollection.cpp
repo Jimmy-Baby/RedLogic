@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleLibraryCollection.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/ModuleLibraryCollection.h"
 
 #include <algorithm>

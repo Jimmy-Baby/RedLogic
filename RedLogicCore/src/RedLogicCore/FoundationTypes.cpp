@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: FoundationTypes.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <algorithm>

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: FoundationTypes.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <compare>

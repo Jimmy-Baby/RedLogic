@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: BusRoutingTransition.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/BusRoutingTransition.h"
 
 #include <algorithm>

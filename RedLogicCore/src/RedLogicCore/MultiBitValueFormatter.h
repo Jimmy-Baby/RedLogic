@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: MultiBitValueFormatter.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

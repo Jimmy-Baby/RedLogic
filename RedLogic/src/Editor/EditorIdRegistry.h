@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorIdRegistry.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ArithmeticLibraryTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -106,10 +112,11 @@ namespace
 		return value;
 	}
 
-	std::optional<ArithmeticResult> SimulateAdder(RedLogic::Simulator& simulator, const std::size_t width, const std::uint8_t a, const std::uint8_t b, const bool carryIn, const std::uint64_t settlingTicks)
+	std::optional<ArithmeticResult> SimulateAdder(RedLogic::Simulator& simulator, const std::size_t width, const std::uint8_t a, const std::uint8_t b, const bool carryIn,
+		const std::uint64_t settlingTicks)
 	{
-		if (!simulator.Reset().Succeeded() || !SetBusInput(simulator, "A", width, a) || !SetBusInput(simulator, "B", width, b) ||
-			!SetInput(simulator, "CarryIn", carryIn) || !simulator.AdvanceTicks(settlingTicks).Succeeded())
+		if (!simulator.Reset().Succeeded() || !SetBusInput(simulator, "A", width, a) || !SetBusInput(simulator, "B", width, b) || !SetInput(simulator, "CarryIn", carryIn) ||
+			!simulator.AdvanceTicks(settlingTicks).Succeeded())
 			return std::nullopt;
 
 		const std::optional<std::uint8_t> result = ReadBusOutput(simulator, "Result", width);
@@ -137,8 +144,8 @@ namespace
 
 	std::optional<ArithmeticResult> SimulateAddSubtract(RedLogic::Simulator& simulator, const std::uint8_t a, const std::uint8_t b, const bool subtract)
 	{
-		if (!simulator.Reset().Succeeded() || !SetBusInput(simulator, "A", 8, a) || !SetBusInput(simulator, "B", 8, b) ||
-			!SetInput(simulator, "Subtract", subtract) || !simulator.AdvanceTicks(128).Succeeded())
+		if (!simulator.Reset().Succeeded() || !SetBusInput(simulator, "A", 8, a) || !SetBusInput(simulator, "B", 8, b) || !SetInput(simulator, "Subtract", subtract) ||
+			!simulator.AdvanceTicks(128).Succeeded())
 			return std::nullopt;
 
 		const std::optional<std::uint8_t> result = ReadBusOutput(simulator, "Result", 8);
@@ -197,10 +204,7 @@ bool ArithmeticLibraryExampleDocumentTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).Build(RedLogic::EBuiltInExampleProject::ArithmeticLibrary);
 	const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
-	constexpr std::array KArithmeticNames
-	{
-		"Half Adder", "Full Adder", "4-Bit Ripple Adder", "8-Bit Ripple Adder", "8-Bit Incrementer", "8-Bit Add/Subtract"
-	};
+	constexpr std::array KArithmeticNames{ "Half Adder", "Full Adder", "4-Bit Ripple Adder", "8-Bit Ripple Adder", "8-Bit Incrementer", "8-Bit Add/Subtract" };
 	std::array<RedLogic::ModuleId, KArithmeticNames.size()> arithmeticIds;
 	std::array<const RedLogic::ModuleDefinition*, KArithmeticNames.size()> arithmeticModules;
 
@@ -240,14 +244,11 @@ bool ArithmeticLibraryExampleDocumentTest()
 	const RedLogic::ModuleDefinition& ripple8 = *arithmeticModules[3];
 	const RedLogic::ModuleDefinition& incrementer8 = *arithmeticModules[4];
 	const RedLogic::ModuleDefinition& addSubtract8 = *arithmeticModules[5];
-	const bool hierarchyIsInspectable =
-		CountModuleInstances(document, halfAdder, "XOR2") == 1 && CountModuleInstances(document, halfAdder, "AND2") == 1 &&
-		CountModuleInstances(document, fullAdder, "Half Adder") == 2 && CountModuleInstances(document, fullAdder, "OR2") == 1 &&
-		CountModuleInstances(document, ripple4, "Full Adder") == 4 && CountModuleInstances(document, ripple8, "Full Adder") == 8 &&
-		CountModuleInstances(document, incrementer8, "Full Adder") == 8 && CountModuleInstances(document, addSubtract8, "Full Adder") == 8 &&
-		CountModuleInstances(document, addSubtract8, "XOR2") == 8;
-	const bool busesAreOrdered =
-		HasOrderedBus(ripple4, "A", RedLogic::EModulePortDirection::Input, 4) && HasOrderedBus(ripple4, "B", RedLogic::EModulePortDirection::Input, 4) &&
+	const bool hierarchyIsInspectable = CountModuleInstances(document, halfAdder, "XOR2") == 1 && CountModuleInstances(document, halfAdder, "AND2") == 1 &&
+		CountModuleInstances(document, fullAdder, "Half Adder") == 2 && CountModuleInstances(document, fullAdder, "OR2") == 1 && CountModuleInstances(document, ripple4, "Full Adder") == 4 &&
+		CountModuleInstances(document, ripple8, "Full Adder") == 8 && CountModuleInstances(document, incrementer8, "Full Adder") == 8 &&
+		CountModuleInstances(document, addSubtract8, "Full Adder") == 8 && CountModuleInstances(document, addSubtract8, "XOR2") == 8;
+	const bool busesAreOrdered = HasOrderedBus(ripple4, "A", RedLogic::EModulePortDirection::Input, 4) && HasOrderedBus(ripple4, "B", RedLogic::EModulePortDirection::Input, 4) &&
 		HasOrderedBus(ripple4, "Result", RedLogic::EModulePortDirection::Output, 4) && HasOrderedBus(ripple8, "A", RedLogic::EModulePortDirection::Input, 8) &&
 		HasOrderedBus(ripple8, "B", RedLogic::EModulePortDirection::Input, 8) && HasOrderedBus(ripple8, "Result", RedLogic::EModulePortDirection::Output, 8) &&
 		HasOrderedBus(incrementer8, "A", RedLogic::EModulePortDirection::Input, 8) && HasOrderedBus(incrementer8, "Result", RedLogic::EModulePortDirection::Output, 8) &&
@@ -255,8 +256,7 @@ bool ArithmeticLibraryExampleDocumentTest()
 		HasOrderedBus(addSubtract8, "Result", RedLogic::EModulePortDirection::Output, 8);
 	const RedLogic::ModuleLibraryResult library = RedLogic::BuildModuleLibrary(document, arithmeticIds, "Arithmetic Library", "Inspectable arithmetic modules.", std::nullopt, registry);
 
-	return hierarchyIsInspectable && busesAreOrdered && document.EditorMetadata().ConnectionBundles().size() >= 9 && library.Succeeded() &&
-		library.Library->Exports.size() == KArithmeticNames.size();
+	return hierarchyIsInspectable && busesAreOrdered && document.EditorMetadata().ConnectionBundles().size() >= 9 && library.Succeeded() && library.Library->Exports.size() == KArithmeticNames.size();
 }
 
 bool ArithmeticHalfAdderTruthTableTest()
@@ -272,9 +272,8 @@ bool ArithmeticHalfAdderTruthTableTest()
 		const bool a = (combination & 1) != 0;
 		const bool b = (combination & 2) != 0;
 
-		if (!simulator->Reset().Succeeded() || !SetInput(*simulator, "A", a) || !SetInput(*simulator, "B", b) ||
-			!simulator->AdvanceTicks(16).Succeeded() || ReadOutput(*simulator, "Sum") != std::optional<bool>(a != b) ||
-			ReadOutput(*simulator, "Carry") != std::optional<bool>(a && b))
+		if (!simulator->Reset().Succeeded() || !SetInput(*simulator, "A", a) || !SetInput(*simulator, "B", b) || !simulator->AdvanceTicks(16).Succeeded() ||
+			ReadOutput(*simulator, "Sum") != std::optional(a != b) || ReadOutput(*simulator, "Carry") != std::optional(a && b))
 			return false;
 	}
 
@@ -297,8 +296,7 @@ bool ArithmeticFullAdderTruthTableTest()
 		const int total = static_cast<int>(a) + static_cast<int>(b) + static_cast<int>(carryIn);
 
 		if (!simulator->Reset().Succeeded() || !SetInput(*simulator, "A", a) || !SetInput(*simulator, "B", b) || !SetInput(*simulator, "CarryIn", carryIn) ||
-			!simulator->AdvanceTicks(24).Succeeded() || ReadOutput(*simulator, "Sum") != std::optional<bool>((total & 1) != 0) ||
-			ReadOutput(*simulator, "CarryOut") != std::optional<bool>(total >= 2))
+			!simulator->AdvanceTicks(24).Succeeded() || ReadOutput(*simulator, "Sum") != std::optional((total & 1) != 0) || ReadOutput(*simulator, "CarryOut") != std::optional(total >= 2))
 			return false;
 	}
 
@@ -309,11 +307,7 @@ bool ArithmeticFourBitRepresentativeVectorsTest()
 {
 	const RedLogic::CircuitDocument document = BuildArithmeticDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateArithmeticSimulator(document, "4-Bit Ripple Adder");
-	constexpr std::array KVectors
-	{
-		std::array{ 0, 0, 0, 0, 0 }, std::array{ 5, 3, 0, 8, 0 }, std::array{ 7, 8, 1, 0, 1 },
-		std::array{ 15, 1, 0, 0, 1 }, std::array{ 15, 15, 1, 15, 1 }
-	};
+	constexpr std::array KVectors{ std::array{ 0, 0, 0, 0, 0 }, std::array{ 5, 3, 0, 8, 0 }, std::array{ 7, 8, 1, 0, 1 }, std::array{ 15, 1, 0, 0, 1 }, std::array{ 15, 15, 1, 15, 1 } };
 
 	if (!simulator.has_value())
 		return false;
@@ -322,7 +316,7 @@ bool ArithmeticFourBitRepresentativeVectorsTest()
 	{
 		const std::optional<ArithmeticResult> result = SimulateAdder(*simulator, 4, static_cast<std::uint8_t>(vector[0]), static_cast<std::uint8_t>(vector[1]), vector[2] != 0, 64);
 
-		if (result != std::optional<ArithmeticResult>(ArithmeticResult{ static_cast<std::uint8_t>(vector[3]), vector[4] != 0 }))
+		if (result != std::optional(ArithmeticResult{ static_cast<std::uint8_t>(vector[3]), vector[4] != 0 }))
 			return false;
 	}
 
@@ -342,9 +336,8 @@ bool ArithmeticEightBitBoundaryVectorsTest()
 	};
 	constexpr std::array KVectors
 	{
-		Vector{ 0x00, 0x00, false, { 0x00, false } }, Vector{ 0x55, 0xAA, false, { 0xFF, false } },
-		Vector{ 0xFF, 0x00, true, { 0x00, true } }, Vector{ 0xFF, 0x01, false, { 0x00, true } },
-		Vector{ 0xFF, 0xFF, true, { 0xFF, true } }
+		Vector{0x00, 0x00, false, {0x00, false}}, Vector{0x55, 0xAA, false, {0xFF, false}}, Vector{0xFF, 0x00, true, {0x00, true}}, Vector{0xFF, 0x01, false, {0x00, true}},
+		Vector{0xFF, 0xFF, true, {0xFF, true}}
 	};
 
 	if (!simulator.has_value())
@@ -352,7 +345,7 @@ bool ArithmeticEightBitBoundaryVectorsTest()
 
 	for (const Vector& vector : KVectors)
 	{
-		if (SimulateAdder(*simulator, 8, vector.A, vector.B, vector.CarryIn, 96) != std::optional<ArithmeticResult>(vector.Expected))
+		if (SimulateAdder(*simulator, 8, vector.A, vector.B, vector.CarryIn, 96) != std::optional(vector.Expected))
 			return false;
 	}
 
@@ -364,9 +357,8 @@ bool ArithmeticIncrementWrapTest()
 	const RedLogic::CircuitDocument document = BuildArithmeticDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateArithmeticSimulator(document, "8-Bit Incrementer");
 
-	return simulator.has_value() && SimulateIncrementer(*simulator, 0x00) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x01, false }) &&
-		SimulateIncrementer(*simulator, 0xFE) == std::optional<ArithmeticResult>(ArithmeticResult{ 0xFF, false }) &&
-		SimulateIncrementer(*simulator, 0xFF) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x00, true });
+	return simulator.has_value() && SimulateIncrementer(*simulator, 0x00) == std::optional(ArithmeticResult{0x01, false}) &&
+		SimulateIncrementer(*simulator, 0xFE) == std::optional(ArithmeticResult{0xFF, false}) && SimulateIncrementer(*simulator, 0xFF) == std::optional(ArithmeticResult{0x00, true});
 }
 
 bool ArithmeticAddSubtractAdditionTest()
@@ -374,8 +366,8 @@ bool ArithmeticAddSubtractAdditionTest()
 	const RedLogic::CircuitDocument document = BuildArithmeticDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateArithmeticSimulator(document, "8-Bit Add/Subtract");
 
-	return simulator.has_value() && SimulateAddSubtract(*simulator, 0x23, 0x0F, false) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x32, false }) &&
-		SimulateAddSubtract(*simulator, 0xFF, 0x01, false) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x00, true });
+	return simulator.has_value() && SimulateAddSubtract(*simulator, 0x23, 0x0F, false) == std::optional(ArithmeticResult{0x32, false}) &&
+		SimulateAddSubtract(*simulator, 0xFF, 0x01, false) == std::optional(ArithmeticResult{0x00, true});
 }
 
 bool ArithmeticAddSubtractSubtractionTest()
@@ -383,9 +375,9 @@ bool ArithmeticAddSubtractSubtractionTest()
 	const RedLogic::CircuitDocument document = BuildArithmeticDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateArithmeticSimulator(document, "8-Bit Add/Subtract");
 
-	return simulator.has_value() && SimulateAddSubtract(*simulator, 0x23, 0x0F, true) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x14, true }) &&
-		SimulateAddSubtract(*simulator, 0x00, 0x01, true) == std::optional<ArithmeticResult>(ArithmeticResult{ 0xFF, false }) &&
-		SimulateAddSubtract(*simulator, 0xA5, 0xA5, true) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x00, true });
+	return simulator.has_value() && SimulateAddSubtract(*simulator, 0x23, 0x0F, true) == std::optional(ArithmeticResult{0x14, true}) &&
+		SimulateAddSubtract(*simulator, 0x00, 0x01, true) == std::optional(ArithmeticResult{0xFF, false}) &&
+		SimulateAddSubtract(*simulator, 0xA5, 0xA5, true) == std::optional(ArithmeticResult{0x00, true});
 }
 
 bool ArithmeticDeterministicSettlingTest()
@@ -411,8 +403,7 @@ bool ArithmeticDeterministicSettlingTest()
 
 	const std::optional<ArithmeticResult> second = SimulateAddSubtract(*simulator, 0x81, 0x37, true);
 
-	return first == std::optional<ArithmeticResult>(ArithmeticResult{ 0x4A, true }) && settled == first && second == first && firstTick.Value() == 128 &&
-		simulator->CurrentTick().Value() == 128;
+	return first == std::optional(ArithmeticResult{ 0x4A, true }) && settled == first && second == first && firstTick.Value() == 128 && simulator->CurrentTick().Value() == 128;
 }
 
 bool ArithmeticLibrarySaveReopenTest()
@@ -427,7 +418,7 @@ bool ArithmeticLibrarySaveReopenTest()
 	if (passed)
 	{
 		std::optional<RedLogic::Simulator> simulator = CreateArithmeticSimulator(*loaded.Document, "8-Bit Add/Subtract");
-		passed = simulator.has_value() && SimulateAddSubtract(*simulator, 0xC0, 0x21, true) == std::optional<ArithmeticResult>(ArithmeticResult{ 0x9F, true });
+		passed = simulator.has_value() && SimulateAddSubtract(*simulator, 0xC0, 0x21, true) == std::optional(ArithmeticResult{ 0x9F, true });
 	}
 
 	std::error_code removeError;

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleLibraryTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ModuleAuthoring.h"
@@ -33,8 +39,7 @@ namespace
 			return false;
 
 		const RedLogic::ComponentTypeId type = unknown ? RedLogic::ComponentTypeId("plugin.unavailable-library-part") : RedLogic::ComponentTypeId("redlogic.constant");
-		const std::optional<RedLogic::UnknownComponentPlaceholder> placeholder = unknown ?
-			std::optional(RedLogic::UnknownComponentPlaceholder{ type }) : std::nullopt;
+		const std::optional<RedLogic::UnknownComponentPlaceholder> placeholder = unknown ? std::optional(RedLogic::UnknownComponentPlaceholder{ type }) : std::nullopt;
 
 		return document.CreateNode(id, type, label, {}, { 120.0F, 240.0F }, std::nullopt, std::nullopt, placeholder).has_value();
 	}
@@ -52,8 +57,8 @@ namespace
 		const RedLogic::ModuleId exportedId(20);
 
 		if (!AddModule(source, leafId, "Shared Leaf", "Known leaf") || !AddModule(source, middleId, "Nested Logic", "Known middle") ||
-			!AddModule(source, exportedId, "Exported Logic", "Unknown internals", true) ||
-			!AddInstance(source, middleId, leafId, "Leaf instance").has_value() || !AddInstance(source, exportedId, middleId, "Nested instance").has_value())
+			!AddModule(source, exportedId, "Exported Logic", "Unknown internals", true) || !AddInstance(source, middleId, leafId, "Leaf instance").has_value() ||
+			!AddInstance(source, exportedId, middleId, "Nested instance").has_value())
 			return {};
 
 		const RedLogic::ModuleDefinition* const exported = source.FindModule(exportedId);
@@ -98,23 +103,23 @@ bool ModuleLibraryRoundTripTest()
 		return false;
 
 	const RedLogic::ModuleLibraryJsonResult serialized = RedLogic::SerializeModuleLibrary(*built.Library, registry);
-	const RedLogic::ModuleLibraryResult loaded = serialized.Succeeded() ?
-		RedLogic::DeserializeModuleLibrary(*serialized.Json, registry) : RedLogic::ModuleLibraryResult{};
+	const RedLogic::ModuleLibraryResult loaded = serialized.Succeeded() ? RedLogic::DeserializeModuleLibrary(*serialized.Json, registry) : RedLogic::ModuleLibraryResult{};
 
-	return loaded.Succeeded() && loaded.Library->DisplayName == "Reusable gates" && loaded.Library->Description == "Nested test library" &&
-		loaded.Library->Exports.size() == 1 && loaded.Library->Content.Modules().size() == 3 && loaded.Library->AuthoringMetadata.has_value() &&
-		loaded.Library->ContentFingerprint == built.Library->ContentFingerprint && loaded.Library->RequiredComponentTypeIds.size() == 3;
+	return loaded.Succeeded() && loaded.Library->DisplayName == "Reusable gates" && loaded.Library->Description == "Nested test library" && loaded.Library->Exports.size() == 1 &&
+		loaded.Library->Content.Modules().size() == 3 && loaded.Library->AuthoringMetadata.has_value() && loaded.Library->ContentFingerprint == built.Library->ContentFingerprint &&
+		loaded.Library->RequiredComponentTypeIds.size() == 3;
 }
 
 bool ModuleLibraryMalformedFileTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ModuleLibraryResult syntax = RedLogic::DeserializeModuleLibrary("{ nope", registry);
-	const std::string unsupported = R"({"format":{"identifier":"redlogic.module-library","version":99},"displayName":"Bad","description":null,"exportedModules":[],"requiredComponentTypeIds":[],"authoringMetadata":null,"contentFingerprint":"x","content":"x"})";
+	const std::string unsupported = R"({"format":{"identifier":"redlogic.module-library","version":99},"displayName":"Bad","description":null,)"
+		R"("exportedModules":[],"requiredComponentTypeIds":[],"authoringMetadata":null,"contentFingerprint":"x","content":"x"})";
 	const RedLogic::ModuleLibraryResult version = RedLogic::DeserializeModuleLibrary(unsupported, registry);
 
-	return !syntax.Succeeded() && !syntax.Errors.empty() && syntax.Errors.front().Code == RedLogic::EPersistenceErrorCode::JsonSyntax &&
-		!version.Succeeded() && !version.Errors.empty() && version.Errors.front().Code == RedLogic::EPersistenceErrorCode::UnsupportedFormat;
+	return !syntax.Succeeded() && !syntax.Errors.empty() && syntax.Errors.front().Code == RedLogic::EPersistenceErrorCode::JsonSyntax && !version.Succeeded() && !version.Errors.empty() &&
+		version.Errors.front().Code == RedLogic::EPersistenceErrorCode::UnsupportedFormat;
 }
 
 bool ModuleLibraryFingerprintTest()
@@ -130,8 +135,8 @@ bool ModuleLibraryFingerprintTest()
 	tampered.Exports.front().ContentFingerprint = "fnv1a64:0000000000000000";
 	const RedLogic::ModuleLibraryJsonResult rejected = RedLogic::SerializeModuleLibrary(tampered, registry);
 
-	return first.Library->ContentFingerprint == second.Library->ContentFingerprint &&
-		first.Library->Exports.front().ContentFingerprint == second.Library->Exports.front().ContentFingerprint && !rejected.Succeeded();
+	return first.Library->ContentFingerprint == second.Library->ContentFingerprint && first.Library->Exports.front().ContentFingerprint == second.Library->Exports.front().ContentFingerprint &&
+		!rejected.Succeeded();
 }
 
 bool ModuleLibraryDependencyAndUnknownComponentTest()
@@ -139,8 +144,8 @@ bool ModuleLibraryDependencyAndUnknownComponentTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
 
-	return built.Succeeded() && built.Library->Content.Modules().size() == 3 && HasUnknownPlaceholder(built.Library->Content) &&
-		built.Library->Content.EditorMetadata().Annotations().size() == 1 && built.Library->Content.EditorMetadata().Groups().size() == 1;
+	return built.Succeeded() && built.Library->Content.Modules().size() == 3 && HasUnknownPlaceholder(built.Library->Content) && built.Library->Content.EditorMetadata().Annotations().size() == 1 &&
+		built.Library->Content.EditorMetadata().Groups().size() == 1;
 }
 
 bool ModuleLibraryConflictAndReuseTest()
@@ -154,13 +159,12 @@ bool ModuleLibraryConflictAndReuseTest()
 
 	const RedLogic::ModuleLibraryImportResult first = RedLogic::ImportModuleLibrary(destination, *built.Library, registry);
 	const std::size_t afterFirst = destination.Modules().size();
-	const RedLogic::ModuleLibraryImportResult second = first.Succeeded() ?
-		RedLogic::ImportModuleLibrary(destination, *built.Library, registry) : RedLogic::ModuleLibraryImportResult{};
+	const RedLogic::ModuleLibraryImportResult second = first.Succeeded() ? RedLogic::ImportModuleLibrary(destination, *built.Library, registry) : RedLogic::ModuleLibraryImportResult{};
 	const RedLogic::ModuleId importedId = first.Succeeded() ? first.ModuleIds->at(RedLogic::ModuleId(20)) : RedLogic::ModuleId();
 	const RedLogic::ModuleDefinition* const imported = destination.FindModule(importedId);
 
-	return first.Succeeded() && first.AddedModules.size() == 3 && second.Succeeded() && second.AddedModules.empty() &&
-		destination.Modules().size() == afterFirst && imported != nullptr && imported->Name == "Exported Logic 2" && HasUnknownPlaceholder(destination);
+	return first.Succeeded() && first.AddedModules.size() == 3 && second.Succeeded() && second.AddedModules.empty() && destination.Modules().size() == afterFirst && imported != nullptr &&
+		imported->Name == "Exported Logic 2" && HasUnknownPlaceholder(destination);
 }
 
 bool ModuleLibraryRecursiveDependencyRejectionTest()
@@ -176,8 +180,7 @@ bool ModuleLibraryRecursiveDependencyRejectionTest()
 	const bool ready = AddInstance(source, RedLogic::ModuleId(10), RedLogic::ModuleId(20), "Second").has_value() &&
 		AddInstance(source, RedLogic::ModuleId(20), RedLogic::ModuleId(10), "First").has_value();
 	const std::array roots{ RedLogic::ModuleId(10) };
-	const RedLogic::ModuleLibraryResult built = ready ?
-		RedLogic::BuildModuleLibrary(source, roots, "Recursive", std::nullopt, std::nullopt, registry) : RedLogic::ModuleLibraryResult{};
+	const RedLogic::ModuleLibraryResult built = ready ? RedLogic::BuildModuleLibrary(source, roots, "Recursive", std::nullopt, std::nullopt, registry) : RedLogic::ModuleLibraryResult{};
 
 	return ready && !built.Succeeded() && !built.Errors.empty();
 }
@@ -223,12 +226,11 @@ bool ModuleLibraryImportPreviewTest()
 	const RedLogic::ModuleLibraryImportResult preview = RedLogic::PreviewModuleLibraryImport(destination, *built.Library, roots, registry);
 	const bool renamedRoot = std::ranges::any_of(preview.Decisions, [](const RedLogic::ModuleLibraryImportDecision& decision)
 	{
-		return decision.SourceModule == RedLogic::ModuleId(20) && decision.Action == RedLogic::EModuleLibraryImportAction::Rename &&
-			decision.DestinationName == "Exported Logic 2";
+		return decision.SourceModule == RedLogic::ModuleId(20) && decision.Action == RedLogic::EModuleLibraryImportAction::Rename && decision.DestinationName == "Exported Logic 2";
 	});
 
 	return preview.Succeeded() && destination.Modules().size() == moduleCount && preview.Decisions.size() == 3 && renamedRoot &&
-		preview.MissingComponentTypes == std::vector{ RedLogic::ComponentTypeId("plugin.unavailable-library-part") };
+		preview.MissingComponentTypes == std::vector{RedLogic::ComponentTypeId("plugin.unavailable-library-part")};
 }
 
 bool ModuleLibraryRepeatedPlacementTest()
@@ -240,18 +242,20 @@ bool ModuleLibraryRepeatedPlacementTest()
 	if (!built.Succeeded())
 		return false;
 
-	const RedLogic::ModuleLibraryPlacementResult first = RedLogic::PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 120.0F }, registry);
+	const RedLogic::ModuleLibraryPlacementResult first = RedLogic::PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20),
+		{ 100.0F, 120.0F }, registry);
 	const std::size_t afterFirst = destination.Modules().size();
-	const RedLogic::ModuleLibraryPlacementResult second = first.Succeeded() ? RedLogic::PlaceModuleLibraryModule(
-		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 300.0F, 120.0F }, registry) : RedLogic::ModuleLibraryPlacementResult{};
+	const RedLogic::ModuleLibraryPlacementResult second = first.Succeeded() ?
+		RedLogic::PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), {300.0F, 120.0F}, registry) :
+		RedLogic::ModuleLibraryPlacementResult{};
 	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());
 	const bool allReused = second.Succeeded() && std::ranges::all_of(second.Import.Decisions, [](const RedLogic::ModuleLibraryImportDecision& decision)
 	{
 		return decision.Action == RedLogic::EModuleLibraryImportAction::Reuse;
 	});
 
-	return first.Succeeded() && first.Import.AddedModules.size() == 3 && second.Succeeded() && second.Import.AddedModules.empty() && allReused &&
-		destination.Modules().size() == afterFirst && root != nullptr && root->Graph.Nodes().size() == 2 && first.Instance != second.Instance;
+	return first.Succeeded() && first.Import.AddedModules.size() == 3 && second.Succeeded() && second.Import.AddedModules.empty() && allReused && destination.Modules().size() == afterFirst &&
+		root != nullptr && root->Graph.Nodes().size() == 2 && first.Instance != second.Instance;
 }
 
 bool ModuleLibraryEightBitFileRoundTripTest()
@@ -277,8 +281,9 @@ bool ModuleLibraryEightBitFileRoundTripTest()
 	const RedLogic::ModuleInterfaceEditResult addedInput = RedLogic::ModuleAuthoring::AddBus(source, *created.Module, input);
 	const RedLogic::ModuleInterfaceEditResult addedOutput = RedLogic::ModuleAuthoring::AddBus(source, *created.Module, output);
 	const std::array roots{ *created.Module };
-	const RedLogic::ModuleLibraryResult built = addedInput.Succeeded() && addedOutput.Succeeded() ? RedLogic::BuildModuleLibrary(
-		source, roots, "8-Bit Module", "8-bit local validation", std::nullopt, registry) : RedLogic::ModuleLibraryResult{};
+	const RedLogic::ModuleLibraryResult built = addedInput.Succeeded() && addedOutput.Succeeded() ?
+		RedLogic::BuildModuleLibrary(source, roots, "8-Bit Module", "8-bit local validation", std::nullopt, registry) :
+		RedLogic::ModuleLibraryResult{};
 
 	if (!built.Succeeded())
 		return false;
@@ -293,9 +298,8 @@ bool ModuleLibraryEightBitFileRoundTripTest()
 	std::error_code removeError;
 	static_cast<void>(std::filesystem::remove(path, removeError));
 
-	return saved.Succeeded() && loaded.Succeeded() && imported.Succeeded() && importedModule != nullptr &&
-		importedModule->Interface.PortGroups.size() == 2 && importedModule->Interface.PortGroups[0].Lanes.size() == 8 &&
-		importedModule->Interface.PortGroups[1].Lanes.size() == 8 && !removeError;
+	return saved.Succeeded() && loaded.Succeeded() && imported.Succeeded() && importedModule != nullptr && importedModule->Interface.PortGroups.size() == 2 &&
+		importedModule->Interface.PortGroups[0].Lanes.size() == 8 && importedModule->Interface.PortGroups[1].Lanes.size() == 8 && !removeError;
 }
 
 bool ModuleLibraryPlacementHistoryAtomicityTest()
@@ -311,8 +315,7 @@ bool ModuleLibraryPlacementHistoryAtomicityTest()
 
 	const RedLogic::ModuleLibraryPlacementResult placed = history.PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 100.0F }, registry);
 	const RedLogic::ModuleDefinition* const rootAfterPlace = destination.FindModule(destination.RootModuleId());
-	const bool placedAtomically = placed.Succeeded() && history.EntryCount() == 1 && destination.Modules().size() == 4 &&
-		rootAfterPlace != nullptr && rootAfterPlace->Graph.Nodes().size() == 1;
+	const bool placedAtomically = placed.Succeeded() && history.EntryCount() == 1 && destination.Modules().size() == 4 && rootAfterPlace != nullptr && rootAfterPlace->Graph.Nodes().size() == 1;
 	const bool undone = history.Undo(destination);
 	const RedLogic::ModuleDefinition* const rootAfterUndo = destination.FindModule(destination.RootModuleId());
 	const bool revertedAtomically = undone && destination.Modules().size() == 1 && rootAfterUndo != nullptr && rootAfterUndo->Graph.Nodes().empty();

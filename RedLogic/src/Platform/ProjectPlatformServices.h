@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: ProjectPlatformServices.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <filesystem>

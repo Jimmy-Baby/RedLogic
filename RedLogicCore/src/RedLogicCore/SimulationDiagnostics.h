@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: SimulationDiagnostics.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

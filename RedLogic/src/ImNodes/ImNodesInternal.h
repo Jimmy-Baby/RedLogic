@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - ImNodes
+// File: ImNodesInternal.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <climits>
@@ -21,11 +27,11 @@ extern ImNodesContext* GImNodes;
 
 // [SECTION] internal enums
 
-typedef int ImNodesScope;
-typedef int ImNodesAttributeType;
-typedef int ImNodesUIState;
-typedef int ImNodesClickInteractionType;
-typedef int ImNodesLinkCreationType;
+using ImNodesScope = int;
+using ImNodesAttributeType = int;
+using ImNodesUIState = int;
+using ImNodesClickInteractionType = int;
+using ImNodesLinkCreationType = int;
 
 enum ImNodesScope_
 {
@@ -85,27 +91,27 @@ struct ImObjectPool
 	ImVector<int> FreeList;
 	ImGuiStorage IdMap;
 
-	ImObjectPool() : Pool(), InUse(), FreeList(), IdMap()
-	{
-	}
+	ImObjectPool()
+		: Pool() {}
 };
 
 // Emulates std::optional<int> using the sentinel value `INVALID_INDEX`.
 struct ImOptionalIndex
 {
-	ImOptionalIndex() : _Index(INVALID_INDEX)
-	{
-	}
+	ImOptionalIndex()
+		: _Index(INVALID_INDEX) {}
 
-	ImOptionalIndex(const int value) : _Index(value)
-	{
-	}
+	ImOptionalIndex(const int value)
+		: _Index(value) {}
 
 	// Observers
 
-	inline bool HasValue() const { return _Index != INVALID_INDEX; }
+	bool HasValue() const
+	{
+		return _Index != INVALID_INDEX;
+	}
 
-	inline int Value() const
+	int Value() const
 	{
 		IM_ASSERT(HasValue());
 		return _Index;
@@ -113,21 +119,36 @@ struct ImOptionalIndex
 
 	// Modifiers
 
-	inline ImOptionalIndex& operator=(const int value)
+	ImOptionalIndex& operator=(const int value)
 	{
 		_Index = value;
 		return *this;
 	}
 
-	inline void Reset() { _Index = INVALID_INDEX; }
+	void Reset()
+	{
+		_Index = INVALID_INDEX;
+	}
 
-	inline bool operator==(const ImOptionalIndex& rhs) const { return _Index == rhs._Index; }
+	bool operator==(const ImOptionalIndex& rhs) const
+	{
+		return _Index == rhs._Index;
+	}
 
-	inline bool operator==(const int rhs) const { return _Index == rhs; }
+	bool operator==(const int rhs) const
+	{
+		return _Index == rhs;
+	}
 
-	inline bool operator!=(const ImOptionalIndex& rhs) const { return _Index != rhs._Index; }
+	bool operator!=(const ImOptionalIndex& rhs) const
+	{
+		return _Index != rhs._Index;
+	}
 
-	inline bool operator!=(const int rhs) const { return _Index != rhs; }
+	bool operator!=(const int rhs) const
+	{
+		return _Index != rhs;
+	}
 
 	static const int INVALID_INDEX = -1;
 
@@ -144,8 +165,7 @@ struct ImNodeData
 
 	struct
 	{
-		ImU32 Background, BackgroundHovered, BackgroundSelected, Outline, Titlebar, TitlebarHovered,
-		      TitlebarSelected;
+		ImU32 Background, BackgroundHovered, BackgroundSelected, Outline, Titlebar, TitlebarHovered, TitlebarSelected;
 	} ColorStyle;
 
 	struct
@@ -159,13 +179,17 @@ struct ImNodeData
 	bool Draggable;
 
 	ImNodeData(const int node_id)
-		: Id(node_id), Origin(0.0f, 0.0f), TitleBarContentRect(),
-		  Rect(ImVec2(0.0f, 0.0f), ImVec2(0.0f, 0.0f)), ColorStyle(), LayoutStyle(), PinIndices(),
-		  Draggable(true)
-	{
-	}
+		: Id(node_id),
+		  Origin(0.0f, 0.0f),
+		  Rect(ImVec2(0.0f, 0.0f), ImVec2(0.0f, 0.0f)),
+		  ColorStyle(),
+		  LayoutStyle(),
+		  Draggable(true) {}
 
-	~ImNodeData() { Id = INT_MIN; }
+	~ImNodeData()
+	{
+		Id = INT_MIN;
+	}
 };
 
 struct ImPinData
@@ -184,11 +208,12 @@ struct ImPinData
 	} ColorStyle;
 
 	ImPinData(const int pin_id)
-		: Id(pin_id), ParentNodeIdx(), AttributeRect(), Type(ImNodesAttributeType_None),
-		  Shape(ImNodesPinShape_CircleFilled), Pos(), Flags(ImNodesAttributeFlags_None),
-		  ColorStyle()
-	{
-	}
+		: Id(pin_id),
+		  ParentNodeIdx(),
+		  Type(ImNodesAttributeType_None),
+		  Shape(ImNodesPinShape_CircleFilled),
+		  Flags(ImNodesAttributeFlags_None),
+		  ColorStyle() {}
 };
 
 struct ImLinkData
@@ -202,9 +227,12 @@ struct ImLinkData
 		ImU32 Base, Hovered, Selected;
 	} ColorStyle;
 
-	ImLinkData(const int link_id) : Id(link_id), StartPinIdx(), EndPinIdx(), Thickness(), ColorStyle()
-	{
-	}
+	ImLinkData(const int link_id)
+		: Id(link_id),
+		  StartPinIdx(),
+		  EndPinIdx(),
+		  Thickness(),
+		  ColorStyle() {}
 };
 
 struct ImClickInteractionState
@@ -223,9 +251,8 @@ struct ImClickInteractionState
 		ImRect Rect; // Coordinates in grid space
 	} BoxSelector;
 
-	ImClickInteractionState() : Type(ImNodesClickInteractionType_None)
-	{
-	}
+	ImClickInteractionState()
+		: Type(ImNodesClickInteractionType_None) {}
 };
 
 struct ImNodesColElement
@@ -233,9 +260,9 @@ struct ImNodesColElement
 	ImU32 Color;
 	ImNodesCol Item;
 
-	ImNodesColElement(const ImU32 c, const ImNodesCol s) : Color(c), Item(s)
-	{
-	}
+	ImNodesColElement(const ImU32 c, const ImNodesCol s)
+		: Color(c),
+		  Item(s) {}
 };
 
 struct ImNodesStyleVarElement
@@ -243,12 +270,14 @@ struct ImNodesStyleVarElement
 	ImNodesStyleVar Item;
 	float FloatValue[2];
 
-	ImNodesStyleVarElement(const ImNodesStyleVar variable, const float value) : Item(variable)
+	ImNodesStyleVarElement(const ImNodesStyleVar variable, const float value)
+		: Item(variable)
 	{
 		FloatValue[0] = value;
 	}
 
-	ImNodesStyleVarElement(const ImNodesStyleVar variable, const ImVec2 value) : Item(variable)
+	ImNodesStyleVarElement(const ImNodesStyleVar variable, const ImVec2 value)
+		: Item(variable)
 	{
 		FloatValue[0] = value.x;
 		FloatValue[1] = value.y;
@@ -297,12 +326,13 @@ struct ImNodesEditorContext
 	float MiniMapScaling;
 
 	ImNodesEditorContext()
-		: Nodes(), Pins(), Links(), Panning(0.f, 0.f), SelectedNodeIndices(), SelectedLinkIndices(),
-		  SelectedNodeOffsets(), PrimaryNodeOffset(0.f, 0.f), ClickInteraction(),
-		  MiniMapEnabled(false), MiniMapSizeFraction(0.0f), MiniMapNodeHoveringCallback(NULL),
-		  MiniMapNodeHoveringCallbackUserData(NULL), MiniMapScaling(0.0f)
-	{
-	}
+		: Panning(0.f, 0.f),
+		  PrimaryNodeOffset(0.f, 0.f),
+		  MiniMapEnabled(false),
+		  MiniMapSizeFraction(0.0f),
+		  MiniMapNodeHoveringCallback(nullptr),
+		  MiniMapNodeHoveringCallbackUserData(nullptr),
+		  MiniMapScaling(0.0f) {}
 };
 
 struct ImNodesContext
@@ -367,7 +397,8 @@ struct ImNodesContext
 	bool MultipleSelectModifier;
 };
 
-namespace IMNODES_NAMESPACE
+namespace
+IMNODES_NAMESPACE
 {
 	static inline ImNodesEditorContext& EditorContextGet()
 	{
@@ -435,9 +466,7 @@ namespace IMNODES_NAMESPACE
 	static inline void ObjectPoolReset(ImObjectPool<T>& objects)
 	{
 		if (!objects.InUse.empty())
-		{
 			memset(objects.InUse.Data, 0, objects.InUse.size_in_bytes());
-		}
 	}
 
 	template <typename T>

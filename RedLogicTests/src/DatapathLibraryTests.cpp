@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: DatapathLibraryTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -80,7 +86,7 @@ namespace
 	{
 		const std::optional<RedLogic::SignalStrength> signal = simulator.ModuleOutputSignal(RedLogic::PortKey(port));
 
-		return signal.has_value() ? std::optional<bool>(signal->IsPowered()) : std::nullopt;
+		return signal.has_value() ? std::optional(signal->IsPowered()) : std::nullopt;
 	}
 
 	std::optional<std::uint8_t> ReadBusOutput(const RedLogic::Simulator& simulator, const std::string_view busName, const std::size_t width)
@@ -169,8 +175,8 @@ bool DatapathLibraryExampleDocumentTest()
 	const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
 	constexpr std::array KNames
 	{
-		"1-Bit 2:1 Multiplexer", "8-Bit 2:1 Multiplexer", "8-Bit 8:1 Multiplexer", "3-to-8 Decoder", "8-Bit AND",
-		"8-Bit OR", "8-Bit XOR", "8-Bit NOT", "Shift Left by One", "Shift Right by One"
+		"1-Bit 2:1 Multiplexer", "8-Bit 2:1 Multiplexer", "8-Bit 8:1 Multiplexer", "3-to-8 Decoder", "8-Bit AND", "8-Bit OR", "8-Bit XOR", "8-Bit NOT", "Shift Left by One",
+		"Shift Right by One"
 	};
 	std::array<RedLogic::ModuleId, KNames.size()> moduleIds;
 	std::array<const RedLogic::ModuleDefinition*, KNames.size()> modules;
@@ -186,18 +192,16 @@ bool DatapathLibraryExampleDocumentTest()
 			return false;
 	}
 
-	const bool busesAreOrdered =
-		HasOrderedBus(*modules[1], "A", RedLogic::EModulePortDirection::Input, 8) && HasOrderedBus(*modules[1], "B", RedLogic::EModulePortDirection::Input, 8) &&
+	const bool busesAreOrdered = HasOrderedBus(*modules[1], "A", RedLogic::EModulePortDirection::Input, 8) && HasOrderedBus(*modules[1], "B", RedLogic::EModulePortDirection::Input, 8) &&
 		HasOrderedBus(*modules[1], "Y", RedLogic::EModulePortDirection::Output, 8) && HasOrderedBus(*modules[2], "Select", RedLogic::EModulePortDirection::Input, 3) &&
 		HasOrderedBus(*modules[3], "Select", RedLogic::EModulePortDirection::Input, 3) && HasOrderedBus(*modules[3], "Y", RedLogic::EModulePortDirection::Output, 8);
-	const bool compositionIsInspectable =
-		CountReferencedModuleInstances(document, *modules[0], "AND2") == 2 && CountReferencedModuleInstances(document, *modules[0], "OR2") == 1 &&
+	const bool compositionIsInspectable = CountReferencedModuleInstances(document, *modules[0], "AND2") == 2 && CountReferencedModuleInstances(document, *modules[0], "OR2") == 1 &&
 		CountReferencedModuleInstances(document, *modules[0], "NOT") == 1 && CountReferencedModuleInstances(document, *modules[1], "1-Bit 2:1 Multiplexer") == 8 &&
 		CountReferencedModuleInstances(document, *modules[2], "8-Bit 2:1 Multiplexer") == 7 && CountReferencedModuleInstances(document, *modules[4], "AND2") == 8 &&
 		CountReferencedModuleInstances(document, *modules[5], "OR2") == 8 && CountReferencedModuleInstances(document, *modules[6], "XOR2") == 8 &&
 		CountReferencedModuleInstances(document, *modules[7], "NOT") == 8;
-	const bool shiftsUseOnlyWiringAndFill = modules[8]->Graph.Nodes().size() == 3 && modules[9]->Graph.Nodes().size() == 3 &&
-		modules[8]->Graph.Connections().size() == 8 && modules[9]->Graph.Connections().size() == 8;
+	const bool shiftsUseOnlyWiringAndFill = modules[8]->Graph.Nodes().size() == 3 && modules[9]->Graph.Nodes().size() == 3 && modules[8]->Graph.Connections().size() == 8 &&
+		modules[9]->Graph.Connections().size() == 8;
 
 	return busesAreOrdered && compositionIsInspectable && shiftsUseOnlyWiringAndFill && document.EditorMetadata().ConnectionBundles().size() >= 40;
 }
@@ -217,8 +221,8 @@ bool DatapathScalarMultiplexerTruthTableTest()
 		const bool select = (combination & 4) != 0;
 		const bool expected = select ? inputB : inputA;
 
-		if (!simulator->Reset().Succeeded() || !SetInput(*simulator, "A", inputA) || !SetInput(*simulator, "B", inputB) ||
-			!SetInput(*simulator, "Select", select) || !Settle(*simulator).has_value() || ReadOutput(*simulator, "Y") != std::optional<bool>(expected))
+		if (!simulator->Reset().Succeeded() || !SetInput(*simulator, "A", inputA) || !SetInput(*simulator, "B", inputB) || !SetInput(*simulator, "Select", select) || !Settle(*simulator).has_value() ||
+			ReadOutput(*simulator, "Y") != std::optional(expected))
 			return false;
 	}
 
@@ -237,8 +241,7 @@ bool DatapathDecoderEverySelectionTest()
 	{
 		const std::uint8_t expected = static_cast<std::uint8_t>(std::uint8_t{ 1 } << selection);
 
-		if (!simulator->Reset().Succeeded() || !SetBusInput(*simulator, "Select", 3, selection) || !Settle(*simulator).has_value() ||
-			ReadBusOutput(*simulator, "Y", 8) != std::optional<std::uint8_t>(expected))
+		if (!simulator->Reset().Succeeded() || !SetBusInput(*simulator, "Select", 3, selection) || !Settle(*simulator).has_value() || ReadBusOutput(*simulator, "Y", 8) != std::optional(expected))
 			return false;
 	}
 
@@ -256,21 +259,14 @@ bool DatapathBitwiseVectorsTest()
 	if (!andSimulator.has_value() || !orSimulator.has_value() || !xorSimulator.has_value() || !notSimulator.has_value())
 		return false;
 
-	return SimulateBinary(*andSimulator, 0x00, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateBinary(*andSimulator, 0xFF, 0xFF) == std::optional<std::uint8_t>(std::uint8_t{ 0xFF }) &&
-		SimulateBinary(*andSimulator, 0xAA, 0x55) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateBinary(*andSimulator, 0xA5, 0x3C) == std::optional<std::uint8_t>(std::uint8_t{ 0x24 }) &&
-		SimulateBinary(*orSimulator, 0x00, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateBinary(*orSimulator, 0xFF, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0xFF }) &&
-		SimulateBinary(*orSimulator, 0xAA, 0x55) == std::optional<std::uint8_t>(std::uint8_t{ 0xFF }) &&
-		SimulateBinary(*orSimulator, 0xA5, 0x3C) == std::optional<std::uint8_t>(std::uint8_t{ 0xBD }) &&
-		SimulateBinary(*xorSimulator, 0x00, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateBinary(*xorSimulator, 0xFF, 0xFF) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateBinary(*xorSimulator, 0xAA, 0x55) == std::optional<std::uint8_t>(std::uint8_t{ 0xFF }) &&
-		SimulateBinary(*xorSimulator, 0xA5, 0x3C) == std::optional<std::uint8_t>(std::uint8_t{ 0x99 }) &&
-		SimulateUnary(*notSimulator, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0xFF }) &&
-		SimulateUnary(*notSimulator, 0xFF) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateUnary(*notSimulator, 0xAA) == std::optional<std::uint8_t>(std::uint8_t{ 0x55 });
+	return SimulateBinary(*andSimulator, 0x00, 0x00) == std::optional(std::uint8_t{0x00}) && SimulateBinary(*andSimulator, 0xFF, 0xFF) == std::optional(std::uint8_t{0xFF}) &&
+		SimulateBinary(*andSimulator, 0xAA, 0x55) == std::optional(std::uint8_t{0x00}) && SimulateBinary(*andSimulator, 0xA5, 0x3C) == std::optional(std::uint8_t{0x24}) &&
+		SimulateBinary(*orSimulator, 0x00, 0x00) == std::optional(std::uint8_t{0x00}) && SimulateBinary(*orSimulator, 0xFF, 0x00) == std::optional(std::uint8_t{0xFF}) &&
+		SimulateBinary(*orSimulator, 0xAA, 0x55) == std::optional(std::uint8_t{0xFF}) && SimulateBinary(*orSimulator, 0xA5, 0x3C) == std::optional(std::uint8_t{0xBD}) &&
+		SimulateBinary(*xorSimulator, 0x00, 0x00) == std::optional(std::uint8_t{0x00}) && SimulateBinary(*xorSimulator, 0xFF, 0xFF) == std::optional(std::uint8_t{0x00}) &&
+		SimulateBinary(*xorSimulator, 0xAA, 0x55) == std::optional(std::uint8_t{0xFF}) && SimulateBinary(*xorSimulator, 0xA5, 0x3C) == std::optional(std::uint8_t{0x99}) &&
+		SimulateUnary(*notSimulator, 0x00) == std::optional(std::uint8_t{0xFF}) && SimulateUnary(*notSimulator, 0xFF) == std::optional(std::uint8_t{0x00}) &&
+		SimulateUnary(*notSimulator, 0xAA) == std::optional(std::uint8_t{0x55});
 }
 
 bool DatapathShiftVectorsTest()
@@ -282,14 +278,10 @@ bool DatapathShiftVectorsTest()
 	if (!leftSimulator.has_value() || !rightSimulator.has_value())
 		return false;
 
-	return SimulateUnary(*leftSimulator, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateUnary(*leftSimulator, 0xFF) == std::optional<std::uint8_t>(std::uint8_t{ 0xFE }) &&
-		SimulateUnary(*leftSimulator, 0x81) == std::optional<std::uint8_t>(std::uint8_t{ 0x02 }) &&
-		SimulateUnary(*leftSimulator, 0xAA) == std::optional<std::uint8_t>(std::uint8_t{ 0x54 }) &&
-		SimulateUnary(*rightSimulator, 0x00) == std::optional<std::uint8_t>(std::uint8_t{ 0x00 }) &&
-		SimulateUnary(*rightSimulator, 0xFF) == std::optional<std::uint8_t>(std::uint8_t{ 0x7F }) &&
-		SimulateUnary(*rightSimulator, 0x81) == std::optional<std::uint8_t>(std::uint8_t{ 0x40 }) &&
-		SimulateUnary(*rightSimulator, 0xAA) == std::optional<std::uint8_t>(std::uint8_t{ 0x55 });
+	return SimulateUnary(*leftSimulator, 0x00) == std::optional(std::uint8_t{0x00}) && SimulateUnary(*leftSimulator, 0xFF) == std::optional(std::uint8_t{0xFE}) &&
+		SimulateUnary(*leftSimulator, 0x81) == std::optional(std::uint8_t{0x02}) && SimulateUnary(*leftSimulator, 0xAA) == std::optional(std::uint8_t{0x54}) &&
+		SimulateUnary(*rightSimulator, 0x00) == std::optional(std::uint8_t{0x00}) && SimulateUnary(*rightSimulator, 0xFF) == std::optional(std::uint8_t{0x7F}) &&
+		SimulateUnary(*rightSimulator, 0x81) == std::optional(std::uint8_t{0x40}) && SimulateUnary(*rightSimulator, 0xAA) == std::optional(std::uint8_t{0x55});
 }
 
 bool DatapathEightToOneMultiplexerEverySelectorTest()
@@ -312,8 +304,7 @@ bool DatapathEightToOneMultiplexerEverySelectorTest()
 				return false;
 		}
 
-		if (!SetBusInput(*simulator, "Select", 3, selection) || !Settle(*simulator).has_value() ||
-			ReadBusOutput(*simulator, "Y", 8) != std::optional<std::uint8_t>(KValues[selection]))
+		if (!SetBusInput(*simulator, "Select", 3, selection) || !Settle(*simulator).has_value() || ReadBusOutput(*simulator, "Y", 8) != std::optional(KValues[selection]))
 			return false;
 	}
 
@@ -349,8 +340,7 @@ bool DatapathDeterministicSettlingTest()
 
 	const RedLogic::QuiescenceResult alreadySettled = firstSimulator->AdvanceUntilQuiescent({ 512, 1'000'000 });
 
-	return ReadBusOutput(*firstSimulator, "Y", 8) == std::optional<std::uint8_t>(KValues[6]) &&
-		ReadBusOutput(*secondSimulator, "Y", 8) == std::optional<std::uint8_t>(KValues[6]) &&
+	return ReadBusOutput(*firstSimulator, "Y", 8) == std::optional(KValues[6]) && ReadBusOutput(*secondSimulator, "Y", 8) == std::optional(KValues[6]) &&
 		firstSettled->TicksAdvanced == secondSettled->TicksAdvanced && firstSettled->WorkPerformed == secondSettled->WorkPerformed &&
 		firstSettled->PropagationWorkPerformed == secondSettled->PropagationWorkPerformed && alreadySettled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent &&
 		alreadySettled.TicksAdvanced == 0 && alreadySettled.WorkPerformed == 0;

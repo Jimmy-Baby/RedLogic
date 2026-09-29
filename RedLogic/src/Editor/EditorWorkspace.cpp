@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: EditorWorkspace.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorWorkspace.h"
 
 #include "Editor/EditorDocumentFactory.h"
@@ -75,8 +81,8 @@ namespace
 		{
 			const RedLogic::ModuleDefinition* const rightModule = right.FindModule(moduleId);
 
-			if (rightModule == nullptr || leftModule.Interface != rightModule->Interface ||
-				!HasSameConnectionTopology(leftModule.Graph, rightModule->Graph, compareAttenuation) || leftModule.Graph.Nodes().size() != rightModule->Graph.Nodes().size())
+			if (rightModule == nullptr || leftModule.Interface != rightModule->Interface || !HasSameConnectionTopology(leftModule.Graph, rightModule->Graph, compareAttenuation) ||
+				leftModule.Graph.Nodes().size() != rightModule->Graph.Nodes().size())
 				return false;
 
 			for (const auto& [nodeId, leftNode] : leftModule.Graph.Nodes())
@@ -193,8 +199,7 @@ namespace RedLogic
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
 
-		constexpr ImGuiWindowFlags KWindowFlags =
-			ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
+		constexpr ImGuiWindowFlags KWindowFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
 
 		ImGui::Begin("RedLogicWorkspace", nullptr, KWindowFlags);
 
@@ -214,8 +219,7 @@ namespace RedLogic
 		const float maximumBottomHeight = std::max(workspaceHeight - metrics.MinimumUpperPanelHeight - metrics.SplitterThickness, metrics.MinimumSignalPanelHeight);
 		const float bottomHeight = SignalMonitorPanel_.IsExpanded() ? std::clamp(BottomPanelHeight_, metrics.MinimumSignalPanelHeight, maximumBottomHeight) : collapsedBottomHeight;
 		const float upperHeight = std::max(workspaceHeight - bottomHeight - metrics.SplitterThickness, 0.0f);
-		const float panelWidthBudget =
-			std::max(availableSize.x - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumPaletteWidth + metrics.MinimumInspectorWidth);
+		const float panelWidthBudget = std::max(availableSize.x - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumPaletteWidth + metrics.MinimumInspectorWidth);
 		const float leftWidth = std::clamp(LeftPanelWidth_, metrics.MinimumPaletteWidth, panelWidthBudget - metrics.MinimumInspectorWidth);
 		const float maximumRightWidth = std::max(availableSize.x - leftWidth - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumInspectorWidth);
 		const float rightWidth = std::clamp(RightPanelWidth_, metrics.MinimumInspectorWidth, maximumRightWidth);
@@ -264,8 +268,8 @@ namespace RedLogic
 		RenderModuleNavigation(canvasWidth, navigationHeight);
 		Simulator* const activeSimulator = ModuleNavigation_.HasRuntimeInstance() ? Simulator_.get() : nullptr;
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness, workspaceOrigin.y + navigationHeight));
-		NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, canvasHeight), Document_, ModuleNavigation_.ActiveModuleId(), ModuleNavigation_.ActiveRuntimePath(), ComponentRegistry_,
-		                   CommandHistory_, EditorIds_, activeSimulator, SimulationToolbar_.PresentationRevision(), CurrentDiagnostics(), deleteRequested);
+		NodeCanvas_.Render(EditorContext_, ImVec2(canvasWidth, canvasHeight), Document_, ModuleNavigation_.ActiveModuleId(), ModuleNavigation_.ActiveRuntimePath(), ComponentRegistry_, CommandHistory_,
+			EditorIds_, activeSimulator, SimulationToolbar_.PresentationRevision(), CurrentDiagnostics(), deleteRequested);
 		SynchronizeSignalWatches();
 
 		const std::optional<NodeCanvas::ModuleOpenRequest> openModuleRequest = NodeCanvas_.ConsumeOpenModuleRequest();
@@ -276,8 +280,7 @@ namespace RedLogic
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + leftWidth + metrics.SplitterThickness + canvasWidth, workspaceOrigin.y));
 		RenderVerticalSplitter("##InspectorSplitter", upperHeight, rightWidth, RightPanelWidth_, -1.0f);
 		ImGui::SetCursorPos(ImVec2(workspaceOrigin.x + availableSize.x - rightWidth, workspaceOrigin.y));
-		const bool interfaceDocumentChanged = InspectorPanel_.Render(
-			ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_, ComponentRegistry_, CommandHistory_, EditorIds_,
+		const bool interfaceDocumentChanged = InspectorPanel_.Render(ImVec2(rightWidth, upperHeight), ModuleNavigation_.ActiveModuleId(), Document_, ComponentRegistry_, CommandHistory_, EditorIds_,
 			NodeCanvas_.SelectedPortGroup(), ModuleNavigation_.ActiveRuntimePath(), ModuleNavigation_.HasRuntimeInstance() ? Simulator_.get() : nullptr);
 
 		if (interfaceDocumentChanged)
@@ -313,9 +316,8 @@ namespace RedLogic
 		const ModuleDefinition* const activeModule = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
 		const std::string_view moduleName = activeModule == nullptr ? std::string_view("missing module") : std::string_view(activeModule->Name);
 		const std::string_view simulationStatus = SimulationError_.empty() ? SimulationToolbar_.StatusText(Simulator_.get()) : std::string_view(SimulationError_);
-		StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(), simulationStatus,
-		                  CurrentDiagnostics().WarningCount() + EditorWarningCount(), CurrentDiagnostics().ErrorCount() + EditorErrorCount(), NodeCanvas_.StatusText(),
-		                  NodeCanvas_.StatusIsError());
+		StatusBar_.Render(metrics.StatusBarHeight, Document_.Name(), moduleName, CommandHistory_.IsDirty(), simulationStatus, CurrentDiagnostics().WarningCount() + EditorWarningCount(),
+			CurrentDiagnostics().ErrorCount() + EditorErrorCount(), NodeCanvas_.StatusText(), NodeCanvas_.StatusIsError());
 
 		RenderFileModals();
 		RenderEmptyModuleCreationModal();
@@ -455,9 +457,8 @@ namespace RedLogic
 		const std::size_t instanceCount = Document_.ModuleInstanceCount(activeModuleId);
 		ImGui::Spacing();
 		EditorDraw::Icon(*ImGui::GetWindowDrawList(), EEditorIcon::Module, ImGui::GetCursorScreenPos(),
-		                 ImVec2(ImGui::GetCursorScreenPos().x + EditorTheme::Metrics().IconSize, ImGui::GetCursorScreenPos().y + EditorTheme::Metrics().IconSize),
-		                 EditorTheme::Color(EditorTheme::Colors().TextPrimary),
-		                 EditorTheme::Color(isRoot ? EditorTheme::Colors().BorderStrong : EditorTheme::Colors().SelectionActive));
+			ImVec2(ImGui::GetCursorScreenPos().x + EditorTheme::Metrics().IconSize, ImGui::GetCursorScreenPos().y + EditorTheme::Metrics().IconSize),
+			EditorTheme::Color(EditorTheme::Colors().TextPrimary), EditorTheme::Color(isRoot ? EditorTheme::Colors().BorderStrong : EditorTheme::Colors().SelectionActive));
 		ImGui::Dummy(ImVec2(EditorTheme::Metrics().IconSize, EditorTheme::Metrics().IconSize));
 		ImGui::SameLine();
 
@@ -790,8 +791,8 @@ namespace RedLogic
 				const ModuleDefinition* const owner = Document_.FindModule(ModuleNavigation_.ActiveModuleId());
 				const std::size_t nodeCount = owner == nullptr ? 0 : owner->Graph.Nodes().size();
 				const NodePosition position{ 80.0F + (static_cast<float>(nodeCount % 8) * 36.0F), 80.0F + (static_cast<float>(nodeCount / 8) * 36.0F) };
-				ModuleLibraryPlacementResult placed = CommandHistory_.PlaceModuleLibraryModule(
-					Document_, ModuleNavigation_.ActiveModuleId(), *PendingModuleLibrary_, *PendingLibraryModuleToPlace_, position, ComponentRegistry_);
+				ModuleLibraryPlacementResult placed = CommandHistory_.PlaceModuleLibraryModule(Document_, ModuleNavigation_.ActiveModuleId(), *PendingModuleLibrary_, *PendingLibraryModuleToPlace_,
+					position, ComponentRegistry_);
 				completed = std::move(placed.Import);
 				placedNode = placed.Instance;
 			}
@@ -1447,18 +1448,10 @@ namespace RedLogic
 
 		constexpr std::array KShortcuts
 		{
-			std::pair{ "New / Open / Save", "Ctrl+N  Ctrl+O  Ctrl+S" },
-			std::pair{ "Save As", "Ctrl+Shift+S" },
-			std::pair{ "Undo / Redo", "Ctrl+Z  Ctrl+Y" },
-			std::pair{ "Copy / Cut / Paste", "Ctrl+C  Ctrl+X  Ctrl+V" },
-			std::pair{ "Duplicate selection", "Ctrl+D" },
-			std::pair{ "Delete selection", "Delete" },
-			std::pair{ "Fit selection / all", "F  Home" },
-			std::pair{ "Snap selection to grid", "Shift+G" },
-			std::pair{ "Align and distribute", "Edit > Layout" },
-			std::pair{ "Navigate history", "Alt+Left  Alt+Right" },
-			std::pair{ "Run / Pause", "F5  F6" },
-			std::pair{ "Step / Reset", "F10  F12" }
+			std::pair{"New / Open / Save", "Ctrl+N  Ctrl+O  Ctrl+S"}, std::pair{"Save As", "Ctrl+Shift+S"}, std::pair{"Undo / Redo", "Ctrl+Z  Ctrl+Y"},
+			std::pair{"Copy / Cut / Paste", "Ctrl+C  Ctrl+X  Ctrl+V"}, std::pair{"Duplicate selection", "Ctrl+D"}, std::pair{"Delete selection", "Delete"}, std::pair{"Fit selection / all", "F  Home"},
+			std::pair{"Snap selection to grid", "Shift+G"}, std::pair{"Align and distribute", "Edit > Layout"}, std::pair{"Navigate history", "Alt+Left  Alt+Right"},
+			std::pair{"Run / Pause", "F5  F6"}, std::pair{"Step / Reset", "F10  F12"}
 		};
 
 		if (ImGui::BeginTable("ShortcutReference", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp))
@@ -1781,7 +1774,7 @@ namespace RedLogic
 			return;
 		}
 
-		ModuleLibraryResult loaded = LoadModuleLibrary(dialog.Path, ComponentRegistry_);
+		const ModuleLibraryResult loaded = LoadModuleLibrary(dialog.Path, ComponentRegistry_);
 
 		if (!loaded.Succeeded())
 		{
@@ -1826,14 +1819,10 @@ namespace RedLogic
 		PendingModuleLibraryRoots_.clear();
 
 		if (moduleToPlace.has_value())
-		{
 			PendingModuleLibraryRoots_.push_back(*moduleToPlace);
-		}
 		else
-		{
 			for (const ModuleLibraryExport& entry : library.Exports)
 				PendingModuleLibraryRoots_.push_back(entry.Module);
-		}
 
 		PendingLibraryModuleToPlace_ = moduleToPlace;
 		PendingModuleLibrary_ = std::move(library);
@@ -1896,13 +1885,12 @@ namespace RedLogic
 					continue;
 
 				ModuleLibraryPaletteEntries_.push_back(
-					{ loaded.CollectionIndex, exported.Module, loaded.Library.DisplayName, exported.DisplayName, module->Description,
-					  ModuleLibraryDependencyCount(loaded.Library, exported.Module) });
+					{loaded.CollectionIndex, exported.Module, loaded.Library.DisplayName, exported.DisplayName, module->Description, ModuleLibraryDependencyCount(loaded.Library, exported.Module)});
 			}
 		}
 	}
 
-	std::string EditorWorkspace::ModuleLibraryReport(const ModuleLibraryImportResult& result) const
+	std::string EditorWorkspace::ModuleLibraryReport(const ModuleLibraryImportResult& result)
 	{
 		std::ostringstream report;
 		report << "Module-library import completed.";
@@ -2356,11 +2344,10 @@ namespace RedLogic
 
 	std::size_t EditorWorkspace::EditorWarningCount() const noexcept
 	{
-		return static_cast<std::size_t>(
-			std::ranges::count_if(VisibleEditorDiagnostics_, [](const EditorDiagnostic& diagnostic)
-			{
-				return diagnostic.Severity == EDiagnosticSeverity::Warning;
-			}));
+		return static_cast<std::size_t>(std::ranges::count_if(VisibleEditorDiagnostics_, [](const EditorDiagnostic& diagnostic)
+		{
+			return diagnostic.Severity == EDiagnosticSeverity::Warning;
+		}));
 	}
 
 	std::size_t EditorWorkspace::EditorErrorCount() const noexcept

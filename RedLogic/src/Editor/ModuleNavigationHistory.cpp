@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleNavigationHistory.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/ModuleNavigationHistory.h"
 
 #include <optional>

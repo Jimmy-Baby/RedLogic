@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: MultiBitValueFormatter.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/MultiBitValueFormatter.h"
 
 #include <algorithm>

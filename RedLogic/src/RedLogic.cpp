@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: RedLogic.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Platform/Application.h"
 
 #include <cstdlib>

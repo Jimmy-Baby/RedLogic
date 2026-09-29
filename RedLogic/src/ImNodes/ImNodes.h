@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - ImNodes
+// File: ImNodes.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <stddef.h>
@@ -12,12 +18,12 @@
 #define IMNODES_NAMESPACE ImNodes
 #endif
 
-typedef int ImNodesCol; // -> enum ImNodesCol_
-typedef int ImNodesStyleVar; // -> enum ImNodesStyleVar_
-typedef int ImNodesStyleFlags; // -> enum ImNodesStyleFlags_
-typedef int ImNodesPinShape; // -> enum ImNodesPinShape_
-typedef int ImNodesAttributeFlags; // -> enum ImNodesAttributeFlags_
-typedef int ImNodesMiniMapLocation; // -> enum ImNodesMiniMapLocation_
+using ImNodesCol = int; // -> enum ImNodesCol_
+using ImNodesStyleVar = int; // -> enum ImNodesStyleVar_
+using ImNodesStyleFlags = int; // -> enum ImNodesStyleFlags_
+using ImNodesPinShape = int; // -> enum ImNodesPinShape_
+using ImNodesAttributeFlags = int; // -> enum ImNodesAttributeFlags_
+using ImNodesMiniMapLocation = int; // -> enum ImNodesMiniMapLocation_
 
 enum ImNodesCol_
 {
@@ -232,11 +238,11 @@ struct ImNodesEditorContext;
 
 // Callback type used to specify special behavior when hovering a node in the minimap
 #ifndef ImNodesMiniMapNodeHoveringCallback
-typedef void (*ImNodesMiniMapNodeHoveringCallback)(int, void*);
+using ImNodesMiniMapNodeHoveringCallback = void(*)(int, void*);
 #endif
 
 #ifndef ImNodesMiniMapNodeHoveringCallbackUserData
-typedef void* ImNodesMiniMapNodeHoveringCallbackUserData;
+using ImNodesMiniMapNodeHoveringCallbackUserData = void*;
 #endif
 
 namespace
@@ -247,7 +253,7 @@ IMNODES_NAMESPACE
 	void SetImGuiContext(ImGuiContext* ctx);
 
 	ImNodesContext* CreateContext();
-	void DestroyContext(ImNodesContext* ctx = NULL); // NULL = destroy current context
+	void DestroyContext(ImNodesContext* ctx = nullptr); // NULL = destroy current context
 	ImNodesContext* GetCurrentContext();
 	void SetCurrentContext(ImNodesContext* ctx);
 
@@ -256,7 +262,7 @@ IMNODES_NAMESPACE
 	void EditorContextSet(ImNodesEditorContext*);
 	ImVec2 EditorContextGetPanning();
 	void EditorContextResetPanning(const ImVec2& pos);
-	void EditorContextMoveToNode(const int node_id);
+	void EditorContextMoveToNode(int node_id);
 
 	ImNodesIO& GetIO();
 
@@ -264,9 +270,9 @@ IMNODES_NAMESPACE
 	ImNodesStyle& GetStyle();
 	// Style presets matching the dear imgui styles of the same name. If dest is NULL, the active
 	// context's ImNodesStyle instance will be used as the destination.
-	void StyleColorsDark(ImNodesStyle* dest = NULL); // on by default
-	void StyleColorsClassic(ImNodesStyle* dest = NULL);
-	void StyleColorsLight(ImNodesStyle* dest = NULL);
+	void StyleColorsDark(ImNodesStyle* dest = nullptr); // on by default
+	void StyleColorsClassic(ImNodesStyle* dest = nullptr);
+	void StyleColorsLight(ImNodesStyle* dest = nullptr);
 
 	// The top-level function call. Call this before calling BeginNode/EndNode. Calling this function
 	// will result the node editor grid workspace being rendered.
@@ -279,11 +285,7 @@ IMNODES_NAMESPACE
 
 	// Add a navigable minimap to the editor; call before EndNodeEditor after all
 	// nodes and links have been specified
-	void MiniMap(
-		const float minimap_size_fraction = 0.2f,
-		const ImNodesMiniMapLocation location = ImNodesMiniMapLocation_TopLeft,
-		const ImNodesMiniMapNodeHoveringCallback node_hovering_callback = NULL,
-		const ImNodesMiniMapNodeHoveringCallbackUserData node_hovering_callback_data = NULL);
+	void MiniMap(float minimap_size_fraction = 0.2f, ImNodesMiniMapLocation location = ImNodesMiniMapLocation_TopLeft, ImNodesMiniMapNodeHoveringCallback node_hovering_callback = nullptr, ImNodesMiniMapNodeHoveringCallbackUserData node_hovering_callback_data = nullptr);
 
 	// Use PushColorStyle and PopColorStyle to modify ImNodesStyle::Colors mid-frame.
 	void PushColorStyle(ImNodesCol item, unsigned int color);
@@ -338,7 +340,7 @@ IMNODES_NAMESPACE
 	bool GetLinkScreenSpaceEndpoints(int link_id, ImVec2* start, ImVec2* end);
 
 	// Enable or disable the ability to click and drag a specific node.
-	void SetNodeDraggable(int node_id, const bool draggable);
+	void SetNodeDraggable(int node_id, bool draggable);
 	// Keep a node at the back of the node depth stack. RedLogic uses this for editor-only group frames.
 	void SetNodeDepthToBackground(int node_id);
 
@@ -355,9 +357,9 @@ IMNODES_NAMESPACE
 	void SetNodeEditorSpacePos(int node_id, const ImVec2& editor_space_pos);
 	void SetNodeGridSpacePos(int node_id, const ImVec2& grid_pos);
 
-	ImVec2 GetNodeScreenSpacePos(const int node_id);
-	ImVec2 GetNodeEditorSpacePos(const int node_id);
-	ImVec2 GetNodeGridSpacePos(const int node_id);
+	ImVec2 GetNodeScreenSpacePos(int node_id);
+	ImVec2 GetNodeEditorSpacePos(int node_id);
+	ImVec2 GetNodeGridSpacePos(int node_id);
 
 	// If ImNodesStyleFlags_GridSnapping is enabled, snap the specified node's origin to the grid.
 	void SnapNodeToGrid(int node_id);
@@ -401,7 +403,7 @@ IMNODES_NAMESPACE
 	// is being pressed over the UI content of the attribute.
 	bool IsAttributeActive();
 	// Was any attribute active? If so, sets the active attribute id to the output function argument.
-	bool IsAnyAttributeActive(int* attribute_id = NULL);
+	bool IsAnyAttributeActive(int* attribute_id = nullptr);
 
 	// Use the following functions to query a change of state for an existing link, or new link. Call
 	// these after EndNodeEditor().
@@ -414,18 +416,10 @@ IMNODES_NAMESPACE
 	// 2) an existing link which is detached from a pin and then dropped
 	// Use the including_detached_links flag to control whether this function triggers when the user
 	// detaches a link and drops it.
-	bool IsLinkDropped(int* started_at_attribute_id = NULL, bool including_detached_links = true);
+	bool IsLinkDropped(int* started_at_attribute_id = nullptr, bool including_detached_links = true);
 	// Did the user finish creating a new link?
-	bool IsLinkCreated(
-		int* started_at_attribute_id,
-		int* ended_at_attribute_id,
-		bool* created_from_snap = NULL);
-	bool IsLinkCreated(
-		int* started_at_node_id,
-		int* started_at_attribute_id,
-		int* ended_at_node_id,
-		int* ended_at_attribute_id,
-		bool* created_from_snap = NULL);
+	bool IsLinkCreated(int* started_at_attribute_id, int* ended_at_attribute_id, bool* created_from_snap = nullptr);
+	bool IsLinkCreated(int* started_at_node_id, int* started_at_attribute_id, int* ended_at_node_id, int* ended_at_attribute_id, bool* created_from_snap = nullptr);
 
 	// Was an existing link detached from a pin by the user? The detached link's id is assigned to the
 	// output argument link_id.
@@ -434,10 +428,8 @@ IMNODES_NAMESPACE
 	// Use the following functions to write the editor context's state to a string, or directly to a
 	// file. The editor context is serialized in the INI file format.
 
-	const char* SaveCurrentEditorStateToIniString(size_t* data_size = NULL);
-	const char* SaveEditorStateToIniString(
-		const ImNodesEditorContext* editor,
-		size_t* data_size = NULL);
+	const char* SaveCurrentEditorStateToIniString(size_t* data_size = nullptr);
+	const char* SaveEditorStateToIniString(const ImNodesEditorContext* editor, size_t* data_size = nullptr);
 
 	void LoadCurrentEditorStateFromIniString(const char* data, size_t data_size);
 	void LoadEditorStateFromIniString(ImNodesEditorContext* editor, const char* data, size_t data_size);

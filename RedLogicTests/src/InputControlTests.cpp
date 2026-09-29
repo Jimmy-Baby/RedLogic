@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: InputControlTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -80,8 +86,7 @@ namespace
 
 		for (int value = 0; value < valueCount; ++value)
 		{
-			if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::SetValue(value)).Succeeded() || !VerifyValue(*simulator, path, width, value) ||
-				simulator->CurrentTick().Value() != 0)
+			if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::SetValue(value)).Succeeded() || !VerifyValue(*simulator, path, width, value) || simulator->CurrentTick().Value() != 0)
 				return false;
 		}
 
@@ -95,8 +100,7 @@ namespace
 		const std::unique_ptr<RedLogic::Simulator> simulator = Compile(document);
 		const RedLogic::RuntimePath path{ { KInputNodeId } };
 
-		if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::Increment()).Succeeded() ||
-			!VerifyValue(*simulator, path, width, 0))
+		if (simulator == nullptr || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::Increment()).Succeeded() || !VerifyValue(*simulator, path, width, 0))
 			return false;
 
 		return simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::Decrement()).Succeeded() && VerifyValue(*simulator, path, width, maximum);
@@ -155,8 +159,7 @@ bool SimulationBuiltInInputToggleBitTest()
 	{
 		expectedValue ^= 1 << bit;
 
-		if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))).Succeeded() ||
-			!VerifyValue(*simulator, path, KWidth, expectedValue))
+		if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))).Succeeded() || !VerifyValue(*simulator, path, KWidth, expectedValue))
 			return false;
 	}
 
@@ -164,8 +167,7 @@ bool SimulationBuiltInInputToggleBitTest()
 	{
 		expectedValue ^= 1 << bit;
 
-		if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))).Succeeded() ||
-			!VerifyValue(*simulator, path, KWidth, expectedValue))
+		if (!simulator->ApplyUserAction(path, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))).Succeeded() || !VerifyValue(*simulator, path, KWidth, expectedValue))
 			return false;
 	}
 
@@ -176,10 +178,8 @@ bool SimulationBuiltInInputInvalidValueTest()
 {
 	RedLogic::CircuitDocument document = MakeInputDocument("redlogic.input-3", 4);
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const bool lowPropertyRejected = document.SetNodeProperty(KRootModuleId, KInputNodeId, "initialValue", RedLogic::PropertyValue(-1), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool highPropertyRejected = document.SetNodeProperty(KRootModuleId, KInputNodeId, "initialValue", RedLogic::PropertyValue(8), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool lowPropertyRejected = document.SetNodeProperty(KRootModuleId, KInputNodeId, "initialValue", RedLogic::PropertyValue(-1), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool highPropertyRejected = document.SetNodeProperty(KRootModuleId, KInputNodeId, "initialValue", RedLogic::PropertyValue(8), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
 	const std::unique_ptr<RedLogic::Simulator> simulator = Compile(document);
 	const RedLogic::RuntimePath path{ { KInputNodeId } };
 

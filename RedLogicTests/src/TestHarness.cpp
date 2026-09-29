@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: TestHarness.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "TestHarness.h"
 
 #include <exception>

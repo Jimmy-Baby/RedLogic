@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ComparisonPresentationTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -27,11 +33,7 @@ bool ComparisonPresentationLongOutputKeyTest()
 		return false;
 
 	const auto boundary = document.CreateNode(moduleId, ComponentTypeId("redlogic.module-output"), "Equal", {}, {}, std::nullopt, ModuleBoundaryBinding{ { outputKey } });
-	const ComponentPropertyValues properties
-	{
-		{ "presentation", PropertyValue(PropertyEnumValue("comparison")) },
-		{ "equalPort", PropertyValue(outputKey.Value()) }
-	};
+	const ComponentPropertyValues properties{ { "presentation", PropertyValue(PropertyEnumValue("comparison")) }, { "equalPort", PropertyValue(outputKey.Value()) } };
 	const auto instance = document.CreateNode(document.RootModuleId(), ComponentTypeId("redlogic.module-instance"), "Comparison", properties, {}, moduleId);
 
 	if (!boundary.has_value() || !instance.has_value())
@@ -81,8 +83,7 @@ bool ComparisonPresentationStableOutputKeysTest()
 	const auto instance = document.CreateNode(document.RootModuleId(), ComponentTypeId("redlogic.module-instance"), "Comparison", properties, {}, moduleId);
 	const auto source = document.CreateNode(moduleId, ComponentTypeId("redlogic.constant"), "Exact relation output", { { "strength", PropertyValue(15) } }, {});
 
-	if (!instance.has_value() || !source.has_value() ||
-		!document.CreateConnection(moduleId, *source, PortKey("output"), *outputs[1].BoundaryNode, PortKey("input"), 0, registry).Succeeded() ||
+	if (!instance.has_value() || !source.has_value() || !document.CreateConnection(moduleId, *source, PortKey("output"), *outputs[1].BoundaryNode, PortKey("input"), 0, registry).Succeeded() ||
 		!ModuleAuthoring::RenameScalarPort(document, moduleId, *outputs[1].Port, "Renamed equality result").Succeeded())
 		return false;
 
@@ -109,7 +110,7 @@ bool ComparisonPresentationStableOutputKeysTest()
 	Simulator simulator(compiled.TakeCircuit());
 	const RuntimePath path{ { *instance } };
 
-	return simulator.Reset().Succeeded() && simulator.AdvanceUntilQuiescent({ 8, 1000 }).StopReason == EQuiescenceStopReason::Quiescent &&
+	return simulator.Reset().Succeeded() && simulator.AdvanceUntilQuiescent({8, 1000}).StopReason == EQuiescenceStopReason::Quiescent &&
 		simulator.OutputSignal(path, *outputs[0].Port) == SignalStrength(0) && simulator.OutputSignal(path, *outputs[1].Port) == SignalStrength(15) &&
 		simulator.OutputSignal(path, *outputs[2].Port) == SignalStrength(0);
 }

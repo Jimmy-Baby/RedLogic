@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: RecentProjects.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/RecentProjects.h"
 
 #include <algorithm>

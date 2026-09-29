@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: SelectionClipboardTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -96,10 +102,8 @@ namespace
 		return document.CreateNode(moduleId, RedLogic::ComponentTypeId("redlogic.constant"), std::move(marker), {}, { 175.0F, 225.0F });
 	}
 
-	std::optional<RedLogic::NodeId> AddModuleInstance(
-		RedLogic::CircuitDocument& document, const RedLogic::ModuleId owner, const RedLogic::ModuleId referenced,
-		std::string label, const RedLogic::NodePosition position = {}
-	)
+	std::optional<RedLogic::NodeId> AddModuleInstance(RedLogic::CircuitDocument& document, const RedLogic::ModuleId owner, const RedLogic::ModuleId referenced, std::string label,
+		const RedLogic::NodePosition position = {})
 	{
 		return document.CreateNode(owner, RedLogic::ComponentTypeId("redlogic.module-instance"), std::move(label), {}, position, referenced);
 	}
@@ -169,8 +173,8 @@ bool SelectionClipboardInternalLinkTest()
 		return false;
 
 	const RedLogic::ClipboardSerializationResult serialized = SerializeStartupSelection(document, *startup);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 700.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {700.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const module = document.FindModule(document.RootModuleId());
 
 	if (!pasted.Succeeded() || pasted.Connections.size() != 1 || module == nullptr)
@@ -178,8 +182,8 @@ bool SelectionClipboardInternalLinkTest()
 
 	const RedLogic::Connection* const connection = module->Graph.FindConnection(pasted.Connections.front());
 
-	return connection != nullptr && connection->SourceNodeId() != startup->First && connection->SourceNodeId() != startup->Second &&
-		connection->DestinationNodeId() != startup->First && connection->DestinationNodeId() != startup->Second;
+	return connection != nullptr && connection->SourceNodeId() != startup->First && connection->SourceNodeId() != startup->Second && connection->DestinationNodeId() != startup->First &&
+		connection->DestinationNodeId() != startup->Second;
 }
 
 bool SelectionClipboardBusBundleTest()
@@ -193,7 +197,8 @@ bool SelectionClipboardBusBundleTest()
 	selection.Nodes = { *fixture.Source, *fixture.Destination };
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(fixture.Document, fixture.KModule, selection, fixture.Registry);
 	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(fixture.Document, fixture.KModule, *serialized.Text, { 700.0F, 300.0F }, fixture.Registry) : RedLogic::ClipboardPasteResult();
+		RedLogic::SelectionClipboard::Paste(fixture.Document, fixture.KModule, *serialized.Text, {700.0F, 300.0F}, fixture.Registry) :
+		RedLogic::ClipboardPasteResult();
 
 	if (!pasted.Succeeded() || pasted.Connections.size() != 8 || pasted.ConnectionBundles.size() != 1)
 		return false;
@@ -215,12 +220,12 @@ bool SelectionClipboardAnnotationTest()
 	RedLogic::ClipboardSelection selection;
 	selection.Annotations.push_back(*original);
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 500.0F, 600.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {500.0F, 600.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::EditorAnnotation* const annotation = pasted.Annotations.empty() ? nullptr : document.EditorMetadata().FindAnnotation(pasted.Annotations.front());
 
 	return annotation != nullptr && annotation->Text == "Timing" && annotation->Description == std::optional<std::string>("Relative note") &&
-		annotation->Bounds == RedLogic::EditorBounds{ 500.0F, 600.0F, 280.0F, 140.0F };
+		annotation->Bounds == RedLogic::EditorBounds{500.0F, 600.0F, 280.0F, 140.0F};
 }
 
 bool SelectionClipboardGroupTest()
@@ -241,8 +246,8 @@ bool SelectionClipboardGroupTest()
 	selection.Nodes = { startup->First, startup->Second };
 	selection.Groups.push_back(*original);
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 700.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {700.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::EditorGroupMetadata* const group = pasted.Groups.empty() ? nullptr : document.EditorMetadata().FindGroup(pasted.Groups.front());
 
 	return group != nullptr && group->Nodes == pasted.Nodes && group->Bounds.X == 700.0F && group->Bounds.Y == 300.0F;
@@ -267,8 +272,8 @@ bool SelectionClipboardModuleInstanceTest()
 	RedLogic::ClipboardSelection selection;
 	selection.Nodes.push_back(*instance);
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 600.0F, 400.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {600.0F, 400.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const root = document.FindModule(document.RootModuleId());
 	const RedLogic::ComponentInstance* const pastedInstance = pasted.Nodes.empty() || root == nullptr ? nullptr : root->Graph.FindNode(pasted.Nodes.front());
 
@@ -295,12 +300,12 @@ bool SelectionClipboardIdRemappingTest()
 	selection.Annotations.push_back(*annotation);
 	selection.Groups.push_back(*group);
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 700.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {700.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 
-	return pasted.Succeeded() && pasted.Nodes.size() == 2 && pasted.Connections.size() == 1 && pasted.Annotations.size() == 1 && pasted.Groups.size() == 1 &&
-		pasted.Nodes[0] != startup->First && pasted.Nodes[0] != startup->Second && pasted.Nodes[1] != startup->First && pasted.Nodes[1] != startup->Second &&
-		pasted.Connections.front() != startup->Connection && pasted.Annotations.front() != *annotation && pasted.Groups.front() != *group;
+	return pasted.Succeeded() && pasted.Nodes.size() == 2 && pasted.Connections.size() == 1 && pasted.Annotations.size() == 1 && pasted.Groups.size() == 1 && pasted.Nodes[0] != startup->First &&
+		pasted.Nodes[0] != startup->Second && pasted.Nodes[1] != startup->First && pasted.Nodes[1] != startup->Second && pasted.Connections.front() != startup->Connection &&
+		pasted.Annotations.front() != *annotation && pasted.Groups.front() != *group;
 }
 
 bool SelectionClipboardRepeatedPasteTest()
@@ -321,8 +326,8 @@ bool SelectionClipboardRepeatedPasteTest()
 	const RedLogic::ClipboardPasteResult second = RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 900.0F, 500.0F }, registry);
 	const RedLogic::ModuleDefinition* const module = document.FindModule(document.RootModuleId());
 
-	return first.Succeeded() && second.Succeeded() && first.Nodes != second.Nodes && first.Connections != second.Connections && module != nullptr &&
-		module->Graph.Nodes().size() == 6 && module->Graph.Connections().size() == 3;
+	return first.Succeeded() && second.Succeeded() && first.Nodes != second.Nodes && first.Connections != second.Connections && module != nullptr && module->Graph.Nodes().size() == 6 &&
+		module->Graph.Connections().size() == 3;
 }
 
 bool SelectionClipboardCutFailureSafetyTest()
@@ -364,12 +369,12 @@ bool SelectionClipboardUndoRedoTest()
 	RedLogic::ClipboardSelection selection;
 	selection.Nodes = { startup->First, startup->Second };
 	const RedLogic::ClipboardSerializationResult serialized = history.CopySelection(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		history.PasteSelection(document, document.RootModuleId(), *serialized.Text, { 700.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? history.PasteSelection(document, document.RootModuleId(), *serialized.Text, {700.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* module = document.FindModule(document.RootModuleId());
 
-	if (!pasted.Succeeded() || history.EntryCount() != 1 || history.UndoName() != std::optional<std::string_view>("Paste selection") || module == nullptr ||
-		module->Graph.Nodes().size() != 4 || !history.Undo(document))
+	if (!pasted.Succeeded() || history.EntryCount() != 1 || history.UndoName() != std::optional<std::string_view>("Paste selection") || module == nullptr || module->Graph.Nodes().size() != 4 ||
+		!history.Undo(document))
 		return false;
 
 	module = document.FindModule(document.RootModuleId());
@@ -388,14 +393,14 @@ bool SelectionClipboardUnknownPlaceholderTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const std::optional<StartupSelection> startup = FindStartupSelection(document);
 	const RedLogic::ComponentTypeId missingType("plugin.missing-gate");
-	const std::optional<RedLogic::NodeId> original = document.CreateNode(
-		document.RootModuleId(), missingType, "Missing gate", {}, { 200.0F, 220.0F }, std::nullopt, std::nullopt,
-		RedLogic::UnknownComponentPlaceholder{ missingType });
+	const std::optional<RedLogic::NodeId> original = document.CreateNode(document.RootModuleId(), missingType, "Missing gate", {}, {200.0F, 220.0F}, std::nullopt, std::nullopt,
+		RedLogic::UnknownComponentPlaceholder{missingType});
 
 	if (!original.has_value() || !startup.has_value())
 		return false;
 
-	const RedLogic::ConnectionCreationResult connection = document.CreateConnection(document.RootModuleId(), *original, RedLogic::PortKey("output"), startup->Second, RedLogic::PortKey("input"), 0, registry);
+	const RedLogic::ConnectionCreationResult connection = document.CreateConnection(document.RootModuleId(), *original, RedLogic::PortKey("output"), startup->Second, RedLogic::PortKey("input"), 0,
+		registry);
 
 	if (!connection.Succeeded())
 		return false;
@@ -403,8 +408,8 @@ bool SelectionClipboardUnknownPlaceholderTest()
 	RedLogic::ClipboardSelection selection;
 	selection.Nodes = { *original, startup->Second };
 	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { 600.0F, 400.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, {600.0F, 400.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const module = document.FindModule(document.RootModuleId());
 	const auto placeholderIterator = module == nullptr ? pasted.Nodes.end() : std::ranges::find_if(pasted.Nodes, [module](const RedLogic::NodeId nodeId)
 	{
@@ -436,7 +441,8 @@ bool SelectionClipboardOneDependencyTransferTest()
 		RedLogic::BusConnectionCreationResult();
 	const std::optional<RedLogic::AnnotationId> sourceAnnotation = source.CreateAnnotation(childId, "Imported layout", std::nullopt, { 20.0F, 20.0F, 520.0F, 220.0F });
 	const std::optional<RedLogic::GroupId> sourceGroup = sourceInput.has_value() && sourceDisplay.has_value() ?
-		source.CreateGroup(childId, "Datapath", std::nullopt, { 30.0F, 40.0F, 500.0F, 180.0F }, { *sourceInput, *sourceDisplay }) : std::nullopt;
+		source.CreateGroup(childId, "Datapath", std::nullopt, {30.0F, 40.0F, 500.0F, 180.0F}, {*sourceInput, *sourceDisplay}) :
+		std::nullopt;
 	const std::optional<RedLogic::NodeId> instance = AddModuleInstance(source, source.RootModuleId(), childId, "Arithmetic", { 200.0F, 240.0F });
 
 	if (!sourceBus.Succeeded() || !sourceAnnotation.has_value() || !sourceGroup.has_value() || !instance.has_value())
@@ -451,16 +457,17 @@ bool SelectionClipboardOneDependencyTransferTest()
 		RedLogic::BusConnectionCreationResult();
 	const std::optional<RedLogic::AnnotationId> occupiedAnnotation = destination.CreateAnnotation(destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F });
 	const std::optional<RedLogic::GroupId> occupiedGroup = occupiedInput.has_value() && occupiedDisplay.has_value() ?
-		destination.CreateGroup(destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F }, { *occupiedInput, *occupiedDisplay }) : std::nullopt;
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 600.0F, 400.0F }, registry) : RedLogic::ClipboardPasteResult();
+		destination.CreateGroup(destination.RootModuleId(), "Existing", std::nullopt, {0.0F, 0.0F, 10.0F, 10.0F}, {*occupiedInput, *occupiedDisplay}) :
+		std::nullopt;
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {600.0F, 400.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());
 	const RedLogic::ComponentInstance* const pastedInstance = pasted.Nodes.empty() || root == nullptr ? nullptr : root->Graph.FindNode(pasted.Nodes.front());
-	const RedLogic::ModuleDefinition* const imported = pastedInstance == nullptr || !pastedInstance->ReferencedModuleId().has_value() ?
-		nullptr : destination.FindModule(*pastedInstance->ReferencedModuleId());
+	const RedLogic::ModuleDefinition* const imported = pastedInstance == nullptr || !pastedInstance->ReferencedModuleId().has_value() ? nullptr :
+																																		destination.FindModule(*pastedInstance->ReferencedModuleId());
 
-	if (!occupiedBus.Succeeded() || !occupiedAnnotation.has_value() || !occupiedGroup.has_value() || !pasted.Succeeded() || pasted.Modules.size() != 1 ||
-		imported == nullptr || imported->Graph.Nodes().size() != 2 || imported->Graph.Connections().size() != 8)
+	if (!occupiedBus.Succeeded() || !occupiedAnnotation.has_value() || !occupiedGroup.has_value() || !pasted.Succeeded() || pasted.Modules.size() != 1 || imported == nullptr ||
+		imported->Graph.Nodes().size() != 2 || imported->Graph.Connections().size() != 8)
 		return false;
 
 	const RedLogic::NodeId importedInput = imported->Graph.Nodes().begin()->first;
@@ -478,12 +485,10 @@ bool SelectionClipboardOneDependencyTransferTest()
 		return entry.second.Module == *pastedInstance->ReferencedModuleId();
 	});
 
-	return imported->Name == "Arithmetic" && imported->Description == std::optional<std::string>("Transferred module metadata") &&
-		importedInput != *sourceInput && imported->Graph.Connections().begin()->first != sourceBus.Connections.front() &&
-		importedBundle != destination.EditorMetadata().ConnectionBundles().end() && importedBundle->first != *sourceBus.BundleId &&
-		importedAnnotation != destination.EditorMetadata().Annotations().end() && importedAnnotation->first != *sourceAnnotation &&
-		importedGroup != destination.EditorMetadata().Groups().end() && importedGroup->first != *sourceGroup &&
-		position != nullptr && *position == RedLogic::NodePosition{ 40.0F, 80.0F };
+	return imported->Name == "Arithmetic" && imported->Description == std::optional<std::string>("Transferred module metadata") && importedInput != *sourceInput &&
+		imported->Graph.Connections().begin()->first != sourceBus.Connections.front() && importedBundle != destination.EditorMetadata().ConnectionBundles().end() &&
+		importedBundle->first != *sourceBus.BundleId && importedAnnotation != destination.EditorMetadata().Annotations().end() && importedAnnotation->first != *sourceAnnotation &&
+		importedGroup != destination.EditorMetadata().Groups().end() && importedGroup->first != *sourceGroup && position != nullptr && *position == RedLogic::NodePosition{40.0F, 80.0F};
 }
 
 bool SelectionClipboardNestedDependencyTransferTest()
@@ -506,8 +511,8 @@ bool SelectionClipboardNestedDependencyTransferTest()
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), wrapperId, "ALU", { 240.0F, 200.0F });
 	const RedLogic::ClipboardSerializationResult serialized = nested.has_value() && selected.has_value() ? SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
 	RedLogic::CircuitDocument destination = MakeTransferDocument("Nested destination");
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 
 	if (!pasted.Succeeded() || pasted.Modules.size() != 2)
 		return false;
@@ -515,8 +520,7 @@ bool SelectionClipboardNestedDependencyTransferTest()
 	const RedLogic::ModuleDefinition* const importedWrapper = destination.FindModule(pasted.Modules.back());
 	const RedLogic::ComponentInstance* const importedNested = importedWrapper == nullptr || importedWrapper->Graph.Nodes().empty() ? nullptr : &importedWrapper->Graph.Nodes().begin()->second;
 
-	return importedNested != nullptr && importedNested->ReferencedModuleId() == std::optional(pasted.Modules.front()) &&
-		destination.FindModule(pasted.Modules.front()) != nullptr;
+	return importedNested != nullptr && importedNested->ReferencedModuleId() == std::optional(pasted.Modules.front()) && destination.FindModule(pasted.Modules.front()) != nullptr;
 }
 
 bool SelectionClipboardSharedDependencyTransferTest()
@@ -532,8 +536,8 @@ bool SelectionClipboardSharedDependencyTransferTest()
 	const std::optional<RedLogic::NodeId> second = AddModuleInstance(source, source.RootModuleId(), childId, "Second", { 300.0F, 100.0F });
 	const RedLogic::ClipboardSerializationResult serialized = first.has_value() && second.has_value() ? SerializeNodes(source, { *first, *second }, registry) : RedLogic::ClipboardSerializationResult();
 	RedLogic::CircuitDocument destination = MakeTransferDocument("Shared destination");
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());
 
 	if (!pasted.Succeeded() || pasted.Modules.size() != 1 || pasted.Nodes.size() != 2 || root == nullptr)
@@ -551,16 +555,15 @@ bool SelectionClipboardSameNameConflictTest()
 	const std::optional<RedLogic::NodeId> sourceMarker = AddMarkerModule(source, childId, "ALU", "Source contents");
 	const std::optional<RedLogic::NodeId> destinationMarker = AddMarkerModule(destination, childId, "ALU", "Destination contents");
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), childId, "ALU");
-	const RedLogic::ClipboardSerializationResult serialized = sourceMarker.has_value() && destinationMarker.has_value() && selected.has_value() ?
-		SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardSerializationResult serialized = sourceMarker.has_value() && destinationMarker.has_value() && selected.has_value() ? SerializeNodes(source, {*selected}, registry) :
+																																				  RedLogic::ClipboardSerializationResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const original = destination.FindModule(childId);
 	const RedLogic::ModuleDefinition* const imported = pasted.Modules.empty() ? nullptr : destination.FindModule(pasted.Modules.front());
 
 	return pasted.Succeeded() && pasted.Modules.size() == 1 && original != nullptr && imported != nullptr && original->Name == "ALU" &&
-		original->Graph.Nodes().begin()->second.DisplayLabel() == "Destination contents" && imported->Name == "ALU 2" &&
-		imported->Graph.Nodes().begin()->second.DisplayLabel() == "Source contents";
+		original->Graph.Nodes().begin()->second.DisplayLabel() == "Destination contents" && imported->Name == "ALU 2" && imported->Graph.Nodes().begin()->second.DisplayLabel() == "Source contents";
 }
 
 bool SelectionClipboardIdenticalDependencyReuseTest()
@@ -575,8 +578,8 @@ bool SelectionClipboardIdenticalDependencyReuseTest()
 
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), childId, "ALU");
 	const RedLogic::ClipboardSerializationResult serialized = selected.has_value() ? SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());
 	const RedLogic::ComponentInstance* const instance = pasted.Nodes.empty() || root == nullptr ? nullptr : root->Graph.FindNode(pasted.Nodes.front());
 
@@ -595,8 +598,8 @@ bool SelectionClipboardDependencyUnknownComponentTest()
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), childId, "Plugin ALU");
 	const RedLogic::ClipboardSerializationResult serialized = selected.has_value() ? SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
 	RedLogic::CircuitDocument destination = MakeTransferDocument("Unknown destination");
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const imported = pasted.Modules.empty() ? nullptr : destination.FindModule(pasted.Modules.front());
 	const RedLogic::ComponentInstance* const placeholder = imported == nullptr || imported->Graph.Nodes().empty() ? nullptr : &imported->Graph.Nodes().begin()->second;
 
@@ -619,8 +622,8 @@ bool SelectionClipboardRecursiveDependencyRejectionTest()
 	const std::optional<RedLogic::NodeId> firstToSecond = AddModuleInstance(source, RedLogic::ModuleId(2), RedLogic::ModuleId(3), "Second");
 	const std::optional<RedLogic::NodeId> secondToFirst = AddModuleInstance(source, RedLogic::ModuleId(3), RedLogic::ModuleId(2), "First");
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), RedLogic::ModuleId(2), "First");
-	const RedLogic::ClipboardSerializationResult serialized = firstToSecond.has_value() && secondToFirst.has_value() && selected.has_value() ?
-		SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
+	const RedLogic::ClipboardSerializationResult serialized = firstToSecond.has_value() && secondToFirst.has_value() && selected.has_value() ? SerializeNodes(source, {*selected}, registry) :
+																																			   RedLogic::ClipboardSerializationResult();
 
 	return !serialized.Succeeded() && serialized.Explanation.contains("recursive");
 }
@@ -639,8 +642,8 @@ bool SelectionClipboardDependencyUndoRedoTest()
 	RedLogic::CircuitDocument destination = MakeTransferDocument("History destination");
 	RedLogic::EditorCommandHistory history;
 	history.Reset(destination);
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		history.PasteSelection(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? history.PasteSelection(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 
 	if (!pasted.Succeeded() || pasted.Modules.size() != 1 || destination.Modules().size() != 2 || history.EntryCount() != 1 || !history.Undo(destination))
 		return false;
@@ -663,11 +666,10 @@ bool SelectionClipboardDependencySaveReopenTest()
 	const std::optional<RedLogic::NodeId> selected = AddModuleInstance(source, source.RootModuleId(), childId, "ALU");
 	const RedLogic::ClipboardSerializationResult serialized = selected.has_value() ? SerializeNodes(source, { *selected }, registry) : RedLogic::ClipboardSerializationResult();
 	RedLogic::CircuitDocument destination = MakeTransferDocument("Persistence destination");
-	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 500.0F, 300.0F }, registry) : RedLogic::ClipboardPasteResult();
+	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ? RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, {500.0F, 300.0F}, registry) :
+																		   RedLogic::ClipboardPasteResult();
 	const RedLogic::DocumentJsonSaveResult saved = pasted.Succeeded() ? RedLogic::SerializeRedLogicDocument(destination, registry) : RedLogic::DocumentJsonSaveResult();
 	const RedLogic::DocumentLoadResult reopened = saved.Succeeded() ? RedLogic::DeserializeRedLogicDocument(*saved.Json, registry) : RedLogic::DocumentLoadResult();
 
-	return reopened.Succeeded() && reopened.Document->HasSamePersistedContents(destination) && pasted.Modules.size() == 1 &&
-		reopened.Document->FindModule(pasted.Modules.front()) != nullptr;
+	return reopened.Succeeded() && reopened.Document->HasSamePersistedContents(destination) && pasted.Modules.size() == 1 && reopened.Document->FindModule(pasted.Modules.front()) != nullptr;
 }

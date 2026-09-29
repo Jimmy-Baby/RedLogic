@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: ModuleLibrary.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/ModuleLibrary.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -329,7 +335,7 @@ namespace RedLogic
 		if (library.ContentFingerprint != expectedContentFingerprint)
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.contentFingerprint", "Library content fingerprint does not match its content");
 
-		const std::vector<ModuleId> exportedRoots(exportedIds.begin(), exportedIds.end());
+		const std::vector exportedRoots(exportedIds.begin(), exportedIds.end());
 		const std::vector<ModuleLibraryExport> expectedExports = MakeExports(library.Content, exportedRoots, *content.Json);
 
 		for (const ModuleLibraryExport& expected : expectedExports)
@@ -366,11 +372,8 @@ namespace RedLogic
 		return errors;
 	}
 
-	ModuleLibraryResult BuildModuleLibrary(
-		const CircuitDocument& document, const std::span<const ModuleId> exportedModules, std::string displayName,
-		std::optional<std::string> description, std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata,
-		const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryResult BuildModuleLibrary(const CircuitDocument& document, const std::span<const ModuleId> exportedModules, std::string displayName, std::optional<std::string> description,
+		std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryResult result;
@@ -382,7 +385,7 @@ namespace RedLogic
 			return result;
 		}
 
-		std::set<ModuleId> uniqueRoots(exportedModules.begin(), exportedModules.end());
+		std::set uniqueRoots(exportedModules.begin(), exportedModules.end());
 
 		if (uniqueRoots.size() != exportedModules.size())
 		{
@@ -421,8 +424,8 @@ namespace RedLogic
 
 		ModuleLibrary library
 		{
-			std::move(displayName), std::move(description), MakeExports(*loaded.Document, exportedModules, *contentJson.Json),
-			std::move(*loaded.Document), {}, std::move(authoringMetadata), Fingerprint(*contentJson.Json)
+			std::move(displayName), std::move(description), MakeExports(*loaded.Document, exportedModules, *contentJson.Json), std::move(*loaded.Document), {},
+			std::move(authoringMetadata), Fingerprint(*contentJson.Json)
 		};
 		library.RequiredComponentTypeIds = RequiredComponentTypes(library.Content);
 		result.Errors = ValidateModuleLibrary(library, componentRegistry);
@@ -457,12 +460,7 @@ namespace RedLogic
 			dto.requiredComponentTypeIds.push_back(typeId.Value());
 
 		if (library.AuthoringMetadata.has_value())
-		{
-			dto.authoringMetadata = AuthoringMetadataDto
-			{
-				library.AuthoringMetadata->Author, library.AuthoringMetadata->CreatedUtc, library.AuthoringMetadata->Source
-			};
-		}
+			dto.authoringMetadata = AuthoringMetadataDto{ library.AuthoringMetadata->Author, library.AuthoringMetadata->CreatedUtc, library.AuthoringMetadata->Source };
 
 		std::string json;
 		const glz::error_ctx error = glz::write<glz::opts{ .prettify = true }>(dto, json);
@@ -517,11 +515,7 @@ namespace RedLogic
 			return result;
 		}
 
-		ModuleLibrary library
-		{
-			std::move(dto.displayName), std::move(dto.description), {}, std::move(*content.Document), {}, std::nullopt,
-			std::move(dto.contentFingerprint)
-		};
+		ModuleLibrary library{ std::move(dto.displayName), std::move(dto.description), {}, std::move(*content.Document), {}, std::nullopt, std::move(dto.contentFingerprint) };
 
 		for (ExportDto& entry : dto.exportedModules)
 			library.Exports.push_back({ ModuleId(entry.moduleId), std::move(entry.displayName), std::move(entry.contentFingerprint) });
@@ -530,12 +524,7 @@ namespace RedLogic
 			library.RequiredComponentTypeIds.emplace_back(std::move(typeId));
 
 		if (dto.authoringMetadata.has_value())
-		{
-			library.AuthoringMetadata = ModuleLibraryAuthoringMetadata
-			{
-				std::move(dto.authoringMetadata->author), std::move(dto.authoringMetadata->createdUtc), std::move(dto.authoringMetadata->source)
-			};
-		}
+			library.AuthoringMetadata = ModuleLibraryAuthoringMetadata{ std::move(dto.authoringMetadata->author), std::move(dto.authoringMetadata->createdUtc), std::move(dto.authoringMetadata->source) };
 
 		result.Errors = ValidateModuleLibrary(library, componentRegistry);
 
@@ -641,7 +630,7 @@ namespace RedLogic
 	std::size_t ModuleLibraryDependencyCount(const ModuleLibrary& library, const ModuleId rootModuleId)
 	{
 		std::set<ModuleId> visited;
-		std::vector<ModuleId> pending{ rootModuleId };
+		std::vector pending{ rootModuleId };
 
 		while (!pending.empty())
 		{
@@ -668,7 +657,8 @@ namespace RedLogic
 		return visited.empty() ? 0 : visited.size() - 1;
 	}
 
-	ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry)
+	ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
+		const ComponentRegistry& componentRegistry)
 	{
 		CircuitDocument preview = destination;
 
@@ -815,8 +805,7 @@ namespace RedLogic
 			}
 
 			const bool reused = destination.FindModule(destinationId) != nullptr;
-			const EModuleLibraryImportAction action = reused ? EModuleLibraryImportAction::Reuse :
-				source->Name == imported->Name ? EModuleLibraryImportAction::Add : EModuleLibraryImportAction::Rename;
+			const EModuleLibraryImportAction action = reused ? EModuleLibraryImportAction::Reuse : source->Name == imported->Name ? EModuleLibraryImportAction::Add : EModuleLibraryImportAction::Rename;
 			result.Decisions.push_back({ sourceId, destinationId, source->Name, imported->Name, action });
 		}
 
@@ -827,10 +816,8 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleLibraryPlacementResult PlaceModuleLibraryModule(
-		CircuitDocument& destination, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule,
-		const NodePosition position, const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryPlacementResult PlaceModuleLibraryModule(CircuitDocument& destination, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule,
+		const NodePosition position, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryPlacementResult result;

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ModuleExtractionTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -97,8 +103,7 @@ bool ModuleExtractionCoordinateOverflowAtomicityTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const float maximum = std::numeric_limits<float>::max();
 
-	if (!document.SetNodePosition(KRootModuleId, KBranchA, { -maximum, 0.0F }) ||
-		!document.SetNodePosition(KRootModuleId, KBranchB, { maximum, 0.0F }))
+	if (!document.SetNodePosition(KRootModuleId, KBranchA, { -maximum, 0.0F }) || !document.SetNodePosition(KRootModuleId, KBranchB, { maximum, 0.0F }))
 		return false;
 
 	document.MarkClean();
@@ -117,26 +122,25 @@ bool ModuleExtractionBoundaryTransformationTest()
 	RedLogic::CircuitCompiler compiler(registry);
 	const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
 	const RedLogic::CircuitCompileResult compiledWithoutOrganization = compiler.Compile(document);
-	static_cast<void>(document.EditorMetadata()
-	                          .AddAnnotation(RedLogic::AnnotationId(7), { KRootModuleId, "Routing note", std::optional<std::string>("Moves with extracted circuitry"), { 350.0F, 130.0F, 100.0F, 40.0F }, true }));
-	static_cast<void>(
-		document.EditorMetadata()
-		        .AddGroup(RedLogic::GroupId(8), { KRootModuleId, "Router", std::optional<std::string>("Complete selected group"), { 260.0F, 60.0F, 300.0F, 300.0F }, { KBranchA, KBranchB }, false }));
-	static_cast<void>(
-		document.EditorMetadata().AddGroup(RedLogic::GroupId(9), { KRootModuleId, "Mixed", std::nullopt, { -40.0F, 60.0F, 400.0F, 180.0F }, { KSourceA, KBranchA }, false }));
+	static_cast<void>(document.EditorMetadata().AddAnnotation(RedLogic::AnnotationId(7),
+		{KRootModuleId, "Routing note", std::optional<std::string>("Moves with extracted circuitry"), {350.0F, 130.0F, 100.0F, 40.0F}, true}));
+	static_cast<void>(document.EditorMetadata().AddGroup(RedLogic::GroupId(8),
+		{KRootModuleId, "Router", std::optional<std::string>("Complete selected group"), {260.0F, 60.0F, 300.0F, 300.0F}, {KBranchA, KBranchB}, false}));
+	static_cast<void>(document.EditorMetadata().AddGroup(RedLogic::GroupId(9), { KRootModuleId, "Mixed", std::nullopt, { -40.0F, 60.0F, 400.0F, 180.0F }, { KSourceA, KBranchA }, false }));
 	const RedLogic::CircuitCompileResult compiledWithOrganization = compiler.Compile(document);
 
 	if (!runtimesRegistered || !compiledWithoutOrganization.Succeeded() || !compiledWithOrganization.Succeeded() ||
 		compiledWithoutOrganization.Circuit()->ComponentCount() != compiledWithOrganization.Circuit()->ComponentCount() ||
 		compiledWithoutOrganization.Circuit()->ConnectionCount() != compiledWithOrganization.Circuit()->ConnectionCount())
 		return false;
+
 	const RedLogic::ModuleExtractionAnalysis analysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(document, KRootModuleId, selectedNodes, registry);
 	const std::array reversedSelection{ KBranchB, KBranchA };
 	const RedLogic::ModuleExtractionAnalysis reversedAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(document, KRootModuleId, reversedSelection, registry);
 
 	if (!analysis.Succeeded() || !reversedAnalysis.Succeeded() || analysis.Preview->SuggestedName != "Module" ||
-		analysis.Preview->SuggestedInputs != std::vector{ RedLogic::PortKey("Source"), RedLogic::PortKey("Source 2") } ||
-		analysis.Preview->SuggestedOutputs != std::vector{ RedLogic::PortKey("Branch"), RedLogic::PortKey("Branch 2") } ||
+		analysis.Preview->SuggestedInputs != std::vector{RedLogic::PortKey("Source"), RedLogic::PortKey("Source 2")} ||
+		analysis.Preview->SuggestedOutputs != std::vector{RedLogic::PortKey("Branch"), RedLogic::PortKey("Branch 2")} ||
 		reversedAnalysis.Preview->SuggestedInputs != analysis.Preview->SuggestedInputs || reversedAnalysis.Preview->SuggestedOutputs != analysis.Preview->SuggestedOutputs)
 		return false;
 
@@ -144,14 +148,10 @@ bool ModuleExtractionBoundaryTransformationTest()
 	const RedLogic::ModuleDefinition* const root = document.FindModule(KRootModuleId);
 	const RedLogic::ModuleDefinition* const extracted = result.Module.has_value() ? document.FindModule(*result.Module) : nullptr;
 
-	if (!result.Succeeded() || root == nullptr || extracted == nullptr || root->Graph.Nodes().size() != 6 || root->Graph.Connections().size() != 5 ||
-		extracted->Name != "Signal Router" ||
-		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Input) !=
-			std::vector{ RedLogic::PortKey("Primary"), RedLogic::PortKey("Secondary") } ||
-		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Output) !=
-			std::vector{ RedLogic::PortKey("Left Bus"), RedLogic::PortKey("Right Bus") } ||
-		extracted->Graph.Nodes().size() != 6 ||
-		extracted->Graph.Connections().size() != 6)
+	if (!result.Succeeded() || root == nullptr || extracted == nullptr || root->Graph.Nodes().size() != 6 || root->Graph.Connections().size() != 5 || extracted->Name != "Signal Router" ||
+		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Input) != std::vector{RedLogic::PortKey("Primary"), RedLogic::PortKey("Secondary")} ||
+		RedLogic::ModulePortKeys(extracted->Interface, RedLogic::EModulePortDirection::Output) != std::vector{RedLogic::PortKey("Left Bus"), RedLogic::PortKey("Right Bus")} ||
+		extracted->Graph.Nodes().size() != 6 || extracted->Graph.Connections().size() != 6)
 		return false;
 
 	const RedLogic::ComponentInstance* const instance = root->Graph.FindNode(*result.InstanceNode);
@@ -167,12 +167,11 @@ bool ModuleExtractionBoundaryTransformationTest()
 	const RedLogic::Connection* const outerFanOutB = root->Graph.FindConnection(RedLogic::ConnectionId(6));
 	const RedLogic::Connection* const outerOutputB = root->Graph.FindConnection(RedLogic::ConnectionId(7));
 
-	if (instance == nullptr || instance->ReferencedModuleId() != result.Module || instance->DisplayLabel() != "Signal Router" || primaryInput == nullptr ||
-		secondaryInput == nullptr || leftOutput == nullptr || rightOutput == nullptr || movedInputA == nullptr || movedInputFanOut == nullptr || movedInputB == nullptr ||
-		movedInternal == nullptr || movedInputA->SourceNodeId() != primaryInput->Id() || movedInputA->Attenuation() != 1 ||
-		movedInputFanOut->SourceNodeId() != primaryInput->Id() || movedInputFanOut->Attenuation() != 2 || movedInputB->SourceNodeId() != secondaryInput->Id() ||
-		movedInputB->Attenuation() != 3 || movedInternal->SourceNodeId() != KBranchA || movedInternal->DestinationNodeId() != KBranchB || outerFanOutA == nullptr ||
-		outerFanOutB == nullptr || outerOutputB == nullptr || outerFanOutA->SourceNodeId() != *result.InstanceNode ||
+	if (instance == nullptr || instance->ReferencedModuleId() != result.Module || instance->DisplayLabel() != "Signal Router" || primaryInput == nullptr || secondaryInput == nullptr ||
+		leftOutput == nullptr || rightOutput == nullptr || movedInputA == nullptr || movedInputFanOut == nullptr || movedInputB == nullptr || movedInternal == nullptr ||
+		movedInputA->SourceNodeId() != primaryInput->Id() || movedInputA->Attenuation() != 1 || movedInputFanOut->SourceNodeId() != primaryInput->Id() || movedInputFanOut->Attenuation() != 2 ||
+		movedInputB->SourceNodeId() != secondaryInput->Id() || movedInputB->Attenuation() != 3 || movedInternal->SourceNodeId() != KBranchA || movedInternal->DestinationNodeId() != KBranchB ||
+		outerFanOutA == nullptr || outerFanOutB == nullptr || outerOutputB == nullptr || outerFanOutA->SourceNodeId() != *result.InstanceNode ||
 		outerFanOutA->SourcePortKey() != RedLogic::PortKey("Left Bus") || outerFanOutA->Attenuation() != 4 || outerFanOutB->SourceNodeId() != *result.InstanceNode ||
 		outerFanOutB->SourcePortKey() != RedLogic::PortKey("Left Bus") || outerFanOutB->Attenuation() != 5 || outerOutputB->SourcePortKey() != RedLogic::PortKey("Right Bus") ||
 		CountConnections(root->Graph, KSourceA, RedLogic::PortKey("output"), *result.InstanceNode) != 1 ||
@@ -194,13 +193,12 @@ bool ModuleExtractionBoundaryTransformationTest()
 			splitMixedGroup = &group;
 	}
 
-	if (movedBranchA == nullptr || movedBranchA->DisplayLabel() != "Branch" || branchAPosition == nullptr || *branchAPosition != RedLogic::NodePosition{ 240.0F, 0.0F } ||
-		branchBPosition == nullptr || *branchBPosition != RedLogic::NodePosition{ 440.0F, 200.0F } || instancePosition == nullptr ||
-		*instancePosition != RedLogic::NodePosition{ 400.0F, 200.0F } || movedAnnotation == nullptr || movedAnnotation->Module != *result.Module ||
-		movedAnnotation->Text != "Routing note" || !movedAnnotation->DescriptionCollapsed || movedAnnotation->Bounds != RedLogic::EditorBounds{ 290.0F, 30.0F, 100.0F, 40.0F } ||
-		movedGroup == nullptr || movedGroup->Module != *result.Module || movedGroup->Nodes != std::vector{ KBranchA, KBranchB } ||
-		movedGroup->Bounds != RedLogic::EditorBounds{ 200.0F, -40.0F, 300.0F, 300.0F } || remainingMixedGroup == nullptr || remainingMixedGroup->Nodes != std::vector{ KSourceA } ||
-		splitMixedGroup == nullptr || splitMixedGroup->Nodes != std::vector{ KBranchA })
+	if (movedBranchA == nullptr || movedBranchA->DisplayLabel() != "Branch" || branchAPosition == nullptr || *branchAPosition != RedLogic::NodePosition{240.0F, 0.0F} || branchBPosition == nullptr ||
+		*branchBPosition != RedLogic::NodePosition{440.0F, 200.0F} || instancePosition == nullptr || *instancePosition != RedLogic::NodePosition{400.0F, 200.0F} || movedAnnotation == nullptr ||
+		movedAnnotation->Module != *result.Module || movedAnnotation->Text != "Routing note" || !movedAnnotation->DescriptionCollapsed ||
+		movedAnnotation->Bounds != RedLogic::EditorBounds{290.0F, 30.0F, 100.0F, 40.0F} || movedGroup == nullptr || movedGroup->Module != *result.Module ||
+		movedGroup->Nodes != std::vector{KBranchA, KBranchB} || movedGroup->Bounds != RedLogic::EditorBounds{200.0F, -40.0F, 300.0F, 300.0F} || remainingMixedGroup == nullptr ||
+		remainingMixedGroup->Nodes != std::vector{KSourceA} || splitMixedGroup == nullptr || splitMixedGroup->Nodes != std::vector{KBranchA})
 		return false;
 
 	const RedLogic::DocumentJsonSaveResult serialization = RedLogic::SerializeRedLogicDocument(document, registry);
@@ -217,18 +215,15 @@ bool ModuleExtractionRejectionTest()
 	const RedLogic::CircuitDocument before = document;
 	RedLogic::ModuleExtractionConfiguration invalidConfiguration = MakeConfiguration();
 	invalidConfiguration.Outputs[1] = RedLogic::PortKey("Primary");
-	const RedLogic::ModuleExtractionResult duplicatePortResult =
-		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, selectedNodes, std::move(invalidConfiguration), registry);
+	const RedLogic::ModuleExtractionResult duplicatePortResult = RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, selectedNodes, std::move(invalidConfiguration), registry);
 
 	if (duplicatePortResult.Error != RedLogic::EModuleExtractionError::DuplicatePortName || duplicatePortResult.Explanation.empty() || !document.HasSameContents(before))
 		return false;
 
 	const std::array duplicateSelection{ KBranchA, KBranchA };
-	const RedLogic::ModuleExtractionResult duplicateSelectionResult =
-		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, duplicateSelection, MakeConfiguration(), registry);
+	const RedLogic::ModuleExtractionResult duplicateSelectionResult = RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, duplicateSelection, MakeConfiguration(), registry);
 	const std::array missingSelection{ KBranchA, RedLogic::NodeId(999) };
-	const RedLogic::ModuleExtractionResult missingSelectionResult =
-		RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, missingSelection, MakeConfiguration(), registry);
+	const RedLogic::ModuleExtractionResult missingSelectionResult = RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, missingSelection, MakeConfiguration(), registry);
 
 	if (duplicateSelectionResult.Error != RedLogic::EModuleExtractionError::DuplicateSelectedNode || duplicateSelectionResult.Explanation.empty() ||
 		missingSelectionResult.Error != RedLogic::EModuleExtractionError::MissingSelectedNode || missingSelectionResult.Explanation.empty() || !document.HasSameContents(before))
@@ -237,8 +232,8 @@ bool ModuleExtractionRejectionTest()
 	RedLogic::ModuleDefinition interfaceModule;
 	interfaceModule.Name = "Interface";
 	interfaceModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("Input") }, {});
-	static_cast<void>(interfaceModule.Graph.AddNode(
-		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("Input") } })));
+	static_cast<void>(interfaceModule.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt,
+		RedLogic::ModuleBoundaryBinding{{RedLogic::PortKey("Input")}})));
 	RedLogic::CircuitDocument interfaceDocument("Interface", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 	static_cast<void>(interfaceDocument.AddModule(KRootModuleId, std::move(interfaceModule)));
 	const std::array interfaceSelection{ RedLogic::NodeId(20) };

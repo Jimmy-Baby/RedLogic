@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: ProjectPlatformServices.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Platform/ProjectPlatformServices.h"
 
 #include <SDL.h>
@@ -331,7 +337,7 @@ namespace
 		}
 
 	private:
-		[[nodiscard]] RedLogic::PlatformOperationResult LoadPathList(const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description)
+		[[nodiscard]] static RedLogic::PlatformOperationResult LoadPathList(const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description)
 		{
 			paths.clear();
 			std::error_code existsError;
@@ -389,9 +395,9 @@ namespace
 		template <typename DialogType>
 		[[nodiscard]] RedLogic::FileDialogResult ConfigureAndShow(DialogType* const dialog, const bool opening, const std::filesystem::path& suggestedFileName, const bool moduleLibrary)
 		{
-			constexpr COMDLG_FILTERSPEC projectFilters[]{ { L"RedLogic project (*.redlogic)", L"*.redlogic" }, { L"All files (*.*)", L"*.*" } };
-			constexpr COMDLG_FILTERSPEC libraryFilters[]{ { L"RedLogic module library (*.redlogiclib)", L"*.redlogiclib" }, { L"All files (*.*)", L"*.*" } };
-			const COMDLG_FILTERSPEC* const filters = moduleLibrary ? libraryFilters : projectFilters;
+			constexpr COMDLG_FILTERSPEC KProjectFilters[]{ { L"RedLogic project (*.redlogic)", L"*.redlogic" }, { L"All files (*.*)", L"*.*" } };
+			constexpr COMDLG_FILTERSPEC KLibraryFilters[]{ { L"RedLogic module library (*.redlogiclib)", L"*.redlogiclib" }, { L"All files (*.*)", L"*.*" } };
+			const COMDLG_FILTERSPEC* const filters = moduleLibrary ? KLibraryFilters : KProjectFilters;
 			DWORD options = 0;
 			HRESULT result = dialog->GetOptions(&options);
 

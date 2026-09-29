@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: ConnectionValidationTests.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
@@ -7,13 +13,11 @@
 
 namespace
 {
-	RedLogic::PortDefinition MakePort(
-		const std::string_view key, const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single,
-		const RedLogic::ESignalKind signalKind = RedLogic::ESignalKind::Redstone
-	)
-	{
-		return { RedLogic::PortKey(key), std::string(key), "Test port.", multiplicity, signalKind };
-	}
+RedLogic::PortDefinition MakePort(const std::string_view key, const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single,
+	const RedLogic::ESignalKind signalKind = RedLogic::ESignalKind::Redstone)
+{
+	return {RedLogic::PortKey(key), std::string(key), "Test port.", multiplicity, signalKind};
+}
 
 	RedLogic::ComponentDefinition MakeDefinition(const std::string_view typeId, std::vector<RedLogic::PortDefinition> inputs, std::vector<RedLogic::PortDefinition> outputs)
 	{
@@ -62,7 +66,8 @@ namespace
 			return RedLogic::ComponentInstance(RedLogic::NodeId(id), RedLogic::ComponentTypeId(typeId), std::string(typeId));
 		}
 
-		RedLogic::ConnectionCreationResult Connect(const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination, const std::string_view destinationPort, const int attenuation = 0)
+		RedLogic::ConnectionCreationResult Connect(const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination, const std::string_view destinationPort,
+			const int attenuation = 0)
 		{
 			return Document.CreateConnection(KModuleId, RedLogic::NodeId(source), RedLogic::PortKey(sourcePort), RedLogic::NodeId(destination), RedLogic::PortKey(destinationPort), attenuation, Registry);
 		}
@@ -138,8 +143,7 @@ bool ConnectionInputMultiplicityValidationTest()
 	const auto multipleFirst = fixture.Connect(1, "out", 5, "in");
 	const auto multipleSecond = fixture.Connect(2, "out", 5, "in");
 
-	return fixture.Ready && singleFirst.Succeeded() && singleSecond.Error == RedLogic::EConnectionValidationError::InputAlreadyConnected && multipleFirst.Succeeded() &&
-		multipleSecond.Succeeded();
+	return fixture.Ready && singleFirst.Succeeded() && singleSecond.Error == RedLogic::EConnectionValidationError::InputAlreadyConnected && multipleFirst.Succeeded() && multipleSecond.Succeeded();
 }
 
 bool ConnectionCycleValidationTest()
@@ -157,7 +161,8 @@ bool ConnectionMissingNodeValidationTest()
 	ConnectionFixture fixture;
 	const auto missingSource = fixture.Connect(100, "out", 5, "in");
 	const auto missingDestination = fixture.Connect(1, "out", 100, "in");
-	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5), RedLogic::PortKey("in"), 0, fixture.Registry);
+	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5), RedLogic::PortKey("in"), 0,
+		fixture.Registry);
 
 	return fixture.Ready && missingSource.Error == RedLogic::EConnectionValidationError::MissingSourceNode &&
 		missingDestination.Error == RedLogic::EConnectionValidationError::MissingDestinationNode && missingModule.Error == RedLogic::EConnectionValidationError::MissingModule;

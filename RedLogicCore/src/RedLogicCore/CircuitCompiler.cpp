@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: CircuitCompiler.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/CircuitCompiler.h"
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -275,10 +281,8 @@ namespace RedLogic
 			return module;
 		};
 
-		const auto fail = [&](
-			const ECircuitCompileError error, std::string summary, std::string explanation, const ModuleId affectedModule,
-			const std::optional<NodeId> affectedNode = std::nullopt, const std::optional<ConnectionId> affectedConnection = std::nullopt
-		)
+		const auto fail = [&](const ECircuitCompileError error, std::string summary, std::string explanation, const ModuleId affectedModule, const std::optional<NodeId> affectedNode = std::nullopt,
+							  const std::optional<ConnectionId> affectedConnection = std::nullopt)
 		{
 			if (failure.has_value())
 				return;
@@ -333,10 +337,8 @@ namespace RedLogic
 			}
 		};
 
-		const auto bindInterfaceNodes = [&](
-			const ModuleDefinition& module, const ModuleId currentModuleId, const EModulePortDirection portDirection, const std::string_view nodeType,
-			const std::string_view direction
-		) -> std::optional<std::map<PortKey, ModuleBoundaryLane>>
+		const auto bindInterfaceNodes = [&](const ModuleDefinition& module, const ModuleId currentModuleId, const EModulePortDirection portDirection, const std::string_view nodeType,
+											const std::string_view direction) -> std::optional<std::map<PortKey, ModuleBoundaryLane>>
 		{
 			std::vector<const ModulePortDefinition*> declaredPorts;
 			std::map<PortKey, std::size_t> declaredOrder;
@@ -360,8 +362,9 @@ namespace RedLogic
 				if (!instance.BoundaryBinding().has_value() || instance.BoundaryBinding()->PortKeys.empty())
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Missing module boundary binding",
-					     "Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) +
-					     " has no explicit stable port binding.", currentModuleId, nodeId);
+						"Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) +
+							" has no explicit stable port binding.",
+						currentModuleId, nodeId);
 
 					return std::nullopt;
 				}
@@ -378,8 +381,9 @@ namespace RedLogic
 						const ModulePortDefinition* const existingPort = module.Interface.FindPort(portKey);
 						const std::string reason = existingPort == nullptr ? "references missing port '" : "binds wrong-direction port '";
 						fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary binding",
-						     "Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) + ' ' + reason +
-						     portKey.Value() + "'.", currentModuleId, nodeId);
+							"Module " + std::to_string(currentModuleId.Value()) + ' ' + std::string(direction) + " boundary node " + std::to_string(nodeId.Value()) + ' ' + reason + portKey.Value() +
+								"'.",
+							currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -387,8 +391,8 @@ namespace RedLogic
 					if (previousOrder.has_value() && order->second <= *previousOrder)
 					{
 						fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary lane order",
-						     "Module " + std::to_string(currentModuleId.Value()) + " boundary node " + std::to_string(nodeId.Value()) +
-						     " does not preserve declared interface lane order.", currentModuleId, nodeId);
+							"Module " + std::to_string(currentModuleId.Value()) + " boundary node " + std::to_string(nodeId.Value()) + " does not preserve declared interface lane order.",
+							currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -396,8 +400,7 @@ namespace RedLogic
 					if (!bindings.emplace(portKey, ModuleBoundaryLane{ nodeId, lane }).second)
 					{
 						fail(ECircuitCompileError::InvalidModuleInterface, "Duplicate module boundary binding",
-						     "Module " + std::to_string(currentModuleId.Value()) + " port '" + portKey.Value() + "' appears in more than one boundary binding.",
-						     currentModuleId, nodeId);
+							"Module " + std::to_string(currentModuleId.Value()) + " port '" + portKey.Value() + "' appears in more than one boundary binding.", currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -411,7 +414,7 @@ namespace RedLogic
 				if (!bindings.contains(port->Key))
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Missing module boundary binding",
-					     "Module " + std::to_string(currentModuleId.Value()) + " port '" + port->Key.Value() + "' is not bound to a boundary node.", currentModuleId);
+						"Module " + std::to_string(currentModuleId.Value()) + " port '" + port->Key.Value() + "' is not bound to a boundary node.", currentModuleId);
 
 					return std::nullopt;
 				}
@@ -429,7 +432,7 @@ namespace RedLogic
 			if (module == nullptr)
 			{
 				fail(ECircuitCompileError::MissingModule, "Referenced module does not exist",
-				     "Runtime path '" + RuntimePath{ instancePath }.ToString() + "' references missing module " + std::to_string(currentModuleId.Value()) + '.', currentModuleId);
+					"Runtime path '" + RuntimePath{instancePath}.ToString() + "' references missing module " + std::to_string(currentModuleId.Value()) + '.', currentModuleId);
 
 				return std::nullopt;
 			}
@@ -441,7 +444,7 @@ namespace RedLogic
 				if (port.Key.Value().empty() || !uniquePortKeys.insert(port.Key).second)
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module interface",
-					     "Module " + std::to_string(currentModuleId.Value()) + " has an empty or duplicate stable port key '" + port.Key.Value() + "'.", currentModuleId);
+						"Module " + std::to_string(currentModuleId.Value()) + " has an empty or duplicate stable port key '" + port.Key.Value() + "'.", currentModuleId);
 
 					return std::nullopt;
 				}
@@ -454,8 +457,7 @@ namespace RedLogic
 				if (instance.BoundaryBinding().has_value() && !boundaryNode)
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Invalid module boundary binding",
-					     "Module " + std::to_string(currentModuleId.Value()) + " non-boundary node " + std::to_string(nodeId.Value()) + " has a module boundary binding.",
-					     currentModuleId, nodeId);
+						"Module " + std::to_string(currentModuleId.Value()) + " non-boundary node " + std::to_string(nodeId.Value()) + " has a module boundary binding.", currentModuleId, nodeId);
 
 					return std::nullopt;
 				}
@@ -488,9 +490,9 @@ namespace RedLogic
 					if (referencedModule == nullptr)
 					{
 						fail(ECircuitCompileError::MissingModule, "Module instance references a missing module",
-						     "Module instance node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' references undefined module " +
-						     std::to_string(instance.ReferencedModuleId()->Value()) + '.',
-						     currentModuleId, nodeId);
+							"Module instance node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' references undefined module " +
+								std::to_string(instance.ReferencedModuleId()->Value()) + '.',
+							currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -528,9 +530,8 @@ namespace RedLogic
 				if (definition == nullptr)
 				{
 					fail(ECircuitCompileError::MissingComponentDefinition, "Missing component definition",
-					     "Node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' uses unregistered component type '" + instance.TypeId().Value() +
-					     "'.",
-					     currentModuleId, nodeId);
+						"Node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' uses unregistered component type '" + instance.TypeId().Value() + "'.",
+						currentModuleId, nodeId);
 
 					return std::nullopt;
 				}
@@ -539,11 +540,10 @@ namespace RedLogic
 				const std::size_t inputCount = isModuleInput || isModuleOutput ? boundaryLaneCount : definition->Inputs.size();
 				const std::size_t outputCount = isModuleInput || isModuleOutput ? boundaryLaneCount : definition->Outputs.size();
 
-				if (!FitsRuntimeIndex(compiled.Components_.size()) || !FitsRuntimeIndex(compiled.Inputs_.size() + inputCount) ||
-					!FitsRuntimeIndex(compiled.Outputs_.size() + outputCount))
+				if (!FitsRuntimeIndex(compiled.Components_.size()) || !FitsRuntimeIndex(compiled.Inputs_.size() + inputCount) || !FitsRuntimeIndex(compiled.Outputs_.size() + outputCount))
 				{
 					fail(ECircuitCompileError::RuntimeIndexCapacityExceeded, "Circuit exceeds runtime index capacity",
-					     "Flattening module " + std::to_string(currentModuleId.Value()) + " exceeded the 32-bit runtime component or port index capacity.", currentModuleId, nodeId);
+						"Flattening module " + std::to_string(currentModuleId.Value()) + " exceeded the 32-bit runtime component or port index capacity.", currentModuleId, nodeId);
 
 					return std::nullopt;
 				}
@@ -562,9 +562,9 @@ namespace RedLogic
 					if (behaviorIterator == BehaviorFactories_.end())
 					{
 						fail(ECircuitCompileError::MissingRuntimeBehavior, "Missing runtime behavior",
-						     "Node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' requires behavior '" + definition->Runtime.BehaviorKey +
-						     "' version " + std::to_string(definition->Runtime.Version) + '.',
-						     currentModuleId, nodeId);
+							"Node " + std::to_string(nodeId.Value()) + " at runtime path '" + runtimePath.ToString() + "' requires behavior '" + definition->Runtime.BehaviorKey + "' version " +
+								std::to_string(definition->Runtime.Version) + '.',
+							currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -574,8 +574,7 @@ namespace RedLogic
 					if (!behavior)
 					{
 						fail(ECircuitCompileError::RuntimeBehaviorCreationFailed, "Runtime behavior creation failed",
-						     "Behavior '" + definition->Runtime.BehaviorKey + "' could not create independent state for runtime path '" + runtimePath.ToString() + "'.",
-						     currentModuleId, nodeId);
+							"Behavior '" + definition->Runtime.BehaviorKey + "' could not create independent state for runtime path '" + runtimePath.ToString() + "'.", currentModuleId, nodeId);
 
 						return std::nullopt;
 					}
@@ -671,8 +670,7 @@ namespace RedLogic
 				if (source == compiled.PathOutputLookup_.end() || destination == compiled.PathInputLookup_.end())
 				{
 					std::ostringstream explanation;
-					explanation << "Connection " << connectionId.Value() << " in module " << currentModuleId.Value() << " at runtime path '" << RuntimePath{ instancePath }.ToString()
-						<< "' references ";
+					explanation << "Connection " << connectionId.Value() << " in module " << currentModuleId.Value() << " at runtime path '" << RuntimePath{ instancePath }.ToString() << "' references ";
 
 					if (source == compiled.PathOutputLookup_.end())
 						explanation << "missing output port '" << connection.SourcePortKey().Value() << "' on node " << connection.SourceNodeId().Value();
@@ -681,7 +679,7 @@ namespace RedLogic
 
 					explanation << ". The referenced module interface may have changed; reconnect the instance.";
 					fail(ECircuitCompileError::MissingConnectionEndpoint, "Connection does not match the compiled module interface", explanation.str(), currentModuleId,
-					     source == compiled.PathOutputLookup_.end() ? connection.SourceNodeId() : connection.DestinationNodeId(), connectionId);
+						source == compiled.PathOutputLookup_.end() ? connection.SourceNodeId() : connection.DestinationNodeId(), connectionId);
 
 					return std::nullopt;
 				}
@@ -689,15 +687,15 @@ namespace RedLogic
 				if (!FitsRuntimeIndex(compiled.Connections_.size()))
 				{
 					fail(ECircuitCompileError::RuntimeIndexCapacityExceeded, "Circuit exceeds runtime index capacity",
-					     "Flattening module " + std::to_string(currentModuleId.Value()) + " exceeded the 32-bit runtime connection index capacity.", currentModuleId, std::nullopt,
-					     connectionId);
+						"Flattening module " + std::to_string(currentModuleId.Value()) + " exceeded the 32-bit runtime connection index capacity.", currentModuleId, std::nullopt, connectionId);
 
 					return std::nullopt;
 				}
 
 				const auto connectionIndex = static_cast<CompiledCircuit::RuntimeConnectionIndex>(compiled.Connections_.size());
 				RuntimeConnectionPath runtimeConnectionPath{ instancePath, connectionId };
-				compiled.Connections_.push_back({ connectionId, currentModuleId, runtimeConnectionPath, source->second, destination->second, connection.Attenuation(), compiled.Outputs_[source->second].SignalKind });
+				compiled.Connections_.push_back(
+					{connectionId, currentModuleId, runtimeConnectionPath, source->second, destination->second, connection.Attenuation(), compiled.Outputs_[source->second].SignalKind});
 				compiled.PathConnectionLookup_.emplace(runtimeConnectionPath, connectionIndex);
 
 				if (instancePath.empty())
@@ -709,7 +707,6 @@ namespace RedLogic
 			const auto moduleBundles = bundlesByModule.find(currentModuleId);
 
 			if (moduleBundles != bundlesByModule.end())
-			{
 				for (const ConnectionBundle* const bundle : moduleBundles->second)
 				{
 					std::vector<CompiledCircuit::RuntimeConnectionIndex> lanes;
@@ -730,7 +727,6 @@ namespace RedLogic
 					if (resolved && !lanes.empty())
 						compiled.PathConnectionBundleLookup_.try_emplace({ instancePath, bundle->Id }, std::move(lanes));
 				}
-			}
 
 			ModuleInterfacePorts interfacePorts;
 
@@ -744,8 +740,8 @@ namespace RedLogic
 				if (runtimeInput == compiled.PathInputLookup_.end())
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Module input boundary is invalid",
-					     "Declared input port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Input node.",
-					     currentModuleId, binding.Node);
+						"Declared input port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Input node.", currentModuleId,
+						binding.Node);
 
 					return std::nullopt;
 				}
@@ -763,8 +759,8 @@ namespace RedLogic
 				if (runtimeOutput == compiled.PathOutputLookup_.end())
 				{
 					fail(ECircuitCompileError::InvalidModuleInterface, "Module output boundary is invalid",
-					     "Declared output port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Output node.",
-					     currentModuleId, binding.Node);
+						"Declared output port '" + port.Value() + "' in module " + std::to_string(currentModuleId.Value()) + " is not backed by a valid Module Output node.", currentModuleId,
+						binding.Node);
 
 					return std::nullopt;
 				}

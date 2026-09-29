@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: BuiltInComponentRuntime.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include <cstdint>

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorDocumentFactory.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorDocumentFactory.h"
 
 #include "RedLogicCore/CircuitPersistence.h"

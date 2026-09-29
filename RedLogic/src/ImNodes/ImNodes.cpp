@@ -1,10 +1,8 @@
-// the structure of this file:
-//
-// [SECTION] bezier curve helpers
-// [SECTION] draw list helper
-// [SECTION] ui state logic
-// [SECTION] render helpers
-// [SECTION] API implementation
+// =============================================
+// RedLogic - ImNodes
+// File: ImNodes.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
 
 #include "ImNodesInternal.h"
 
@@ -27,9 +25,10 @@
 #define sscanf sscanf_s
 #endif
 
-ImNodesContext* GImNodes = NULL;
+ImNodesContext* GImNodes = nullptr;
 
-namespace IMNODES_NAMESPACE
+namespace
+IMNODES_NAMESPACE
 {
 	namespace
 	{
@@ -41,12 +40,7 @@ namespace IMNODES_NAMESPACE
 			int NumSegments;
 		};
 
-		inline ImVec2 EvalCubicBezier(
-			const float t,
-			const ImVec2& P0,
-			const ImVec2& P1,
-			const ImVec2& P2,
-			const ImVec2& P3)
+		ImVec2 EvalCubicBezier(const float t, const ImVec2& P0, const ImVec2& P1, const ImVec2& P2, const ImVec2& P3)
 		{
 			// B(t) = (1-t)**3 p0 + 3(1 - t)**2 t P1 + 3(1-t)t**2 P2 + t**3 P3
 
@@ -55,9 +49,7 @@ namespace IMNODES_NAMESPACE
 			const float b1 = 3 * u * u * t;
 			const float b2 = 3 * u * t * t;
 			const float b3 = t * t * t;
-			return ImVec2(
-				b0 * P0.x + b1 * P1.x + b2 * P2.x + b3 * P3.x,
-				b0 * P0.y + b1 * P1.y + b2 * P2.y + b3 * P3.y);
+			return ImVec2(b0 * P0.x + b1 * P1.x + b2 * P2.x + b3 * P3.x, b0 * P0.y + b1 * P1.y + b2 * P2.y + b3 * P3.y);
 		}
 
 		// Calculates the closest point along each bezier curve segment.
@@ -67,12 +59,12 @@ namespace IMNODES_NAMESPACE
 			ImVec2 p_last = cb.P0;
 			ImVec2 p_closest;
 			float p_closest_dist = FLT_MAX;
-			float t_step = 1.0f / (float)num_segments;
+			const float t_step = 1.0f / static_cast<float>(num_segments);
 			for (int i = 1; i <= num_segments; ++i)
 			{
 				ImVec2 p_current = EvalCubicBezier(t_step * i, cb.P0, cb.P1, cb.P2, cb.P3);
 				ImVec2 p_line = ImLineClosestPoint(p_last, p_current, p);
-				float dist = ImLengthSqr(p - p_line);
+				const float dist = ImLengthSqr(p - p_line);
 				if (dist < p_closest_dist)
 				{
 					p_closest = p_line;
@@ -83,10 +75,7 @@ namespace IMNODES_NAMESPACE
 			return p_closest;
 		}
 
-		inline float GetDistanceToCubicBezier(
-			const ImVec2& pos,
-			const CubicBezier& cubic_bezier,
-			const int num_segments)
+		float GetDistanceToCubicBezier(const ImVec2& pos, const CubicBezier& cubic_bezier, const int num_segments)
 		{
 			const ImVec2 point_on_curve = GetClosestPointOnCubicBezier(num_segments, pos, cubic_bezier);
 
@@ -94,10 +83,10 @@ namespace IMNODES_NAMESPACE
 			return ImSqrt(ImLengthSqr(to_curve));
 		}
 
-		inline ImRect GetContainingRectForCubicBezier(const CubicBezier& cb)
+		ImRect GetContainingRectForCubicBezier(const CubicBezier& cb)
 		{
-			const ImVec2 min = ImVec2(ImMin(cb.P0.x, cb.P3.x), ImMin(cb.P0.y, cb.P3.y));
-			const ImVec2 max = ImVec2(ImMax(cb.P0.x, cb.P3.x), ImMax(cb.P0.y, cb.P3.y));
+			const auto min = ImVec2(ImMin(cb.P0.x, cb.P3.x), ImMin(cb.P0.y, cb.P3.y));
+			const auto max = ImVec2(ImMax(cb.P0.x, cb.P3.x), ImMax(cb.P0.y, cb.P3.y));
 
 			const float hover_distance = GImNodes->Style.LinkHoverDistance;
 
@@ -109,21 +98,14 @@ namespace IMNODES_NAMESPACE
 			return rect;
 		}
 
-		inline CubicBezier GetCubicBezier(
-			ImVec2 start,
-			ImVec2 end,
-			const ImNodesAttributeType start_type,
-			const float line_segments_per_length)
+		CubicBezier GetCubicBezier(ImVec2 start, ImVec2 end, const ImNodesAttributeType start_type, const float line_segments_per_length)
 		{
-			IM_ASSERT(
-				(start_type == ImNodesAttributeType_Input) || (start_type == ImNodesAttributeType_Output));
+			IM_ASSERT((start_type == ImNodesAttributeType_Input) || (start_type == ImNodesAttributeType_Output));
 			if (start_type == ImNodesAttributeType_Input)
-			{
 				ImSwap(start, end);
-			}
 
 			const float link_length = ImSqrt(ImLengthSqr(end - start));
-			const ImVec2 offset = ImVec2(0.25f * link_length, 0.f);
+			const auto offset = ImVec2(0.25f * link_length, 0.f);
 			CubicBezier cubic_bezier;
 			cubic_bezier.P0 = start;
 			cubic_bezier.P1 = start + offset;
@@ -133,49 +115,36 @@ namespace IMNODES_NAMESPACE
 			return cubic_bezier;
 		}
 
-		inline float EvalImplicitLineEq(const ImVec2& p1, const ImVec2& p2, const ImVec2& p)
+		float EvalImplicitLineEq(const ImVec2& p1, const ImVec2& p2, const ImVec2& p)
 		{
 			return (p2.y - p1.y) * p.x + (p1.x - p2.x) * p.y + (p2.x * p1.y - p1.x * p2.y);
 		}
 
-		inline int Sign(float val) { return int(val > 0.0f) - int(val < 0.0f); }
+		int Sign(const float val)
+		{
+			return static_cast<int>(val > 0.0f) - static_cast<int>(val < 0.0f);
+		}
 
-		inline bool RectangleOverlapsLineSegment(const ImRect& rect, const ImVec2& p1, const ImVec2& p2)
+		bool RectangleOverlapsLineSegment(const ImRect& rect, const ImVec2& p1, const ImVec2& p2)
 		{
 			// Trivial case: rectangle contains an endpoint
 			if (rect.Contains(p1) || rect.Contains(p2))
-			{
 				return true;
-			}
 
 			// Flip rectangle if necessary
 			ImRect flip_rect = rect;
 
 			if (flip_rect.Min.x > flip_rect.Max.x)
-			{
 				ImSwap(flip_rect.Min.x, flip_rect.Max.x);
-			}
 
 			if (flip_rect.Min.y > flip_rect.Max.y)
-			{
 				ImSwap(flip_rect.Min.y, flip_rect.Max.y);
-			}
 
 			// Trivial case: line segment lies to one particular side of rectangle
-			if ((p1.x < flip_rect.Min.x && p2.x < flip_rect.Min.x) ||
-				(p1.x > flip_rect.Max.x && p2.x > flip_rect.Max.x) ||
-				(p1.y < flip_rect.Min.y && p2.y < flip_rect.Min.y) ||
-				(p1.y > flip_rect.Max.y && p2.y > flip_rect.Max.y))
-			{
+			if ((p1.x < flip_rect.Min.x && p2.x < flip_rect.Min.x) || (p1.x > flip_rect.Max.x && p2.x > flip_rect.Max.x) || (p1.y < flip_rect.Min.y && p2.y < flip_rect.Min.y) || (p1.y > flip_rect.Max.y && p2.y > flip_rect.Max.y))
 				return false;
-			}
 
-			const int corner_signs[4] = {
-				Sign(EvalImplicitLineEq(p1, p2, flip_rect.Min)),
-				Sign(EvalImplicitLineEq(p1, p2, ImVec2(flip_rect.Max.x, flip_rect.Min.y))),
-				Sign(EvalImplicitLineEq(p1, p2, ImVec2(flip_rect.Min.x, flip_rect.Max.y))),
-				Sign(EvalImplicitLineEq(p1, p2, flip_rect.Max))
-			};
+			const int corner_signs[4] = { Sign(EvalImplicitLineEq(p1, p2, flip_rect.Min)), Sign(EvalImplicitLineEq(p1, p2, ImVec2(flip_rect.Max.x, flip_rect.Min.y))), Sign(EvalImplicitLineEq(p1, p2, ImVec2(flip_rect.Min.x, flip_rect.Max.y))), Sign(EvalImplicitLineEq(p1, p2, flip_rect.Max)) };
 
 			int sum = 0;
 			int sum_abs = 0;
@@ -190,46 +159,30 @@ namespace IMNODES_NAMESPACE
 			return abs(sum) != sum_abs;
 		}
 
-		inline bool RectangleOverlapsBezier(const ImRect& rectangle, const CubicBezier& cubic_bezier)
+		bool RectangleOverlapsBezier(const ImRect& rectangle, const CubicBezier& cubic_bezier)
 		{
-			ImVec2 current =
-				EvalCubicBezier(0.f, cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3);
+			ImVec2 current = EvalCubicBezier(0.f, cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3);
 			const float dt = 1.0f / cubic_bezier.NumSegments;
 			for (int s = 0; s < cubic_bezier.NumSegments; ++s)
 			{
-				ImVec2 next = EvalCubicBezier(
-					static_cast<float>((s + 1) * dt),
-					cubic_bezier.P0,
-					cubic_bezier.P1,
-					cubic_bezier.P2,
-					cubic_bezier.P3);
+				ImVec2 next = EvalCubicBezier(static_cast<float>((s + 1) * dt), cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3);
 				if (RectangleOverlapsLineSegment(rectangle, current, next))
-				{
 					return true;
-				}
 				current = next;
 			}
 			return false;
 		}
 
-		inline bool RectangleOverlapsLink(
-			const ImRect& rectangle,
-			const ImVec2& start,
-			const ImVec2& end,
-			const ImNodesAttributeType start_type)
+		bool RectangleOverlapsLink(const ImRect& rectangle, const ImVec2& start, const ImVec2& end, const ImNodesAttributeType start_type)
 		{
 			// First level: simple rejection test via rectangle overlap:
 
-			ImRect lrect = ImRect(start, end);
+			auto lrect = ImRect(start, end);
 			if (lrect.Min.x > lrect.Max.x)
-			{
 				ImSwap(lrect.Min.x, lrect.Max.x);
-			}
 
 			if (lrect.Min.y > lrect.Max.y)
-			{
 				ImSwap(lrect.Min.y, lrect.Max.y);
-			}
 
 			if (rectangle.Overlaps(lrect))
 			{
@@ -237,15 +190,12 @@ namespace IMNODES_NAMESPACE
 				// in the rectangle
 
 				if (rectangle.Contains(start) || rectangle.Contains(end))
-				{
 					return true;
-				}
 
 				// Second level of refinement: do a more expensive test against the
 				// link
 
-				const CubicBezier cubic_bezier =
-					GetCubicBezier(start, end, start_type, GImNodes->Style.LinkLineSegmentsPerLength);
+				const CubicBezier cubic_bezier = GetCubicBezier(start, end, start_type, GImNodes->Style.LinkLineSegmentsPerLength);
 				return RectangleOverlapsBezier(rectangle, cubic_bezier);
 			}
 
@@ -254,53 +204,49 @@ namespace IMNODES_NAMESPACE
 
 		// [SECTION] coordinate space conversion helpers
 
-		inline ImVec2 ScreenSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 ScreenSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
 			return v - GImNodes->CanvasOriginScreenSpace - editor.Panning;
 		}
 
-		inline ImRect ScreenSpaceToGridSpace(const ImNodesEditorContext& editor, const ImRect& r)
+		ImRect ScreenSpaceToGridSpace(const ImNodesEditorContext& editor, const ImRect& r)
 		{
 			return ImRect(ScreenSpaceToGridSpace(editor, r.Min), ScreenSpaceToGridSpace(editor, r.Max));
 		}
 
-		inline ImVec2 GridSpaceToScreenSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 GridSpaceToScreenSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
 			return v + GImNodes->CanvasOriginScreenSpace + editor.Panning;
 		}
 
-		inline ImVec2 GridSpaceToEditorSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 GridSpaceToEditorSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
 			return v + editor.Panning;
 		}
 
-		inline ImVec2 EditorSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 EditorSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
 			return v - editor.Panning;
 		}
 
-		inline ImVec2 EditorSpaceToScreenSpace(const ImVec2& v)
+		ImVec2 EditorSpaceToScreenSpace(const ImVec2& v)
 		{
 			return GImNodes->CanvasOriginScreenSpace + v;
 		}
 
-		inline ImVec2 MiniMapSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 MiniMapSpaceToGridSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
-			return (v - editor.MiniMapContentScreenSpace.Min) / editor.MiniMapScaling +
-				editor.GridContentBounds.Min;
+			return (v - editor.MiniMapContentScreenSpace.Min) / editor.MiniMapScaling + editor.GridContentBounds.Min;
 		}
 
-		inline ImVec2 ScreenSpaceToMiniMapSpace(const ImNodesEditorContext& editor, const ImVec2& v)
+		ImVec2 ScreenSpaceToMiniMapSpace(const ImNodesEditorContext& editor, const ImVec2& v)
 		{
-			return (ScreenSpaceToGridSpace(editor, v) - editor.GridContentBounds.Min) *
-				editor.MiniMapScaling +
-				editor.MiniMapContentScreenSpace.Min;
+			return (ScreenSpaceToGridSpace(editor, v) - editor.GridContentBounds.Min) * editor.MiniMapScaling + editor.MiniMapContentScreenSpace.Min;
 		}
 
-		inline ImRect ScreenSpaceToMiniMapSpace(const ImNodesEditorContext& editor, const ImRect& r)
+		ImRect ScreenSpaceToMiniMapSpace(const ImNodesEditorContext& editor, const ImRect& r)
 		{
-			return ImRect(
-				ScreenSpaceToMiniMapSpace(editor, r.Min), ScreenSpaceToMiniMapSpace(editor, r.Max));
+			return ImRect(ScreenSpaceToMiniMapSpace(editor, r.Min), ScreenSpaceToMiniMapSpace(editor, r.Max));
 		}
 
 		// [SECTION] draw list helper
@@ -325,9 +271,7 @@ namespace IMNODES_NAMESPACE
 			const int old_channel_count = splitter._Count;
 			const int requested_channel_count = old_channel_count + num_channels;
 			if (old_channel_capacity < old_channel_count + num_channels)
-			{
 				splitter._Channels.resize(requested_channel_count);
-			}
 
 			splitter._Count = requested_channel_count;
 
@@ -357,15 +301,10 @@ namespace IMNODES_NAMESPACE
 			}
 		}
 
-		void ImDrawListSplitterSwapChannels(
-			ImDrawListSplitter& splitter,
-			const int lhs_idx,
-			const int rhs_idx)
+		void ImDrawListSplitterSwapChannels(ImDrawListSplitter& splitter, const int lhs_idx, const int rhs_idx)
 		{
 			if (lhs_idx == rhs_idx)
-			{
 				return;
-			}
 
 			IM_ASSERT(lhs_idx >= 0 && lhs_idx < splitter._Count);
 			IM_ASSERT(rhs_idx >= 0 && rhs_idx < splitter._Count);
@@ -378,13 +317,9 @@ namespace IMNODES_NAMESPACE
 			const int current_channel = splitter._Current;
 
 			if (current_channel == lhs_idx)
-			{
 				splitter._Current = rhs_idx;
-			}
 			else if (current_channel == rhs_idx)
-			{
 				splitter._Current = lhs_idx;
-			}
 		}
 
 		void DrawListSet(ImDrawList* window_draw_list)
@@ -415,8 +350,7 @@ namespace IMNODES_NAMESPACE
 
 		void DrawListAddNode(const int node_idx)
 		{
-			GImNodes->NodeIdxToSubmissionIdx.SetInt(
-				static_cast<ImGuiID>(node_idx), GImNodes->NodeIdxSubmissionOrder.Size);
+			GImNodes->NodeIdxToSubmissionIdx.SetInt(static_cast<ImGuiID>(node_idx), GImNodes->NodeIdxSubmissionOrder.Size);
 			GImNodes->NodeIdxSubmissionOrder.push_back(node_idx);
 			ImDrawListGrowChannels(GImNodes->CanvasDrawList, 2);
 		}
@@ -441,22 +375,18 @@ namespace IMNODES_NAMESPACE
 
 		void DrawListActivateClickInteractionChannel()
 		{
-			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(
-				GImNodes->CanvasDrawList, GImNodes->CanvasDrawList->_Splitter._Count - 1);
+			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(GImNodes->CanvasDrawList, GImNodes->CanvasDrawList->_Splitter._Count - 1);
 		}
 
 		void DrawListActivateCurrentNodeForeground()
 		{
-			const int foreground_channel_idx =
-				DrawListSubmissionIdxToForegroundChannelIdx(GImNodes->NodeIdxSubmissionOrder.Size - 1);
-			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(
-				GImNodes->CanvasDrawList, foreground_channel_idx);
+			const int foreground_channel_idx = DrawListSubmissionIdxToForegroundChannelIdx(GImNodes->NodeIdxSubmissionOrder.Size - 1);
+			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(GImNodes->CanvasDrawList, foreground_channel_idx);
 		}
 
 		void DrawListActivateNodeBackground(const int node_idx)
 		{
-			const int submission_idx =
-				GImNodes->NodeIdxToSubmissionIdx.GetInt(static_cast<ImGuiID>(node_idx), -1);
+			const int submission_idx = GImNodes->NodeIdxToSubmissionIdx.GetInt(static_cast<ImGuiID>(node_idx), -1);
 			// There is a discrepancy in the submitted node count and the rendered node count! Did you call
 			// one of the following functions
 			// * EditorContextMoveToNode
@@ -466,8 +396,7 @@ namespace IMNODES_NAMESPACE
 			// after the BeginNode/EndNode function calls?
 			IM_ASSERT(submission_idx != -1);
 			const int background_channel_idx = DrawListSubmissionIdxToBackgroundChannelIdx(submission_idx);
-			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(
-				GImNodes->CanvasDrawList, background_channel_idx);
+			GImNodes->CanvasDrawList->_Splitter.SetCurrentChannel(GImNodes->CanvasDrawList, background_channel_idx);
 		}
 
 		void DrawListSwapSubmissionIndices(const int lhs_idx, const int rhs_idx)
@@ -479,22 +408,14 @@ namespace IMNODES_NAMESPACE
 			const int rhs_foreground_channel_idx = DrawListSubmissionIdxToForegroundChannelIdx(rhs_idx);
 			const int rhs_background_channel_idx = DrawListSubmissionIdxToBackgroundChannelIdx(rhs_idx);
 
-			ImDrawListSplitterSwapChannels(
-				GImNodes->CanvasDrawList->_Splitter,
-				lhs_background_channel_idx,
-				rhs_background_channel_idx);
-			ImDrawListSplitterSwapChannels(
-				GImNodes->CanvasDrawList->_Splitter,
-				lhs_foreground_channel_idx,
-				rhs_foreground_channel_idx);
+			ImDrawListSplitterSwapChannels(GImNodes->CanvasDrawList->_Splitter, lhs_background_channel_idx, rhs_background_channel_idx);
+			ImDrawListSplitterSwapChannels(GImNodes->CanvasDrawList->_Splitter, lhs_foreground_channel_idx, rhs_foreground_channel_idx);
 		}
 
 		void DrawListSortChannelsByDepth(const ImVector<int>& node_idx_depth_order)
 		{
 			if (GImNodes->NodeIdxToSubmissionIdx.Data.Size < 2)
-			{
 				return;
-			}
 
 			IM_ASSERT(node_idx_depth_order.Size == GImNodes->NodeIdxSubmissionOrder.Size);
 
@@ -503,10 +424,8 @@ namespace IMNODES_NAMESPACE
 			while (node_idx_depth_order[start_idx] == GImNodes->NodeIdxSubmissionOrder[start_idx])
 			{
 				if (--start_idx == 0)
-				{
 					// early out if submission order and depth order are the same
 					return;
-				}
 			}
 
 			// TODO: this is an O(N^2) algorithm. It might be worthwhile revisiting this to see if the time
@@ -529,9 +448,7 @@ namespace IMNODES_NAMESPACE
 				IM_ASSERT(submission_idx >= 0);
 
 				if (submission_idx == depth_idx)
-				{
 					continue;
-				}
 
 				for (int j = submission_idx; j < depth_idx; ++j)
 				{
@@ -543,15 +460,10 @@ namespace IMNODES_NAMESPACE
 
 		// [SECTION] ui state logic
 
-		ImVec2 GetScreenSpacePinCoordinates(
-			const ImRect& node_rect,
-			const ImRect& attribute_rect,
-			const ImNodesAttributeType type)
+		ImVec2 GetScreenSpacePinCoordinates(const ImRect& node_rect, const ImRect& attribute_rect, const ImNodesAttributeType type)
 		{
 			IM_ASSERT(type == ImNodesAttributeType_Input || type == ImNodesAttributeType_Output);
-			const float x = type == ImNodesAttributeType_Input
-				                ? (node_rect.Min.x - GImNodes->Style.PinOffset)
-				                : (node_rect.Max.x + GImNodes->Style.PinOffset);
+			const float x = type == ImNodesAttributeType_Input ? (node_rect.Min.x - GImNodes->Style.PinOffset) : (node_rect.Max.x + GImNodes->Style.PinOffset);
 			return ImVec2(x, 0.5f * (attribute_rect.Min.y + attribute_rect.Max.y));
 		}
 
@@ -566,8 +478,7 @@ namespace IMNODES_NAMESPACE
 			// This flag should be true either when hovering or clicking something in the canvas.
 			const bool is_window_hovered_or_focused = ImGui::IsWindowHovered() || ImGui::IsWindowFocused();
 
-			return is_window_hovered_or_focused &&
-				GImNodes->CanvasRectScreenSpace.Contains(ImGui::GetMousePos());
+			return is_window_hovered_or_focused && GImNodes->CanvasRectScreenSpace.Contains(ImGui::GetMousePos());
 		}
 
 		void BeginNodeSelection(ImNodesEditorContext& editor, const int node_idx)
@@ -576,9 +487,7 @@ namespace IMNODES_NAMESPACE
 			// a new link! New link creation can happen when the mouse is clicked over
 			// a node, but within the hover radius of a pin.
 			if (editor.ClickInteraction.Type != ImNodesClickInteractionType_None)
-			{
 				return;
-			}
 
 			editor.ClickInteraction.Type = ImNodesClickInteractionType_Node;
 			// If the node is not already contained in the selection, then we want only
@@ -593,9 +502,7 @@ namespace IMNODES_NAMESPACE
 			{
 				editor.SelectedLinkIndices.clear();
 				if (!GImNodes->MultipleSelectModifier)
-				{
 					editor.SelectedNodeIndices.clear();
-				}
 				editor.SelectedNodeIndices.push_back(node_idx);
 
 				// Ensure that individually selected nodes get rendered on top
@@ -618,8 +525,7 @@ namespace IMNODES_NAMESPACE
 			// To support snapping of multiple nodes, we need to store the offset of
 			// each node in the selection to the origin of the dragged node.
 			const ImVec2 ref_origin = editor.Nodes.Pool[node_idx].Origin;
-			editor.PrimaryNodeOffset =
-				ref_origin + GImNodes->CanvasOriginScreenSpace + editor.Panning - GImNodes->MousePos;
+			editor.PrimaryNodeOffset = ref_origin + GImNodes->CanvasOriginScreenSpace + editor.Panning - GImNodes->MousePos;
 
 			editor.SelectedNodeOffsets.clear();
 			for (int idx = 0; idx < editor.SelectedNodeIndices.Size; idx++)
@@ -646,8 +552,7 @@ namespace IMNODES_NAMESPACE
 			ImClickInteractionState& state = editor.ClickInteraction;
 			state.Type = ImNodesClickInteractionType_LinkCreation;
 			state.LinkCreation.EndPinIdx.Reset();
-			state.LinkCreation.StartPinIdx =
-				detach_pin_idx == link.StartPinIdx ? link.EndPinIdx : link.StartPinIdx;
+			state.LinkCreation.StartPinIdx = detach_pin_idx == link.StartPinIdx ? link.EndPinIdx : link.StartPinIdx;
 			GImNodes->DeletedLinkIdx = link_idx;
 		}
 
@@ -660,17 +565,12 @@ namespace IMNODES_NAMESPACE
 			GImNodes->ImNodesUIState |= ImNodesUIState_LinkStarted;
 		}
 
-		void BeginLinkInteraction(
-			ImNodesEditorContext& editor,
-			const int link_idx,
-			const ImOptionalIndex pin_idx = ImOptionalIndex())
+		void BeginLinkInteraction(ImNodesEditorContext& editor, const int link_idx, const ImOptionalIndex pin_idx = ImOptionalIndex())
 		{
 			// Check if we are clicking the link with the modifier pressed.
 			// This will in a link detach via clicking.
 
-			const bool modifier_pressed = GImNodes->Io.LinkDetachWithModifierClick.Modifier == NULL
-				                              ? false
-				                              : *GImNodes->Io.LinkDetachWithModifierClick.Modifier;
+			const bool modifier_pressed = GImNodes->Io.LinkDetachWithModifierClick.Modifier == nullptr ? false : *GImNodes->Io.LinkDetachWithModifierClick.Modifier;
 
 			if (modifier_pressed)
 			{
@@ -710,21 +610,16 @@ namespace IMNODES_NAMESPACE
 			}
 		}
 
-		static inline bool IsMiniMapHovered();
+		bool IsMiniMapHovered();
 
 		void BeginCanvasInteraction(ImNodesEditorContext& editor)
 		{
-			const bool any_ui_element_hovered =
-				GImNodes->HoveredNodeIdx.HasValue() || GImNodes->HoveredLinkIdx.HasValue() ||
-				GImNodes->HoveredPinIdx.HasValue() || ImGui::IsAnyItemHovered();
+			const bool any_ui_element_hovered = GImNodes->HoveredNodeIdx.HasValue() || GImNodes->HoveredLinkIdx.HasValue() || GImNodes->HoveredPinIdx.HasValue() || ImGui::IsAnyItemHovered();
 
 			const bool mouse_not_in_canvas = !MouseInCanvas();
 
-			if (editor.ClickInteraction.Type != ImNodesClickInteractionType_None ||
-				any_ui_element_hovered || mouse_not_in_canvas)
-			{
+			if (editor.ClickInteraction.Type != ImNodesClickInteractionType_None || any_ui_element_hovered || mouse_not_in_canvas)
 				return;
-			}
 
 			const bool started_panning = GImNodes->AltMouseClicked;
 
@@ -735,8 +630,7 @@ namespace IMNODES_NAMESPACE
 			else if (GImNodes->LeftMouseClicked)
 			{
 				editor.ClickInteraction.Type = ImNodesClickInteractionType_BoxSelection;
-				editor.ClickInteraction.BoxSelector.Rect.Min =
-					ScreenSpaceToGridSpace(editor, GImNodes->MousePos);
+				editor.ClickInteraction.BoxSelector.Rect.Min = ScreenSpaceToGridSpace(editor, GImNodes->MousePos);
 			}
 		}
 
@@ -745,14 +639,10 @@ namespace IMNODES_NAMESPACE
 			// Invert box selector coordinates as needed
 
 			if (box_rect.Min.x > box_rect.Max.x)
-			{
 				ImSwap(box_rect.Min.x, box_rect.Max.x);
-			}
 
 			if (box_rect.Min.y > box_rect.Max.y)
-			{
 				ImSwap(box_rect.Min.y, box_rect.Max.y);
-			}
 
 			// Update node selection
 
@@ -766,9 +656,7 @@ namespace IMNODES_NAMESPACE
 				{
 					ImNodeData& node = editor.Nodes.Pool[node_idx];
 					if (box_rect.Overlaps(node.Rect))
-					{
 						editor.SelectedNodeIndices.push_back(node_idx);
-					}
 				}
 			}
 
@@ -789,16 +677,12 @@ namespace IMNODES_NAMESPACE
 					const ImRect& node_start_rect = editor.Nodes.Pool[pin_start.ParentNodeIdx].Rect;
 					const ImRect& node_end_rect = editor.Nodes.Pool[pin_end.ParentNodeIdx].Rect;
 
-					const ImVec2 start = GetScreenSpacePinCoordinates(
-						node_start_rect, pin_start.AttributeRect, pin_start.Type);
-					const ImVec2 end =
-						GetScreenSpacePinCoordinates(node_end_rect, pin_end.AttributeRect, pin_end.Type);
+					const ImVec2 start = GetScreenSpacePinCoordinates(node_start_rect, pin_start.AttributeRect, pin_start.Type);
+					const ImVec2 end = GetScreenSpacePinCoordinates(node_end_rect, pin_end.AttributeRect, pin_end.Type);
 
 					// Test
 					if (RectangleOverlapsLink(box_rect, start, end, pin_start.Type))
-					{
 						editor.SelectedLinkIndices.push_back(link_idx);
-					}
 				}
 			}
 		}
@@ -811,8 +695,8 @@ namespace IMNODES_NAMESPACE
 				const float spacing2 = spacing * 0.5f;
 
 				// Snap the origin to the nearest grid point in any direction
-				float modx = fmodf(fabsf(origin.x) + spacing2, spacing) - spacing2;
-				float mody = fmodf(fabsf(origin.y) + spacing2, spacing) - spacing2;
+				const float modx = fmodf(fabsf(origin.x) + spacing2, spacing) - spacing2;
+				const float mody = fmodf(fabsf(origin.y) + spacing2, spacing) - spacing2;
 				origin.x += (origin.x < 0.f) ? modx : -modx;
 				origin.y += (origin.y < 0.f) ? mody : -mody;
 			}
@@ -826,22 +710,16 @@ namespace IMNODES_NAMESPACE
 			{
 				// If we have grid snap enabled, don't start moving nodes until we've moved the mouse
 				// slightly
-				const bool shouldTranslate = (GImNodes->Style.Flags & ImNodesStyleFlags_GridSnapping)
-					                             ? ImGui::GetIO().MouseDragMaxDistanceSqr[0] > 5.0
-					                             : true;
+				const bool shouldTranslate = (GImNodes->Style.Flags & ImNodesStyleFlags_GridSnapping) ? ImGui::GetIO().MouseDragMaxDistanceSqr[0] > 5.0 : true;
 
-				const ImVec2 origin = SnapOriginToGrid(
-					GImNodes->MousePos - GImNodes->CanvasOriginScreenSpace - editor.Panning +
-					editor.PrimaryNodeOffset);
+				const ImVec2 origin = SnapOriginToGrid(GImNodes->MousePos - GImNodes->CanvasOriginScreenSpace - editor.Panning + editor.PrimaryNodeOffset);
 				for (int i = 0; i < editor.SelectedNodeIndices.size(); ++i)
 				{
 					const ImVec2 node_rel = editor.SelectedNodeOffsets[i];
 					const int node_idx = editor.SelectedNodeIndices[i];
 					ImNodeData& node = editor.Nodes.Pool[node_idx];
 					if (node.Draggable && shouldTranslate)
-					{
 						node.Origin = origin + node_rel + editor.AutoPanningDelta;
-					}
 				}
 			}
 		}
@@ -862,23 +740,16 @@ namespace IMNODES_NAMESPACE
 				int rhs_end = rhs.EndPinIdx;
 
 				if (lhs_start > lhs_end)
-				{
 					ImSwap(lhs_start, lhs_end);
-				}
 
 				if (rhs_start > rhs_end)
-				{
 					ImSwap(rhs_start, rhs_end);
-				}
 
 				return lhs_start == rhs_start && lhs_end == rhs_end;
 			}
 		};
 
-		ImOptionalIndex FindDuplicateLink(
-			const ImNodesEditorContext& editor,
-			const int start_pin_idx,
-			const int end_pin_idx)
+		ImOptionalIndex FindDuplicateLink(const ImNodesEditorContext& editor, const int start_pin_idx, const int end_pin_idx)
 		{
 			ImLinkData test_link(0);
 			test_link.StartPinIdx = start_pin_idx;
@@ -887,41 +758,29 @@ namespace IMNODES_NAMESPACE
 			{
 				const ImLinkData& link = editor.Links.Pool[link_idx];
 				if (LinkPredicate()(test_link, link) && editor.Links.InUse[link_idx])
-				{
 					return ImOptionalIndex(link_idx);
-				}
 			}
 
 			return ImOptionalIndex();
 		}
 
-		bool ShouldLinkSnapToPin(
-			const ImNodesEditorContext& editor,
-			const ImPinData& start_pin,
-			const int hovered_pin_idx,
-			const ImOptionalIndex duplicate_link)
+		bool ShouldLinkSnapToPin(const ImNodesEditorContext& editor, const ImPinData& start_pin, const int hovered_pin_idx, const ImOptionalIndex duplicate_link)
 		{
 			const ImPinData& end_pin = editor.Pins.Pool[hovered_pin_idx];
 
 			// The end pin must be in a different node
 			if (start_pin.ParentNodeIdx == end_pin.ParentNodeIdx)
-			{
 				return false;
-			}
 
 			// The end pin must be of a different type
 			if (start_pin.Type == end_pin.Type)
-			{
 				return false;
-			}
 
 			// The link to be created must not be a duplicate, unless it is the link which was created on
 			// snap. In that case we want to snap, since we want it to appear visually as if the created
 			// link remains snapped to the pin.
 			if (duplicate_link.HasValue() && !(duplicate_link == GImNodes->SnapLinkIdx))
-			{
 				return false;
-			}
 
 			return true;
 		}
@@ -932,8 +791,7 @@ namespace IMNODES_NAMESPACE
 			{
 				case ImNodesClickInteractionType_BoxSelection:
 				{
-					editor.ClickInteraction.BoxSelector.Rect.Max =
-						ScreenSpaceToGridSpace(editor, GImNodes->MousePos);
+					editor.ClickInteraction.BoxSelector.Rect.Max = ScreenSpaceToGridSpace(editor, GImNodes->MousePos);
 
 					ImRect box_rect = editor.ClickInteraction.BoxSelector.Rect;
 					box_rect.Min = GridSpaceToScreenSpace(editor, box_rect.Min);
@@ -960,8 +818,7 @@ namespace IMNODES_NAMESPACE
 							int num_moved = 0; // The number of indices moved. Stop after selected_idxs.Size
 							for (int i = 0; i < depth_stack.Size - selected_idxs.Size; ++i)
 							{
-								for (int node_idx = depth_stack[i]; selected_idxs.contains(node_idx);
-								     node_idx = depth_stack[i])
+								for (int node_idx = depth_stack[i]; selected_idxs.contains(node_idx); node_idx = depth_stack[i])
 								{
 									depth_stack.erase(depth_stack.begin() + static_cast<size_t>(i));
 									depth_stack.push_back(node_idx);
@@ -969,9 +826,7 @@ namespace IMNODES_NAMESPACE
 								}
 
 								if (num_moved == selected_idxs.Size)
-								{
 									break;
-								}
 							}
 						}
 
@@ -984,97 +839,57 @@ namespace IMNODES_NAMESPACE
 					TranslateSelectedNodes(editor);
 
 					if (GImNodes->LeftMouseReleased)
-					{
 						editor.ClickInteraction.Type = ImNodesClickInteractionType_None;
-					}
 				}
 				break;
 				case ImNodesClickInteractionType_Link:
 				{
 					if (GImNodes->LeftMouseReleased)
-					{
 						editor.ClickInteraction.Type = ImNodesClickInteractionType_None;
-					}
 				}
 				break;
 				case ImNodesClickInteractionType_LinkCreation:
 				{
-					const ImPinData& start_pin =
-						editor.Pins.Pool[editor.ClickInteraction.LinkCreation.StartPinIdx];
+					const ImPinData& start_pin = editor.Pins.Pool[editor.ClickInteraction.LinkCreation.StartPinIdx];
 
-					const ImOptionalIndex maybe_duplicate_link_idx =
-						GImNodes->HoveredPinIdx.HasValue()
-							? FindDuplicateLink(
-								editor,
-								editor.ClickInteraction.LinkCreation.StartPinIdx,
-								GImNodes->HoveredPinIdx.Value())
-							: ImOptionalIndex();
+					const ImOptionalIndex maybe_duplicate_link_idx = GImNodes->HoveredPinIdx.HasValue() ? FindDuplicateLink(editor, editor.ClickInteraction.LinkCreation.StartPinIdx, GImNodes->HoveredPinIdx.Value()) : ImOptionalIndex();
 
-					const bool should_snap =
-						GImNodes->HoveredPinIdx.HasValue() &&
-						ShouldLinkSnapToPin(
-							editor, start_pin, GImNodes->HoveredPinIdx.Value(), maybe_duplicate_link_idx);
+					const bool should_snap = GImNodes->HoveredPinIdx.HasValue() && ShouldLinkSnapToPin(editor, start_pin, GImNodes->HoveredPinIdx.Value(), maybe_duplicate_link_idx);
 
 					// If we created on snap and the hovered pin is empty or changed, then we need signal that
 					// the link's state has changed.
-					const bool snapping_pin_changed =
-						editor.ClickInteraction.LinkCreation.EndPinIdx.HasValue() &&
-						!(GImNodes->HoveredPinIdx == editor.ClickInteraction.LinkCreation.EndPinIdx);
+					const bool snapping_pin_changed = editor.ClickInteraction.LinkCreation.EndPinIdx.HasValue() && !(GImNodes->HoveredPinIdx == editor.ClickInteraction.LinkCreation.EndPinIdx);
 
 					// Detach the link that was created by this link event if it's no longer in snap range
 					if (snapping_pin_changed && GImNodes->SnapLinkIdx.HasValue())
-					{
-						BeginLinkDetach(
-							editor,
-							GImNodes->SnapLinkIdx.Value(),
-							editor.ClickInteraction.LinkCreation.EndPinIdx.Value());
-					}
+						BeginLinkDetach(editor, GImNodes->SnapLinkIdx.Value(), editor.ClickInteraction.LinkCreation.EndPinIdx.Value());
 
 					const ImVec2 start_pos = GetScreenSpacePinCoordinates(editor, start_pin);
 					// If we are within the hover radius of a receiving pin, snap the link
 					// endpoint to it
-					const ImVec2 end_pos = should_snap
-						                       ? GetScreenSpacePinCoordinates(
-							                       editor, editor.Pins.Pool[GImNodes->HoveredPinIdx.Value()])
-						                       : GImNodes->MousePos;
+					const ImVec2 end_pos = should_snap ? GetScreenSpacePinCoordinates(editor, editor.Pins.Pool[GImNodes->HoveredPinIdx.Value()]) : GImNodes->MousePos;
 
-					const CubicBezier cubic_bezier = GetCubicBezier(
-						start_pos, end_pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
+					const CubicBezier cubic_bezier = GetCubicBezier(start_pos, end_pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
 #if IMGUI_VERSION_NUM < 18000
-        GImNodes->CanvasDrawList->AddBezierCurve(
+					GImNodes->CanvasDrawList->AddBezierCurve(
 #else
 					GImNodes->CanvasDrawList->AddBezierCubic(
 #endif
-						cubic_bezier.P0,
-						cubic_bezier.P1,
-						cubic_bezier.P2,
-						cubic_bezier.P3,
-						GImNodes->Style.Colors[ImNodesCol_Link],
-						GImNodes->Style.LinkThickness,
-						cubic_bezier.NumSegments);
+						cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3, GImNodes->Style.Colors[ImNodesCol_Link], GImNodes->Style.LinkThickness, cubic_bezier.NumSegments);
 
-					const bool link_creation_on_snap =
-						GImNodes->HoveredPinIdx.HasValue() &&
-						(editor.Pins.Pool[GImNodes->HoveredPinIdx.Value()].Flags &
-							ImNodesAttributeFlags_EnableLinkCreationOnSnap);
+					const bool link_creation_on_snap = GImNodes->HoveredPinIdx.HasValue() && (editor.Pins.Pool[GImNodes->HoveredPinIdx.Value()].Flags & ImNodesAttributeFlags_EnableLinkCreationOnSnap);
 
 					if (!should_snap)
-					{
 						editor.ClickInteraction.LinkCreation.EndPinIdx.Reset();
-					}
 
-					const bool create_link =
-						should_snap && (GImNodes->LeftMouseReleased || link_creation_on_snap);
+					const bool create_link = should_snap && (GImNodes->LeftMouseReleased || link_creation_on_snap);
 
 					if (create_link && !maybe_duplicate_link_idx.HasValue())
 					{
 						// Avoid send OnLinkCreated() events every frame if the snap link is not saved
 						// (only applies for EnableLinkCreationOnSnap)
-						if (!GImNodes->LeftMouseReleased &&
-							editor.ClickInteraction.LinkCreation.EndPinIdx == GImNodes->HoveredPinIdx)
-						{
+						if (!GImNodes->LeftMouseReleased && editor.ClickInteraction.LinkCreation.EndPinIdx == GImNodes->HoveredPinIdx)
 							break;
-						}
 
 						GImNodes->ImNodesUIState |= ImNodesUIState_LinkCreated;
 						editor.ClickInteraction.LinkCreation.EndPinIdx = GImNodes->HoveredPinIdx.Value();
@@ -1084,9 +899,7 @@ namespace IMNODES_NAMESPACE
 					{
 						editor.ClickInteraction.Type = ImNodesClickInteractionType_None;
 						if (!create_link)
-						{
 							GImNodes->ImNodesUIState |= ImNodesUIState_LinkDropped;
-						}
 					}
 				}
 				break;
@@ -1095,26 +908,19 @@ namespace IMNODES_NAMESPACE
 					const bool dragging = GImNodes->AltMouseDragging;
 
 					if (dragging)
-					{
 						editor.Panning += ImGui::GetIO().MouseDelta;
-					}
 					else
-					{
 						editor.ClickInteraction.Type = ImNodesClickInteractionType_None;
-					}
 				}
 				break;
 				case ImNodesClickInteractionType_ImGuiItem:
 				{
 					if (GImNodes->LeftMouseReleased)
-					{
 						editor.ClickInteraction.Type = ImNodesClickInteractionType_None;
-					}
 				}
 				case ImNodesClickInteractionType_None:
 					break;
-				default:
-					IM_ASSERT(!"Unreachable code!");
+				default: IM_ASSERT(!"Unreachable code!");
 					break;
 			}
 		}
@@ -1126,9 +932,7 @@ namespace IMNODES_NAMESPACE
 			occluded_pin_indices.resize(0);
 
 			if (depth_stack.Size < 2)
-			{
 				return;
-			}
 
 			// For each node in the depth stack
 			for (int depth_idx = 0; depth_idx < (depth_stack.Size - 1); ++depth_idx)
@@ -1136,8 +940,7 @@ namespace IMNODES_NAMESPACE
 				const ImNodeData& node_below = editor.Nodes.Pool[depth_stack[depth_idx]];
 
 				// Iterate over the rest of the depth stack to find nodes overlapping the pins
-				for (int next_depth_idx = depth_idx + 1; next_depth_idx < depth_stack.Size;
-				     ++next_depth_idx)
+				for (int next_depth_idx = depth_idx + 1; next_depth_idx < depth_stack.Size; ++next_depth_idx)
 				{
 					const ImRect& rect_above = editor.Nodes.Pool[depth_stack[next_depth_idx]].Rect;
 
@@ -1148,17 +951,13 @@ namespace IMNODES_NAMESPACE
 						const ImVec2& pin_pos = editor.Pins.Pool[pin_idx].Pos;
 
 						if (rect_above.Contains(pin_pos))
-						{
 							occluded_pin_indices.push_back(pin_idx);
-						}
 					}
 				}
 			}
 		}
 
-		ImOptionalIndex ResolveHoveredPin(
-			const ImObjectPool<ImPinData>& pins,
-			const ImVector<int>& occluded_pin_indices)
+		ImOptionalIndex ResolveHoveredPin(const ImObjectPool<ImPinData>& pins, const ImVector<int>& occluded_pin_indices)
 		{
 			float smallest_distance = FLT_MAX;
 			ImOptionalIndex pin_idx_with_smallest_distance;
@@ -1168,14 +967,10 @@ namespace IMNODES_NAMESPACE
 			for (int idx = 0; idx < pins.Pool.Size; ++idx)
 			{
 				if (!pins.InUse[idx])
-				{
 					continue;
-				}
 
 				if (occluded_pin_indices.contains(idx))
-				{
 					continue;
-				}
 
 				const ImVec2& pin_pos = pins.Pool[idx].Pos;
 				const float distance_sqr = ImLengthSqr(pin_pos - GImNodes->MousePos);
@@ -1197,14 +992,10 @@ namespace IMNODES_NAMESPACE
 		ImOptionalIndex ResolveHoveredNode(const ImVector<int>& depth_stack)
 		{
 			if (GImNodes->NodeIndicesOverlappingWithMouse.size() == 0)
-			{
 				return ImOptionalIndex();
-			}
 
 			if (GImNodes->NodeIndicesOverlappingWithMouse.size() == 1)
-			{
 				return ImOptionalIndex(GImNodes->NodeIndicesOverlappingWithMouse[0]);
-			}
 
 			int largest_depth_idx = -1;
 			int node_idx_on_top = -1;
@@ -1226,9 +1017,7 @@ namespace IMNODES_NAMESPACE
 			return ImOptionalIndex(node_idx_on_top);
 		}
 
-		ImOptionalIndex ResolveHoveredLink(
-			const ImObjectPool<ImLinkData>& links,
-			const ImObjectPool<ImPinData>& pins)
+		ImOptionalIndex ResolveHoveredLink(const ImObjectPool<ImLinkData>& links, const ImObjectPool<ImPinData>& pins)
 		{
 			float smallest_distance = FLT_MAX;
 			ImOptionalIndex link_idx_with_smallest_distance;
@@ -1244,9 +1033,7 @@ namespace IMNODES_NAMESPACE
 			for (int idx = 0; idx < links.Pool.Size; ++idx)
 			{
 				if (!links.InUse[idx])
-				{
 					continue;
-				}
 
 				const ImLinkData& link = links.Pool[idx];
 				const ImPinData& start_pin = pins.Pool[link.StartPinIdx];
@@ -1255,19 +1042,15 @@ namespace IMNODES_NAMESPACE
 				// If there is a hovered pin links can only be considered hovered if they use that pin
 				if (GImNodes->HoveredPinIdx.HasValue())
 				{
-					if (GImNodes->HoveredPinIdx == link.StartPinIdx ||
-						GImNodes->HoveredPinIdx == link.EndPinIdx)
-					{
+					if (GImNodes->HoveredPinIdx == link.StartPinIdx || GImNodes->HoveredPinIdx == link.EndPinIdx)
 						return idx;
-					}
 					continue;
 				}
 
 				// TODO: the calculated CubicBeziers could be cached since we generate them again when
 				// rendering the links
 
-				const CubicBezier cubic_bezier = GetCubicBezier(
-					start_pin.Pos, end_pin.Pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
+				const CubicBezier cubic_bezier = GetCubicBezier(start_pin.Pos, end_pin.Pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
 
 				// The distance test
 				{
@@ -1277,8 +1060,7 @@ namespace IMNODES_NAMESPACE
 					// to see whether calculating the distance to the link is worth doing.
 					if (link_rect.Contains(GImNodes->MousePos))
 					{
-						const float distance = GetDistanceToCubicBezier(
-							GImNodes->MousePos, cubic_bezier, cubic_bezier.NumSegments);
+						const float distance = GetDistanceToCubicBezier(GImNodes->MousePos, cubic_bezier, cubic_bezier.NumSegments);
 
 						// TODO: GImNodes->Style.LinkHoverDistance could be also copied into ImLinkData,
 						// since we're not calling this function in the same scope as ImNodes::Link(). The
@@ -1298,54 +1080,45 @@ namespace IMNODES_NAMESPACE
 
 		// [SECTION] render helpers
 
-		inline ImRect GetItemRect() { return ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); }
+		ImRect GetItemRect()
+		{
+			return ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+		}
 
-		inline ImVec2 GetNodeTitleBarOrigin(const ImNodeData& node)
+		ImVec2 GetNodeTitleBarOrigin(const ImNodeData& node)
 		{
 			return node.Origin + node.LayoutStyle.Padding;
 		}
 
-		inline ImVec2 GetNodeContentOrigin(const ImNodeData& node)
+		ImVec2 GetNodeContentOrigin(const ImNodeData& node)
 		{
-			const ImVec2 title_bar_height =
-				ImVec2(0.f, node.TitleBarContentRect.GetHeight() + 2.0f * node.LayoutStyle.Padding.y);
+			const auto title_bar_height = ImVec2(0.f, node.TitleBarContentRect.GetHeight() + 2.0f * node.LayoutStyle.Padding.y);
 			return node.Origin + title_bar_height + node.LayoutStyle.Padding;
 		}
 
-		inline ImRect GetNodeTitleRect(const ImNodeData& node)
+		ImRect GetNodeTitleRect(const ImNodeData& node)
 		{
 			ImRect expanded_title_rect = node.TitleBarContentRect;
 			expanded_title_rect.Expand(node.LayoutStyle.Padding);
 
-			return ImRect(
-				expanded_title_rect.Min,
-				expanded_title_rect.Min + ImVec2(node.Rect.GetWidth(), 0.f) +
-				ImVec2(0.f, expanded_title_rect.GetHeight()));
+			return ImRect(expanded_title_rect.Min, expanded_title_rect.Min + ImVec2(node.Rect.GetWidth(), 0.f) + ImVec2(0.f, expanded_title_rect.GetHeight()));
 		}
 
 		void DrawGrid(ImNodesEditorContext& editor, const ImVec2& canvas_size)
 		{
 			const ImVec2 offset = editor.Panning;
-			ImU32 line_color = GImNodes->Style.Colors[ImNodesCol_GridLine];
-			ImU32 line_color_prim = GImNodes->Style.Colors[ImNodesCol_GridLinePrimary];
-			bool draw_primary = GImNodes->Style.Flags & ImNodesStyleFlags_GridLinesPrimary;
+			const ImU32 line_color = GImNodes->Style.Colors[ImNodesCol_GridLine];
+			const ImU32 line_color_prim = GImNodes->Style.Colors[ImNodesCol_GridLinePrimary];
+			const bool draw_primary = GImNodes->Style.Flags & ImNodesStyleFlags_GridLinesPrimary;
 
-			for (float x = fmodf(offset.x, GImNodes->Style.GridSpacing); x < canvas_size.x;
-			     x += GImNodes->Style.GridSpacing)
+			for (float x = fmodf(offset.x, GImNodes->Style.GridSpacing); x < canvas_size.x; x += GImNodes->Style.GridSpacing)
 			{
-				GImNodes->CanvasDrawList->AddLine(
-					EditorSpaceToScreenSpace(ImVec2(x, 0.0f)),
-					EditorSpaceToScreenSpace(ImVec2(x, canvas_size.y)),
-					offset.x - x == 0.f && draw_primary ? line_color_prim : line_color);
+				GImNodes->CanvasDrawList->AddLine(EditorSpaceToScreenSpace(ImVec2(x, 0.0f)), EditorSpaceToScreenSpace(ImVec2(x, canvas_size.y)), offset.x - x == 0.f && draw_primary ? line_color_prim : line_color);
 			}
 
-			for (float y = fmodf(offset.y, GImNodes->Style.GridSpacing); y < canvas_size.y;
-			     y += GImNodes->Style.GridSpacing)
+			for (float y = fmodf(offset.y, GImNodes->Style.GridSpacing); y < canvas_size.y; y += GImNodes->Style.GridSpacing)
 			{
-				GImNodes->CanvasDrawList->AddLine(
-					EditorSpaceToScreenSpace(ImVec2(0.0f, y)),
-					EditorSpaceToScreenSpace(ImVec2(canvas_size.x, y)),
-					offset.y - y == 0.f && draw_primary ? line_color_prim : line_color);
+				GImNodes->CanvasDrawList->AddLine(EditorSpaceToScreenSpace(ImVec2(0.0f, y)), EditorSpaceToScreenSpace(ImVec2(canvas_size.x, y)), offset.y - y == 0.f && draw_primary ? line_color_prim : line_color);
 			}
 		}
 
@@ -1405,72 +1178,44 @@ namespace IMNODES_NAMESPACE
 			{
 				case ImNodesPinShape_Circle:
 				{
-					GImNodes->CanvasDrawList->AddCircle(
-						pin_pos,
-						GImNodes->Style.PinCircleRadius,
-						pin_color,
-						CIRCLE_NUM_SEGMENTS,
-						GImNodes->Style.PinLineThickness);
+					GImNodes->CanvasDrawList->AddCircle(pin_pos, GImNodes->Style.PinCircleRadius, pin_color, CIRCLE_NUM_SEGMENTS, GImNodes->Style.PinLineThickness);
 				}
 				break;
 				case ImNodesPinShape_CircleFilled:
 				{
-					GImNodes->CanvasDrawList->AddCircleFilled(
-						pin_pos, GImNodes->Style.PinCircleRadius, pin_color, CIRCLE_NUM_SEGMENTS);
+					GImNodes->CanvasDrawList->AddCircleFilled(pin_pos, GImNodes->Style.PinCircleRadius, pin_color, CIRCLE_NUM_SEGMENTS);
 				}
 				break;
 				case ImNodesPinShape_Quad:
 				{
 					const QuadOffsets offset = CalculateQuadOffsets(GImNodes->Style.PinQuadSideLength);
-					GImNodes->CanvasDrawList->AddQuad(
-						pin_pos + offset.TopLeft,
-						pin_pos + offset.BottomLeft,
-						pin_pos + offset.BottomRight,
-						pin_pos + offset.TopRight,
-						pin_color,
-						GImNodes->Style.PinLineThickness);
+					GImNodes->CanvasDrawList->AddQuad(pin_pos + offset.TopLeft, pin_pos + offset.BottomLeft, pin_pos + offset.BottomRight, pin_pos + offset.TopRight, pin_color, GImNodes->Style.PinLineThickness);
 				}
 				break;
 				case ImNodesPinShape_QuadFilled:
 				{
 					const QuadOffsets offset = CalculateQuadOffsets(GImNodes->Style.PinQuadSideLength);
-					GImNodes->CanvasDrawList->AddQuadFilled(
-						pin_pos + offset.TopLeft,
-						pin_pos + offset.BottomLeft,
-						pin_pos + offset.BottomRight,
-						pin_pos + offset.TopRight,
-						pin_color);
+					GImNodes->CanvasDrawList->AddQuadFilled(pin_pos + offset.TopLeft, pin_pos + offset.BottomLeft, pin_pos + offset.BottomRight, pin_pos + offset.TopRight, pin_color);
 				}
 				break;
 				case ImNodesPinShape_Triangle:
 				{
-					const TriangleOffsets offset =
-						CalculateTriangleOffsets(GImNodes->Style.PinTriangleSideLength);
-					GImNodes->CanvasDrawList->AddTriangle(
-						pin_pos + offset.TopLeft,
-						pin_pos + offset.BottomLeft,
-						pin_pos + offset.Right,
-						pin_color,
-						// NOTE: for some weird reason, the line drawn by AddTriangle is
-						// much thinner than the lines drawn by AddCircle or AddQuad.
-						// Multiplying the line thickness by two seemed to solve the
-						// problem at a few different thickness values.
-						2.f * GImNodes->Style.PinLineThickness);
+					const TriangleOffsets offset = CalculateTriangleOffsets(GImNodes->Style.PinTriangleSideLength);
+					GImNodes->CanvasDrawList->AddTriangle(pin_pos + offset.TopLeft, pin_pos + offset.BottomLeft, pin_pos + offset.Right, pin_color,
+					                                      // NOTE: for some weird reason, the line drawn by AddTriangle is
+					                                      // much thinner than the lines drawn by AddCircle or AddQuad.
+					                                      // Multiplying the line thickness by two seemed to solve the
+					                                      // problem at a few different thickness values.
+					                                      2.f * GImNodes->Style.PinLineThickness);
 				}
 				break;
 				case ImNodesPinShape_TriangleFilled:
 				{
-					const TriangleOffsets offset =
-						CalculateTriangleOffsets(GImNodes->Style.PinTriangleSideLength);
-					GImNodes->CanvasDrawList->AddTriangleFilled(
-						pin_pos + offset.TopLeft,
-						pin_pos + offset.BottomLeft,
-						pin_pos + offset.Right,
-						pin_color);
+					const TriangleOffsets offset = CalculateTriangleOffsets(GImNodes->Style.PinTriangleSideLength);
+					GImNodes->CanvasDrawList->AddTriangleFilled(pin_pos + offset.TopLeft, pin_pos + offset.BottomLeft, pin_pos + offset.Right, pin_color);
 				}
 				break;
-				default:
-					IM_ASSERT(!"Invalid PinShape value!");
+				default: IM_ASSERT(!"Invalid PinShape value!");
 					break;
 			}
 		}
@@ -1485,9 +1230,7 @@ namespace IMNODES_NAMESPACE
 			ImU32 pin_color = pin.ColorStyle.Background;
 
 			if (GImNodes->HoveredPinIdx == pin_idx)
-			{
 				pin_color = pin.ColorStyle.Hovered;
-			}
 
 			DrawPinShape(pin.Pos, pin, pin_color);
 		}
@@ -1497,9 +1240,7 @@ namespace IMNODES_NAMESPACE
 			const ImNodeData& node = editor.Nodes.Pool[node_idx];
 			ImGui::SetCursorPos(node.Origin + editor.Panning);
 
-			const bool node_hovered =
-				GImNodes->HoveredNodeIdx == node_idx &&
-				editor.ClickInteraction.Type != ImNodesClickInteractionType_BoxSelection;
+			const bool node_hovered = GImNodes->HoveredNodeIdx == node_idx && editor.ClickInteraction.Type != ImNodesClickInteractionType_BoxSelection;
 
 			ImU32 node_background = node.ColorStyle.Background;
 			ImU32 titlebar_background = node.ColorStyle.Titlebar;
@@ -1517,28 +1258,17 @@ namespace IMNODES_NAMESPACE
 
 			{
 				// node base
-				GImNodes->CanvasDrawList->AddRectFilled(
-					node.Rect.Min, node.Rect.Max, node_background, node.LayoutStyle.CornerRounding);
+				GImNodes->CanvasDrawList->AddRectFilled(node.Rect.Min, node.Rect.Max, node_background, node.LayoutStyle.CornerRounding);
 
 				// title bar:
 				if (node.TitleBarContentRect.GetHeight() > 0.f)
 				{
-					ImRect title_bar_rect = GetNodeTitleRect(node);
+					const ImRect title_bar_rect = GetNodeTitleRect(node);
 
 #if IMGUI_VERSION_NUM < 18200
-            GImNodes->CanvasDrawList->AddRectFilled(
-                title_bar_rect.Min,
-                title_bar_rect.Max,
-                titlebar_background,
-                node.LayoutStyle.CornerRounding,
-                ImDrawCornerFlags_Top);
+					GImNodes->CanvasDrawList->AddRectFilled(title_bar_rect.Min, title_bar_rect.Max, titlebar_background, node.LayoutStyle.CornerRounding, ImDrawCornerFlags_Top);
 #else
-					GImNodes->CanvasDrawList->AddRectFilled(
-						title_bar_rect.Min,
-						title_bar_rect.Max,
-						titlebar_background,
-						node.LayoutStyle.CornerRounding,
-						ImDrawFlags_RoundCornersTop);
+					GImNodes->CanvasDrawList->AddRectFilled(title_bar_rect.Min, title_bar_rect.Max, titlebar_background, node.LayoutStyle.CornerRounding, ImDrawFlags_RoundCornersTop);
 
 #endif
 				}
@@ -1546,34 +1276,18 @@ namespace IMNODES_NAMESPACE
 				if ((GImNodes->Style.Flags & ImNodesStyleFlags_NodeOutline) != 0)
 				{
 #if IMGUI_VERSION_NUM < 18200
-            GImNodes->CanvasDrawList->AddRect(
-                node.Rect.Min,
-                node.Rect.Max,
-                node.ColorStyle.Outline,
-                node.LayoutStyle.CornerRounding,
-                ImDrawCornerFlags_All,
-                node.LayoutStyle.BorderThickness);
+					GImNodes->CanvasDrawList->AddRect(node.Rect.Min, node.Rect.Max, node.ColorStyle.Outline, node.LayoutStyle.CornerRounding, ImDrawCornerFlags_All, node.LayoutStyle.BorderThickness);
 #else
-					GImNodes->CanvasDrawList->AddRect(
-						node.Rect.Min,
-						node.Rect.Max,
-						node.ColorStyle.Outline,
-						node.LayoutStyle.CornerRounding,
-						ImDrawFlags_RoundCornersAll,
-						node.LayoutStyle.BorderThickness);
+					GImNodes->CanvasDrawList->AddRect(node.Rect.Min, node.Rect.Max, node.ColorStyle.Outline, node.LayoutStyle.CornerRounding, ImDrawFlags_RoundCornersAll, node.LayoutStyle.BorderThickness);
 #endif
 				}
 			}
 
 			for (int i = 0; i < node.PinIndices.size(); ++i)
-			{
 				DrawPin(editor, node.PinIndices[i]);
-			}
 
 			if (node_hovered)
-			{
 				GImNodes->HoveredNodeIdx = node_idx;
-			}
 		}
 
 		void DrawLink(ImNodesEditorContext& editor, const int link_idx)
@@ -1582,17 +1296,12 @@ namespace IMNODES_NAMESPACE
 			const ImPinData& start_pin = editor.Pins.Pool[link.StartPinIdx];
 			const ImPinData& end_pin = editor.Pins.Pool[link.EndPinIdx];
 
-			const CubicBezier cubic_bezier = GetCubicBezier(
-				start_pin.Pos, end_pin.Pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
+			const CubicBezier cubic_bezier = GetCubicBezier(start_pin.Pos, end_pin.Pos, start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength);
 
-			const bool link_hovered =
-				GImNodes->HoveredLinkIdx == link_idx &&
-				editor.ClickInteraction.Type != ImNodesClickInteractionType_BoxSelection;
+			const bool link_hovered = GImNodes->HoveredLinkIdx == link_idx && editor.ClickInteraction.Type != ImNodesClickInteractionType_BoxSelection;
 
 			if (link_hovered)
-			{
 				GImNodes->HoveredLinkIdx = link_idx;
-			}
 
 			// It's possible for a link to be deleted in begin_link_interaction. A user
 			// may detach a link, resulting in the link wire snapping to the mouse
@@ -1600,39 +1309,23 @@ namespace IMNODES_NAMESPACE
 			//
 			// In other words, skip rendering the link if it was deleted.
 			if (GImNodes->DeletedLinkIdx == link_idx)
-			{
 				return;
-			}
 
 			ImU32 link_color = link.ColorStyle.Base;
 			if (editor.SelectedLinkIndices.contains(link_idx))
-			{
 				link_color = link.ColorStyle.Selected;
-			}
 			else if (link_hovered)
-			{
 				link_color = link.ColorStyle.Hovered;
-			}
 
 #if IMGUI_VERSION_NUM < 18000
-    GImNodes->CanvasDrawList->AddBezierCurve(
+			GImNodes->CanvasDrawList->AddBezierCurve(
 #else
 			GImNodes->CanvasDrawList->AddBezierCubic(
 #endif
-				cubic_bezier.P0,
-				cubic_bezier.P1,
-				cubic_bezier.P2,
-				cubic_bezier.P3,
-				link_color,
-				link.Thickness,
-				cubic_bezier.NumSegments);
+				cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3, link_color, link.Thickness, cubic_bezier.NumSegments);
 		}
 
-		void BeginPinAttribute(
-			const int id,
-			const ImNodesAttributeType type,
-			const ImNodesPinShape shape,
-			const int node_idx)
+		void BeginPinAttribute(const int id, const ImNodesAttributeType type, const ImNodesPinShape shape, const int node_idx)
 		{
 			// Make sure to call BeginNode() before calling
 			// BeginAttribute()
@@ -1697,25 +1390,26 @@ namespace IMNODES_NAMESPACE
 			StyleColorsDark(&context->Style);
 		}
 
-		void Shutdown(ImNodesContext* ctx) { EditorContextFree(ctx->DefaultEditorCtx); }
+		void Shutdown(ImNodesContext* ctx)
+		{
+			EditorContextFree(ctx->DefaultEditorCtx);
+		}
 
 		// [SECTION] minimap
 
-		static inline bool IsMiniMapActive()
+		bool IsMiniMapActive()
 		{
-			ImNodesEditorContext& editor = EditorContextGet();
+			const ImNodesEditorContext& editor = EditorContextGet();
 			return editor.MiniMapEnabled && editor.MiniMapSizeFraction > 0.0f;
 		}
 
-		static inline bool IsMiniMapHovered()
+		bool IsMiniMapHovered()
 		{
-			ImNodesEditorContext& editor = EditorContextGet();
-			return IsMiniMapActive() &&
-				ImGui::IsMouseHoveringRect(
-					editor.MiniMapRectScreenSpace.Min, editor.MiniMapRectScreenSpace.Max);
+			const ImNodesEditorContext& editor = EditorContextGet();
+			return IsMiniMapActive() && ImGui::IsMouseHoveringRect(editor.MiniMapRectScreenSpace.Min, editor.MiniMapRectScreenSpace.Max);
 		}
 
-		static inline void CalcMiniMapLayout()
+		void CalcMiniMapLayout()
 		{
 			ImNodesEditorContext& editor = EditorContextGet();
 			const ImVec2 offset = GImNodes->Style.MiniMapOffset;
@@ -1726,17 +1420,11 @@ namespace IMNODES_NAMESPACE
 			ImVec2 mini_map_size;
 			float mini_map_scaling;
 			{
-				const ImVec2 max_size =
-					ImFloor(editor_rect.GetSize() * editor.MiniMapSizeFraction - border * 2.0f);
+				const ImVec2 max_size = ImFloor(editor_rect.GetSize() * editor.MiniMapSizeFraction - border * 2.0f);
 				const float max_size_aspect_ratio = max_size.x / max_size.y;
-				const ImVec2 grid_content_size = editor.GridContentBounds.IsInverted()
-					                                 ? max_size
-					                                 : ImFloor(editor.GridContentBounds.GetSize());
+				const ImVec2 grid_content_size = editor.GridContentBounds.IsInverted() ? max_size : ImFloor(editor.GridContentBounds.GetSize());
 				const float grid_content_aspect_ratio = grid_content_size.x / grid_content_size.y;
-				mini_map_size = ImFloor(
-					grid_content_aspect_ratio > max_size_aspect_ratio
-						? ImVec2(max_size.x, max_size.x / grid_content_aspect_ratio)
-						: ImVec2(max_size.y * grid_content_aspect_ratio, max_size.y));
+				mini_map_size = ImFloor(grid_content_aspect_ratio > max_size_aspect_ratio ? ImVec2(max_size.x, max_size.x / grid_content_aspect_ratio) : ImVec2(max_size.y * grid_content_aspect_ratio, max_size.y));
 				mini_map_scaling = mini_map_size.x / grid_content_size.x;
 			}
 
@@ -1771,34 +1459,29 @@ namespace IMNODES_NAMESPACE
 				mini_map_pos = ImFloor(ImLerp(top_left_pos, bottom_right_pos, align));
 			}
 
-			editor.MiniMapRectScreenSpace =
-				ImRect(mini_map_pos - border, mini_map_pos + mini_map_size + border);
+			editor.MiniMapRectScreenSpace = ImRect(mini_map_pos - border, mini_map_pos + mini_map_size + border);
 			editor.MiniMapContentScreenSpace = ImRect(mini_map_pos, mini_map_pos + mini_map_size);
 			editor.MiniMapScaling = mini_map_scaling;
 		}
 
-		static void MiniMapDrawNode(ImNodesEditorContext& editor, const int node_idx)
+		void MiniMapDrawNode(ImNodesEditorContext& editor, const int node_idx)
 		{
 			const ImNodeData& node = editor.Nodes.Pool[node_idx];
 
 			const ImRect node_rect = ScreenSpaceToMiniMapSpace(editor, node.Rect);
 
 			// Round to near whole pixel value for corner-rounding to prevent visual glitches
-			const float mini_map_node_rounding =
-				floorf(node.LayoutStyle.CornerRounding * editor.MiniMapScaling);
+			const float mini_map_node_rounding = floorf(node.LayoutStyle.CornerRounding * editor.MiniMapScaling);
 
 			ImU32 mini_map_node_background;
 
-			if (editor.ClickInteraction.Type == ImNodesClickInteractionType_None &&
-				ImGui::IsMouseHoveringRect(node_rect.Min, node_rect.Max))
+			if (editor.ClickInteraction.Type == ImNodesClickInteractionType_None && ImGui::IsMouseHoveringRect(node_rect.Min, node_rect.Max))
 			{
 				mini_map_node_background = GImNodes->Style.Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
 
 				// Run user callback when hovering a mini-map node
 				if (editor.MiniMapNodeHoveringCallback)
-				{
 					editor.MiniMapNodeHoveringCallback(node.Id, editor.MiniMapNodeHoveringCallbackUserData);
-				}
 			}
 			else if (editor.SelectedNodeIndices.contains(node_idx))
 			{
@@ -1811,24 +1494,18 @@ namespace IMNODES_NAMESPACE
 
 			const ImU32 mini_map_node_outline = GImNodes->Style.Colors[ImNodesCol_MiniMapNodeOutline];
 
-			GImNodes->CanvasDrawList->AddRectFilled(
-				node_rect.Min, node_rect.Max, mini_map_node_background, mini_map_node_rounding);
+			GImNodes->CanvasDrawList->AddRectFilled(node_rect.Min, node_rect.Max, mini_map_node_background, mini_map_node_rounding);
 
-			GImNodes->CanvasDrawList->AddRect(
-				node_rect.Min, node_rect.Max, mini_map_node_outline, mini_map_node_rounding);
+			GImNodes->CanvasDrawList->AddRect(node_rect.Min, node_rect.Max, mini_map_node_outline, mini_map_node_rounding);
 		}
 
-		static void MiniMapDrawLink(ImNodesEditorContext& editor, const int link_idx)
+		void MiniMapDrawLink(ImNodesEditorContext& editor, const int link_idx)
 		{
 			const ImLinkData& link = editor.Links.Pool[link_idx];
 			const ImPinData& start_pin = editor.Pins.Pool[link.StartPinIdx];
 			const ImPinData& end_pin = editor.Pins.Pool[link.EndPinIdx];
 
-			const CubicBezier cubic_bezier = GetCubicBezier(
-				ScreenSpaceToMiniMapSpace(editor, start_pin.Pos),
-				ScreenSpaceToMiniMapSpace(editor, end_pin.Pos),
-				start_pin.Type,
-				GImNodes->Style.LinkLineSegmentsPerLength / editor.MiniMapScaling);
+			const CubicBezier cubic_bezier = GetCubicBezier(ScreenSpaceToMiniMapSpace(editor, start_pin.Pos), ScreenSpaceToMiniMapSpace(editor, end_pin.Pos), start_pin.Type, GImNodes->Style.LinkLineSegmentsPerLength / editor.MiniMapScaling);
 
 			// It's possible for a link to be deleted in begin_link_interaction. A user
 			// may detach a link, resulting in the link wire snapping to the mouse
@@ -1836,78 +1513,55 @@ namespace IMNODES_NAMESPACE
 			//
 			// In other words, skip rendering the link if it was deleted.
 			if (GImNodes->DeletedLinkIdx == link_idx)
-			{
 				return;
-			}
 
-			const ImU32 link_color =
-				GImNodes->Style.Colors
-				[editor.SelectedLinkIndices.contains(link_idx)
-					 ? ImNodesCol_MiniMapLinkSelected
-					 : ImNodesCol_MiniMapLink];
+			const ImU32 link_color = GImNodes->Style.Colors[editor.SelectedLinkIndices.contains(link_idx) ? ImNodesCol_MiniMapLinkSelected : ImNodesCol_MiniMapLink];
 
 #if IMGUI_VERSION_NUM < 18000
-    GImNodes->CanvasDrawList->AddBezierCurve(
+			GImNodes->CanvasDrawList->AddBezierCurve(
 #else
 			GImNodes->CanvasDrawList->AddBezierCubic(
 #endif
-				cubic_bezier.P0,
-				cubic_bezier.P1,
-				cubic_bezier.P2,
-				cubic_bezier.P3,
-				link_color,
-				GImNodes->Style.LinkThickness * editor.MiniMapScaling,
-				cubic_bezier.NumSegments);
+				cubic_bezier.P0, cubic_bezier.P1, cubic_bezier.P2, cubic_bezier.P3, link_color, GImNodes->Style.LinkThickness * editor.MiniMapScaling, cubic_bezier.NumSegments);
 		}
 
-		static void MiniMapUpdate()
+		void MiniMapUpdate()
 		{
 			ImNodesEditorContext& editor = EditorContextGet();
 
 			ImU32 mini_map_background;
 
 			if (IsMiniMapHovered())
-			{
 				mini_map_background = GImNodes->Style.Colors[ImNodesCol_MiniMapBackgroundHovered];
-			}
 			else
-			{
 				mini_map_background = GImNodes->Style.Colors[ImNodesCol_MiniMapBackground];
-			}
 
 			// Create a child window bellow mini-map, so it blocks all mouse interaction on canvas.
-			int flags = ImGuiWindowFlags_NoBackground;
+			const int flags = ImGuiWindowFlags_NoBackground;
 			ImGui::SetCursorScreenPos(editor.MiniMapRectScreenSpace.Min);
 			ImGui::BeginChild("minimap", editor.MiniMapRectScreenSpace.GetSize(), false, flags);
 
 			const ImRect& mini_map_rect = editor.MiniMapRectScreenSpace;
 
 			// Draw minimap background and border
-			GImNodes->CanvasDrawList->AddRectFilled(
-				mini_map_rect.Min, mini_map_rect.Max, mini_map_background);
+			GImNodes->CanvasDrawList->AddRectFilled(mini_map_rect.Min, mini_map_rect.Max, mini_map_background);
 
-			GImNodes->CanvasDrawList->AddRect(
-				mini_map_rect.Min, mini_map_rect.Max, GImNodes->Style.Colors[ImNodesCol_MiniMapOutline]);
+			GImNodes->CanvasDrawList->AddRect(mini_map_rect.Min, mini_map_rect.Max, GImNodes->Style.Colors[ImNodesCol_MiniMapOutline]);
 
 			// Clip draw list items to mini-map rect (after drawing background/outline)
-			GImNodes->CanvasDrawList->PushClipRect(
-				mini_map_rect.Min, mini_map_rect.Max, true /* intersect with editor clip-rect */);
+			GImNodes->CanvasDrawList->PushClipRect(mini_map_rect.Min, mini_map_rect.Max, true /* intersect with editor clip-rect */);
 
 			// Draw links first so they appear under nodes, and we can use the same draw channel
 			for (int link_idx = 0; link_idx < editor.Links.Pool.size(); ++link_idx)
 			{
 				if (editor.Links.InUse[link_idx])
-				{
 					MiniMapDrawLink(editor, link_idx);
-				}
 			}
 
 			for (int node_idx = 0; node_idx < editor.Nodes.Pool.size(); ++node_idx)
 			{
 				if (editor.Nodes.InUse[node_idx])
-				{
 					MiniMapDrawNode(editor, node_idx);
-				}
 			}
 
 			// Draw editor canvas rect inside mini-map
@@ -1923,93 +1577,93 @@ namespace IMNODES_NAMESPACE
 			// Have to pop mini-map clip rect
 			GImNodes->CanvasDrawList->PopClipRect();
 
-			bool mini_map_is_hovered = ImGui::IsWindowHovered();
+			const bool mini_map_is_hovered = ImGui::IsWindowHovered();
 
 			ImGui::EndChild();
 
-			bool center_on_click = mini_map_is_hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
-				editor.ClickInteraction.Type == ImNodesClickInteractionType_None &&
-				!GImNodes->NodeIdxSubmissionOrder.empty();
+			const bool center_on_click = mini_map_is_hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left) && editor.ClickInteraction.Type == ImNodesClickInteractionType_None && !GImNodes->NodeIdxSubmissionOrder.empty();
 			if (center_on_click)
 			{
-				ImVec2 target = MiniMapSpaceToGridSpace(editor, ImGui::GetMousePos());
-				ImVec2 center = GImNodes->CanvasRectScreenSpace.GetSize() * 0.5f;
+				const ImVec2 target = MiniMapSpaceToGridSpace(editor, ImGui::GetMousePos());
+				const ImVec2 center = GImNodes->CanvasRectScreenSpace.GetSize() * 0.5f;
 				editor.Panning = ImFloor(center - target);
 			}
 
 			// Reset callback info after use
-			editor.MiniMapNodeHoveringCallback = NULL;
-			editor.MiniMapNodeHoveringCallbackUserData = NULL;
+			editor.MiniMapNodeHoveringCallback = nullptr;
+			editor.MiniMapNodeHoveringCallbackUserData = nullptr;
 		}
 
 		// [SECTION] selection helpers
 
 		template <typename T>
 		void SelectObject(const ImObjectPool<T>& objects, ImVector<int>& selected_indices, const int id)
-{
-	const int idx = ObjectPoolFind(objects, id);
-	IM_ASSERT(idx >= 0);
-	IM_ASSERT(selected_indices.find(idx) == selected_indices.end());
-	selected_indices.push_back(idx);
-}
+		{
+			const int idx = ObjectPoolFind(objects, id);
+			IM_ASSERT(idx >= 0);
+			IM_ASSERT(selected_indices.find(idx) == selected_indices.end());
+			selected_indices.push_back(idx);
+		}
 
 		template <typename T>
-		void ClearObjectSelection(
-			const ImObjectPool<T>& objects,
-			ImVector<int>& selected_indices,
-			const int id)
-{
-	const int idx = ObjectPoolFind(objects, id);
-	IM_ASSERT(idx >= 0);
-	IM_ASSERT(selected_indices.find(idx) != selected_indices.end());
-	selected_indices.find_erase_unsorted(idx);
-}
+		void ClearObjectSelection(const ImObjectPool<T>& objects, ImVector<int>& selected_indices, const int id)
+		{
+			const int idx = ObjectPoolFind(objects, id);
+			IM_ASSERT(idx >= 0);
+			IM_ASSERT(selected_indices.find(idx) != selected_indices.end());
+			selected_indices.find_erase_unsorted(idx);
+		}
 
 		template <typename T>
 		bool IsObjectSelected(const ImObjectPool<T>& objects, ImVector<int>& selected_indices, const int id)
-{
-	const int idx = ObjectPoolFind(objects, id);
-	return selected_indices.find(idx) != selected_indices.end();
-}
+		{
+			const int idx = ObjectPoolFind(objects, id);
+			return selected_indices.find(idx) != selected_indices.end();
+		}
 	} // namespace
 } // namespace IMNODES_NAMESPACE
 
 // [SECTION] API implementation
 
-ImNodesIO::EmulateThreeButtonMouse::EmulateThreeButtonMouse() : Modifier(NULL)
-{
-}
+ImNodesIO::EmulateThreeButtonMouse::EmulateThreeButtonMouse()
+	: Modifier(nullptr) {}
 
-ImNodesIO::LinkDetachWithModifierClick::LinkDetachWithModifierClick() : Modifier(NULL)
-{
-}
+ImNodesIO::LinkDetachWithModifierClick::LinkDetachWithModifierClick()
+	: Modifier(nullptr) {}
 
-ImNodesIO::MultipleSelectModifier::MultipleSelectModifier() : Modifier(NULL)
-{
-}
+ImNodesIO::MultipleSelectModifier::MultipleSelectModifier()
+	: Modifier(nullptr) {}
 
 ImNodesIO::ImNodesIO()
-	: EmulateThreeButtonMouse(), LinkDetachWithModifierClick(),
-	  AltMouseButton(ImGuiMouseButton_Middle), AutoPanningSpeed(1000.0f)
-{
-}
+	: AltMouseButton(ImGuiMouseButton_Middle),
+	  AutoPanningSpeed(1000.0f) {}
 
 ImNodesStyle::ImNodesStyle()
-	: GridSpacing(24.f), NodeCornerRounding(4.f), NodePadding(8.f, 8.f), NodeBorderThickness(1.f),
-	  LinkThickness(3.f), LinkLineSegmentsPerLength(0.1f), LinkHoverDistance(10.f),
-	  PinCircleRadius(4.f), PinQuadSideLength(7.f), PinTriangleSideLength(9.5),
-	  PinLineThickness(1.f), PinHoverRadius(10.f), PinOffset(0.f), MiniMapPadding(8.0f, 8.0f),
-	  MiniMapOffset(4.0f, 4.0f), Flags(ImNodesStyleFlags_NodeOutline | ImNodesStyleFlags_GridLines),
-	  Colors()
-{
-}
+	: GridSpacing(24.f),
+	  NodeCornerRounding(4.f),
+	  NodePadding(8.f, 8.f),
+	  NodeBorderThickness(1.f),
+	  LinkThickness(3.f),
+	  LinkLineSegmentsPerLength(0.1f),
+	  LinkHoverDistance(10.f),
+	  PinCircleRadius(4.f),
+	  PinQuadSideLength(7.f),
+	  PinTriangleSideLength(9.5),
+	  PinLineThickness(1.f),
+	  PinHoverRadius(10.f),
+	  PinOffset(0.f),
+	  MiniMapPadding(8.0f, 8.0f),
+	  MiniMapOffset(4.0f, 4.0f),
+	  Flags(ImNodesStyleFlags_NodeOutline | ImNodesStyleFlags_GridLines),
+	  Colors() {}
 
-namespace IMNODES_NAMESPACE
+namespace
+IMNODES_NAMESPACE
 {
 	ImNodesContext* CreateContext()
 	{
-		ImNodesContext* ctx = IM_NEW(ImNodesContext)();
-		if (GImNodes == NULL)
+		auto ctx = IM_NEW(ImNodesContext)();
+		if (GImNodes == nullptr)
 			SetCurrentContext(ctx);
 		Initialize(ctx);
 		return ctx;
@@ -2017,23 +1671,29 @@ namespace IMNODES_NAMESPACE
 
 	void DestroyContext(ImNodesContext* ctx)
 	{
-		if (ctx == NULL)
+		if (ctx == nullptr)
 			ctx = GImNodes;
 		Shutdown(ctx);
 		if (GImNodes == ctx)
-			SetCurrentContext(NULL);
+			SetCurrentContext(nullptr);
 		IM_DELETE(ctx);
 	}
 
-	ImNodesContext* GetCurrentContext() { return GImNodes; }
+	ImNodesContext* GetCurrentContext()
+	{
+		return GImNodes;
+	}
 
-	void SetCurrentContext(ImNodesContext* ctx) { GImNodes = ctx; }
+	void SetCurrentContext(ImNodesContext* ctx)
+	{
+		GImNodes = ctx;
+	}
 
 	ImNodesEditorContext* EditorContextCreate()
 	{
 		void* mem = ImGui::MemAlloc(sizeof(ImNodesEditorContext));
 		new(mem) ImNodesEditorContext();
-		return (ImNodesEditorContext*)mem;
+		return static_cast<ImNodesEditorContext*>(mem);
 	}
 
 	void EditorContextFree(ImNodesEditorContext* ctx)
@@ -2042,7 +1702,10 @@ namespace IMNODES_NAMESPACE
 		ImGui::MemFree(ctx);
 	}
 
-	void EditorContextSet(ImNodesEditorContext* ctx) { GImNodes->EditorCtx = ctx; }
+	void EditorContextSet(ImNodesEditorContext* ctx)
+	{
+		GImNodes->EditorCtx = ctx;
+	}
 
 	ImVec2 EditorContextGetPanning()
 	{
@@ -2059,24 +1722,31 @@ namespace IMNODES_NAMESPACE
 	void EditorContextMoveToNode(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
-		ImNodeData& node = ObjectPoolFindOrCreateObject(editor.Nodes, node_id);
+		const ImNodeData& node = ObjectPoolFindOrCreateObject(editor.Nodes, node_id);
 
 		editor.Panning.x = -node.Origin.x;
 		editor.Panning.y = -node.Origin.y;
 	}
 
-	void SetImGuiContext(ImGuiContext* ctx) { ImGui::SetCurrentContext(ctx); }
+	void SetImGuiContext(ImGuiContext* ctx)
+	{
+		ImGui::SetCurrentContext(ctx);
+	}
 
-	ImNodesIO& GetIO() { return GImNodes->Io; }
+	ImNodesIO& GetIO()
+	{
+		return GImNodes->Io;
+	}
 
-	ImNodesStyle& GetStyle() { return GImNodes->Style; }
+	ImNodesStyle& GetStyle()
+	{
+		return GImNodes->Style;
+	}
 
 	void StyleColorsDark(ImNodesStyle* dest)
 	{
 		if (dest == nullptr)
-		{
 			dest = &GImNodes->Style;
-		}
 
 		dest->Colors[ImNodesCol_NodeBackground] = IM_COL32(50, 50, 50, 255);
 		dest->Colors[ImNodesCol_NodeBackgroundHovered] = IM_COL32(75, 75, 75, 255);
@@ -2108,8 +1778,7 @@ namespace IMNODES_NAMESPACE
 		dest->Colors[ImNodesCol_MiniMapOutlineHovered] = IM_COL32(150, 150, 150, 200);
 		dest->Colors[ImNodesCol_MiniMapNodeBackground] = IM_COL32(200, 200, 200, 100);
 		dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered] = IM_COL32(200, 200, 200, 255);
-		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] =
-			dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
+		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] = dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
 		dest->Colors[ImNodesCol_MiniMapNodeOutline] = IM_COL32(200, 200, 200, 100);
 		dest->Colors[ImNodesCol_MiniMapLink] = dest->Colors[ImNodesCol_Link];
 		dest->Colors[ImNodesCol_MiniMapLinkSelected] = dest->Colors[ImNodesCol_LinkSelected];
@@ -2120,9 +1789,7 @@ namespace IMNODES_NAMESPACE
 	void StyleColorsClassic(ImNodesStyle* dest)
 	{
 		if (dest == nullptr)
-		{
 			dest = &GImNodes->Style;
-		}
 
 		dest->Colors[ImNodesCol_NodeBackground] = IM_COL32(50, 50, 50, 255);
 		dest->Colors[ImNodesCol_NodeBackgroundHovered] = IM_COL32(75, 75, 75, 255);
@@ -2148,8 +1815,7 @@ namespace IMNODES_NAMESPACE
 		dest->Colors[ImNodesCol_MiniMapOutline] = IM_COL32(150, 150, 150, 100);
 		dest->Colors[ImNodesCol_MiniMapOutlineHovered] = IM_COL32(150, 150, 150, 200);
 		dest->Colors[ImNodesCol_MiniMapNodeBackground] = IM_COL32(200, 200, 200, 100);
-		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] =
-			dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
+		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] = dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
 		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] = IM_COL32(200, 200, 240, 255);
 		dest->Colors[ImNodesCol_MiniMapNodeOutline] = IM_COL32(200, 200, 200, 100);
 		dest->Colors[ImNodesCol_MiniMapLink] = dest->Colors[ImNodesCol_Link];
@@ -2161,9 +1827,7 @@ namespace IMNODES_NAMESPACE
 	void StyleColorsLight(ImNodesStyle* dest)
 	{
 		if (dest == nullptr)
-		{
 			dest = &GImNodes->Style;
-		}
 
 		dest->Colors[ImNodesCol_NodeBackground] = IM_COL32(240, 240, 240, 255);
 		dest->Colors[ImNodesCol_NodeBackgroundHovered] = IM_COL32(240, 240, 240, 255);
@@ -2192,8 +1856,7 @@ namespace IMNODES_NAMESPACE
 		dest->Colors[ImNodesCol_MiniMapOutline] = IM_COL32(150, 150, 150, 100);
 		dest->Colors[ImNodesCol_MiniMapOutlineHovered] = IM_COL32(150, 150, 150, 200);
 		dest->Colors[ImNodesCol_MiniMapNodeBackground] = IM_COL32(200, 200, 200, 100);
-		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] =
-			dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
+		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] = dest->Colors[ImNodesCol_MiniMapNodeBackgroundHovered];
 		dest->Colors[ImNodesCol_MiniMapNodeBackgroundSelected] = IM_COL32(200, 200, 240, 255);
 		dest->Colors[ImNodesCol_MiniMapNodeOutline] = IM_COL32(200, 200, 200, 100);
 		dest->Colors[ImNodesCol_MiniMapLink] = dest->Colors[ImNodesCol_Link];
@@ -2231,19 +1894,10 @@ namespace IMNODES_NAMESPACE
 		GImNodes->LeftMouseClicked = ImGui::IsMouseClicked(0);
 		GImNodes->LeftMouseReleased = ImGui::IsMouseReleased(0);
 		GImNodes->LeftMouseDragging = ImGui::IsMouseDragging(0, 0.0f);
-		GImNodes->AltMouseClicked =
-			(GImNodes->Io.EmulateThreeButtonMouse.Modifier != NULL &&
-				*GImNodes->Io.EmulateThreeButtonMouse.Modifier && GImNodes->LeftMouseClicked) ||
-			ImGui::IsMouseClicked(GImNodes->Io.AltMouseButton);
-		GImNodes->AltMouseDragging =
-			(GImNodes->Io.EmulateThreeButtonMouse.Modifier != NULL && GImNodes->LeftMouseDragging &&
-				(*GImNodes->Io.EmulateThreeButtonMouse.Modifier)) ||
-			ImGui::IsMouseDragging(GImNodes->Io.AltMouseButton, 0.0f);
+		GImNodes->AltMouseClicked = (GImNodes->Io.EmulateThreeButtonMouse.Modifier != nullptr && *GImNodes->Io.EmulateThreeButtonMouse.Modifier && GImNodes->LeftMouseClicked) || ImGui::IsMouseClicked(GImNodes->Io.AltMouseButton);
+		GImNodes->AltMouseDragging = (GImNodes->Io.EmulateThreeButtonMouse.Modifier != nullptr && GImNodes->LeftMouseDragging && (*GImNodes->Io.EmulateThreeButtonMouse.Modifier)) || ImGui::IsMouseDragging(GImNodes->Io.AltMouseButton, 0.0f);
 		GImNodes->AltMouseScrollDelta = ImGui::GetIO().MouseWheel;
-		GImNodes->MultipleSelectModifier =
-		(GImNodes->Io.MultipleSelectModifier.Modifier != NULL
-			 ? *GImNodes->Io.MultipleSelectModifier.Modifier
-			 : ImGui::GetIO().KeyCtrl);
+		GImNodes->MultipleSelectModifier = (GImNodes->Io.MultipleSelectModifier.Modifier != nullptr ? *GImNodes->Io.MultipleSelectModifier.Modifier : ImGui::GetIO().KeyCtrl);
 
 		GImNodes->ActiveAttribute = false;
 
@@ -2252,12 +1906,7 @@ namespace IMNODES_NAMESPACE
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(1.f, 1.f));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, GImNodes->Style.Colors[ImNodesCol_GridBackground]);
-			ImGui::BeginChild(
-				"scrolling_region",
-				ImVec2(0.f, 0.f),
-				true,
-				ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove |
-				ImGuiWindowFlags_NoScrollWithMouse);
+			ImGui::BeginChild("scrolling_region", ImVec2(0.f, 0.f), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse);
 			GImNodes->CanvasOriginScreenSpace = ImGui::GetCursorScreenPos();
 
 			// NOTE: we have to fetch the canvas draw list *after* we call
@@ -2267,13 +1916,10 @@ namespace IMNODES_NAMESPACE
 
 			{
 				const ImVec2 canvas_size = ImGui::GetWindowSize();
-				GImNodes->CanvasRectScreenSpace = ImRect(
-					EditorSpaceToScreenSpace(ImVec2(0.f, 0.f)), EditorSpaceToScreenSpace(canvas_size));
+				GImNodes->CanvasRectScreenSpace = ImRect(EditorSpaceToScreenSpace(ImVec2(0.f, 0.f)), EditorSpaceToScreenSpace(canvas_size));
 
 				if (GImNodes->Style.Flags & ImNodesStyleFlags_GridLines)
-				{
 					DrawGrid(editor, canvas_size);
-				}
 			}
 		}
 	}
@@ -2285,18 +1931,14 @@ namespace IMNODES_NAMESPACE
 
 		ImNodesEditorContext& editor = EditorContextGet();
 
-		bool no_grid_content = editor.GridContentBounds.IsInverted();
+		const bool no_grid_content = editor.GridContentBounds.IsInverted();
 		if (no_grid_content)
-		{
 			editor.GridContentBounds = ScreenSpaceToGridSpace(editor, GImNodes->CanvasRectScreenSpace);
-		}
 
 		// Detect ImGui interaction first, because it blocks interaction with the rest of the UI
 
 		if (GImNodes->LeftMouseClicked && ImGui::IsAnyItemActive())
-		{
 			editor.ClickInteraction.Type = ImNodesClickInteractionType_ImGuiItem;
-		}
 
 		// Detect which UI element is being hovered over. Detection is done in a hierarchical fashion,
 		// because a UI element being hovered excludes any other as being hovered over.
@@ -2305,9 +1947,7 @@ namespace IMNODES_NAMESPACE
 		// its an *overlay* with its own interaction behavior and must have precedence during mouse
 		// interaction.
 
-		if ((editor.ClickInteraction.Type == ImNodesClickInteractionType_None ||
-				editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation) &&
-			MouseInCanvas() && !IsMiniMapHovered())
+		if ((editor.ClickInteraction.Type == ImNodesClickInteractionType_None || editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation) && MouseInCanvas() && !IsMiniMapHovered())
 		{
 			// Pins needs some special care. We need to check the depth stack to see which pins are
 			// being occluded by other nodes.
@@ -2316,17 +1956,13 @@ namespace IMNODES_NAMESPACE
 			GImNodes->HoveredPinIdx = ResolveHoveredPin(editor.Pins, GImNodes->OccludedPinIndices);
 
 			if (!GImNodes->HoveredPinIdx.HasValue())
-			{
 				// Resolve which node is actually on top and being hovered using the depth stack.
 				GImNodes->HoveredNodeIdx = ResolveHoveredNode(editor.NodeDepthOrder);
-			}
 
 			// We don't check for hovered pins here, because if we want to detach a link by clicking and
 			// dragging, we need to have both a link and pin hovered.
 			if (!GImNodes->HoveredNodeIdx.HasValue())
-			{
 				GImNodes->HoveredLinkIdx = ResolveHoveredLink(editor.Links, editor.Pins);
-			}
 		}
 
 		for (int node_idx = 0; node_idx < editor.Nodes.Pool.size(); ++node_idx)
@@ -2345,9 +1981,7 @@ namespace IMNODES_NAMESPACE
 		for (int link_idx = 0; link_idx < editor.Links.Pool.size(); ++link_idx)
 		{
 			if (editor.Links.InUse[link_idx])
-			{
 				DrawLink(editor, link_idx);
-			}
 		}
 
 		if (renderLinkOverlay)
@@ -2370,40 +2004,26 @@ namespace IMNODES_NAMESPACE
 		if (!IsMiniMapHovered())
 		{
 			if (GImNodes->LeftMouseClicked && GImNodes->HoveredLinkIdx.HasValue())
-			{
 				BeginLinkInteraction(editor, GImNodes->HoveredLinkIdx.Value(), GImNodes->HoveredPinIdx);
-			}
 
 			else if (GImNodes->LeftMouseClicked && GImNodes->HoveredPinIdx.HasValue())
-			{
 				BeginLinkCreation(editor, GImNodes->HoveredPinIdx.Value());
-			}
 
 			else if (GImNodes->LeftMouseClicked && GImNodes->HoveredNodeIdx.HasValue())
-			{
 				BeginNodeSelection(editor, GImNodes->HoveredNodeIdx.Value());
-			}
 
-			else if (
-				GImNodes->LeftMouseClicked || GImNodes->LeftMouseReleased ||
-				GImNodes->AltMouseClicked || GImNodes->AltMouseScrollDelta != 0.f)
-			{
+			else if (GImNodes->LeftMouseClicked || GImNodes->LeftMouseReleased || GImNodes->AltMouseClicked || GImNodes->AltMouseScrollDelta != 0.f)
 				BeginCanvasInteraction(editor);
-			}
 
-			bool should_auto_pan =
-				editor.ClickInteraction.Type == ImNodesClickInteractionType_BoxSelection ||
-				editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation ||
-				editor.ClickInteraction.Type == ImNodesClickInteractionType_Node;
+			const bool should_auto_pan = editor.ClickInteraction.Type == ImNodesClickInteractionType_BoxSelection || editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation || editor.ClickInteraction.Type == ImNodesClickInteractionType_Node;
 			if (should_auto_pan && !MouseInCanvas())
 			{
-				ImVec2 mouse = ImGui::GetMousePos();
-				ImVec2 center = GImNodes->CanvasRectScreenSpace.GetCenter();
+				const ImVec2 mouse = ImGui::GetMousePos();
+				const ImVec2 center = GImNodes->CanvasRectScreenSpace.GetCenter();
 				ImVec2 direction = (center - mouse);
 				direction = direction * ImInvLength(direction, 0.0);
 
-				editor.AutoPanningDelta =
-					direction * ImGui::GetIO().DeltaTime * GImNodes->Io.AutoPanningSpeed;
+				editor.AutoPanningDelta = direction * ImGui::GetIO().DeltaTime * GImNodes->Io.AutoPanningSpeed;
 				editor.Panning += editor.AutoPanningDelta;
 			}
 		}
@@ -2437,11 +2057,7 @@ namespace IMNODES_NAMESPACE
 		return GImNodes->CanvasDrawList;
 	}
 
-	void MiniMap(
-		const float minimap_size_fraction,
-		const ImNodesMiniMapLocation location,
-		const ImNodesMiniMapNodeHoveringCallback node_hovering_callback,
-		const ImNodesMiniMapNodeHoveringCallbackUserData node_hovering_callback_data)
+	void MiniMap(const float minimap_size_fraction, const ImNodesMiniMapLocation location, const ImNodesMiniMapNodeHoveringCallback node_hovering_callback, const ImNodesMiniMapNodeHoveringCallbackUserData node_hovering_callback_data)
 	{
 		// Check that editor size fraction is sane; must be in the range (0, 1]
 		IM_ASSERT(minimap_size_fraction > 0.f && minimap_size_fraction <= 1.f);
@@ -2519,12 +2135,10 @@ namespace IMNODES_NAMESPACE
 		editor.GridContentBounds.Add(node.Origin + node.Rect.GetSize());
 
 		if (node.Rect.Contains(GImNodes->MousePos))
-		{
 			GImNodes->NodeIndicesOverlappingWithMouse.push_back(GImNodes->CurrentNodeIdx);
-		}
 	}
 
-	ImVec2 GetNodeDimensions(int node_id)
+	ImVec2 GetNodeDimensions(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		const int node_idx = ObjectPoolFind(editor.Nodes, node_id);
@@ -2558,14 +2172,20 @@ namespace IMNODES_NAMESPACE
 		BeginPinAttribute(id, ImNodesAttributeType_Input, shape, GImNodes->CurrentNodeIdx);
 	}
 
-	void EndInputAttribute() { EndPinAttribute(); }
+	void EndInputAttribute()
+	{
+		EndPinAttribute();
+	}
 
 	void BeginOutputAttribute(const int id, const ImNodesPinShape shape)
 	{
 		BeginPinAttribute(id, ImNodesAttributeType_Output, shape, GImNodes->CurrentNodeIdx);
 	}
 
-	void EndOutputAttribute() { EndPinAttribute(); }
+	void EndOutputAttribute()
+	{
+		EndPinAttribute();
+	}
 
 	void BeginStaticAttribute(const int id)
 	{
@@ -2626,15 +2246,8 @@ namespace IMNODES_NAMESPACE
 		link.Thickness = GImNodes->Style.LinkThickness;
 
 		// Check if this link was created by the current link event
-		if ((editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation &&
-				editor.Pins.Pool[link.EndPinIdx].Flags & ImNodesAttributeFlags_EnableLinkCreationOnSnap &&
-				editor.ClickInteraction.LinkCreation.StartPinIdx == link.StartPinIdx &&
-				editor.ClickInteraction.LinkCreation.EndPinIdx == link.EndPinIdx) ||
-			(editor.ClickInteraction.LinkCreation.StartPinIdx == link.EndPinIdx &&
-				editor.ClickInteraction.LinkCreation.EndPinIdx == link.StartPinIdx))
-		{
+		if ((editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation && editor.Pins.Pool[link.EndPinIdx].Flags & ImNodesAttributeFlags_EnableLinkCreationOnSnap && editor.ClickInteraction.LinkCreation.StartPinIdx == link.StartPinIdx && editor.ClickInteraction.LinkCreation.EndPinIdx == link.EndPinIdx) || (editor.ClickInteraction.LinkCreation.StartPinIdx == link.EndPinIdx && editor.ClickInteraction.LinkCreation.EndPinIdx == link.StartPinIdx))
 			GImNodes->SnapLinkIdx = ObjectPoolFindOrCreateIndex(editor.Links, id);
-		}
 	}
 
 	bool GetLinkScreenSpaceEndpoints(const int link_id, ImVec2* const start, ImVec2* const end)
@@ -2646,9 +2259,7 @@ namespace IMNODES_NAMESPACE
 		const int link_idx = ObjectPoolFind(editor.Links, link_id);
 
 		if (link_idx == -1)
-		{
 			return false;
-		}
 
 		const ImLinkData& link = editor.Links.Pool[link_idx];
 		*start = editor.Pins.Pool[link.StartPinIdx].Pos;
@@ -2657,7 +2268,7 @@ namespace IMNODES_NAMESPACE
 		return true;
 	}
 
-	void PushColorStyle(const ImNodesCol item, unsigned int color)
+	void PushColorStyle(const ImNodesCol item, const unsigned int color)
 	{
 		GImNodes->ColorModifierStack.push_back(ImNodesColElement(GImNodes->Style.Colors[item], item));
 		GImNodes->Style.Colors[item] = color;
@@ -2676,43 +2287,47 @@ namespace IMNODES_NAMESPACE
 		ImGuiDataType Type;
 		ImU32 Count;
 		ImU32 Offset;
-		void* GetVarPtr(ImNodesStyle* style) const { return (void*)((unsigned char*)style + Offset); }
+
+		void* GetVarPtr(ImNodesStyle* style) const
+		{
+			return (void*)((unsigned char*)style + Offset);
+		}
 	};
 
 	static const ImNodesStyleVarInfo GStyleVarInfo[] = {
 		// ImNodesStyleVar_GridSpacing
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, GridSpacing) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, GridSpacing)) },
 		// ImNodesStyleVar_NodeCornerRounding
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, NodeCornerRounding) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, NodeCornerRounding)) },
 		// ImNodesStyleVar_NodePadding
-		{ ImGuiDataType_Float, 2, (ImU32)offsetof(ImNodesStyle, NodePadding) },
+		{ ImGuiDataType_Float, 2, static_cast<ImU32>(offsetof(ImNodesStyle, NodePadding)) },
 		// ImNodesStyleVar_NodeBorderThickness
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, NodeBorderThickness) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, NodeBorderThickness)) },
 		// ImNodesStyleVar_LinkThickness
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, LinkThickness) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, LinkThickness)) },
 		// ImNodesStyleVar_LinkLineSegmentsPerLength
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, LinkLineSegmentsPerLength) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, LinkLineSegmentsPerLength)) },
 		// ImNodesStyleVar_LinkHoverDistance
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, LinkHoverDistance) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, LinkHoverDistance)) },
 		// ImNodesStyleVar_PinCircleRadius
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinCircleRadius) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinCircleRadius)) },
 		// ImNodesStyleVar_PinQuadSideLength
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinQuadSideLength) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinQuadSideLength)) },
 		// ImNodesStyleVar_PinTriangleSideLength
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinTriangleSideLength) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinTriangleSideLength)) },
 		// ImNodesStyleVar_PinLineThickness
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinLineThickness) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinLineThickness)) },
 		// ImNodesStyleVar_PinHoverRadius
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinHoverRadius) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinHoverRadius)) },
 		// ImNodesStyleVar_PinOffset
-		{ ImGuiDataType_Float, 1, (ImU32)offsetof(ImNodesStyle, PinOffset) },
+		{ ImGuiDataType_Float, 1, static_cast<ImU32>(offsetof(ImNodesStyle, PinOffset)) },
 		// ImNodesStyleVar_MiniMapPadding
-		{ ImGuiDataType_Float, 2, (ImU32)offsetof(ImNodesStyle, MiniMapPadding) },
+		{ ImGuiDataType_Float, 2, static_cast<ImU32>(offsetof(ImNodesStyle, MiniMapPadding)) },
 		// ImNodesStyleVar_MiniMapOffset
-		{ ImGuiDataType_Float, 2, (ImU32)offsetof(ImNodesStyle, MiniMapOffset) },
+		{ ImGuiDataType_Float, 2, static_cast<ImU32>(offsetof(ImNodesStyle, MiniMapOffset)) },
 	};
 
-	static const ImNodesStyleVarInfo* GetStyleVarInfo(ImNodesStyleVar idx)
+	static const ImNodesStyleVarInfo* GetStyleVarInfo(const ImNodesStyleVar idx)
 	{
 		IM_ASSERT(idx >= 0 && idx < ImNodesStyleVar_COUNT);
 		IM_ASSERT(IM_ARRAYSIZE(GStyleVarInfo) == ImNodesStyleVar_COUNT);
@@ -2724,7 +2339,7 @@ namespace IMNODES_NAMESPACE
 		const ImNodesStyleVarInfo* var_info = GetStyleVarInfo(item);
 		if (var_info->Type == ImGuiDataType_Float && var_info->Count == 1)
 		{
-			float& style_var = *(float*)var_info->GetVarPtr(&GImNodes->Style);
+			float& style_var = *static_cast<float*>(var_info->GetVarPtr(&GImNodes->Style));
 			GImNodes->StyleModifierStack.push_back(ImNodesStyleVarElement(item, style_var));
 			style_var = value;
 			return;
@@ -2737,7 +2352,7 @@ namespace IMNODES_NAMESPACE
 		const ImNodesStyleVarInfo* var_info = GetStyleVarInfo(item);
 		if (var_info->Type == ImGuiDataType_Float && var_info->Count == 2)
 		{
-			ImVec2& style_var = *(ImVec2*)var_info->GetVarPtr(&GImNodes->Style);
+			ImVec2& style_var = *static_cast<ImVec2*>(var_info->GetVarPtr(&GImNodes->Style));
 			GImNodes->StyleModifierStack.push_back(ImNodesStyleVarElement(item, style_var));
 			style_var = value;
 			return;
@@ -2756,12 +2371,12 @@ namespace IMNODES_NAMESPACE
 			void* style_var = var_info->GetVarPtr(&GImNodes->Style);
 			if (var_info->Type == ImGuiDataType_Float && var_info->Count == 1)
 			{
-				((float*)style_var)[0] = style_backup.FloatValue[0];
+				static_cast<float*>(style_var)[0] = style_backup.FloatValue[0];
 			}
 			else if (var_info->Type == ImGuiDataType_Float && var_info->Count == 2)
 			{
-				((float*)style_var)[0] = style_backup.FloatValue[0];
-				((float*)style_var)[1] = style_backup.FloatValue[1];
+				static_cast<float*>(style_var)[0] = style_backup.FloatValue[0];
+				static_cast<float*>(style_var)[1] = style_backup.FloatValue[1];
 			}
 			count--;
 		}
@@ -2810,7 +2425,7 @@ namespace IMNODES_NAMESPACE
 		ImNodesEditorContext& editor = EditorContextGet();
 		const int node_idx = ObjectPoolFind(editor.Nodes, node_id);
 		IM_ASSERT(node_idx != -1);
-		ImNodeData& node = editor.Nodes.Pool[node_idx];
+		const ImNodeData& node = editor.Nodes.Pool[node_idx];
 		return GridSpaceToScreenSpace(editor, node.Origin);
 	}
 
@@ -2819,7 +2434,7 @@ namespace IMNODES_NAMESPACE
 		ImNodesEditorContext& editor = EditorContextGet();
 		const int node_idx = ObjectPoolFind(editor.Nodes, node_id);
 		IM_ASSERT(node_idx != -1);
-		ImNodeData& node = editor.Nodes.Pool[node_idx];
+		const ImNodeData& node = editor.Nodes.Pool[node_idx];
 		return GridSpaceToEditorSpace(editor, node.Origin);
 	}
 
@@ -2828,18 +2443,21 @@ namespace IMNODES_NAMESPACE
 		ImNodesEditorContext& editor = EditorContextGet();
 		const int node_idx = ObjectPoolFind(editor.Nodes, node_id);
 		IM_ASSERT(node_idx != -1);
-		ImNodeData& node = editor.Nodes.Pool[node_idx];
+		const ImNodeData& node = editor.Nodes.Pool[node_idx];
 		return node.Origin;
 	}
 
-	void SnapNodeToGrid(int node_id)
+	void SnapNodeToGrid(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		ImNodeData& node = ObjectPoolFindOrCreateObject(editor.Nodes, node_id);
 		node.Origin = SnapOriginToGrid(node.Origin);
 	}
 
-	bool IsEditorHovered() { return MouseInCanvas(); }
+	bool IsEditorHovered()
+	{
+		return MouseInCanvas();
+	}
 
 	bool IsNodeHovered(int* const node_id)
 	{
@@ -2927,7 +2545,7 @@ namespace IMNODES_NAMESPACE
 		editor.SelectedNodeIndices.clear();
 	}
 
-	void ClearNodeSelection(int node_id)
+	void ClearNodeSelection(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		ClearObjectSelection(editor.Nodes, editor.SelectedNodeIndices, node_id);
@@ -2939,31 +2557,31 @@ namespace IMNODES_NAMESPACE
 		editor.SelectedLinkIndices.clear();
 	}
 
-	void ClearLinkSelection(int link_id)
+	void ClearLinkSelection(const int link_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		ClearObjectSelection(editor.Links, editor.SelectedLinkIndices, link_id);
 	}
 
-	void SelectNode(int node_id)
+	void SelectNode(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		SelectObject(editor.Nodes, editor.SelectedNodeIndices, node_id);
 	}
 
-	void SelectLink(int link_id)
+	void SelectLink(const int link_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		SelectObject(editor.Links, editor.SelectedLinkIndices, link_id);
 	}
 
-	bool IsNodeSelected(int node_id)
+	bool IsNodeSelected(const int node_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		return IsObjectSelected(editor.Nodes, editor.SelectedNodeIndices, node_id);
 	}
 
-	bool IsLinkSelected(int link_id)
+	bool IsLinkSelected(const int link_id)
 	{
 		ImNodesEditorContext& editor = EditorContextGet();
 		return IsObjectSelected(editor.Links, editor.SelectedLinkIndices, link_id);
@@ -2974,9 +2592,7 @@ namespace IMNODES_NAMESPACE
 		IM_ASSERT((GImNodes->CurrentScope & ImNodesScope_Node) != 0);
 
 		if (!GImNodes->ActiveAttribute)
-		{
 			return false;
-		}
 
 		return GImNodes->ActiveAttributeId == GImNodes->CurrentAttributeId;
 	}
@@ -2986,14 +2602,10 @@ namespace IMNODES_NAMESPACE
 		IM_ASSERT((GImNodes->CurrentScope & (ImNodesScope_Node | ImNodesScope_Attribute)) == 0);
 
 		if (!GImNodes->ActiveAttribute)
-		{
 			return false;
-		}
 
-		if (attribute_id != NULL)
-		{
+		if (attribute_id != nullptr)
 			*attribute_id = GImNodes->ActiveAttributeId;
-		}
 
 		return true;
 	}
@@ -3022,10 +2634,7 @@ namespace IMNODES_NAMESPACE
 
 		const ImNodesEditorContext& editor = EditorContextGet();
 
-		const bool link_dropped =
-			(GImNodes->ImNodesUIState & ImNodesUIState_LinkDropped) != 0 &&
-			(including_detached_links ||
-				editor.ClickInteraction.LinkCreation.Type != ImNodesLinkCreationType_FromDetach);
+		const bool link_dropped = (GImNodes->ImNodesUIState & ImNodesUIState_LinkDropped) != 0 && (including_detached_links || editor.ClickInteraction.LinkCreation.Type != ImNodesLinkCreationType_FromDetach);
 
 		if (link_dropped && started_at_id)
 		{
@@ -3064,21 +2673,13 @@ namespace IMNODES_NAMESPACE
 			}
 
 			if (created_from_snap)
-			{
-				*created_from_snap =
-					editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation;
-			}
+				*created_from_snap = editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation;
 		}
 
 		return is_created;
 	}
 
-	bool IsLinkCreated(
-		int* started_at_node_id,
-		int* started_at_pin_id,
-		int* ended_at_node_id,
-		int* ended_at_pin_id,
-		bool* created_from_snap)
+	bool IsLinkCreated(int* started_at_node_id, int* started_at_pin_id, int* ended_at_node_id, int* ended_at_pin_id, bool* created_from_snap)
 	{
 		IM_ASSERT(GImNodes->CurrentScope == ImNodesScope_None);
 		IM_ASSERT(started_at_node_id != NULL);
@@ -3114,10 +2715,7 @@ namespace IMNODES_NAMESPACE
 			}
 
 			if (created_from_snap)
-			{
-				*created_from_snap =
-					editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation;
-			}
+				*created_from_snap = editor.ClickInteraction.Type == ImNodesClickInteractionType_LinkCreation;
 		}
 
 		return is_created;
@@ -3154,7 +2752,7 @@ namespace IMNODES_NAMESPACE
 			else if (sscanf(line, "origin=%i,%i", &x, &y) == 2)
 			{
 				ImNodeData& node = editor.Nodes.Pool[GImNodes->CurrentNodeIdx];
-				node.Origin = SnapOriginToGrid(ImVec2((float)x, (float)y));
+				node.Origin = SnapOriginToGrid(ImVec2(static_cast<float>(x), static_cast<float>(y)));
 			}
 		}
 
@@ -3169,9 +2767,7 @@ namespace IMNODES_NAMESPACE
 		return SaveEditorStateToIniString(&EditorContextGet(), data_size);
 	}
 
-	const char* SaveEditorStateToIniString(
-		const ImNodesEditorContext* const editor_ptr,
-		size_t* const data_size)
+	const char* SaveEditorStateToIniString(const ImNodesEditorContext* const editor_ptr, size_t* const data_size)
 	{
 		IM_ASSERT(editor_ptr != NULL);
 		const ImNodesEditorContext& editor = *editor_ptr;
@@ -3180,8 +2776,7 @@ namespace IMNODES_NAMESPACE
 		// TODO: check to make sure that the estimate is the upper bound of element
 		GImNodes->TextBuffer.reserve(64 * editor.Nodes.Pool.size());
 
-		GImNodes->TextBuffer.appendf(
-			"[editor]\npanning=%i,%i\n", (int)editor.Panning.x, (int)editor.Panning.y);
+		GImNodes->TextBuffer.appendf("[editor]\npanning=%i,%i\n", static_cast<int>(editor.Panning.x), static_cast<int>(editor.Panning.y));
 
 		for (int i = 0; i < editor.Nodes.Pool.size(); i++)
 		{
@@ -3189,14 +2784,12 @@ namespace IMNODES_NAMESPACE
 			{
 				const ImNodeData& node = editor.Nodes.Pool[i];
 				GImNodes->TextBuffer.appendf("\n[node.%d]\n", node.Id);
-				GImNodes->TextBuffer.appendf("origin=%i,%i\n", (int)node.Origin.x, (int)node.Origin.y);
+				GImNodes->TextBuffer.appendf("origin=%i,%i\n", static_cast<int>(node.Origin.x), static_cast<int>(node.Origin.y));
 			}
 		}
 
-		if (data_size != NULL)
-		{
+		if (data_size != nullptr)
 			*data_size = GImNodes->TextBuffer.size();
-		}
 
 		return GImNodes->TextBuffer.c_str();
 	}
@@ -3206,61 +2799,44 @@ namespace IMNODES_NAMESPACE
 		LoadEditorStateFromIniString(&EditorContextGet(), data, data_size);
 	}
 
-	void LoadEditorStateFromIniString(
-		ImNodesEditorContext* const editor_ptr,
-		const char* const data,
-		const size_t data_size)
+	void LoadEditorStateFromIniString(ImNodesEditorContext* const editor_ptr, const char* const data, const size_t data_size)
 	{
 		if (data_size == 0u)
-		{
 			return;
-		}
 
-		ImNodesEditorContext& editor = editor_ptr == NULL ? EditorContextGet() : *editor_ptr;
+		ImNodesEditorContext& editor = editor_ptr == nullptr ? EditorContextGet() : *editor_ptr;
 
-		char* buf = (char*)ImGui::MemAlloc(data_size + 1);
+		auto buf = static_cast<char*>(ImGui::MemAlloc(data_size + 1));
 		const char* buf_end = buf + data_size;
 		memcpy(buf, data, data_size);
 		buf[data_size] = 0;
 
 		void (*line_handler)(ImNodesEditorContext&, const char*);
-		line_handler = NULL;
-		char* line_end = NULL;
+		line_handler = nullptr;
+		char* line_end = nullptr;
 		for (char* line = buf; line < buf_end; line = line_end + 1)
 		{
 			while (*line == '\n' || *line == '\r')
-			{
 				line++;
-			}
 			line_end = line;
 			while (line_end < buf_end && *line_end != '\n' && *line_end != '\r')
-			{
 				line_end++;
-			}
 			line_end[0] = 0;
 
 			if (*line == ';' || *line == '\0')
-			{
 				continue;
-			}
 
 			if (line[0] == '[' && line_end[-1] == ']')
 			{
 				line_end[-1] = 0;
 				if (strncmp(line + 1, "node", 4) == 0)
-				{
 					line_handler = NodeLineHandler;
-				}
 				else if (strcmp(line + 1, "editor") == 0)
-				{
 					line_handler = EditorLineHandler;
-				}
 			}
 
-			if (line_handler != NULL)
-			{
+			if (line_handler != nullptr)
 				line_handler(editor, line);
-			}
 		}
 		ImGui::MemFree(buf);
 	}
@@ -3276,9 +2852,7 @@ namespace IMNODES_NAMESPACE
 		const char* data = SaveEditorStateToIniString(editor, &data_size);
 		FILE* file = ImFileOpen(file_name, "wt");
 		if (!file)
-		{
 			return;
-		}
 
 		fwrite(data, sizeof(char), data_size, file);
 		fclose(file);
@@ -3292,12 +2866,10 @@ namespace IMNODES_NAMESPACE
 	void LoadEditorStateFromIniFile(ImNodesEditorContext* const editor, const char* const file_name)
 	{
 		size_t data_size = 0u;
-		char* file_data = (char*)ImFileLoadToMemory(file_name, "rb", &data_size);
+		auto file_data = static_cast<char*>(ImFileLoadToMemory(file_name, "rb", &data_size));
 
 		if (!file_data)
-		{
 			return;
-		}
 
 		LoadEditorStateFromIniString(editor, file_data, data_size);
 		ImGui::MemFree(file_data);

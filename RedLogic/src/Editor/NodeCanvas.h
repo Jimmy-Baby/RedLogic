@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: NodeCanvas.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "Editor/ConnectionRenderer.h"
@@ -52,11 +58,9 @@ namespace RedLogic
 		void RequestSelectConnectionBundle(ConnectionBundleId bundleId) noexcept;
 		void OnActiveModuleChanged() noexcept;
 		void OnDocumentStateRestored(bool frameRoot = false) noexcept;
-		void Render(
-			ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document, ModuleId activeModuleId, const RuntimePath& activeRuntimePath,
+		void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document, ModuleId activeModuleId, const RuntimePath& activeRuntimePath,
 			const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
-			const SimulationDiagnostics& diagnostics, bool deleteRequested
-		);
+			const SimulationDiagnostics& diagnostics, bool deleteRequested);
 		[[nodiscard]] std::optional<ModuleOpenRequest> ConsumeOpenModuleRequest();
 		[[nodiscard]] const std::optional<EditorPortGroupEndpoint>& SelectedPortGroup() const noexcept;
 		[[nodiscard]] std::string_view StatusText() const noexcept;
@@ -64,7 +68,8 @@ namespace RedLogic
 
 	private:
 		[[nodiscard]] std::optional<NodeId> CreateNode(CircuitDocument& document, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
-		[[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
+		[[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position,
+			EditorCommandHistory& commandHistory) const;
 		void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		[[nodiscard]] ClipboardSelection CaptureClipboardSelection(const EditorIdRegistry& editorIds);
@@ -75,7 +80,8 @@ namespace RedLogic
 		void RenderModuleCreationModal(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void HandleConnectionInteraction(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void UpdateConnectionPreview(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds);
-		void RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath);
+		void RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds,
+			const RuntimePath& activeRuntimePath);
 		void ShowConnectionError(std::string_view reason);
 		void ShowConnectionSuccess(std::string_view message);
 		void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
@@ -88,7 +94,7 @@ namespace RedLogic
 		void FrameAll(const CircuitDocument& document, EditorIdRegistry& editorIds, const ImVec2& canvasSize) const;
 		void FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
 		void CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
-		void ApplyLayoutOperation(CircuitDocument& document, ELayoutOperation operation, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
+		void ApplyLayoutOperation(CircuitDocument& document, ELayoutOperation operation, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void ArrangeModuleInterfaceNodes(CircuitDocument& document, EditorCommandHistory& commandHistory);
 		static void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 

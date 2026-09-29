@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: SimulationEvent.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/SimulationEvent.h"
 
 #include <algorithm>

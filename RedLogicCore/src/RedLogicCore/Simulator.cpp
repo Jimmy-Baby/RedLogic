@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: Simulator.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -58,10 +64,8 @@ namespace RedLogic
 					return "scalar strength " + std::to_string(current) + " is at least " + std::to_string(*breakpoint.ComparisonValue);
 				case EBreakpointCondition::BusValueEquals:
 					return "bus value " + std::to_string(current) + " equals " + std::to_string(*breakpoint.ComparisonValue);
-				case EBreakpointCondition::BusValueEqualsMasked:
-				default:
-					return "bus value " + std::to_string(current) + " matches " + std::to_string(*breakpoint.ComparisonValue) + " under mask " +
-						std::to_string(*breakpoint.Mask);
+				case EBreakpointCondition::BusValueEqualsMasked: default:
+					return "bus value " + std::to_string(current) + " matches " + std::to_string(*breakpoint.ComparisonValue) + " under mask " + std::to_string(*breakpoint.Mask);
 			}
 		}
 	}
@@ -342,11 +346,7 @@ namespace RedLogic
 
 	SimulationMetrics Simulator::Metrics() const noexcept
 	{
-		return
-		{
-			CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), WorkPerformed_, PropagationWorkPerformed_,
-			HistoryRecordAppendCount_, HistoryCompactionWorkPerformed_, LastChangedNode_
-		};
+		return { CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), WorkPerformed_, PropagationWorkPerformed_, HistoryRecordAppendCount_, HistoryCompactionWorkPerformed_, LastChangedNode_ };
 	}
 
 	const SimulationDiagnostics& Simulator::Diagnostics() const noexcept
@@ -710,8 +710,8 @@ namespace RedLogic
 				if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget>)
 				{
 					watch.Source = target.Direction == EPortDirection::Input ? ESignalWatchSource::Input : ESignalWatchSource::Output;
-					const auto endpoint = target.Direction == EPortDirection::Input ? Circuit_.PathInputLookup_.find({ target.Component, target.Port }) :
-						Circuit_.PathOutputLookup_.find({ target.Component, target.Port });
+					const auto endpoint = target.Direction == EPortDirection::Input ? Circuit_.PathInputLookup_.find({target.Component, target.Port}) :
+																					  Circuit_.PathOutputLookup_.find({target.Component, target.Port});
 					const bool resolved = target.Direction == EPortDirection::Input ? endpoint != Circuit_.PathInputLookup_.end() : endpoint != Circuit_.PathOutputLookup_.end();
 
 					if (resolved)
@@ -794,7 +794,6 @@ namespace RedLogic
 				continue;
 
 			if (stored.Bus)
-			{
 				for (const std::uint32_t lane : stored.Lanes)
 				{
 					if (stored.Source == ESignalWatchSource::Input)
@@ -804,19 +803,12 @@ namespace RedLogic
 					else
 						ConnectionWatches_[lane].push_back(watchId);
 				}
-			}
 			else if (stored.Source == ESignalWatchSource::Input)
-			{
 				InputWatches_[stored.ScalarIndex].push_back(watchId);
-			}
 			else if (stored.Source == ESignalWatchSource::Output)
-			{
 				OutputWatches_[stored.ScalarIndex].push_back(watchId);
-			}
 			else
-			{
 				ConnectionWatches_[stored.ScalarIndex].push_back(watchId);
-			}
 
 			if (!retainHistory)
 				RecordSignalWatchBaseline(watchId);
@@ -924,20 +916,33 @@ namespace RedLogic
 				breakpoint.TargetDefinition = watch->second.Definition;
 
 			if (definition.Target.Value() == 0 || watch == SignalWatches_.end())
+			{
 				breakpoint.InvalidReason = "Target signal watch does not exist.";
+			}
 			else if (!watch->second.Valid)
+			{
 				breakpoint.InvalidReason = "Target signal watch is invalid: " + watch->second.InvalidReason;
+			}
 			else if (BreakpointRequiresComparisonValue(definition.Condition) && !definition.ComparisonValue.has_value())
+			{
 				breakpoint.InvalidReason = "Breakpoint condition requires a comparison value.";
+			}
 			else if (definition.Condition == EBreakpointCondition::BusValueEqualsMasked && !definition.Mask.has_value())
+			{
 				breakpoint.InvalidReason = "Masked bus comparison requires a mask.";
-			else if ((definition.Condition == EBreakpointCondition::ScalarStrengthEquals || definition.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
-				watch->second.Bus)
+			}
+			else if ((definition.Condition == EBreakpointCondition::ScalarStrengthEquals || definition.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) && watch->second.Bus)
+			{
 				breakpoint.InvalidReason = "Scalar strength condition requires a scalar watch.";
+			}
 			else if ((definition.Condition == EBreakpointCondition::BusValueEquals || definition.Condition == EBreakpointCondition::BusValueEqualsMasked) && !watch->second.Bus)
+			{
 				breakpoint.InvalidReason = "Bus value condition requires a bus watch.";
+			}
 			else if (!watch->second.Bus && definition.ComparisonValue.has_value() && *definition.ComparisonValue > SignalStrength::KMaximum)
+			{
 				breakpoint.InvalidReason = "Scalar comparison value must be between 0 and 15.";
+			}
 			else
 			{
 				breakpoint.Valid = true;
@@ -1057,8 +1062,8 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
 			diagnostic.Summary = "Event targets an invalid runtime object";
-			diagnostic.Explanation = "An event targeted node " + std::to_string(nodeId.Value()) +
-				" or an event channel that is no longer present in the compiled circuit. Rebuild the simulation after topology changes.";
+			diagnostic.Explanation =
+				"An event targeted node " + std::to_string(nodeId.Value()) + " or an event channel that is no longer present in the compiled circuit. Rebuild the simulation after topology changes.";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 			diagnostic.AffectedNodes.push_back(nodeId);
@@ -1072,8 +1077,8 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
 			diagnostic.Summary = "Event was scheduled in the past";
-			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " scheduled an event for tick " + std::to_string(scheduledTick.Value()) +
-				" while the simulator was at tick " + std::to_string(CurrentTick_.Value()) + ".";
+			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " +
+				std::to_string(CurrentTick_.Value()) + ".";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 			diagnostic.AffectedNodes.push_back(nodeId);
@@ -1109,8 +1114,7 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
 			diagnostic.Summary = "Event targets an invalid runtime path";
-			diagnostic.Explanation =
-				"An event targeted runtime path '" + path.ToString() + "' or an event channel absent from the compiled circuit. Rebuild the simulation after topology changes.";
+			diagnostic.Explanation = "An event targeted runtime path '" + path.ToString() + "' or an event channel absent from the compiled circuit. Rebuild the simulation after topology changes.";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 
@@ -1127,8 +1131,8 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
 			diagnostic.Summary = "Event was scheduled in the past";
-			diagnostic.Explanation = "Runtime path '" + path.ToString() + "' scheduled an event for tick " + std::to_string(scheduledTick.Value()) +
-				" while the simulator was at tick " + std::to_string(CurrentTick_.Value()) + ".";
+			diagnostic.Explanation = "Runtime path '" + path.ToString() + "' scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " +
+				std::to_string(CurrentTick_.Value()) + ".";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 
@@ -1370,7 +1374,6 @@ namespace RedLogic
 			bool triggered = false;
 
 			if (breakpoint.Definition.Enabled)
-			{
 				switch (breakpoint.Definition.Condition)
 				{
 					case EBreakpointCondition::ValueChanged:
@@ -1411,20 +1414,19 @@ namespace RedLogic
 						break;
 					}
 				}
-			}
 
 			if (!triggered || TriggeredBreakpoint_.has_value())
 				continue;
 
 			const SignalWatchRuntime& targetWatch = watch->second;
 			const std::string name = breakpoint.Definition.Label.has_value() && !breakpoint.Definition.Label->empty() ? *breakpoint.Definition.Label :
-				targetWatch.Definition.DisplayName.empty() ? "Breakpoint " + std::to_string(breakpointId.Value()) : targetWatch.Definition.DisplayName;
+				targetWatch.Definition.DisplayName.empty()															  ? "Breakpoint " + std::to_string(breakpointId.Value()) :
+																														targetWatch.Definition.DisplayName;
 			BreakpointTrigger trigger;
 			trigger.Id = breakpointId;
 			trigger.Watch = breakpoint.Definition.Target;
 			trigger.Tick = CurrentTick_;
-			trigger.Explanation = name + " at tick " + std::to_string(CurrentTick_.Value()) + ": " +
-				BreakpointConditionExplanation(breakpoint.Definition, previous, *current) + ".";
+			trigger.Explanation = name + " at tick " + std::to_string(CurrentTick_.Value()) + ": " + BreakpointConditionExplanation(breakpoint.Definition, previous, *current) + ".";
 			TriggeredBreakpoint_ = std::move(trigger);
 		}
 	}
@@ -1450,7 +1452,8 @@ namespace RedLogic
 		for (std::size_t lane = 0; lane < watch.Lanes.size(); ++lane)
 		{
 			const bool powered = watch.Source == ESignalWatchSource::Input ? InputSignals_[watch.Lanes[lane]].IsPowered() :
-				watch.Source == ESignalWatchSource::Output ? OutputSignals_[watch.Lanes[lane]].IsPowered() : ConnectionSignals_[watch.Lanes[lane]].IsPowered();
+				watch.Source == ESignalWatchSource::Output				   ? OutputSignals_[watch.Lanes[lane]].IsPowered() :
+																			 ConnectionSignals_[watch.Lanes[lane]].IsPowered();
 
 			if (powered)
 				value |= std::uint64_t{ 1 } << lane;
@@ -1632,12 +1635,8 @@ namespace RedLogic
 			return;
 
 		ProbeHistoryRuntime& history = historyIterator->second;
-		const bool appended = AppendBoundedRecord(
-			history.Records, history.FirstRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
-			[](const SignalChangeRecord& left, const SignalChangeRecord& right)
-		{
-			return left.Value == right.Value;
-		});
+		const bool appended = AppendBoundedRecord(history.Records, history.FirstRecord, SignalChangeRecord{CurrentTick_, value}, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
+			[](const SignalChangeRecord& left, const SignalChangeRecord& right) { return left.Value == right.Value; });
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
@@ -1683,12 +1682,8 @@ namespace RedLogic
 	void Simulator::RecordScalarWatch(const SignalWatchId watchId, const SignalStrength value)
 	{
 		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
-		const bool appended = AppendBoundedRecord(
-			watch.ScalarHistory, watch.FirstScalarHistoryRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
-			[](const SignalChangeRecord& left, const SignalChangeRecord& right)
-			{
-				return left.Value == right.Value;
-			});
+		const bool appended = AppendBoundedRecord(watch.ScalarHistory, watch.FirstScalarHistoryRecord, SignalChangeRecord{CurrentTick_, value}, MaximumProbeHistoryRecords_,
+			HistoryCompactionWorkPerformed_, [](const SignalChangeRecord& left, const SignalChangeRecord& right) { return left.Value == right.Value; });
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
@@ -1719,11 +1714,8 @@ namespace RedLogic
 				record.Lanes.push_back(strength);
 		}
 
-		const bool appended = AppendBoundedRecord(
-			watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_, [](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
-		{
-			return left.Value == right.Value && left.Lanes == right.Lanes;
-		});
+		const bool appended = AppendBoundedRecord(watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
+			[](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right) { return left.Value == right.Value && left.Lanes == right.Lanes; });
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
@@ -1752,8 +1744,7 @@ namespace RedLogic
 
 	bool Simulator::IsCurrent(const SimulationEvent& event) const noexcept
 	{
-		return event.Component < EventGenerations_.size() && event.Channel < EventGenerations_[event.Component].size() &&
-			EventGenerations_[event.Component][event.Channel] == event.Generation;
+		return event.Component < EventGenerations_.size() && event.Channel < EventGenerations_[event.Component].size() && EventGenerations_[event.Component][event.Channel] == event.Generation;
 	}
 
 	bool Simulator::IsValidEventTarget(const SimulationEvent& event) const noexcept

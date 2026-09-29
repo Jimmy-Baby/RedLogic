@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: EditorWorkspace.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "Editor/ComponentPalette.h"
@@ -99,7 +105,7 @@ namespace RedLogic
 		void BeginModuleLibraryImport(ModuleLibrary library, std::optional<ModuleId> moduleToPlace);
 		void ExportModules(std::span<const ModuleId> moduleIds);
 		void RebuildModuleLibraryPaletteEntries();
-		[[nodiscard]] std::string ModuleLibraryReport(const ModuleLibraryImportResult& result) const;
+		[[nodiscard]] static std::string ModuleLibraryReport(const ModuleLibraryImportResult& result);
 		void ShowOperationError(std::string title, std::string message);
 		void SetEditorDiagnostics(std::string summary, std::string explanation, EDiagnosticSeverity severity = EDiagnosticSeverity::Error);
 		void ClearEditorDiagnostics() noexcept;
@@ -144,6 +150,7 @@ namespace RedLogic
 		float BottomPanelHeight_ = 0.0f;
 		std::optional<std::filesystem::path> ProjectPath_;
 		RecentProjects RecentProjects_;
+
 		struct LoadedModuleLibrary final
 		{
 			std::size_t CollectionIndex = 0;

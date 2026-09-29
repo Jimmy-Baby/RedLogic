@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: EditorIdRegistry.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/EditorIdRegistry.h"
 #include "RedLogicCore/CircuitDocument.h"
 

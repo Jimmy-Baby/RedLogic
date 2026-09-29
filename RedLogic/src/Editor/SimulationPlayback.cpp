@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicTests
+// File: SimulationPlayback.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/SimulationPlayback.h"
 
 #include <cmath>
@@ -87,8 +93,7 @@ namespace RedLogic
 			while (ticksDue < KMaximumCatchUpTicksPerFrame && AccumulatedSimulationSeconds_ >= KTickDurationSeconds * static_cast<double>(ticksDue + 1))
 				++ticksDue;
 
-			advance.CatchUpCapped =
-				ticksDue == KMaximumCatchUpTicksPerFrame && AccumulatedSimulationSeconds_ >= KTickDurationSeconds * static_cast<double>(KMaximumCatchUpTicksPerFrame + 1);
+			advance.CatchUpCapped = ticksDue == KMaximumCatchUpTicksPerFrame && AccumulatedSimulationSeconds_ >= KTickDurationSeconds * static_cast<double>(KMaximumCatchUpTicksPerFrame + 1);
 		}
 
 		for (std::size_t tick = 0; tick < ticksDue; ++tick)
@@ -159,8 +164,7 @@ namespace RedLogic
 				return 2.0;
 			case ESimulationPlaybackSpeed::Quadruple:
 				return 4.0;
-			case ESimulationPlaybackSpeed::Maximum:
-			default:
+			case ESimulationPlaybackSpeed::Maximum: default:
 				return 0.0;
 		}
 	}

@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogic
+// File: NodeCanvas.cpp
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #include "Editor/NodeCanvas.h"
 
 #include "Editor/EditorDraw.h"
@@ -73,10 +79,8 @@ namespace
 		return canvasHovered && !ImNodes::IsNodeHovered(&hoveredId) && !ImNodes::IsLinkHovered(&hoveredId) && !ImNodes::IsPinHovered(&hoveredId);
 	}
 
-	const RedLogic::PortGroupDefinition* ResolvePortGroup(
-		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule, const RedLogic::ComponentRegistry& componentRegistry,
-		const RedLogic::ComponentInstance& component, const RedLogic::PortGroupKey& groupKey
-	)
+	const RedLogic::PortGroupDefinition* ResolvePortGroup(const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& ownerModule,
+		const RedLogic::ComponentRegistry& componentRegistry, const RedLogic::ComponentInstance& component, const RedLogic::PortGroupKey& groupKey)
 	{
 		if (component.ReferencedModuleId().has_value())
 		{
@@ -302,11 +306,9 @@ namespace RedLogic
 		return !ConnectionFeedback_.empty() && ConnectionFeedbackIsError_;
 	}
 
-	void NodeCanvas::Render(
-		ImNodesEditorContext* const editorContext, const ImVec2& size, CircuitDocument& document, const ModuleId activeModuleId,
-		const RuntimePath& activeRuntimePath, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds,
-		Simulator* const simulator, const std::uint64_t presentationRevision, const SimulationDiagnostics& diagnostics, const bool deleteRequested
-	)
+	void NodeCanvas::Render(ImNodesEditorContext* const editorContext, const ImVec2& size, CircuitDocument& document, const ModuleId activeModuleId, const RuntimePath& activeRuntimePath,
+		const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* const simulator, const std::uint64_t presentationRevision,
+		const SimulationDiagnostics& diagnostics, const bool deleteRequested)
 	{
 		ImNodes::EditorContextSet(editorContext);
 		ImGui::BeginChild("NodeCanvas", size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -386,11 +388,13 @@ namespace RedLogic
 				}
 
 				if (definition == nullptr)
+				{
 					NodeRenderer_.RenderUnknown(component, editorIds);
+				}
 				else
 				{
-					const std::optional<NodeRenderer::PortGroupInteraction> interaction =
-						NodeRenderer_.Render(component, *definition, ActiveModuleId_, document, editorIds, simulator, SelectedPortGroup_.has_value() ? &*SelectedPortGroup_ : nullptr);
+					const std::optional<NodeRenderer::PortGroupInteraction> interaction = NodeRenderer_.Render(component, *definition, ActiveModuleId_, document, editorIds, simulator,
+						SelectedPortGroup_.has_value() ? &*SelectedPortGroup_ : nullptr);
 
 					if (interaction.has_value())
 					{
@@ -402,17 +406,14 @@ namespace RedLogic
 
 						if (interaction->ExpansionChanged)
 						{
-							const bool bundleExpanded = interaction->Expanded && std::ranges::any_of(
-								document.EditorMetadata().ConnectionBundles(), [&](const auto& entry)
-								{
-									const ConnectionBundle& bundle = entry.second;
-									const bool sourceMatches = bundle.Module == ActiveModuleId_ && bundle.SourceNode == interaction->Node &&
-										bundle.SourcePortGroup == interaction->Group;
-									const bool destinationMatches = bundle.Module == ActiveModuleId_ && bundle.DestinationNode == interaction->Node &&
-										bundle.DestinationPortGroup == interaction->Group;
+							const bool bundleExpanded = interaction->Expanded && std::ranges::any_of(document.EditorMetadata().ConnectionBundles(), [&](const auto& entry)
+							{
+								const ConnectionBundle& bundle = entry.second;
+								const bool sourceMatches = bundle.Module == ActiveModuleId_ && bundle.SourceNode == interaction->Node && bundle.SourcePortGroup == interaction->Group;
+								const bool destinationMatches = bundle.Module == ActiveModuleId_ && bundle.DestinationNode == interaction->Node && bundle.DestinationPortGroup == interaction->Group;
 
-									return bundle.Collapsed && (sourceMatches || destinationMatches);
-								});
+								return bundle.Collapsed && (sourceMatches || destinationMatches);
+							});
 							const bool changed = commandHistory.ChangePortGroupExpanded(document, ActiveModuleId_, interaction->Node, interaction->Group, interaction->Expanded);
 
 							if (changed)
@@ -478,13 +479,14 @@ namespace RedLogic
 		ImNodes::MiniMap(0.16F, ImNodesMiniMapLocation_BottomRight);
 		bool canvasHovered = false;
 
-		ImNodes::EndNodeEditor([&]()
+		ImNodes::EndNodeEditor([&]
 		{
 			// ImNodes hover queries depend on its child window still being current.
 			canvasHovered = ImNodes::IsEditorHovered();
 
 			if (module != nullptr)
-				ConnectionRenderer_.RenderOverlays(module->Graph, document.EditorMetadata(), editorIds, simulator, ImGui::GetWindowPos(), ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
+				ConnectionRenderer_.RenderOverlays(module->Graph, document.EditorMetadata(), editorIds, simulator, ImGui::GetWindowPos(),
+					ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y));
 		});
 
 		const ImVec2 canvasMinimum = ImGui::GetItemRectMin();
@@ -498,8 +500,7 @@ namespace RedLogic
 
 		if (ImGui::BeginDragDropTarget())
 		{
-			const ImGuiPayload* const payload =
-				ImGui::AcceptDragDropPayload(KComponentPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
+			const ImGuiPayload* const payload = ImGui::AcceptDragDropPayload(KComponentPayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
 
 			if (payload != nullptr && payload->Data != nullptr && payload->DataSize > 1)
 			{
@@ -524,8 +525,7 @@ namespace RedLogic
 				}
 			}
 
-			const ImGuiPayload* const modulePayload =
-				ImGui::AcceptDragDropPayload(KModulePayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
+			const ImGuiPayload* const modulePayload = ImGui::AcceptDragDropPayload(KModulePayloadType, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
 
 			if (modulePayload != nullptr && modulePayload->Data != nullptr && modulePayload->DataSize == static_cast<int>(sizeof(std::uint64_t)))
 			{
@@ -583,7 +583,10 @@ namespace RedLogic
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
 			CreateTextAnnotation(document, commandHistory,
-			                     { ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationHeight * 0.5F) });
+				{
+					((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationWidth * 0.5F),
+					((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KDefaultAnnotationHeight * 0.5F)
+				});
 			CreateTextAnnotationRequested_ = false;
 		}
 
@@ -650,7 +653,11 @@ namespace RedLogic
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
 			const NodePosition pasteOrigin = canvasHovered ? ScreenToNodePosition(ImGui::GetMousePos(), canvasMinimum) :
-				NodePosition{ ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F) };
+				NodePosition
+				{
+					((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F),
+					((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F)
+				};
 			PasteSelection(document, pasteOrigin, componentRegistry, commandHistory);
 			PasteRequested_ = false;
 		}
@@ -671,9 +678,7 @@ namespace RedLogic
 		}
 
 		if (interactedModule != nullptr)
-		{
 			NodeRenderer_.PrunePresentationState(interactedModule->Graph);
-		}
 
 		NodeRenderer_.RenderSelectionBorders(canvasMinimum, canvasMaximum, editorIds);
 
@@ -754,12 +759,10 @@ namespace RedLogic
 			PendingSelectionConnectionBundle_.reset();
 		}
 
-		const bool duplicatedNodesReady =
-			!PendingSelectionNodes_.empty() &&
-			std::ranges::all_of(PendingSelectionNodes_, [this](const NodeId nodeId)
-			{
-				return std::ranges::find(RenderedNodeIdsScratch_, nodeId) != RenderedNodeIdsScratch_.end();
-			});
+		const bool duplicatedNodesReady = !PendingSelectionNodes_.empty() && std::ranges::all_of(PendingSelectionNodes_, [this](const NodeId nodeId)
+		{
+			return std::ranges::find(RenderedNodeIdsScratch_, nodeId) != RenderedNodeIdsScratch_.end();
+		});
 
 		if (duplicatedNodesReady)
 		{
@@ -856,7 +859,11 @@ namespace RedLogic
 		if (CreationMenuRequested_)
 		{
 			const ImVec2 panning = ImNodes::EditorContextGetPanning();
-			ContextMenuPosition_ = NodePosition{ ((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F), ((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F) };
+			ContextMenuPosition_ = NodePosition
+			{
+				((size.x * 0.5F) - panning.x) / EditorTheme::Metrics().UiScale - (KGhostWidth * 0.5F),
+				((size.y * 0.5F) - panning.y) / EditorTheme::Metrics().UiScale - (KGhostHeight * 0.5F)
+			};
 			ImGui::OpenPopup("CanvasCreationMenu");
 			CreationMenuRequested_ = false;
 		}
@@ -911,7 +918,7 @@ namespace RedLogic
 			const bool rootModule = ActiveModuleId_ == document.RootModuleId();
 			const char* const title = rootModule ? "Empty circuit" : "Empty module";
 			const char* const guidance = rootModule ? "Choose a component or right-click to begin.\nDrag pins to connect; middle-drag to pan." :
-				"Open Inspector > Module Interface to add ports.\nThen place components and connect the boundary pins.";
+													  "Open Inspector > Module Interface to add ports.\nThen place components and connect the boundary pins.";
 			const ImVec2 titleSize = ImGui::CalcTextSize(title);
 			const float guidanceWidth = std::max(1.0F, canvasMaximum.x - canvasMinimum.x - 32.0F * EditorTheme::Metrics().UiScale);
 			const ImVec2 guidanceSize = ImGui::CalcTextSize(guidance, nullptr, false, guidanceWidth);
@@ -942,7 +949,8 @@ namespace RedLogic
 		return commandHistory.AddComponent(document, ActiveModuleId_, definition.TypeId, definition.DisplayName, std::move(propertyValues), position);
 	}
 
-	std::optional<NodeId> NodeCanvas::CreateModuleNode(CircuitDocument& document, const ModuleId moduleId, const ComponentDefinition& definition, const NodePosition position, EditorCommandHistory& commandHistory) const
+	std::optional<NodeId> NodeCanvas::CreateModuleNode(CircuitDocument& document, const ModuleId moduleId, const ComponentDefinition& definition, const NodePosition position,
+		EditorCommandHistory& commandHistory) const
 	{
 		ComponentPropertyValues propertyValues;
 
@@ -1058,7 +1066,8 @@ namespace RedLogic
 				SetDocumentNodePosition(editorIds.NodeIdFor(nodeId), ImVec2(position->X, position->Y));
 		}
 
-		ConnectionFeedback_ = duplicated.Nodes.size() == 1 ? "Duplicated 1 component; simulation will reset" : "Duplicated " + std::to_string(duplicated.Nodes.size()) + " components; simulation will reset";
+		ConnectionFeedback_ = duplicated.Nodes.size() == 1 ? "Duplicated 1 component; simulation will reset" :
+			"Duplicated " + std::to_string(duplicated.Nodes.size()) + " components; simulation will reset";
 		ConnectionFeedbackIsError_ = false;
 		ConnectionFeedbackExpiresAt_ = ImGui::GetTime() + KConnectionFeedbackDurationSeconds;
 	}
@@ -1386,8 +1395,7 @@ namespace RedLogic
 		if (source->Direction == EEditorPortDirection::Input && destination->Direction == EEditorPortDirection::Output)
 			std::swap(source, destination);
 
-		const ConnectionCreationResult result =
-			commandHistory.CreateConnection(document, ActiveModuleId_, source->Node, source->Port, destination->Node, destination->Port, 0, componentRegistry);
+		const ConnectionCreationResult result = commandHistory.CreateConnection(document, ActiveModuleId_, source->Node, source->Port, destination->Node, destination->Port, 0, componentRegistry);
 
 		if (!result.Succeeded())
 			ShowConnectionError(ConnectionValidationMessage(result.Error));
@@ -1445,12 +1453,9 @@ namespace RedLogic
 			std::swap(source, destination);
 
 		const BusConnectionValidationResult validation = document.ValidateBusConnection(ActiveModuleId_, source->Node, source->Group, destination->Node, destination->Group, 0, componentRegistry);
-		const bool directionMismatch = validation.Error == EBusConnectionValidationError::SourcePortGroupIsNotOutput ||
-			validation.Error == EBusConnectionValidationError::DestinationPortGroupIsNotInput;
-		const bool occupiedLane = validation.Error == EBusConnectionValidationError::LaneValidationFailed &&
-			validation.LaneError == EConnectionValidationError::InputAlreadyConnected;
-		const bool incompatibleSignalKind = validation.Error == EBusConnectionValidationError::LaneValidationFailed &&
-			validation.LaneError == EConnectionValidationError::IncompatibleSignalKinds;
+		const bool directionMismatch = validation.Error == EBusConnectionValidationError::SourcePortGroupIsNotOutput || validation.Error == EBusConnectionValidationError::DestinationPortGroupIsNotInput;
+		const bool occupiedLane = validation.Error == EBusConnectionValidationError::LaneValidationFailed && validation.LaneError == EConnectionValidationError::InputAlreadyConnected;
+		const bool incompatibleSignalKind = validation.Error == EBusConnectionValidationError::LaneValidationFailed && validation.LaneError == EConnectionValidationError::IncompatibleSignalKinds;
 
 		if (validation.Succeeded())
 			ConnectionPreviewColor_ = EditorTheme::Color(EditorTheme::Colors().Success);
@@ -1469,7 +1474,8 @@ namespace RedLogic
 		ConnectionFeedbackIsError_ = !validation.Succeeded();
 	}
 
-	void NodeCanvas::RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath)
+	void NodeCanvas::RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds,
+		const RuntimePath& activeRuntimePath)
 	{
 		int hoveredEditorConnectionId = 0;
 		int hoveredEditorPortId = 0;
@@ -1486,8 +1492,7 @@ namespace RedLogic
 			if (!PendingConnectionBundleContext_.has_value())
 			{
 				const std::optional<ConnectionId> connectionId = editorIds.FindConnectionId(hoveredEditorConnectionId);
-				const ConnectionBundle* const bundle = connectionId.has_value() ?
-					document.EditorMetadata().FindConnectionBundleContaining(*connectionId) : nullptr;
+				const ConnectionBundle* const bundle = connectionId.has_value() ? document.EditorMetadata().FindConnectionBundleContaining(*connectionId) : nullptr;
 
 				if (bundle != nullptr)
 				{
@@ -1497,7 +1502,9 @@ namespace RedLogic
 			}
 
 			if (PendingConnectionBundleContext_.has_value())
+			{
 				ImGui::OpenPopup("ConnectionBundleContextMenu");
+			}
 			else
 			{
 				PendingSignalConnectionContext_ = editorIds.FindConnectionId(hoveredEditorConnectionId);
@@ -1518,7 +1525,7 @@ namespace RedLogic
 		if (ImGui::BeginPopup("SignalPortContextMenu"))
 		{
 			std::optional<SignalWatchTarget> target;
-			EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal;
+			auto valueFormat = EPortGroupValueFormat::Hexadecimal;
 			std::string displayName;
 
 			if (PendingSignalPortGroupContext_.has_value())
@@ -1555,7 +1562,7 @@ namespace RedLogic
 			if (target.has_value() && ImGui::MenuItem(action))
 			{
 				const bool changed = existing.has_value() ? commandHistory.RemoveSignalWatch(document, *existing) :
-					commandHistory.AddSignalWatch(document, std::move(*target), std::move(displayName), valueFormat).has_value();
+															commandHistory.AddSignalWatch(document, std::move(*target), std::move(displayName), valueFormat).has_value();
 
 				if (!changed)
 					ShowConnectionError("The signal watch could not be updated.");
@@ -1570,13 +1577,14 @@ namespace RedLogic
 		if (ImGui::BeginPopup("SignalConnectionContextMenu"))
 		{
 			const std::optional<SignalWatchTarget> target = PendingSignalConnectionContext_.has_value() ?
-				std::optional<SignalWatchTarget>(ConnectionSignalWatchTarget{ RuntimeConnectionPath{ activeRuntimePath.Nodes, *PendingSignalConnectionContext_ } }) : std::nullopt;
+				std::optional<SignalWatchTarget>(ConnectionSignalWatchTarget{RuntimeConnectionPath{activeRuntimePath.Nodes, *PendingSignalConnectionContext_}}) :
+				std::nullopt;
 			const std::optional<SignalWatchId> existing = target.has_value() ? FindSignalWatch(document, *target) : std::nullopt;
 
 			if (target.has_value() && ImGui::MenuItem(existing.has_value() ? "Remove Watch" : "Watch Signal"))
 			{
 				const bool changed = existing.has_value() ? commandHistory.RemoveSignalWatch(document, *existing) :
-					commandHistory.AddSignalWatch(document, *target, "Connection " + std::to_string(PendingSignalConnectionContext_->Value())).has_value();
+															commandHistory.AddSignalWatch(document, *target, "Connection " + std::to_string(PendingSignalConnectionContext_->Value())).has_value();
 
 				if (!changed)
 					ShowConnectionError("The connection watch could not be updated.");
@@ -1590,8 +1598,7 @@ namespace RedLogic
 		if (!ImGui::BeginPopup("ConnectionBundleContextMenu"))
 			return;
 
-		const ConnectionBundle* const bundle = PendingConnectionBundleContext_.has_value() ?
-			document.FindConnectionBundle(*PendingConnectionBundleContext_) : nullptr;
+		const ConnectionBundle* const bundle = PendingConnectionBundleContext_.has_value() ? document.FindConnectionBundle(*PendingConnectionBundleContext_) : nullptr;
 
 		if (bundle == nullptr)
 		{
@@ -1610,10 +1617,12 @@ namespace RedLogic
 			bool changed = false;
 
 			if (existingWatch.has_value())
+			{
 				changed = commandHistory.RemoveSignalWatch(document, *existingWatch);
+			}
 			else
 			{
-				EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal;
+				auto valueFormat = EPortGroupValueFormat::Hexadecimal;
 				std::string displayName = bundle->DisplayLabel.value_or("Bus " + std::to_string(bundle->Id.Value()));
 				const ModuleDefinition* const module = document.FindModule(bundle->Module);
 				const ComponentInstance* const source = module == nullptr ? nullptr : module->Graph.FindNode(bundle->SourceNode);
@@ -1631,15 +1640,13 @@ namespace RedLogic
 
 		if (PendingConnectionBundleLaneContext_.has_value())
 		{
-			const SignalWatchTarget laneWatchTarget = ConnectionSignalWatchTarget
-			{
-				RuntimeConnectionPath{ activeRuntimePath.Nodes, *PendingConnectionBundleLaneContext_ }
-			};
+			const SignalWatchTarget laneWatchTarget = ConnectionSignalWatchTarget{ RuntimeConnectionPath{ activeRuntimePath.Nodes, *PendingConnectionBundleLaneContext_ } };
 			const std::optional<SignalWatchId> existingLaneWatch = FindSignalWatch(document, laneWatchTarget);
 
 			if (ImGui::MenuItem(existingLaneWatch.has_value() ? "Remove Watch##Lane" : "Watch Signal##Lane"))
 			{
-				const bool changed = existingLaneWatch.has_value() ? commandHistory.RemoveSignalWatch(document, *existingLaneWatch) :
+				const bool changed = existingLaneWatch.has_value() ?
+					commandHistory.RemoveSignalWatch(document, *existingLaneWatch) :
 					commandHistory.AddSignalWatch(document, laneWatchTarget, "Connection " + std::to_string(PendingConnectionBundleLaneContext_->Value())).has_value();
 
 				if (!changed)
@@ -1747,10 +1754,8 @@ namespace RedLogic
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 
-		const auto renderObject = [&](
-			const int editorNodeId, const std::string& title, const std::optional<std::string>& description, const bool descriptionCollapsed,
-			const EditorBounds& bounds, const bool isGroup, const std::uint64_t stableId
-		)
+		const auto renderObject = [&](const int editorNodeId, const std::string& title, const std::optional<std::string>& description, const bool descriptionCollapsed, const EditorBounds& bounds,
+									  const bool isGroup, const std::uint64_t stableId)
 		{
 			SetDocumentNodePosition(editorNodeId, ImVec2(bounds.X, bounds.Y));
 			ImNodes::PushColorStyle(ImNodesCol_NodeBackground, EditorTheme::Color(EditorTheme::WithAlpha(colors.PanelRaised, isGroup ? 0.12F : 0.88F)));
@@ -1824,11 +1829,12 @@ namespace RedLogic
 				if (resizing)
 				{
 					const ImVec2 delta = ImGui::GetIO().MouseDelta;
-					PendingGroupResize_ = std::pair(GroupId(stableId), EditorBounds
-					{
-						                                bounds.X, bounds.Y, std::max(bounds.Width + delta.x / metrics.UiScale, KMinimumGroupWidth),
-						                                std::max(bounds.Height + delta.y / metrics.UiScale, KMinimumGroupHeight)
-					                                });
+					PendingGroupResize_ = std::pair(GroupId(stableId),
+						EditorBounds
+						{
+							bounds.X, bounds.Y, std::max(bounds.Width + delta.x / metrics.UiScale, KMinimumGroupWidth),
+							std::max(bounds.Height + delta.y / metrics.UiScale, KMinimumGroupHeight)
+						});
 					ImNodes::SetNodeDraggable(editorNodeId, false);
 				}
 
@@ -2335,7 +2341,7 @@ namespace RedLogic
 				const ImVec2 iconMinimum(itemMinimum.x + metrics.ItemInnerSpacing.x, iconTop);
 				const ImVec2 iconMaximum(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize);
 				EditorDraw::Icon(*ImGui::GetWindowDrawList(), EditorDraw::ComponentIcon(*definition), iconMinimum, iconMaximum, EditorTheme::Color(EditorTheme::Colors().TextPrimary),
-				                 EditorTheme::Color(EditorTheme::Colors().SignalHigh));
+					EditorTheme::Color(EditorTheme::Colors().SignalHigh));
 
 				if (selected && ContextMenuPosition_.has_value())
 					PendingSelectionNode_ = CreateNode(document, *definition, *ContextMenuPosition_, commandHistory);
@@ -2375,7 +2381,7 @@ namespace RedLogic
 		ImGui::EndPopup();
 	}
 
-	void NodeCanvas::ApplyLayoutOperation(CircuitDocument& document, const ELayoutOperation operation, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds)
+	void NodeCanvas::ApplyLayoutOperation(CircuitDocument& document, const ELayoutOperation operation, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds)
 	{
 		SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
 

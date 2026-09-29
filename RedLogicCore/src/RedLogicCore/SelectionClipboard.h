@@ -1,3 +1,9 @@
+// =============================================
+// RedLogic - RedLogicCore
+// File: SelectionClipboard.h
+// Author: jimbab
+// ----------------------------------------------------------------------------
+
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"

@@ -1,12 +1,5 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: PortGroupTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
-#include "RedLogicCore/CircuitPersistence.h"
-
 #include "Editor/ModuleComponentDefinition.h"
+#include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
@@ -24,12 +17,10 @@ namespace
 		return { RedLogic::PortKey(key), key, "Test scalar port.", RedLogic::EConnectionMultiplicity::Single, signalKind };
 	}
 
-	RedLogic::PortGroupDefinition MakeGroup(
-		std::string key, const RedLogic::EPortDirection direction, std::vector<RedLogic::PortKey> lanes,
-		const RedLogic::EPortGroupValueFormat valueFormat = RedLogic::EPortGroupValueFormat::Binary
-	)
+	RedLogic::PortGroupDefinition MakeGroup(std::string key, const RedLogic::EPortDirection direction, std::vector<RedLogic::PortKey> lanes, const RedLogic::EPortGroupValueFormat valueFormat = RedLogic::EPortGroupValueFormat::Binary)
 	{
-		return {
+		return
+		{
 			RedLogic::PortGroupKey(key), std::move(key), "Ordered test bus.", RedLogic::EPortGroupKind::Bus, direction, std::move(lanes), valueFormat
 		};
 	}
@@ -55,11 +46,8 @@ namespace
 		CircuitDocument document("Grouped ports", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(1));
 		ModuleDefinition module;
 		module.Name = "root";
-		module.Interface = MakeModuleInterfaceDefinition(
-			{ PortKey("lane0"), PortKey("lane1"), PortKey("lane2"), PortKey("lane3") }, {}
-		);
-		module.Interface.PortGroups.push_back(
-			MakeGroup("value", EPortDirection::Input, { PortKey("lane0"), PortKey("lane1"), PortKey("lane2"), PortKey("lane3") }, valueFormat));
+		module.Interface = MakeModuleInterfaceDefinition({ PortKey("lane0"), PortKey("lane1"), PortKey("lane2"), PortKey("lane3") }, {});
+		module.Interface.PortGroups.push_back(MakeGroup("value", EPortDirection::Input, { PortKey("lane0"), PortKey("lane1"), PortKey("lane2"), PortKey("lane3") }, valueFormat));
 		static_cast<void>(module.Graph.AddNode(ComponentInstance(
 			NodeId(1), ComponentTypeId("redlogic.module-input"), "Value", {}, std::nullopt, std::nullopt,
 			ModuleBoundaryBinding{ { PortKey("lane0"), PortKey("lane1"), PortKey("lane2"), PortKey("lane3") } }
@@ -86,9 +74,7 @@ bool PortGroupValidDefinitionTest()
 		"inputValue", RedLogic::EPortDirection::Input,
 		{ RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1"), RedLogic::PortKey("lane2") }, RedLogic::EPortGroupValueFormat::UnsignedDecimal
 	));
-	definition.PortGroups.push_back(MakeGroup(
-		"result", RedLogic::EPortDirection::Output, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }
-	));
+	definition.PortGroups.push_back(MakeGroup("result", RedLogic::EPortDirection::Output, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }));
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ComponentDefinition* const hexadecimalDisplay = registry.Find(RedLogic::ComponentTypeId("redlogic.hex-display-4"));
 
@@ -100,18 +86,13 @@ bool PortGroupValidDefinitionTest()
 bool PortGroupDuplicateMembershipTest()
 {
 	RedLogic::ComponentDefinition duplicateAcrossGroups = MakeDefinition();
-	duplicateAcrossGroups.PortGroups.push_back(
-		MakeGroup("first", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
-	duplicateAcrossGroups.PortGroups.push_back(
-		MakeGroup("second", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane1"), RedLogic::PortKey("lane2") }));
+	duplicateAcrossGroups.PortGroups.push_back(MakeGroup("first", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
+	duplicateAcrossGroups.PortGroups.push_back(MakeGroup("second", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane1"), RedLogic::PortKey("lane2") }));
 	RedLogic::ComponentDefinition duplicateWithinGroup = MakeDefinition();
-	duplicateWithinGroup.PortGroups.push_back(
-		MakeGroup("duplicate", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane0") }));
+	duplicateWithinGroup.PortGroups.push_back(MakeGroup("duplicate", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane0") }));
 	RedLogic::ComponentDefinition duplicateGroupKeys = MakeDefinition();
-	duplicateGroupKeys.PortGroups.push_back(
-		MakeGroup("same", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
-	duplicateGroupKeys.PortGroups.push_back(
-		MakeGroup("same", RedLogic::EPortDirection::Output, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }));
+	duplicateGroupKeys.PortGroups.push_back(MakeGroup("same", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
+	duplicateGroupKeys.PortGroups.push_back(MakeGroup("same", RedLogic::EPortDirection::Output, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }));
 
 	return !duplicateAcrossGroups.IsValid() && !duplicateWithinGroup.IsValid() && !duplicateGroupKeys.IsValid();
 }
@@ -119,8 +100,7 @@ bool PortGroupDuplicateMembershipTest()
 bool PortGroupMissingLaneTest()
 {
 	RedLogic::ComponentDefinition definition = MakeDefinition();
-	definition.PortGroups.push_back(
-		MakeGroup("missing", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("missing") }));
+	definition.PortGroups.push_back(MakeGroup("missing", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("missing") }));
 
 	return !definition.IsValid();
 }
@@ -128,12 +108,10 @@ bool PortGroupMissingLaneTest()
 bool PortGroupDirectionAndSignalKindTest()
 {
 	RedLogic::ComponentDefinition wrongDirection = MakeDefinition();
-	wrongDirection.PortGroups.push_back(
-		MakeGroup("wrongDirection", RedLogic::EPortDirection::Input, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }));
+	wrongDirection.PortGroups.push_back(MakeGroup("wrongDirection", RedLogic::EPortDirection::Input, { RedLogic::PortKey("result0"), RedLogic::PortKey("result1") }));
 	RedLogic::ComponentDefinition incompatibleKinds = MakeDefinition();
 	incompatibleKinds.Inputs[1].SignalKind = RedLogic::ESignalKind::Boolean;
-	incompatibleKinds.PortGroups.push_back(
-		MakeGroup("mixedKinds", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
+	incompatibleKinds.PortGroups.push_back(MakeGroup("mixedKinds", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }));
 
 	return !wrongDirection.IsValid() && !incompatibleKinds.IsValid();
 }
@@ -163,18 +141,18 @@ bool PortGroupWidthLimitsTest()
 
 bool PortGroupAllValueFormatsTest()
 {
-	constexpr RedLogic::EPortGroupValueFormat formats[]{
+	constexpr RedLogic::EPortGroupValueFormat KFormats[]
+	{
 		RedLogic::EPortGroupValueFormat::Binary,
 		RedLogic::EPortGroupValueFormat::Hexadecimal,
 		RedLogic::EPortGroupValueFormat::UnsignedDecimal,
 		RedLogic::EPortGroupValueFormat::SignedDecimal
 	};
 
-	for (const RedLogic::EPortGroupValueFormat format : formats)
+	for (const RedLogic::EPortGroupValueFormat format : KFormats)
 	{
 		RedLogic::ComponentDefinition definition = MakeDefinition();
-		definition.PortGroups.push_back(
-			MakeGroup("value", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }, format));
+		definition.PortGroups.push_back(MakeGroup("value", RedLogic::EPortDirection::Input, { RedLogic::PortKey("lane0"), RedLogic::PortKey("lane1") }, format));
 
 		if (!definition.IsValid())
 			return false;
@@ -197,10 +175,7 @@ bool PortGroupVersionLoadingTest()
         "editor":{"nodePositions":[],"annotations":[],"groups":[]}
     })";
 	const RedLogic::DocumentLoadResult version2 = RedLogic::DeserializeRedLogicDocument(version2Json, registry);
-	const RedLogic::CircuitDocument source = MakeGroupedDocument();
-	const RedLogic::DocumentJsonSaveResult version3Json = RedLogic::SerializeRedLogicDocument(source, registry);
-	const RedLogic::DocumentLoadResult version3 =
-		version3Json.Succeeded() ? RedLogic::DeserializeRedLogicDocument(*version3Json.Json, registry) : RedLogic::DocumentLoadResult{};
+	const RedLogic::DocumentLoadResult version3 = RedLogic::LoadRedLogicDocument("RedLogicTests/Fixtures/Version3Bus.redlogic", registry);
 	const RedLogic::ModuleDefinition* const migratedVersion1Root = version1.Succeeded() ? version1.Document->FindModule(RedLogic::ModuleId(1)) : nullptr;
 	const RedLogic::ModuleDefinition* const migratedVersion2Root = version2.Succeeded() ? version2.Document->FindModule(RedLogic::ModuleId(1)) : nullptr;
 
@@ -210,7 +185,7 @@ bool PortGroupVersionLoadingTest()
 		version3.Document->Format().Version == RedLogic::KCurrentRedLogicFormatVersion;
 }
 
-bool PortGroupVersion3RoundTripAndLaneOrderTest()
+bool PortGroupCurrentRoundTripAndLaneOrderTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = MakeGroupedDocument(RedLogic::EPortGroupValueFormat::SignedDecimal);
@@ -252,8 +227,7 @@ bool ModulePortGroupValidationDiagnosticsTest()
 	const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
 	CircuitDocument document = MakeGroupedDocument();
 	ModuleDefinition module = *document.FindModule(ModuleId(1));
-	module.Interface.PortGroups.push_back(
-		MakeGroup("other", EPortDirection::Input, { PortKey("lane0"), PortKey("lane1") }));
+	module.Interface.PortGroups.push_back(MakeGroup("other", EPortDirection::Input, { PortKey("lane0"), PortKey("lane1") }));
 	CircuitDocument invalid("Invalid groups", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, ModuleId(1));
 	static_cast<void>(invalid.AddModule(ModuleId(1), std::move(module)));
 	const std::vector<PersistenceError> errors = ValidateRedLogicDocument(invalid, registry);

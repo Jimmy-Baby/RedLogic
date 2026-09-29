@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ComponentRuntimeBehavior.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

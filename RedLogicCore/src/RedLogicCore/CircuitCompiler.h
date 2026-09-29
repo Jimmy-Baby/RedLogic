@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitCompiler.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CompiledCircuit.h"

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: StatusBar.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/StatusBar.h"
 
 #include "Editor/EditorDraw.h"

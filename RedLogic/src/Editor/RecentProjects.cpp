@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: RecentProjects.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/RecentProjects.h"
 
 #include <algorithm>

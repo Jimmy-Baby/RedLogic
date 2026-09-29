@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: DatapathLibraryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -21,9 +15,7 @@
 
 namespace
 {
-	const RedLogic::ModuleDefinition* FindModuleByName(
-		const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId
-	)
+	const RedLogic::ModuleDefinition* FindModuleByName(const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId)
 	{
 		for (const auto& [candidateId, module] : document.Modules())
 		{
@@ -135,10 +127,7 @@ namespace
 		return ReadBusOutput(simulator, "Y", 8);
 	}
 
-	bool HasOrderedBus(
-		const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction,
-		const std::size_t width
-	)
+	bool HasOrderedBus(const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction, const std::size_t width)
 	{
 		const RedLogic::PortGroupDefinition* const group = module.Interface.FindPortGroup(RedLogic::PortGroupKey(groupName));
 
@@ -154,9 +143,7 @@ namespace
 		return true;
 	}
 
-	std::size_t CountReferencedModuleInstances(
-		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName
-	)
+	std::size_t CountReferencedModuleInstances(const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName)
 	{
 		std::size_t count = 0;
 
@@ -180,19 +167,20 @@ bool DatapathLibraryExampleDocumentTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).Build(RedLogic::EBuiltInExampleProject::DatapathLibrary);
 	const std::vector<RedLogic::PersistenceError> errors = RedLogic::ValidateRedLogicDocument(document, registry);
-	constexpr std::array names{
+	constexpr std::array KNames
+	{
 		"1-Bit 2:1 Multiplexer", "8-Bit 2:1 Multiplexer", "8-Bit 8:1 Multiplexer", "3-to-8 Decoder", "8-Bit AND",
 		"8-Bit OR", "8-Bit XOR", "8-Bit NOT", "Shift Left by One", "Shift Right by One"
 	};
-	std::array<RedLogic::ModuleId, names.size()> moduleIds;
-	std::array<const RedLogic::ModuleDefinition*, names.size()> modules;
+	std::array<RedLogic::ModuleId, KNames.size()> moduleIds;
+	std::array<const RedLogic::ModuleDefinition*, KNames.size()> modules;
 
 	if (!errors.empty() || document.IsDirty() || document.Name() != "Datapath Library" || document.Modules().size() != 17)
 		return false;
 
-	for (std::size_t index = 0; index < names.size(); ++index)
+	for (std::size_t index = 0; index < KNames.size(); ++index)
 	{
-		modules[index] = FindModuleByName(document, names[index], moduleIds[index]);
+		modules[index] = FindModuleByName(document, KNames[index], moduleIds[index]);
 
 		if (modules[index] == nullptr)
 			return false;
@@ -308,24 +296,24 @@ bool DatapathEightToOneMultiplexerEverySelectorTest()
 {
 	const RedLogic::CircuitDocument document = BuildDatapathDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateDatapathSimulator(document, "8-Bit 8:1 Multiplexer");
-	constexpr std::array<std::uint8_t, 8> values{ 0x00, 0xFF, 0x55, 0xAA, 0x81, 0x18, 0x3C, 0xC3 };
+	constexpr std::array<std::uint8_t, 8> KValues{ 0x00, 0xFF, 0x55, 0xAA, 0x81, 0x18, 0x3C, 0xC3 };
 
 	if (!simulator.has_value())
 		return false;
 
-	for (std::uint8_t selection = 0; selection < values.size(); ++selection)
+	for (std::uint8_t selection = 0; selection < KValues.size(); ++selection)
 	{
 		if (!simulator->Reset().Succeeded())
 			return false;
 
-		for (std::size_t inputIndex = 0; inputIndex < values.size(); ++inputIndex)
+		for (std::size_t inputIndex = 0; inputIndex < KValues.size(); ++inputIndex)
 		{
-			if (!SetBusInput(*simulator, "D" + std::to_string(inputIndex), 8, values[inputIndex]))
+			if (!SetBusInput(*simulator, "D" + std::to_string(inputIndex), 8, KValues[inputIndex]))
 				return false;
 		}
 
 		if (!SetBusInput(*simulator, "Select", 3, selection) || !Settle(*simulator).has_value() ||
-			ReadBusOutput(*simulator, "Y", 8) != std::optional<std::uint8_t>(values[selection]))
+			ReadBusOutput(*simulator, "Y", 8) != std::optional<std::uint8_t>(KValues[selection]))
 			return false;
 	}
 
@@ -337,16 +325,16 @@ bool DatapathDeterministicSettlingTest()
 	const RedLogic::CircuitDocument document = BuildDatapathDocument();
 	std::optional<RedLogic::Simulator> firstSimulator = CreateDatapathSimulator(document, "8-Bit 8:1 Multiplexer");
 	std::optional<RedLogic::Simulator> secondSimulator = CreateDatapathSimulator(document, "8-Bit 8:1 Multiplexer");
-	constexpr std::array<std::uint8_t, 8> values{ 0x19, 0x28, 0x37, 0x46, 0x55, 0x64, 0x73, 0x82 };
+	constexpr std::array<std::uint8_t, 8> KValues{ 0x19, 0x28, 0x37, 0x46, 0x55, 0x64, 0x73, 0x82 };
 
 	if (!firstSimulator.has_value() || !secondSimulator.has_value() || !firstSimulator->Reset().Succeeded() || !secondSimulator->Reset().Succeeded())
 		return false;
 
-	for (std::size_t inputIndex = 0; inputIndex < values.size(); ++inputIndex)
+	for (std::size_t inputIndex = 0; inputIndex < KValues.size(); ++inputIndex)
 	{
 		const std::string inputName = "D" + std::to_string(inputIndex);
 
-		if (!SetBusInput(*firstSimulator, inputName, 8, values[inputIndex]) || !SetBusInput(*secondSimulator, inputName, 8, values[inputIndex]))
+		if (!SetBusInput(*firstSimulator, inputName, 8, KValues[inputIndex]) || !SetBusInput(*secondSimulator, inputName, 8, KValues[inputIndex]))
 			return false;
 	}
 
@@ -361,8 +349,8 @@ bool DatapathDeterministicSettlingTest()
 
 	const RedLogic::QuiescenceResult alreadySettled = firstSimulator->AdvanceUntilQuiescent({ 512, 1'000'000 });
 
-	return ReadBusOutput(*firstSimulator, "Y", 8) == std::optional<std::uint8_t>(values[6]) &&
-		ReadBusOutput(*secondSimulator, "Y", 8) == std::optional<std::uint8_t>(values[6]) &&
+	return ReadBusOutput(*firstSimulator, "Y", 8) == std::optional<std::uint8_t>(KValues[6]) &&
+		ReadBusOutput(*secondSimulator, "Y", 8) == std::optional<std::uint8_t>(KValues[6]) &&
 		firstSettled->TicksAdvanced == secondSettled->TicksAdvanced && firstSettled->WorkPerformed == secondSettled->WorkPerformed &&
 		firstSettled->PropagationWorkPerformed == secondSettled->PropagationWorkPerformed && alreadySettled.StopReason == RedLogic::EQuiescenceStopReason::Quiescent &&
 		alreadySettled.TicksAdvanced == 0 && alreadySettled.WorkPerformed == 0;

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorDraw.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <string_view>
@@ -52,6 +46,7 @@ namespace RedLogic
 		static bool TextButton(const char* label, EEditorIcon icon, const ImVec2& size = ImVec2(0.0F, 0.0F));
 		static bool MenuItem(const char* label, EEditorIcon icon, bool enabled = true);
 		static void TruncatedText(std::string_view text, float width);
+		static void BreakpointMarker(ImDrawList& drawList, const ImVec2& minimum, const ImVec2& maximum, bool armed, bool hit, double hitElapsed);
 		[[nodiscard]] static EEditorIcon ComponentIcon(const ComponentDefinition& definition);
 	};
 }

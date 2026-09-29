@@ -1,18 +1,16 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorIdRegistry.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <map>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace RedLogic
 {
+	class CircuitDocument;
+
 	enum class EEditorPortDirection
 	{
 		Input,
@@ -42,6 +40,7 @@ namespace RedLogic
 	public:
 		void Reset() noexcept;
 		void BeginFrame() noexcept;
+		void Prune(const CircuitDocument& document);
 		[[nodiscard]] bool ContainsNode(NodeId nodeId) const noexcept;
 		[[nodiscard]] int NodeIdFor(NodeId nodeId);
 		[[nodiscard]] int NodeContentIdFor(NodeId nodeId);
@@ -72,7 +71,7 @@ namespace RedLogic
 		std::map<GroupId, int> GroupIds_;
 		std::map<EditorPortEndpoint, int> PortIds_;
 		std::map<EditorPortGroupEndpoint, int> PortGroupIds_;
-		std::map<EditorPortEndpoint, int> PortFallbackIds_;
+		std::vector<std::pair<int, int>> PortFallbackIds_;
 		std::map<int, NodeId> NodesByEditorId_;
 		std::map<int, ConnectionId> ConnectionsByEditorId_;
 		std::map<int, ConnectionBundleId> ConnectionBundlesByEditorId_;

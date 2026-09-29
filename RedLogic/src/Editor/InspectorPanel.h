@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: InspectorPanel.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/EditorCommandHistory.h"

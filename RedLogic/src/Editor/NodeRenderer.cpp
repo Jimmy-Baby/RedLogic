@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: NodeRenderer.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/NodeRenderer.h"
 
 #include "Editor/EditorDraw.h"
@@ -18,106 +12,29 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <iomanip>
 #include <optional>
 #include <ranges>
-#include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <ImNodes.h>
 
 namespace
 {
 	constexpr float KLeverAngleRadians = 0.82f;
+	constexpr std::array<const char*, 8> KOperationNames = { "ADD", "SUB", "AND", "OR", "XOR", "NOT A", "SHL A", "SHR A" };
 	constexpr std::array<std::uint8_t, 16> KHexSegmentMasks{ 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71 };
 
-	enum class EPortPresentationItemKind
-	{
-		Scalar,
-		Group
-	};
+	const RedLogic::PropertyValue* FindPropertyValue(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, std::string_view key);
 
-	struct PortPresentationItem final
-	{
-		EPortPresentationItemKind Kind = EPortPresentationItemKind::Scalar;
-		const RedLogic::PortDefinition* Port = nullptr;
-		const RedLogic::PortGroupDefinition* Group = nullptr;
-		std::string Label;
-		bool Expanded = false;
-	};
-
-	const RedLogic::PropertyValue* FindPropertyValue(
-		const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, std::string_view key
-	);
-
-	const RedLogic::PortDefinition* FindPortDefinition(
-		const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::PortKey& portKey
-	)
+	const RedLogic::PortDefinition* FindPortDefinition(const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::PortKey& portKey)
 	{
 		const auto port = std::ranges::find(ports, portKey, &RedLogic::PortDefinition::Key);
 
 		return port == ports.end() ? nullptr : &*port;
-	}
-
-	std::vector<PortPresentationItem> BuildPortPresentation(
-		const std::vector<RedLogic::PortDefinition>& ports, const std::vector<RedLogic::PortGroupDefinition>& groups,
-		const RedLogic::EPortDirection direction, const RedLogic::ModuleId ownerModuleId, const RedLogic::NodeId nodeId,
-		const RedLogic::CircuitEditorMetadata& editorMetadata
-	)
-	{
-		std::map<RedLogic::PortKey, const RedLogic::PortGroupDefinition*> groupsByLane;
-
-		for (const RedLogic::PortGroupDefinition& group : groups)
-		{
-			if (group.Direction != direction)
-				continue;
-
-			for (const RedLogic::PortKey& lane : group.Lanes)
-				groupsByLane.try_emplace(lane, &group);
-		}
-
-		std::set<RedLogic::PortGroupKey> renderedGroups;
-		std::vector<PortPresentationItem> presentation;
-
-		for (const RedLogic::PortDefinition& port : ports)
-		{
-			const auto groupedLane = groupsByLane.find(port.Key);
-
-			if (groupedLane == groupsByLane.end())
-			{
-				presentation.push_back({ EPortPresentationItemKind::Scalar, &port, nullptr, port.DisplayName, false });
-
-				continue;
-			}
-
-			const RedLogic::PortGroupDefinition& group = *groupedLane->second;
-
-			if (!renderedGroups.insert(group.Key).second)
-				continue;
-
-			const bool expanded = editorMetadata.IsPortGroupExpanded(ownerModuleId, nodeId, group.Key);
-			presentation.push_back({ EPortPresentationItemKind::Group, nullptr, &group, {}, expanded });
-
-			if (!expanded)
-				continue;
-
-			for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
-			{
-				const RedLogic::PortDefinition* const lane = FindPortDefinition(ports, group.Lanes[laneIndex]);
-
-				if (lane == nullptr)
-					continue;
-
-				presentation.push_back(
-					{ EPortPresentationItemKind::Scalar, lane, &group, "[" + std::to_string(laneIndex) + (laneIndex == 0 ? "] LSB" : "] ") + (laneIndex == 0 ? "" : lane->DisplayName), true });
-			}
-		}
-
-		return presentation;
 	}
 
 	std::string BusLabel(const RedLogic::PortGroupDefinition& group)
@@ -125,9 +42,7 @@ namespace
 		return group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]";
 	}
 
-	void RenderPortGroupTooltip(
-		const RedLogic::PortGroupDefinition& group, const std::vector<RedLogic::PortDefinition>& ports, const bool expanded
-	)
+	void RenderPortGroupTooltip(const RedLogic::PortGroupDefinition& group, const std::vector<RedLogic::PortDefinition>& ports, const bool expanded)
 	{
 		if (!ImGui::IsItemHovered())
 			return;
@@ -161,7 +76,7 @@ namespace
 	std::optional<RedLogic::NodeRenderer::PortGroupInteraction> RenderPortGroup(
 		const RedLogic::ComponentInstance& component, const RedLogic::PortGroupDefinition& group,
 		const std::vector<RedLogic::PortDefinition>& ports, const RedLogic::EEditorPortDirection direction,
-		const bool expanded, RedLogic::EditorIdRegistry& editorIds, const float labelWidth
+		const bool expanded, RedLogic::EditorIdRegistry& editorIds, const float labelWidth, const RedLogic::EditorPortGroupEndpoint* selectedGroup
 	)
 	{
 		const RedLogic::EditorPortGroupEndpoint endpoint{ component.Id(), group.Key, direction };
@@ -184,6 +99,10 @@ namespace
 		ImGui::SameLine();
 		RedLogic::EditorDraw::TruncatedText(label, labelWidth - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
 		const bool labelClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+
+		if (selectedGroup != nullptr && *selectedGroup == endpoint)
+			ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SelectionActive));
+
 		ImGui::PopID();
 
 		if (direction == RedLogic::EEditorPortDirection::Input)
@@ -216,6 +135,39 @@ namespace
 		};
 	}
 
+	void RenderFocusablePortLabel(const int editorPortId, const std::string_view label, const float labelWidth, const std::optional<RedLogic::SignalStrength> signal, const int navigationTarget)
+	{
+		static_cast<void>(ImGui::Selectable("##PortLabel", false, ImGuiSelectableFlags_None, ImVec2(labelWidth, ImGui::GetTextLineHeight())));
+
+		if (editorPortId == navigationTarget)
+		{
+			// Resolve through ImGui so focus, scrolling and highlights retain one owner.
+			ImGuiContext& context = *ImGui::GetCurrentContext();
+			context.NavMoveResultOther.Clear();
+			ImGui::NavMoveRequestResolveWithLastItem(&context.NavMoveResultLocal);
+		}
+
+		const ImVec2 minimum = ImGui::GetItemRectMin();
+		const ImVec2 maximum = ImGui::GetItemRectMax();
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		drawList->PushClipRect(minimum, maximum, true);
+		drawList->AddText(minimum, ImGui::GetColorU32(ImGuiCol_Text), label.data(), label.data() + label.size());
+		drawList->PopClipRect();
+
+		if (ImGui::IsItemFocused() || ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+		{
+			ImGui::BeginTooltip();
+			ImGui::TextUnformatted(label.data(), label.data() + label.size());
+
+			if (signal.has_value())
+				ImGui::Text("Exact scalar value: %d/15", signal->Value());
+			else
+				ImGui::TextDisabled("No live runtime instance");
+
+			ImGui::EndTooltip();
+		}
+	}
+
 	float SmoothTowards(const float current, const float target, const float deltaSeconds, const float responsiveness)
 	{
 		if (RedLogic::EditorTheme::ReducedMotion())
@@ -226,26 +178,18 @@ namespace
 		return current + ((target - current) * amount);
 	}
 
-	std::string FormatPropertyValue(const RedLogic::PropertyValue& value)
+	void RenderPropertySummary(const std::string& name, const RedLogic::PropertyValue& value)
 	{
 		if (value.Is<bool>())
-			return value.Get<bool>() ? "On" : "Off";
-
-		if (value.Is<std::int64_t>())
-			return std::to_string(value.Get<std::int64_t>());
-
-		if (value.Is<double>())
-		{
-			std::ostringstream stream;
-			stream << std::setprecision(4) << value.Get<double>();
-
-			return stream.str();
-		}
-
-		if (value.Is<std::string>())
-			return value.Get<std::string>();
-
-		return value.Get<RedLogic::PropertyEnumValue>().Value();
+			ImGui::TextDisabled("%s: %s", name.c_str(), value.Get<bool>() ? "On" : "Off");
+		else if (value.Is<std::int64_t>())
+			ImGui::TextDisabled("%s: %lld", name.c_str(), static_cast<long long>(value.Get<std::int64_t>()));
+		else if (value.Is<double>())
+			ImGui::TextDisabled("%s: %.4g", name.c_str(), value.Get<double>());
+		else if (value.Is<std::string>())
+			ImGui::TextDisabled("%s: %s", name.c_str(), value.Get<std::string>().c_str());
+		else
+			ImGui::TextDisabled("%s: %s", name.c_str(), value.Get<RedLogic::PropertyEnumValue>().Value().c_str());
 	}
 
 	RedLogic::EPortGroupValueFormat ComponentMultiBitValueFormat(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition)
@@ -261,9 +205,85 @@ namespace
 		return format.value_or(RedLogic::EPortGroupValueFormat::Hexadecimal);
 	}
 
+	void RenderOperationGlyph(const int operation)
+	{
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		const float size = ImGui::GetFrameHeight();
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(ImVec2(size, size));
+		ImDrawList* const drawList = ImGui::GetWindowDrawList();
+		const ImU32 color = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().TextPrimary);
+		const auto line = [&](const float x1, const float y1, const float x2, const float y2)
+		{
+			drawList->AddLine(ImVec2(origin.x + x1 * size, origin.y + y1 * size), ImVec2(origin.x + x2 * size, origin.y + y2 * size), color, metrics.IconStroke);
+		};
+
+		if (operation <= 1)
+		{
+			line(0.2F, 0.5F, 0.8F, 0.5F);
+
+			if (operation == 0)
+				line(0.5F, 0.2F, 0.5F, 0.8F);
+		}
+		else if (operation <= 4)
+		{
+			const float tip = operation == 2 ? 0.25F : 0.75F;
+			line(0.2F, 1.0F - tip, 0.5F, tip);
+			line(0.5F, tip, 0.8F, 1.0F - tip);
+
+			if (operation == 4)
+				line(0.2F, 0.85F, 0.8F, 0.85F);
+		}
+		else if (operation == 5)
+		{
+			line(0.2F, 0.35F, 0.8F, 0.35F);
+			line(0.8F, 0.35F, 0.8F, 0.7F);
+		}
+		else
+		{
+			const float tip = operation == 6 ? 0.2F : 0.8F;
+			line(0.2F, 0.5F, 0.8F, 0.5F);
+			line(tip, 0.5F, 0.5F, 0.2F);
+			line(tip, 0.5F, 0.5F, 0.8F);
+		}
+	}
+
+	void ApplyControlAction(RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath, const RedLogic::ComponentUserAction& action, std::string& error)
+	{
+		const RedLogic::SimulationResult result = simulator.ApplyUserAction(runtimePath, action);
+
+		if (result.Succeeded())
+		{
+			error.clear();
+
+			return;
+		}
+
+		switch (result.Status)
+		{
+			case RedLogic::ESimulationStatus::InvalidUserActionTarget:
+				error = "Control unavailable. Reset the simulation to refresh its runtime target.";
+
+				break;
+			case RedLogic::ESimulationStatus::InvalidUserActionPayload:
+				error = "The control rejected this value.";
+
+				break;
+			case RedLogic::ESimulationStatus::UnsupportedUserAction:
+				error = "This component does not support that control action.";
+
+				break;
+			default:
+				error = "Simulation stopped. Reset before changing controls.";
+
+				break;
+		}
+	}
+
 	void RenderMultiBitInputControl(
 		RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath, float& valueChangePulse, std::string& directValueEntry,
-		std::optional<int>& lastExactValue, bool& directValueEntryEditing, const std::size_t width, const RedLogic::EPortGroupValueFormat format
+		std::optional<int>& lastExactValue, bool& directValueEntryEditing, std::string& actionError, const std::size_t width,
+		const RedLogic::EPortGroupValueFormat format, const bool operationSelector
 	)
 	{
 		const std::optional<int> exactValue = simulator.ComponentDisplayValue(runtimePath);
@@ -278,6 +298,18 @@ namespace
 
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+
+		if (operationSelector)
+		{
+			int operation = std::clamp(value, 0, 7);
+			RenderOperationGlyph(operation);
+			ImGui::SameLine();
+			ImGui::SetNextItemWidth(metrics.NodeControlWidth - ImGui::GetFrameHeight() - metrics.ItemSpacing.x);
+
+			if (ImGui::Combo("##Operation", &operation, KOperationNames.data(), static_cast<int>(KOperationNames.size())))
+				ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::SetValue(operation), actionError);
+		}
+
 		const std::string formatted = exactValue.has_value() ? RedLogic::FormatMultiBitValue(static_cast<std::uint64_t>(value), width, RedLogic::EPortGroupValueFormat::Hexadecimal) : "--";
 		const ImVec4 valueColor = RedLogic::EditorTheme::WithAlpha(colors.TextPrimary, 0.86F + (valueChangePulse * 0.14F));
 		ImGui::SetWindowFontScale(1.35f);
@@ -300,7 +332,7 @@ namespace
 				ImGui::PushStyleColor(ImGuiCol_Button, colors.Selection);
 
 			if (ImGui::Button(label, ImVec2((metrics.NodeControlWidth - (metrics.ItemSpacing.x * static_cast<float>(columns - 1))) / static_cast<float>(columns), 0.0f)))
-				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit))));
+				ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::ToggleBit(static_cast<std::int64_t>(bit)), actionError);
 
 			if (active)
 				ImGui::PopStyleColor();
@@ -336,24 +368,24 @@ namespace
 			entryValid = RedLogic::ParseMultiBitValue(directValueEntry, width, parsedValue);
 
 			if (entryValid)
-				static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(static_cast<std::int64_t>(parsedValue))));
+				ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::SetValue(static_cast<std::int64_t>(parsedValue)), actionError);
 		}
 
 		ImGui::SameLine();
 
 		if (ImGui::Button("-", ImVec2(metrics.IconButtonSize, 0.0F)))
-			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Decrement()));
+			ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::Decrement(), actionError);
 
 		ImGui::SameLine();
 
 		if (ImGui::Button("+", ImVec2(metrics.IconButtonSize, 0.0F)))
-			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Increment()));
+			ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::Increment(), actionError);
 
 		if (!entryValid)
 			ImGui::TextColored(colors.Error, "Enter 0..%llu or hexadecimal", static_cast<unsigned long long>((std::uint64_t{ 1 } << width) - 1));
 	}
 
-	void RenderSignalDialControl(RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath)
+	void RenderSignalDialControl(RedLogic::Simulator& simulator, const RedLogic::RuntimePath& runtimePath, std::string& actionError)
 	{
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
 		const std::optional<int> exactValue = simulator.ComponentDisplayValue(runtimePath);
@@ -361,17 +393,17 @@ namespace
 		ImGui::SetNextItemWidth(metrics.NodeControlWidth);
 
 		if (ImGui::SliderInt("##SignalDial", &value, RedLogic::SignalStrength::KMinimum, RedLogic::SignalStrength::KMaximum, "%d / 15", ImGuiSliderFlags_AlwaysClamp))
-			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::SetValue(value)));
+			ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::SetValue(value), actionError);
 
 		const float buttonWidth = (metrics.NodeControlWidth - metrics.ItemInnerSpacing.x) * 0.5f;
 
 		if (ImGui::Button("-##SignalDial", ImVec2(buttonWidth, 0.0f)))
-			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Decrement()));
+			ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::Decrement(), actionError);
 
 		ImGui::SameLine();
 
 		if (ImGui::Button("+##SignalDial", ImVec2(buttonWidth, 0.0f)))
-			static_cast<void>(simulator.ApplyUserAction(runtimePath, RedLogic::ComponentUserAction::Increment()));
+			ApplyControlAction(simulator, runtimePath, RedLogic::ComponentUserAction::Increment(), actionError);
 	}
 
 	const RedLogic::PropertyValue* FindPropertyValue(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, const std::string_view key)
@@ -466,17 +498,81 @@ namespace
 		ImDrawList* const drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled(minimum, maximum, RedLogic::EditorTheme::Color(background), metrics.FrameRadius);
 		drawList->AddRect(minimum, maximum, borderColor, metrics.FrameRadius, ImDrawFlags_None, metrics.IconStroke);
-		drawList->AddCircleFilled(ImVec2(centerX - handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalOff : colors.BorderStrong),
-		                          12);
-		drawList->AddCircleFilled(ImVec2(centerX + handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalHigh : colors.SignalOff),
-		                          12);
+		drawList->AddCircleFilled(ImVec2(centerX - handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalOff : colors.BorderStrong), 12);
+		drawList->AddCircleFilled(ImVec2(centerX + handleLength * 0.72f, baseY), metrics.IconStroke * 1.7f, RedLogic::EditorTheme::Color(isOn ? colors.SignalHigh : colors.SignalOff), 12);
 		drawList->AddCircleFilled(ImVec2(centerX, baseY), metrics.IconStroke * 2.4f, RedLogic::EditorTheme::Color(colors.BorderStrong), 12);
 		drawList->AddLine(ImVec2(centerX, baseY), handleEnd, bodyColor, metrics.IconStroke * 1.8f);
 		drawList->AddCircleFilled(handleEnd, metrics.IconStroke * 2.5f, signalColor, 12);
-		drawList->AddText(ImVec2(minimum.x + metrics.ItemInnerSpacing.x, minimum.y + ((size.y - ImGui::GetTextLineHeight()) * 0.5f)), RedLogic::EditorTheme::Color(colors.TextPrimary),
-		                  isOn ? "ON" : "OFF");
+		drawList->AddText(ImVec2(minimum.x + metrics.ItemInnerSpacing.x, minimum.y + ((size.y - ImGui::GetTextLineHeight()) * 0.5f)), RedLogic::EditorTheme::Color(colors.TextPrimary), isOn ? "ON" : "OFF");
 
 		return clicked;
+	}
+
+	void RenderComparisonModuleSurface(const RedLogic::ComponentInstance& component, const RedLogic::ComponentDefinition& definition, const RedLogic::Simulator* const simulator, const RedLogic::RuntimePath& runtimePath)
+	{
+		const RedLogic::PropertyValue* const presentation = FindPropertyValue(component, definition, "presentation");
+
+		if (presentation == nullptr || !presentation->Is<RedLogic::PropertyEnumValue>() || presentation->Get<RedLogic::PropertyEnumValue>().Value() != "comparison")
+			return;
+
+		constexpr std::array<std::string_view, 3> KProperties{ "lessPort", "equalPort", "greaterPort" };
+		constexpr std::array<const char*, 3> KMarks{ "<", "=", ">" };
+		std::array<std::optional<RedLogic::SignalStrength>, 3> signals;
+		std::size_t powered = 0;
+		bool valid = simulator != nullptr;
+
+		for (std::size_t index = 0; index < KProperties.size(); ++index)
+		{
+			const RedLogic::PropertyValue* const property = FindPropertyValue(component, definition, KProperties[index]);
+
+			if (property == nullptr || !property->Is<std::string>() || property->Get<std::string>().empty())
+			{
+				valid = false;
+
+				continue;
+			}
+
+			const RedLogic::PortKey key(property->Get<std::string>());
+			const bool declared = std::ranges::any_of(definition.Outputs, [&key](const RedLogic::PortDefinition& output)
+			{
+				return output.Key == key;
+			});
+			signals[index] = declared && simulator != nullptr ? simulator->OutputSignal(runtimePath, key) : std::nullopt;
+			valid &= signals[index].has_value();
+			powered += signals[index].has_value() && signals[index]->IsPowered() ? 1U : 0U;
+		}
+
+		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
+		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
+		ImGui::TextUnformatted("A");
+		ImGui::SameLine();
+
+		for (std::size_t index = 0; index < signals.size(); ++index)
+		{
+			const bool active = valid && powered == 1 && signals[index]->IsPowered();
+			const ImVec4 color = active ? colors.SelectionActive : colors.TextSecondary;
+			ImGui::TextColored(color, " %s ", KMarks[index]);
+
+			if (ImGui::IsItemHovered())
+			{
+				if (signals[index].has_value())
+					ImGui::SetTooltip("A %s B: exact output %d/15", KMarks[index], signals[index]->Value());
+				else
+					ImGui::SetTooltip("A %s B: output unavailable; configure its stable output key in the inspector.", KMarks[index]);
+			}
+
+			if (active)
+				ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), RedLogic::EditorTheme::Color(color), metrics.FrameRadius);
+
+			ImGui::SameLine();
+		}
+
+		ImGui::TextUnformatted("B");
+
+		if (!valid)
+			ImGui::TextDisabled("Comparison outputs unavailable");
+		else if (powered != 1)
+			ImGui::TextDisabled("%zu active relation outputs", powered);
 	}
 
 	void RenderLampSurface(const float displayedStrength, const int exactStrength)
@@ -509,6 +605,60 @@ namespace
 		drawList->AddText(ImVec2(center.x - (textSize.x * 0.5f), maximum.y - textSize.y - metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
 	}
 
+	void RenderLampTooltip(const RedLogic::ComponentInstance& component, const RedLogic::CircuitDocument& document, const RedLogic::ModuleId ownerModuleId, const RedLogic::RuntimePath& runtimePath, const RedLogic::Simulator& simulator, const int exactStrength)
+	{
+		if (!ImGui::IsItemHovered())
+			return;
+
+		ImGui::BeginTooltip();
+		ImGui::Text("%s: %d/15", component.DisplayLabel().c_str(), exactStrength);
+		const RedLogic::ModuleDefinition* const owner = document.FindModule(ownerModuleId);
+
+		if (owner != nullptr)
+		{
+			for (const auto& [connectionId, connection] : owner->Graph.Connections())
+			{
+				static_cast<void>(connectionId);
+
+				if (connection.DestinationNodeId() != component.Id() || connection.DestinationPortKey().Value() != "input")
+					continue;
+
+				const std::string& flag = connection.SourcePortKey().Value();
+
+				if (flag != "Carry" && flag != "Zero" && flag != "Negative" && flag != "Overflow")
+					continue;
+
+				const RedLogic::ComponentInstance* const source = owner->Graph.FindNode(connection.SourceNodeId());
+				const RedLogic::ModuleDefinition* const sourceModule = source != nullptr && source->ReferencedModuleId().has_value() ? document.FindModule(*source->ReferencedModuleId()) : nullptr;
+				const RedLogic::PortGroupDefinition* const opcode = sourceModule == nullptr ? nullptr : sourceModule->Interface.FindPortGroup(RedLogic::PortGroupKey("Opcode"));
+
+				if (opcode == nullptr || opcode->Direction != RedLogic::EPortDirection::Input || opcode->Lanes.size() != 3 || runtimePath.Nodes.empty())
+					continue;
+
+				// Resolve the connected instance and its ordered interface, never display labels or another instance's values.
+				RedLogic::RuntimePath sourcePath = runtimePath;
+				sourcePath.Nodes.back() = source->Id();
+				std::size_t operation = 0;
+				bool available = true;
+
+				for (std::size_t lane = 0; lane < opcode->Lanes.size(); ++lane)
+				{
+					const std::optional<RedLogic::SignalStrength> strength = simulator.ResolvedInputSignal(sourcePath, opcode->Lanes[lane]);
+					available &= strength.has_value();
+					operation |= strength.has_value() && strength->IsPowered() ? std::size_t{ 1 } << lane : 0;
+				}
+
+				ImGui::Text("Flag: %s", flag.c_str());
+				ImGui::Text("Operation: %s", available ? KOperationNames[operation] : "unavailable");
+
+				break;
+			}
+		}
+
+		ImGui::Text("%s tick %llu", simulator.PendingEventCount() == 0 ? "Settled at" : "Propagating at", static_cast<unsigned long long>(simulator.CurrentTick().Value()));
+		ImGui::EndTooltip();
+	}
+
 	void RenderSignalMeterSurface(const float displayedStrength, const int exactStrength)
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
@@ -535,8 +685,7 @@ namespace
 		char exactText[8] = {};
 		std::snprintf(exactText, sizeof(exactText), "%d / 15", exactStrength);
 		const ImVec2 textSize = ImGui::CalcTextSize(exactText);
-		drawList->AddText(ImVec2((minimum.x + maximum.x - textSize.x) * 0.5f, maximum.y - textSize.y - metrics.ItemInnerSpacing.y),
-		                  RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
+		drawList->AddText(ImVec2((minimum.x + maximum.x - textSize.x) * 0.5f, maximum.y - textSize.y - metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), exactText);
 	}
 
 	void DrawDisplaySegment(ImDrawList& drawList, const ImVec2& start, const ImVec2& end, const float width, const ImU32 color)
@@ -552,7 +701,8 @@ namespace
 		const ImVec2 perpendicular(-direction.y, direction.x);
 		const float halfWidth = width * 0.5f;
 		const float bevelLength = std::min(halfWidth, length * 0.25f);
-		const std::array points{
+		const std::array points
+		{
 			start,
 			ImVec2(start.x + (direction.x * bevelLength) + (perpendicular.x * halfWidth), start.y + (direction.y * bevelLength) + (perpendicular.y * halfWidth)),
 			ImVec2(end.x - (direction.x * bevelLength) + (perpendicular.x * halfWidth), end.y - (direction.y * bevelLength) + (perpendicular.y * halfWidth)),
@@ -579,7 +729,8 @@ namespace
 		const float bottom = maximum.y - (metrics.ItemInnerSpacing.y * 2.0f);
 		const float stroke = metrics.IconStroke * 3.4f;
 		const float segmentGap = stroke * 1.15f;
-		const std::array segments{
+		const std::array segments
+		{
 			std::pair{ ImVec2(left + segmentGap, top), ImVec2(right - segmentGap, top) },
 			std::pair{ ImVec2(right, top + segmentGap), ImVec2(right, middle - segmentGap) },
 			std::pair{ ImVec2(right, middle + segmentGap), ImVec2(right, bottom - segmentGap) },
@@ -699,8 +850,7 @@ namespace
 		const ImVec2 bodyBottom(head.x, maximum.y - metrics.ItemInnerSpacing.y * 1.4f);
 		drawList->AddLine(bodyTop, bodyBottom, RedLogic::EditorTheme::Color(colors.TextSecondary), metrics.IconStroke * 3.0f);
 		drawList->AddLine(bodyTop, bodyBottom, RedLogic::EditorTheme::Color(colors.BorderStrong), metrics.IconStroke * 1.15f);
-		drawList->AddLine(ImVec2(bodyBottom.x - headRadius, bodyBottom.y), ImVec2(bodyBottom.x + headRadius, bodyBottom.y), RedLogic::EditorTheme::Color(colors.TextSecondary),
-		                  metrics.IconStroke);
+		drawList->AddLine(ImVec2(bodyBottom.x - headRadius, bodyBottom.y), ImVec2(bodyBottom.x + headRadius, bodyBottom.y), RedLogic::EditorTheme::Color(colors.TextSecondary), metrics.IconStroke);
 		drawList->AddCircleFilled(head, headRadius, RedLogic::EditorTheme::Color(actualColor), 18);
 		drawList->AddCircle(head, headRadius, RedLogic::EditorTheme::Color(colors.TextPrimary), 18, metrics.IconStroke);
 
@@ -723,10 +873,7 @@ namespace
 		}
 	}
 
-	void RenderRepeaterSurface(
-		const int delayRedstoneTicks, const int outputStrength, const bool locked, const RedLogic::SimulationTick currentTick,
-		const std::optional<RedLogic::PendingTransitionState>& pendingTransition
-	)
+	void RenderRepeaterSurface(const int delayRedstoneTicks, const int outputStrength, const bool locked, const RedLogic::SimulationTick currentTick, const std::optional<RedLogic::PendingTransitionState>& pendingTransition)
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -769,8 +916,7 @@ namespace
 		char outputText[16] = {};
 		std::snprintf(outputText, sizeof(outputText), "OUT %d/15", outputStrength);
 		const ImVec2 outputTextSize = ImGui::CalcTextSize(outputText);
-		drawList->AddText(ImVec2(trackRight - outputTextSize.x, maximum.y - outputTextSize.y - metrics.ItemInnerSpacing.y * 0.45f), RedLogic::EditorTheme::Color(colors.TextPrimary),
-		                  outputText);
+		drawList->AddText(ImVec2(trackRight - outputTextSize.x, maximum.y - outputTextSize.y - metrics.ItemInnerSpacing.y * 0.45f), RedLogic::EditorTheme::Color(colors.TextPrimary), outputText);
 
 		if (locked)
 		{
@@ -869,8 +1015,7 @@ namespace
 		{
 			constexpr const char* KPendingText = "WAIT 1 RT";
 			const ImVec2 pendingTextSize = ImGui::CalcTextSize(KPendingText);
-			drawList->AddText(ImVec2(bodyRight - pendingTextSize.x, maximum.y - pendingTextSize.y - metrics.ItemInnerSpacing.y * 0.35f),
-			                  RedLogic::EditorTheme::Color(colors.Warning), KPendingText);
+			drawList->AddText(ImVec2(bodyRight - pendingTextSize.x, maximum.y - pendingTextSize.y - metrics.ItemInnerSpacing.y * 0.35f), RedLogic::EditorTheme::Color(colors.Warning), KPendingText);
 		}
 	}
 
@@ -905,16 +1050,12 @@ namespace
 
 		const char* const stateText = isPressed ? "PRESSED" : "READY";
 		const ImVec2 textSize = ImGui::CalcTextSize(stateText);
-		drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x, minimum.y + metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary),
-		                  stateText);
+		drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x, minimum.y + metrics.ItemInnerSpacing.y), RedLogic::EditorTheme::Color(colors.TextPrimary), stateText);
 
 		return clicked;
 	}
 
-	void RenderClockSurface(
-		const bool isHigh, const std::uint64_t highLength, const std::uint64_t lowLength, const RedLogic::SimulationTick currentTick,
-		const std::optional<RedLogic::PendingTransitionState>& pendingTransition
-	)
+	void RenderClockSurface(const bool isHigh, const std::uint64_t highLength, const std::uint64_t lowLength, const RedLogic::SimulationTick currentTick, const std::optional<RedLogic::PendingTransitionState>& pendingTransition)
 	{
 		const RedLogic::EditorColors& colors = RedLogic::EditorTheme::Colors();
 		const RedLogic::EditorMetrics& metrics = RedLogic::EditorTheme::Metrics();
@@ -959,8 +1100,7 @@ namespace
 		char phaseText[32] = {};
 		std::snprintf(phaseText, sizeof(phaseText), "%s  %llu ticks", isHigh ? "HIGH" : "LOW", static_cast<unsigned long long>(isHigh ? highLength : lowLength));
 		const ImVec2 textSize = ImGui::CalcTextSize(phaseText);
-		drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x, maximum.y - textSize.y - metrics.ItemInnerSpacing.y * 0.35f),
-		                  RedLogic::EditorTheme::Color(colors.TextPrimary), phaseText);
+		drawList->AddText(ImVec2(maximum.x - textSize.x - metrics.ItemInnerSpacing.x, maximum.y - textSize.y - metrics.ItemInnerSpacing.y * 0.35f), RedLogic::EditorTheme::Color(colors.TextPrimary), phaseText);
 	}
 }
 
@@ -972,6 +1112,7 @@ namespace RedLogic
 		{
 			PresentationRevision_ = presentationRevision;
 			PresentationStates_.clear();
+			PresentedTrigger_.reset();
 		}
 
 		if (ActiveRuntimePath_ != activeRuntimePath)
@@ -986,6 +1127,7 @@ namespace RedLogic
 		ActiveRuntimePath_ = {};
 		RuntimePaths_.clear();
 		PresentationStates_.clear();
+		PresentedTrigger_.reset();
 	}
 
 	const RuntimePath& NodeRenderer::RuntimePathFor(const NodeId nodeId)
@@ -1082,22 +1224,188 @@ namespace RedLogic
 		}
 	}
 
+	void NodeRenderer::BuildPortPresentation(const std::vector<PortDefinition>& ports, const std::vector<PortGroupDefinition>& groups, const EPortDirection direction, const ModuleId ownerModuleId, const NodeId nodeId, const CircuitEditorMetadata& editorMetadata, std::vector<PortPresentationItem>& presentation)
+	{
+		presentation.clear();
+
+		for (const PortDefinition& port : ports)
+		{
+			const auto groupedLane = std::ranges::find_if(groups, [&](const PortGroupDefinition& group)
+			{
+				return group.Direction == direction && std::ranges::find(group.Lanes, port.Key) != group.Lanes.end();
+			});
+
+			if (groupedLane == groups.end())
+			{
+				presentation.push_back({ &port });
+
+				continue;
+			}
+
+			const PortGroupDefinition& group = *groupedLane;
+			const auto rendered = std::ranges::find(presentation, &group, &PortPresentationItem::Group);
+
+			if (rendered != presentation.end())
+				continue;
+
+			const bool expanded = editorMetadata.IsPortGroupExpanded(ownerModuleId, nodeId, group.Key);
+			presentation.push_back({ nullptr, &group, 0, expanded });
+
+			if (!expanded)
+				continue;
+
+			for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
+			{
+				const PortDefinition* const lane = FindPortDefinition(ports, group.Lanes[laneIndex]);
+
+				if (lane != nullptr)
+					presentation.push_back({ lane, &group, laneIndex, true });
+			}
+		}
+	}
+
+	std::string_view NodeRenderer::PortLabel(const PortPresentationItem& item)
+	{
+		if (item.Group == nullptr)
+			return item.Port->DisplayName;
+
+		char prefix[32] = {};
+		std::snprintf(prefix, sizeof(prefix), "[%zu] ", item.LaneIndex);
+		PortLabelScratch_.assign(prefix);
+		PortLabelScratch_.append(item.LaneIndex == 0 ? "LSB" : item.Port->DisplayName);
+
+		return PortLabelScratch_;
+	}
+
+	int NodeRenderer::FindLaneNavigationTarget(const std::vector<PortPresentationItem>& rows, const NodeId nodeId, const EEditorPortDirection direction, EditorIdRegistry& editorIds)
+	{
+		const ImGuiContext& context = *ImGui::GetCurrentContext();
+
+		if (!context.NavMoveSubmitted || !context.NavMoveScoringItems || context.NavWindow != ImGui::GetCurrentWindow() ||
+			(context.NavMoveFlags & (ImGuiNavMoveFlags_IsTabbing | ImGuiNavMoveFlags_IsPageMove | ImGuiNavMoveFlags_FocusApi)) != 0 ||
+			(context.NavMoveDir != ImGuiDir_Up && context.NavMoveDir != ImGuiDir_Down))
+			return 0;
+
+		for (std::size_t index = 0; index < rows.size(); ++index)
+		{
+			const PortPresentationItem& row = rows[index];
+
+			if (row.Port == nullptr || row.Group == nullptr || !row.Expanded)
+				continue;
+
+			const int editorPortId = editorIds.PortIdFor({ nodeId, row.Port->Key, direction });
+			// Match the owning ImNodes attribute scope used by RenderFocusablePortLabel.
+			ImGui::PushID(editorPortId);
+			const ImGuiID labelId = ImGui::GetID("##PortLabel");
+			ImGui::PopID();
+
+			if (context.NavId != labelId)
+				continue;
+
+			const std::size_t targetIndex = context.NavMoveDir == ImGuiDir_Up ? (index == 0 ? index : index - 1) : std::min(index + 1, rows.size() - 1);
+			const PortPresentationItem& target = rows[targetIndex];
+
+			if (target.Port == nullptr || target.Group != row.Group)
+				return editorPortId;
+
+			return editorIds.PortIdFor({ nodeId, target.Port->Key, direction });
+		}
+
+		return 0;
+	}
+
+	void NodeRenderer::RenderBreakpointMarker(const PortPresentationItem& item, const EPortDirection direction, const ModuleId ownerModuleId, const CircuitDocument& document, const Simulator* const simulator, const RuntimePath& runtimePath) const
+	{
+		if (simulator == nullptr)
+			return;
+
+		const auto matchesPort = [&item](const PortKey& key)
+		{
+			return item.Port != nullptr ? item.Port->Key == key : item.Group != nullptr && std::ranges::find(item.Group->Lanes, key) != item.Group->Lanes.end();
+		};
+		const ModuleDefinition* const module = document.FindModule(ownerModuleId);
+		const auto matchesConnection = [&](const ConnectionId connectionId)
+		{
+			const Connection* const connection = module == nullptr ? nullptr : module->Graph.FindConnection(connectionId);
+
+			return connection != nullptr && direction == EPortDirection::Input && connection->DestinationNodeId() == runtimePath.Nodes.back() && matchesPort(connection->DestinationPortKey());
+		};
+		const BreakpointTrigger* const trigger = simulator->TriggeredBreakpoint().has_value() ? &*simulator->TriggeredBreakpoint() : nullptr;
+		bool present = false;
+		bool armed = false;
+		bool hit = false;
+		BreakpointId markerId;
+
+		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
+		{
+			const SignalWatchDefinition* const watch = document.EditorMetadata().FindSignalWatch(breakpoint.Target);
+
+			if (watch == nullptr || !simulator->IsSignalWatchValid(watch->Id))
+				continue;
+
+			bool matches = false;
+			const auto* port = std::get_if<ComponentPortSignalWatchTarget>(&watch->Target);
+			const auto* group = std::get_if<PortGroupSignalWatchTarget>(&watch->Target);
+			const auto* connection = std::get_if<ConnectionSignalWatchTarget>(&watch->Target);
+			const auto* bundle = std::get_if<ConnectionBundleSignalWatchTarget>(&watch->Target);
+
+			if (port != nullptr)
+				matches = port->Component == runtimePath && port->Direction == direction && matchesPort(port->Port);
+			else if (group != nullptr)
+				matches = group->Component == runtimePath && group->Direction == direction && item.Group != nullptr && group->Group == item.Group->Key;
+			else if (connection != nullptr && connection->Connection.Instances == ActiveRuntimePath_.Nodes)
+				matches = matchesConnection(connection->Connection.Connection);
+			else if (bundle != nullptr && bundle->Instances == ActiveRuntimePath_.Nodes)
+			{
+				const ConnectionBundle* const definition = document.EditorMetadata().FindConnectionBundle(bundle->Bundle);
+				matches = definition != nullptr && definition->Module == ownerModuleId && std::ranges::any_of(definition->Members, matchesConnection);
+			}
+
+			if (!matches)
+				continue;
+
+			const bool matchedTrigger = trigger != nullptr && trigger->Id == breakpointId;
+
+			if (!present || matchedTrigger)
+				markerId = breakpointId;
+
+			present = true;
+			armed |= breakpoint.Enabled;
+			hit |= matchedTrigger;
+		}
+
+		if (!present)
+			return;
+
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const ImVec2 itemMaximum = ImGui::GetItemRectMax();
+		const ImVec2 minimum(itemMaximum.x - metrics.IconSize, ImGui::GetItemRectMin().y);
+		const ImVec2 maximum(minimum.x + metrics.IconSize, minimum.y + metrics.IconSize);
+		EditorDraw::BreakpointMarker(*ImGui::GetWindowDrawList(), minimum, maximum, armed, hit, ImGui::GetTime() - TriggerStartedAt_);
+
+		if (ImGui::IsMouseHoveringRect(minimum, maximum))
+			ImGui::SetTooltip("Breakpoint #%llu: %s", static_cast<unsigned long long>(markerId.Value()), hit ? "HIT" : armed ? "ARMED" : "OFF");
+	}
+
 	std::optional<NodeRenderer::PortGroupInteraction> NodeRenderer::RenderPorts(
 		const ComponentInstance& component, const ComponentDefinition& definition, const ModuleId ownerModuleId,
-		const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* const simulator,
-		const RuntimePath& runtimePath
+		const CircuitDocument& document, EditorIdRegistry& editorIds, const Simulator* const simulator,
+		const RuntimePath& runtimePath, const EditorPortGroupEndpoint* const selectedGroup
 	)
 	{
-		const std::vector<PortPresentationItem> inputs = BuildPortPresentation(
-			definition.Inputs, definition.PortGroups, EPortDirection::Input, ownerModuleId, component.Id(), editorMetadata);
-		const std::vector<PortPresentationItem> outputs = BuildPortPresentation(
-			definition.Outputs, definition.PortGroups, EPortDirection::Output, ownerModuleId, component.Id(), editorMetadata);
+		const CircuitEditorMetadata& editorMetadata = document.EditorMetadata();
+		BuildPortPresentation(definition.Inputs, definition.PortGroups, EPortDirection::Input, ownerModuleId, component.Id(), editorMetadata, InputRowsScratch_);
+		BuildPortPresentation(definition.Outputs, definition.PortGroups, EPortDirection::Output, ownerModuleId, component.Id(), editorMetadata, OutputRowsScratch_);
+		const std::vector<PortPresentationItem>& inputs = InputRowsScratch_;
+		const std::vector<PortPresentationItem>& outputs = OutputRowsScratch_;
 		const std::size_t portRowCount = std::max(inputs.size(), outputs.size());
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		const bool twoSided = !inputs.empty() && !outputs.empty();
 		const float portLabelWidth = definition.PortGroups.empty() ? metrics.NodeControlWidth * 0.46F : twoSided ? 134.0F * metrics.UiScale : metrics.NodeControlWidth;
 		const float contentWidth = twoSided ? std::max(metrics.NodeControlWidth, portLabelWidth * 2.0F + metrics.ItemSpacing.x) : metrics.NodeControlWidth;
 		std::optional<PortGroupInteraction> interaction;
+		const int inputNavigationTarget = FindLaneNavigationTarget(inputs, component.Id(), EEditorPortDirection::Input, editorIds);
+		const int outputNavigationTarget = FindLaneNavigationTarget(outputs, component.Id(), EEditorPortDirection::Output, editorIds);
 
 		for (std::size_t portIndex = 0; portIndex < portRowCount; ++portIndex)
 		{
@@ -1108,18 +1416,20 @@ namespace RedLogic
 			{
 				const PortPresentationItem& input = inputs[portIndex];
 
-				if (input.Kind == EPortPresentationItemKind::Scalar)
+				if (input.Port != nullptr)
 				{
-					RenderInputPort(component, *input.Port, input.Label, editorIds, simulator, runtimePath, portLabelWidth);
+					RenderInputPort(component, *input.Port, PortLabel(input), editorIds, simulator, runtimePath, portLabelWidth, inputNavigationTarget);
 				}
 				else
 				{
 					const std::optional<PortGroupInteraction> groupInteraction = RenderPortGroup(
-						component, *input.Group, definition.Inputs, EEditorPortDirection::Input, input.Expanded, editorIds, portLabelWidth);
+						component, *input.Group, definition.Inputs, EEditorPortDirection::Input, input.Expanded, editorIds, portLabelWidth, selectedGroup);
 
 					if (groupInteraction.has_value())
 						interaction = groupInteraction;
 				}
+
+				RenderBreakpointMarker(input, EPortDirection::Input, ownerModuleId, document, simulator, runtimePath);
 			}
 
 			if (portIndex < outputs.size())
@@ -1130,30 +1440,35 @@ namespace RedLogic
 				ImGui::SetCursorPosX(rowStart + contentWidth - portLabelWidth);
 				const PortPresentationItem& output = outputs[portIndex];
 
-				if (output.Kind == EPortPresentationItemKind::Scalar)
+				if (output.Port != nullptr)
 				{
-					RenderOutputPort(component, *output.Port, output.Label, editorIds, simulator, runtimePath, portLabelWidth);
+					RenderOutputPort(component, *output.Port, PortLabel(output), editorIds, simulator, runtimePath, portLabelWidth, outputNavigationTarget);
 				}
 				else
 				{
 					const std::optional<PortGroupInteraction> groupInteraction = RenderPortGroup(
-						component, *output.Group, definition.Outputs, EEditorPortDirection::Output, output.Expanded, editorIds, portLabelWidth);
+						component, *output.Group, definition.Outputs, EEditorPortDirection::Output, output.Expanded, editorIds, portLabelWidth, selectedGroup);
 
 					if (groupInteraction.has_value())
 						interaction = groupInteraction;
 				}
+
+				RenderBreakpointMarker(output, EPortDirection::Output, ownerModuleId, document, simulator, runtimePath);
 			}
 
 			// Every lane and group reserves one common row, including a blank opposite side.
 			ImGui::SetCursorPos(ImVec2(rowStart, std::max(ImGui::GetCursorPosY(), rowTop + ImGui::GetFrameHeight() + metrics.ItemSpacing.y)));
 		}
 
+		InputRowsScratch_.clear();
+		OutputRowsScratch_.clear();
+
 		return interaction;
 	}
 
 	void NodeRenderer::RenderInputPort(
 		const ComponentInstance& component, const PortDefinition& input, const std::string_view label, EditorIdRegistry& editorIds,
-		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth
+		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth, const int navigationTarget
 	)
 	{
 		const EditorPortEndpoint endpoint{ component.Id(), input.Key, EEditorPortDirection::Input };
@@ -1165,7 +1480,7 @@ namespace RedLogic
 		const bool isRepeaterLock = component.TypeId().Value() == "redlogic.repeater" && input.Key != PortKey("input");
 		const ImNodesPinShape pinShape = isRepeaterLock ? ImNodesPinShape_TriangleFilled : ImNodesPinShape_CircleFilled;
 		ImNodes::BeginInputAttribute(editorIds.PortIdFor(endpoint), pinShape);
-		EditorDraw::TruncatedText(label, labelWidth);
+		RenderFocusablePortLabel(editorIds.PortIdFor(endpoint), label, labelWidth, inputSignal, navigationTarget);
 		ImNodes::EndInputAttribute();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();
@@ -1173,7 +1488,7 @@ namespace RedLogic
 
 	void NodeRenderer::RenderOutputPort(
 		const ComponentInstance& component, const PortDefinition& output, const std::string_view label, EditorIdRegistry& editorIds,
-		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth
+		const Simulator* const simulator, const RuntimePath& runtimePath, const float labelWidth, const int navigationTarget
 	)
 	{
 		const EditorPortEndpoint endpoint{ component.Id(), output.Key, EEditorPortDirection::Output };
@@ -1183,7 +1498,7 @@ namespace RedLogic
 		ImNodes::PushColorStyle(ImNodesCol_Pin, EditorTheme::Color(EditorTheme::SignalColor(outputStrength)));
 		ImNodes::PushColorStyle(ImNodesCol_PinHovered, EditorTheme::Color(EditorTheme::SignalColor(std::min(outputStrength + 3, 15))));
 		ImNodes::BeginOutputAttribute(editorIds.PortIdFor(endpoint), ImNodesPinShape_CircleFilled);
-		EditorDraw::TruncatedText(label, labelWidth);
+		RenderFocusablePortLabel(editorIds.PortIdFor(endpoint), label, labelWidth, outputSignal, navigationTarget);
 		ImNodes::EndOutputAttribute();
 		ImNodes::PopColorStyle();
 		ImNodes::PopColorStyle();
@@ -1191,11 +1506,24 @@ namespace RedLogic
 
 	std::optional<NodeRenderer::PortGroupInteraction> NodeRenderer::Render(
 		const ComponentInstance& component, const ComponentDefinition& definition, const ModuleId ownerModuleId,
-		const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, Simulator* const simulator
+		const CircuitDocument& document, EditorIdRegistry& editorIds, Simulator* const simulator, const EditorPortGroupEndpoint* const selectedGroup
 	)
 	{
 		const int editorNodeId = editorIds.NodeIdFor(component.Id());
 		const RuntimePath& runtimePath = RuntimePathFor(component.Id());
+		const BreakpointTrigger* const trigger = simulator != nullptr && simulator->TriggeredBreakpoint().has_value() ? &*simulator->TriggeredBreakpoint() : nullptr;
+
+		if (trigger == nullptr)
+			PresentedTrigger_.reset();
+		else if (!PresentedTrigger_.has_value() || *PresentedTrigger_ != std::pair(trigger->Id, trigger->Tick))
+		{
+			PresentedTrigger_ = std::pair(trigger->Id, trigger->Tick);
+			TriggerStartedAt_ = ImGui::GetTime();
+		}
+
+		if (EditorTheme::ReducedMotion())
+			TriggerStartedAt_ = -1.0;
+
 		const bool isModuleInstance = component.ReferencedModuleId().has_value();
 		const std::string& label = isModuleInstance || component.DisplayLabel().empty() ? definition.DisplayName : component.DisplayLabel();
 		std::optional<SignalStrength> liveSignal;
@@ -1301,14 +1629,19 @@ namespace RedLogic
 		ImGui::SameLine();
 		EditorDraw::TruncatedText(label, EditorTheme::Metrics().NodeTitleWidth);
 		ImGui::SameLine();
+
 		if (isMultiBitValueComponent)
 			RenderHexStateBadge(displayValue, isDisplay8 || isInput8 ? 8 : isInput3 ? 3 : 4);
 		else if (!isModuleInstance)
 			RenderStateBadge(signalStrength, liveSignal.has_value());
+
+		// ImNodes registers an invisible title item; only actual controls should receive keyboard focus.
+		ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
 		ImNodes::EndNodeTitleBar();
+		ImGui::PopItemFlag();
 
 		const std::optional<PortGroupInteraction> interaction =
-			RenderPorts(component, definition, ownerModuleId, editorMetadata, editorIds, simulator, runtimePath);
+			RenderPorts(component, definition, ownerModuleId, document, editorIds, simulator, runtimePath, selectedGroup);
 
 		const bool hasPropertySummary = std::ranges::any_of(definition.Properties, [](const PropertyDefinition& property)
 		{
@@ -1323,6 +1656,7 @@ namespace RedLogic
 
 			if (isModuleInstance)
 			{
+				RenderComparisonModuleSurface(component, definition, simulator, runtimePath);
 				ImGui::TextColored(EditorTheme::Colors().SelectionActive, "SHARED MODULE");
 				ImGui::TextDisabled("Double-click to open definition");
 			}
@@ -1331,7 +1665,7 @@ namespace RedLogic
 				ImGui::PushID(editorNodeId);
 
 				if (RenderLeverControl(poweredState, presentation.LeverAngle))
-					static_cast<void>(simulator->ApplyUserAction(runtimePath, ComponentUserAction::Toggle()));
+					ApplyControlAction(*simulator, runtimePath, ComponentUserAction::Toggle(), presentation.ActionError);
 
 				ImGui::PopID();
 			}
@@ -1341,22 +1675,24 @@ namespace RedLogic
 				ImGui::PushID(editorNodeId);
 
 				if (RenderButtonControl(isPressed, presentation.ButtonDepression))
-					static_cast<void>(simulator->ApplyUserAction(runtimePath, ComponentUserAction::Press()));
+					ApplyControlAction(*simulator, runtimePath, ComponentUserAction::Press(), presentation.ActionError);
 
 				ImGui::PopID();
 			}
 			else if (isMultiBitInput && simulator != nullptr)
 			{
+				const PropertyValue* const controlStyle = FindPropertyValue(component, definition, "controlStyle");
+				const bool operationSelector = isInput3 && controlStyle != nullptr && controlStyle->Is<PropertyEnumValue>() && controlStyle->Get<PropertyEnumValue>().Value() == "alu-operation";
 				ImGui::PushID(editorNodeId);
 				RenderMultiBitInputControl(
 					*simulator, runtimePath, presentation.ValueChangePulse, presentation.DirectValueEntry, presentation.LastExactValue,
-					presentation.DirectValueEntryEditing, multiBitInputWidth, ComponentMultiBitValueFormat(component, definition));
+					presentation.DirectValueEntryEditing, presentation.ActionError, multiBitInputWidth, ComponentMultiBitValueFormat(component, definition), operationSelector);
 				ImGui::PopID();
 			}
 			else if (isSignalDial && simulator != nullptr)
 			{
 				ImGui::PushID(editorNodeId);
-				RenderSignalDialControl(*simulator, runtimePath);
+				RenderSignalDialControl(*simulator, runtimePath, presentation.ActionError);
 				ImGui::PopID();
 			}
 			else if (isClock && simulator != nullptr)
@@ -1371,6 +1707,7 @@ namespace RedLogic
 			else if (isLamp && simulator != nullptr)
 			{
 				RenderLampSurface(presentation.DisplayedStrength, signalStrength);
+				RenderLampTooltip(component, document, ownerModuleId, runtimePath, *simulator, signalStrength);
 			}
 			else if (isSignalMeter && simulator != nullptr)
 			{
@@ -1406,8 +1743,7 @@ namespace RedLogic
 				const int rearStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("rear")).value_or(SignalStrength(0)).Value();
 				const int leftStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("left")).value_or(SignalStrength(0)).Value();
 				const int rightStrength = simulator->ResolvedInputSignal(runtimePath, PortKey("right")).value_or(SignalStrength(0)).Value();
-				RenderComparatorSurface(subtractMode, rearStrength, leftStrength, rightStrength, signalStrength, simulator->CurrentTick(),
-				                        simulator->ComponentPendingTransition(runtimePath));
+				RenderComparatorSurface(subtractMode, rearStrength, leftStrength, rightStrength, signalStrength, simulator->CurrentTick(), simulator->ComponentPendingTransition(runtimePath));
 			}
 			else if (isTorch && simulator != nullptr)
 			{
@@ -1424,9 +1760,17 @@ namespace RedLogic
 
 					const auto valueIterator = component.PropertyValues().find(property.Key);
 					const PropertyValue& value = valueIterator == component.PropertyValues().end() ? property.DefaultValue : valueIterator->second;
-					const std::string summary = property.DisplayName + ": " + FormatPropertyValue(value);
-					ImGui::TextDisabled("%s", summary.c_str());
+					RenderPropertySummary(property.DisplayName, value);
 				}
+			}
+
+			if (!presentation.ActionError.empty())
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Colors().Error);
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + EditorTheme::Metrics().NodeControlWidth);
+				ImGui::TextUnformatted(presentation.ActionError.c_str());
+				ImGui::PopTextWrapPos();
+				ImGui::PopStyleColor();
 			}
 
 			ImNodes::EndStaticAttribute();
@@ -1445,7 +1789,9 @@ namespace RedLogic
 		ImNodes::BeginNode(editorIds.NodeIdFor(component.Id()));
 		ImNodes::BeginNodeTitleBar();
 		EditorDraw::TruncatedText(component.DisplayLabel(), EditorTheme::Metrics().NodeTitleWidth);
+		ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
 		ImNodes::EndNodeTitleBar();
+		ImGui::PopItemFlag();
 		ImGui::TextColored(EditorTheme::Colors().Error, "Unknown component: %s", component.TypeId().Value().c_str());
 		ImNodes::EndNode();
 	}

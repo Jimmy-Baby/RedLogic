@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: Application.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Platform/Application.h"
 
 #include "Platform/RenderConfiguration.h"
@@ -57,10 +51,7 @@ namespace
 			SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
 	}
 
-	bool TryCreateGraphicsContext(
-		const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, SDL_Window*& window, SDL_GLContext& glContext,
-		std::string& error
-	)
+	bool TryCreateGraphicsContext(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, SDL_Window*& window, SDL_GLContext& glContext, std::string& error)
 	{
 		if (!ConfigureGlAttributes(contextConfiguration, multisampleSamples, error))
 			return false;
@@ -69,8 +60,7 @@ namespace
 		const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
 
 		SDL_ClearError();
-		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth,
-		                          renderConfiguration.InitialWindowHeight, KWindowFlags);
+		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight, KWindowFlags);
 
 		if (window == nullptr)
 		{
@@ -266,17 +256,17 @@ namespace RedLogic
 
 		for (const GlContextConfiguration& contextConfiguration : KRenderConfiguration.GlContexts)
 		{
-			constexpr int preferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
+			constexpr int KPreferredMultisampleSamples = KRenderConfiguration.EnableMultisampling ? KRenderConfiguration.MultisampleSamples : 0;
 
-			if (TryCreateGraphicsContext(contextConfiguration, preferredMultisampleSamples, Window_, GlContext_, graphicsContextError))
+			if (TryCreateGraphicsContext(contextConfiguration, KPreferredMultisampleSamples, Window_, GlContext_, graphicsContextError))
 			{
 				selectedContextConfiguration = &contextConfiguration;
-				selectedMultisampleSamples = preferredMultisampleSamples;
+				selectedMultisampleSamples = KPreferredMultisampleSamples;
 
 				break;
 			}
 
-			if (preferredMultisampleSamples > 0 && TryCreateGraphicsContext(contextConfiguration, 0, Window_, GlContext_, graphicsContextError))
+			if (KPreferredMultisampleSamples > 0 && TryCreateGraphicsContext(contextConfiguration, 0, Window_, GlContext_, graphicsContextError))
 			{
 				selectedContextConfiguration = &contextConfiguration;
 
@@ -301,11 +291,11 @@ namespace RedLogic
 		if (selectedMultisampleSamples > 0)
 			glEnable(GL_MULTISAMPLE);
 
-		constexpr int swapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
-		const int swapIntervalResult = SDL_GL_SetSwapInterval(swapInterval);
+		constexpr int KSwapInterval = KRenderConfiguration.EnableVsync ? 1 : 0;
+		const int swapIntervalResult = SDL_GL_SetSwapInterval(KSwapInterval);
 
 		if (swapIntervalResult != 0)
-			std::cerr << "RedLogic warning: setting the OpenGL swap interval to " << swapInterval << " failed: " << SDL_GetError() << '\n';
+			std::cerr << "RedLogic warning: setting the OpenGL swap interval to " << KSwapInterval << " failed: " << SDL_GetError() << '\n';
 
 		IMGUI_CHECKVERSION();
 		ImGuiContext_ = ImGui::CreateContext();

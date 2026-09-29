@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: SimulationToolbar.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/SimulationToolbar.h"
 
 #include "Editor/EditorDraw.h"
@@ -75,8 +69,8 @@ namespace RedLogic
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(metrics.ToolbarComboWidth);
 
-		constexpr const char* playbackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x", "Maximum" };
-		const bool speedChanged = ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, playbackSpeeds, static_cast<int>(std::size(playbackSpeeds)));
+		constexpr const char* KPlaybackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x", "Maximum" };
+		const bool speedChanged = ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, KPlaybackSpeeds, static_cast<int>(std::size(KPlaybackSpeeds)));
 
 		if (speedChanged)
 			Playback_.SetSpeed(static_cast<ESimulationPlaybackSpeed>(PlaybackSpeedIndex_));
@@ -144,6 +138,9 @@ namespace RedLogic
 
 		const SimulationFrameAdvance advance = Playback_.AdvanceFrame(*simulator, elapsedSeconds);
 
+		if (StatusMessage_.starts_with("Settled") && simulator->PendingEventCount() != 0)
+			StatusMessage_.clear();
+
 		if (!advance.Result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
 		else if (simulator->TriggeredBreakpoint().has_value())
@@ -209,19 +206,24 @@ namespace RedLogic
 			case EQuiescenceStopReason::Quiescent:
 				StatusMessage_ = "Settled at tick " + std::to_string(result.Simulation.Tick.Value()) + " after " + std::to_string(result.TicksAdvanced) + " ticks and " +
 					std::to_string(result.WorkPerformed) + " work units";
+
 				break;
 			case EQuiescenceStopReason::TickLimitReached:
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": tick limit reached; recurring activity may remain";
+
 				break;
 			case EQuiescenceStopReason::WorkLimitReached:
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": work limit reached; activity remains";
+
 				break;
 			case EQuiescenceStopReason::BreakpointTriggered:
 				StatusMessage_.clear();
+
 				break;
 			case EQuiescenceStopReason::SimulationFailed:
 			default:
 				StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
+
 				break;
 		}
 	}

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EmptyModuleTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/ModuleNavigationHistory.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -20,8 +14,7 @@ namespace
 {
 	RedLogic::CircuitDocument MakeDocument()
 	{
-		RedLogic::CircuitDocument document(
-			"Empty modules", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1));
+		RedLogic::CircuitDocument document("Empty modules", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1));
 		static_cast<void>(document.AddModule(RedLogic::ModuleId(1), RedLogic::ModuleDefinition{ "Root" }));
 		document.MarkClean();
 

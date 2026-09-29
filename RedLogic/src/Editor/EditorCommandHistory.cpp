@@ -1,11 +1,6 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorCommandHistory.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 
+#include <cmath>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -116,37 +111,33 @@ namespace RedLogic
 		return nodeId;
 	}
 
-	DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(
-		CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds,
-		const NodePosition offset, const ComponentRegistry& componentRegistry
-	)
+	DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const NodePosition offset, const ComponentRegistry& componentRegistry)
 	{
 		DuplicateComponentsResult result;
-		const ModuleDefinition* const module = document.FindModule(moduleId);
+		CircuitDocument candidate = document;
+		const ModuleDefinition* const module = candidate.FindModule(moduleId);
 
 		if (module == nullptr || nodeIds.empty())
 			return result;
 
-		CircuitDocument before = document;
 		std::map<NodeId, NodeId> duplicates;
 
 		for (const NodeId nodeId : nodeIds)
 		{
 			const ComponentInstance* const component = module->Graph.FindNode(nodeId);
-			const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+			const NodePosition* const position = candidate.EditorMetadata().FindNodePosition(moduleId, nodeId);
 
 			if (component == nullptr)
-				continue;
+				return {};
 
 			const NodePosition duplicatePosition{ (position == nullptr ? 0.0F : position->X) + offset.X, (position == nullptr ? 0.0F : position->Y) + offset.Y };
-			const std::optional<NodeId> duplicateId = document.CreateNode(
+			const std::optional<NodeId> duplicateId = candidate.CreateNode(
 				moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId(), component->BoundaryBinding());
 
-			if (duplicateId.has_value())
-			{
-				duplicates.emplace(nodeId, *duplicateId);
-				result.Nodes.push_back(*duplicateId);
-			}
+			if (!duplicateId.has_value() || !duplicates.emplace(nodeId, *duplicateId).second)
+				return {};
+
+			result.Nodes.push_back(*duplicateId);
 		}
 
 		for (const auto& [connectionId, connection] : module->Graph.Connections())
@@ -158,23 +149,26 @@ namespace RedLogic
 			if (source == duplicates.end() || destination == duplicates.end())
 				continue;
 
-			const ConnectionCreationResult created = document.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second,
+			const ConnectionCreationResult created = candidate.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second,
 			                                                                   connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
 
-			if (created.Succeeded())
-				result.Connections.push_back(*created.Id);
+			if (!created.Succeeded())
+				return {};
+
+			result.Connections.push_back(*created.Id);
 		}
 
 		if (result.Succeeded())
+		{
+			CircuitDocument before = document;
+			document = std::move(candidate);
 			Record(result.Nodes.size() == 1 ? "Duplicate component" : "Duplicate components", std::move(before), document);
+		}
 
 		return result;
 	}
 
-	ClipboardSerializationResult EditorCommandHistory::CopySelection(
-		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
-		const ComponentRegistry& componentRegistry
-	) const
+	ClipboardSerializationResult EditorCommandHistory::CopySelection(const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection, const ComponentRegistry& componentRegistry) const
 	{
 		return SelectionClipboard::Serialize(document, moduleId, selection, componentRegistry);
 	}
@@ -222,10 +216,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ClipboardPasteResult EditorCommandHistory::PasteSelection(
-		CircuitDocument& document, const ModuleId moduleId, const std::string_view text, const NodePosition origin,
-		const ComponentRegistry& componentRegistry
-	)
+	ClipboardPasteResult EditorCommandHistory::PasteSelection(CircuitDocument& document, const ModuleId moduleId, const std::string_view text, const NodePosition origin, const ComponentRegistry& componentRegistry)
 	{
 		CircuitDocument before = document;
 		ClipboardPasteResult result = SelectionClipboard::Paste(document, moduleId, text, origin, componentRegistry);
@@ -316,8 +307,7 @@ namespace RedLogic
 	)
 	{
 		CircuitDocument before = document;
-		const BusConnectionCreationResult result = document.CreateBusConnection(
-			moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup), attenuation, componentRegistry);
+		const BusConnectionCreationResult result = document.CreateBusConnection(moduleId, sourceNodeId, std::move(sourcePortGroup), destinationNodeId, std::move(destinationPortGroup), attenuation, componentRegistry);
 
 		if (result.Succeeded())
 			Record("Create bus connection", std::move(before), document);
@@ -376,9 +366,7 @@ namespace RedLogic
 		return changed;
 	}
 
-	bool EditorCommandHistory::ChangeConnectionBundleLabel(
-		CircuitDocument& document, const ConnectionBundleId bundleId, std::optional<std::string> displayLabel, const bool coalesce
-	)
+	bool EditorCommandHistory::ChangeConnectionBundleLabel(CircuitDocument& document, const ConnectionBundleId bundleId, std::optional<std::string> displayLabel, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		const bool changed = document.SetConnectionBundleLabel(bundleId, std::move(displayLabel));
@@ -389,9 +377,7 @@ namespace RedLogic
 		return changed;
 	}
 
-	EDocumentUpdateError EditorCommandHistory::ChangeConnectionBundleAttenuation(
-		CircuitDocument& document, const ConnectionBundleId bundleId, const int attenuation, const bool coalesce
-	)
+	EDocumentUpdateError EditorCommandHistory::ChangeConnectionBundleAttenuation(CircuitDocument& document, const ConnectionBundleId bundleId, const int attenuation, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		const ConnectionBundleAttenuation beforeAttenuation = document.ConnectionBundleAttenuationFor(bundleId);
@@ -401,18 +387,29 @@ namespace RedLogic
 			(beforeAttenuation.Value != afterAttenuation.Value || beforeAttenuation.Mixed != afterAttenuation.Mixed);
 
 		if (changed)
-			Record("Change connection bundle attenuation", std::move(before), document,
-			       coalesce ? ConnectionBundleCoalescingKey(bundleId, "attenuation") : std::string());
+			Record("Change connection bundle attenuation", std::move(before), document, coalesce ? ConnectionBundleCoalescingKey(bundleId, "attenuation") : std::string());
 
 		return error;
 	}
 
-	bool EditorCommandHistory::ChangeConnectionBundleCollapsed(
-		CircuitDocument& document, const ConnectionBundleId bundleId, const bool collapsed
-	)
+	bool EditorCommandHistory::ChangeConnectionBundleCollapsed(CircuitDocument& document, const ConnectionBundleId bundleId, const bool collapsed)
 	{
+		const ConnectionBundle* const existing = document.FindConnectionBundle(bundleId);
+
+		if (existing == nullptr)
+			return false;
+
+		const ConnectionBundle bundle = *existing;
 		CircuitDocument before = document;
-		const bool changed = document.SetConnectionBundleCollapsed(bundleId, collapsed);
+		bool changed = document.SetConnectionBundleCollapsed(bundleId, collapsed);
+
+		if (!collapsed)
+		{
+			// Explicit bundle expansion exposes both lane combs in the same undo step.
+			const bool sourceChanged = document.SetPortGroupExpanded(bundle.Module, bundle.SourceNode, bundle.SourcePortGroup, true);
+			const bool destinationChanged = document.SetPortGroupExpanded(bundle.Module, bundle.DestinationNode, bundle.DestinationPortGroup, true);
+			changed = changed || sourceChanged || destinationChanged;
+		}
 
 		if (changed)
 			Record(collapsed ? "Collapse connection bundle" : "Expand connection bundle", std::move(before), document);
@@ -420,9 +417,7 @@ namespace RedLogic
 		return changed;
 	}
 
-	bool EditorCommandHistory::ChangePortGroupExpanded(
-		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey, const bool expanded
-	)
+	bool EditorCommandHistory::ChangePortGroupExpanded(CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, const PortGroupKey& groupKey, const bool expanded)
 	{
 		CircuitDocument before = document;
 		const bool changed = document.SetPortGroupExpanded(moduleId, nodeId, groupKey, expanded);
@@ -433,9 +428,7 @@ namespace RedLogic
 		return changed;
 	}
 
-	std::optional<SignalWatchId> EditorCommandHistory::AddSignalWatch(
-		CircuitDocument& document, SignalWatchTarget target, std::string displayName, const EPortGroupValueFormat valueFormat, const bool includeLaneDetails
-	)
+	std::optional<SignalWatchId> EditorCommandHistory::AddSignalWatch(CircuitDocument& document, SignalWatchTarget target, std::string displayName, const EPortGroupValueFormat valueFormat, const bool includeLaneDetails)
 	{
 		CircuitDocument before = document;
 		const std::optional<SignalWatchId> id = document.CreateSignalWatch(std::move(target), std::move(displayName), valueFormat, includeLaneDetails);
@@ -517,10 +510,7 @@ namespace RedLogic
 		return error;
 	}
 
-	EDocumentUpdateError EditorCommandHistory::ChangeComponentLabel(
-		CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, std::string displayLabel,
-		const ComponentRegistry& componentRegistry, const bool coalesce
-	)
+	EDocumentUpdateError EditorCommandHistory::ChangeComponentLabel(CircuitDocument& document, const ModuleId moduleId, const NodeId nodeId, std::string displayLabel, const ComponentRegistry& componentRegistry, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		const EDocumentUpdateError error = document.SetNodeDisplayLabel(moduleId, nodeId, std::move(displayLabel), componentRegistry);
@@ -541,10 +531,7 @@ namespace RedLogic
 		return error;
 	}
 
-	EDocumentUpdateError EditorCommandHistory::ChangeConnectionAttenuation(
-		CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId, const int attenuation,
-		const bool coalesce
-	)
+	EDocumentUpdateError EditorCommandHistory::ChangeConnectionAttenuation(CircuitDocument& document, const ModuleId moduleId, const ConnectionId connectionId, const int attenuation, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		const ModuleDefinition* const beforeModule = before.FindModule(moduleId);
@@ -559,6 +546,18 @@ namespace RedLogic
 
 	bool EditorCommandHistory::MoveNodes(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeMove> moves, const bool coalesce)
 	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr || moves.empty())
+			return false;
+
+		// Reject stale selections before applying any position from the batch.
+		for (const NodeMove& move : moves)
+		{
+			if (module->Graph.FindNode(move.Id) == nullptr || !std::isfinite(move.Position.X) || !std::isfinite(move.Position.Y))
+				return false;
+		}
+
 		CircuitDocument before = document;
 		bool changed = false;
 
@@ -571,10 +570,7 @@ namespace RedLogic
 		return changed;
 	}
 
-	LayoutOperationResult EditorCommandHistory::LayoutSelection(
-		CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects,
-		const ELayoutOperation operation, const float gridSpacing
-	)
+	LayoutOperationResult EditorCommandHistory::LayoutSelection(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation, const float gridSpacing)
 	{
 		CircuitDocument before = document;
 		LayoutOperationResult result = LayoutOperations::Apply(document, moduleId, objects, operation, gridSpacing);
@@ -588,33 +584,43 @@ namespace RedLogic
 		{
 			case ELayoutOperation::AlignLeft:
 				name = "Align left";
+
 				break;
 			case ELayoutOperation::AlignHorizontalCenters:
 				name = "Align horizontal centers";
+
 				break;
 			case ELayoutOperation::AlignRight:
 				name = "Align right";
+
 				break;
 			case ELayoutOperation::AlignTop:
 				name = "Align top";
+
 				break;
 			case ELayoutOperation::AlignVerticalCenters:
 				name = "Align vertical centers";
+
 				break;
 			case ELayoutOperation::AlignBottom:
 				name = "Align bottom";
+
 				break;
 			case ELayoutOperation::DistributeHorizontally:
 				name = "Distribute horizontally";
+
 				break;
 			case ELayoutOperation::DistributeVertically:
 				name = "Distribute vertically";
+
 				break;
 			case ELayoutOperation::SnapToGrid:
 				name = "Snap selection to grid";
+
 				break;
 			case ELayoutOperation::SpaceBusLanesEvenly:
 				name = "Space bus lanes evenly";
+
 				break;
 		}
 
@@ -623,10 +629,7 @@ namespace RedLogic
 		return result;
 	}
 
-	std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(
-		CircuitDocument& document, const ModuleId moduleId, std::string text, std::optional<std::string> description,
-		const EditorBounds bounds
-	)
+	std::optional<AnnotationId> EditorCommandHistory::AddAnnotation(CircuitDocument& document, const ModuleId moduleId, std::string text, std::optional<std::string> description, const EditorBounds bounds)
 	{
 		CircuitDocument before = document;
 		const std::optional<AnnotationId> id = document.CreateAnnotation(moduleId, std::move(text), std::move(description), bounds);
@@ -637,10 +640,7 @@ namespace RedLogic
 		return id;
 	}
 
-	std::optional<GroupId> EditorCommandHistory::AddGroup(
-		CircuitDocument& document, const ModuleId moduleId, std::string label, std::optional<std::string> description,
-		const EditorBounds bounds, std::vector<NodeId> nodeIds
-	)
+	std::optional<GroupId> EditorCommandHistory::AddGroup(CircuitDocument& document, const ModuleId moduleId, std::string label, std::optional<std::string> description, const EditorBounds bounds, std::vector<NodeId> nodeIds)
 	{
 		CircuitDocument before = document;
 		const std::optional<GroupId> id = document.CreateGroup(moduleId, std::move(label), std::move(description), bounds, std::move(nodeIds));
@@ -720,9 +720,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::AddModulePort(
-		CircuitDocument& document, const ModuleId moduleId, const EModulePortDirection direction
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::AddModulePort(CircuitDocument& document, const ModuleId moduleId, const EModulePortDirection direction)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::AddScalarPort(document, moduleId, direction);
@@ -733,9 +731,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::AddModuleBus(
-		CircuitDocument& document, const ModuleId moduleId, BusCreationConfiguration configuration
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::AddModuleBus(CircuitDocument& document, const ModuleId moduleId, BusCreationConfiguration configuration)
 	{
 		const EModulePortDirection direction = configuration.Direction;
 		CircuitDocument before = document;
@@ -747,9 +743,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::RemoveModulePort(
-		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::RemoveModulePort(CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::RemoveScalarPort(document, moduleId, portKey);
@@ -760,9 +754,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ResizeModuleBus(
-		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::size_t width
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ResizeModuleBus(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const std::size_t width)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::ResizeBus(document, moduleId, groupKey, width);
@@ -773,9 +765,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusName(
-		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, const bool coalesce
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusName(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::RenameBus(document, moduleId, groupKey, std::move(displayName));
@@ -786,9 +776,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusValueFormat(
-		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const EPortGroupValueFormat valueFormat
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleBusValueFormat(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey, const EPortGroupValueFormat valueFormat)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::SetBusValueFormat(document, moduleId, groupKey, valueFormat);
@@ -799,9 +787,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::UngroupModuleBus(
-		CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::UngroupModuleBus(CircuitDocument& document, const ModuleId moduleId, const PortGroupKey& groupKey)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::UngroupBus(document, moduleId, groupKey);
@@ -812,9 +798,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleName(
-		CircuitDocument& document, const ModuleId moduleId, std::string name, const bool coalesce
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleName(CircuitDocument& document, const ModuleId moduleId, std::string name, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::RenameModule(document, moduleId, std::move(name));
@@ -825,9 +809,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleDescription(
-		CircuitDocument& document, const ModuleId moduleId, std::string description, const bool coalesce
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModuleDescription(CircuitDocument& document, const ModuleId moduleId, std::string description, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::SetModuleDescription(document, moduleId, std::move(description));
@@ -838,9 +820,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortName(
-		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string displayName, const bool coalesce
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortName(CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string displayName, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::RenameScalarPort(document, moduleId, portKey, std::move(displayName));
@@ -851,9 +831,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortDescription(
-		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string description, const bool coalesce
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::ChangeModulePortDescription(CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, std::string description, const bool coalesce)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::SetScalarPortDescription(document, moduleId, portKey, std::move(description));
@@ -864,9 +842,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleInterfaceEditResult EditorCommandHistory::MoveModulePort(
-		CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, const int direction
-	)
+	ModuleInterfaceEditResult EditorCommandHistory::MoveModulePort(CircuitDocument& document, const ModuleId moduleId, const PortKey& portKey, const int direction)
 	{
 		CircuitDocument before = document;
 		ModuleInterfaceEditResult result = ModuleAuthoring::MoveScalarPort(document, moduleId, portKey, direction);
@@ -894,8 +870,7 @@ namespace RedLogic
 	)
 	{
 		CircuitDocument before = document;
-		ModuleLibraryPlacementResult result = RedLogic::PlaceModuleLibraryModule(
-			document, ownerModuleId, library, exportedModule, position, componentRegistry);
+		ModuleLibraryPlacementResult result = RedLogic::PlaceModuleLibraryModule(document, ownerModuleId, library, exportedModule, position, componentRegistry);
 
 		if (result.Succeeded())
 			Record("Import and place library module", std::move(before), document);
@@ -903,10 +878,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleLibraryImportResult EditorCommandHistory::ImportModuleLibrary(
-		CircuitDocument& document, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
-		const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryImportResult EditorCommandHistory::ImportModuleLibrary(CircuitDocument& document, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry)
 	{
 		CircuitDocument before = document;
 		ModuleLibraryImportResult result = RedLogic::ImportModuleLibrary(document, library, exportedModules, componentRegistry);
@@ -951,6 +923,11 @@ namespace RedLogic
 
 		const std::uint64_t afterRevision = NextRevision_++;
 		Entries_.push_back(Entry{ std::move(name), std::move(before), after, CurrentRevision_, afterRevision, coalescingKey });
+
+		// Revision identities survive eviction so an unreachable save point never appears clean.
+		if (Entries_.size() > KMaximumEntries)
+			Entries_.erase(Entries_.begin());
+
 		Cursor_ = Entries_.size();
 		CurrentRevision_ = afterRevision;
 		ActiveCoalescingKey_ = std::move(coalescingKey);
@@ -991,16 +968,12 @@ namespace RedLogic
 		return "module-interface:" + std::to_string(moduleId.Value()) + ":" + std::string(field);
 	}
 
-	std::string EditorCommandHistory::ModulePortCoalescingKey(
-		const ModuleId moduleId, const PortKey& portKey, const std::string_view field
-	)
+	std::string EditorCommandHistory::ModulePortCoalescingKey(const ModuleId moduleId, const PortKey& portKey, const std::string_view field)
 	{
 		return "module-port:" + std::to_string(moduleId.Value()) + ":" + portKey.Value() + ":" + std::string(field);
 	}
 
-	std::string EditorCommandHistory::ModulePortGroupCoalescingKey(
-		const ModuleId moduleId, const PortGroupKey& groupKey, const std::string_view field
-	)
+	std::string EditorCommandHistory::ModulePortGroupCoalescingKey(const ModuleId moduleId, const PortGroupKey& groupKey, const std::string_view field)
 	{
 		return "module-port-group:" + std::to_string(moduleId.Value()) + ":" + groupKey.Value() + ":" + std::string(field);
 	}

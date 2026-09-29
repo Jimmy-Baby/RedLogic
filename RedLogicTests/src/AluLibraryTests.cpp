@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: AluLibraryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -48,9 +42,7 @@ namespace
 		RedLogic::NodeId Overflow;
 	};
 
-	const RedLogic::ModuleDefinition* FindModuleByName(
-		const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId
-	)
+	const RedLogic::ModuleDefinition* FindModuleByName(const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId)
 	{
 		for (const auto& [candidateId, module] : document.Modules())
 		{
@@ -178,30 +170,39 @@ namespace
 				result.Value = static_cast<std::uint8_t>(sum);
 				result.Carry = sum > 0xFF;
 				result.Overflow = ((~(a ^ b) & (a ^ result.Value)) & 0x80) != 0;
+
 				break;
 			}
+
 			case 1:
 				result.Value = static_cast<std::uint8_t>(a - b);
 				result.Carry = a >= b;
 				result.Overflow = (((a ^ b) & (a ^ result.Value)) & 0x80) != 0;
+
 				break;
 			case 2:
 				result.Value = a & b;
+
 				break;
 			case 3:
 				result.Value = a | b;
+
 				break;
 			case 4:
 				result.Value = a ^ b;
+
 				break;
 			case 5:
 				result.Value = static_cast<std::uint8_t>(~a);
+
 				break;
 			case 6:
 				result.Value = static_cast<std::uint8_t>(a << 1);
+
 				break;
 			case 7:
 				result.Value = static_cast<std::uint8_t>(a >> 1);
+
 				break;
 			default:
 				return result;
@@ -213,10 +214,7 @@ namespace
 		return result;
 	}
 
-	bool HasOrderedBus(
-		const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction,
-		const std::size_t width
-	)
+	bool HasOrderedBus(const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction, const std::size_t width)
 	{
 		const RedLogic::PortGroupDefinition* const group = module.Interface.FindPortGroup(RedLogic::PortGroupKey(groupName));
 
@@ -232,9 +230,7 @@ namespace
 		return true;
 	}
 
-	std::size_t CountReferencedModuleInstances(
-		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName
-	)
+	std::size_t CountReferencedModuleInstances(const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName)
 	{
 		std::size_t count = 0;
 
@@ -354,7 +350,8 @@ namespace
 	{
 		const std::optional<AluWorkbenchNodes> nodes = FindAluWorkbenchNodes(document);
 		std::optional<RedLogic::Simulator> simulator = CreateAluWorkbenchSimulator(document);
-		constexpr std::array expected{
+		constexpr std::array KExpected
+		{
 			AluResult{ 0x4C, false, false, false, false }, AluResult{ 0x22, true, false, false, false },
 			AluResult{ 0x15, false, false, false, false }, AluResult{ 0x37, false, false, false, false },
 			AluResult{ 0x22, false, false, false, false }, AluResult{ 0xC8, false, false, true, false },
@@ -362,13 +359,13 @@ namespace
 		};
 
 		if (!nodes.has_value() || !simulator.has_value() || !simulator->Reset().Succeeded() || !SettleAluWorkbench(*simulator) ||
-			!WorkbenchMatches(*simulator, *nodes, expected[0]) || simulator->TriggeredBreakpoint().has_value())
+			!WorkbenchMatches(*simulator, *nodes, KExpected[0]) || simulator->TriggeredBreakpoint().has_value())
 			return false;
 
-		for (std::uint8_t opcode = 0; opcode < expected.size(); ++opcode)
+		for (std::uint8_t opcode = 0; opcode < KExpected.size(); ++opcode)
 		{
 			if (!simulator->ApplyUserAction(nodes->Opcode, RedLogic::ComponentUserAction::SetValue(opcode)).Succeeded() || !SettleAluWorkbench(*simulator) ||
-				!WorkbenchMatches(*simulator, *nodes, expected[opcode]) || simulator->TriggeredBreakpoint().has_value())
+				!WorkbenchMatches(*simulator, *nodes, KExpected[opcode]) || simulator->TriggeredBreakpoint().has_value())
 				return false;
 		}
 
@@ -446,7 +443,8 @@ bool EightBitAluWorkbenchExampleDocumentTest()
 	const RedLogic::ComponentInstance* const opcode = root->Graph.FindNode(nodes->Opcode);
 
 	if (inputA == nullptr || inputB == nullptr || opcode == nullptr || inputA->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0x37) ||
-		inputB->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0x15) || opcode->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0))
+		inputB->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0x15) || opcode->PropertyValues().at("initialValue") != RedLogic::PropertyValue(0) ||
+		opcode->PropertyValues().at("controlStyle") != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("alu-operation")) || opcode->DisplayLabel() != "Opcode")
 		return false;
 
 	std::size_t input8Count = 0;
@@ -528,7 +526,8 @@ bool AluEveryOpcodeTest()
 {
 	const RedLogic::CircuitDocument document = BuildAluDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateAluSimulator(document);
-	constexpr std::array expected{
+	constexpr std::array KExpected
+	{
 		AluResult{ 0x4C, false, false, false, false }, AluResult{ 0x22, true, false, false, false },
 		AluResult{ 0x15, false, false, false, false }, AluResult{ 0x37, false, false, false, false },
 		AluResult{ 0x22, false, false, false, false }, AluResult{ 0xC8, false, false, true, false },
@@ -538,9 +537,9 @@ bool AluEveryOpcodeTest()
 	if (!simulator.has_value())
 		return false;
 
-	for (std::uint8_t opcode = 0; opcode < expected.size(); ++opcode)
+	for (std::uint8_t opcode = 0; opcode < KExpected.size(); ++opcode)
 	{
-		if (SimulateAlu(*simulator, 0x37, 0x15, opcode) != std::optional<AluResult>(expected[opcode]))
+		if (SimulateAlu(*simulator, 0x37, 0x15, opcode) != std::optional<AluResult>(KExpected[opcode]))
 			return false;
 	}
 
@@ -558,7 +557,7 @@ bool AluArithmeticBoundaryFlagsTest()
 		std::uint8_t Opcode;
 		AluResult Expected;
 	};
-	constexpr std::array vectors
+	constexpr std::array KVectors
 	{
 		Vector{ 0x00, 0x00, 0, { 0x00, false, true, false, false } },
 		Vector{ 0xFF, 0x01, 0, { 0x00, true, true, false, false } },
@@ -572,7 +571,7 @@ bool AluArithmeticBoundaryFlagsTest()
 	if (!simulator.has_value())
 		return false;
 
-	for (const Vector& vector : vectors)
+	for (const Vector& vector : KVectors)
 	{
 		if (SimulateAlu(*simulator, vector.A, vector.B, vector.Opcode) != std::optional<AluResult>(vector.Expected))
 			return false;
@@ -658,19 +657,19 @@ bool AluImportedLibraryHierarchySimulationTest()
 	RedLogic::ModuleId aluId;
 	const RedLogic::ModuleDefinition* const alu = FindModuleByName(source, "8-Bit ALU", aluId);
 	const std::array exportedModules{ aluId };
-	const RedLogic::ModuleLibraryResult built = alu == nullptr ? RedLogic::ModuleLibraryResult{} : RedLogic::BuildModuleLibrary(
-		source, exportedModules, "Milestone 0.2 ALU", "Imported hierarchy simulation acceptance", std::nullopt, registry
-	);
+	const RedLogic::ModuleLibraryResult built = alu == nullptr ? RedLogic::ModuleLibraryResult{} :
+		RedLogic::BuildModuleLibrary(source, exportedModules, "ALU hierarchy", "Imported ALU hierarchy simulation", std::nullopt, registry);
 	const RedLogic::ModuleLibraryJsonResult serialized = built.Succeeded() ?
 		RedLogic::SerializeModuleLibrary(*built.Library, registry) : RedLogic::ModuleLibraryJsonResult{};
 	const RedLogic::ModuleLibraryResult reopened = serialized.Succeeded() ?
 		RedLogic::DeserializeModuleLibrary(*serialized.Json, registry) : RedLogic::ModuleLibraryResult{};
-	RedLogic::CircuitDocument destination(
-		"Imported ALU", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1)
-	);
+	RedLogic::CircuitDocument destination("Imported ALU", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, RedLogic::ModuleId(1));
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
-	static_cast<void>(destination.AddModule(destination.RootModuleId(), std::move(root)));
+
+	if (!destination.AddModule(destination.RootModuleId(), std::move(root)))
+		return false;
+
 	const RedLogic::ModuleLibraryImportResult imported = reopened.Succeeded() ?
 		RedLogic::ImportModuleLibrary(destination, *reopened.Library, registry) : RedLogic::ModuleLibraryImportResult{};
 	std::optional<RedLogic::Simulator> simulator = imported.Succeeded() ? CreateAluSimulator(destination) : std::nullopt;
@@ -681,14 +680,15 @@ bool AluImportedLibraryHierarchySimulationTest()
 		return false;
 	}
 
-	constexpr std::array vectors{
+	constexpr std::array KVectors
+	{
 		std::array<std::uint8_t, 3>{ 0x37, 0x15, 0 }, std::array<std::uint8_t, 3>{ 0x37, 0x15, 1 },
 		std::array<std::uint8_t, 3>{ 0xA5, 0x3C, 2 }, std::array<std::uint8_t, 3>{ 0xA5, 0x3C, 4 },
 		std::array<std::uint8_t, 3>{ 0x7F, 0x01, 0 }, std::array<std::uint8_t, 3>{ 0x80, 0x01, 1 },
 		std::array<std::uint8_t, 3>{ 0x81, 0x00, 6 }, std::array<std::uint8_t, 3>{ 0x81, 0x00, 7 }
 	};
 
-	for (const auto& vector : vectors)
+	for (const auto& vector : KVectors)
 	{
 		const AluResult expected = ExpectedAluResult(vector[0], vector[1], vector[2]);
 

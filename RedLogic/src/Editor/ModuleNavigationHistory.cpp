@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ModuleNavigationHistory.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleNavigationHistory.h"
 
 #include <optional>
@@ -25,14 +19,19 @@ namespace RedLogic
 
 	const RuntimePath& ModuleNavigationHistory::ActiveRuntimePath() const noexcept
 	{
-		static const RuntimePath emptyPath;
+		static const RuntimePath KEmptyPath;
 
-		return Entries_.empty() ? emptyPath : Entries_[Cursor_].Runtime;
+		return Entries_.empty() ? KEmptyPath : Entries_[Cursor_].Runtime;
 	}
 
 	std::span<const ModuleId> ModuleNavigationHistory::Breadcrumbs() const noexcept
 	{
 		return Entries_.empty() ? std::span<const ModuleId>() : std::span(Entries_[Cursor_].Modules);
+	}
+
+	bool ModuleNavigationHistory::HasRuntimeInstance() const noexcept
+	{
+		return !Entries_.empty() && !Entries_[Cursor_].Modules.empty() && Entries_[Cursor_].Modules.front() == RootModuleId_;
 	}
 
 	bool ModuleNavigationHistory::CanGoBack() const noexcept
@@ -149,6 +148,7 @@ namespace RedLogic
 				if (module == nullptr)
 				{
 					valid = false;
+
 					break;
 				}
 
@@ -191,6 +191,10 @@ namespace RedLogic
 			Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_ + 1), Entries_.end());
 
 		Entries_.push_back(std::move(entry));
+
+		if (Entries_.size() > KMaximumEntries)
+			Entries_.erase(Entries_.begin());
+
 		Cursor_ = Entries_.size() - 1;
 
 		return true;

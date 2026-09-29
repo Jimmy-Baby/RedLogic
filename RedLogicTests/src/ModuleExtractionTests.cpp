@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleExtractionTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -13,6 +7,7 @@
 #include "RedLogicCore/ModuleAuthoring.h"
 
 #include <array>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -46,8 +41,7 @@ namespace
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(5), KBranchA, RedLogic::PortKey("output"), KLampA, RedLogic::PortKey("input"), 4)));
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(6), KBranchA, RedLogic::PortKey("output"), KLampB, RedLogic::PortKey("input"), 5)));
 		static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(7), KBranchB, RedLogic::PortKey("output"), KLampC, RedLogic::PortKey("input"), 6)));
-		RedLogic::CircuitDocument document(
-			"Extraction", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
+		RedLogic::CircuitDocument document("Extraction", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 		static_cast<void>(document.AddModule(KRootModuleId, std::move(root)));
 		static_cast<void>(document.SetNodePosition(KRootModuleId, KSourceA, { 0.0F, 100.0F }));
 		static_cast<void>(document.SetNodePosition(KRootModuleId, KSourceB, { 0.0F, 300.0F }));
@@ -97,6 +91,24 @@ namespace
 	}
 }
 
+bool ModuleExtractionCoordinateOverflowAtomicityTest()
+{
+	RedLogic::CircuitDocument document = MakeBoundaryFixture();
+	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
+	const float maximum = std::numeric_limits<float>::max();
+
+	if (!document.SetNodePosition(KRootModuleId, KBranchA, { -maximum, 0.0F }) ||
+		!document.SetNodePosition(KRootModuleId, KBranchB, { maximum, 0.0F }))
+		return false;
+
+	document.MarkClean();
+	const RedLogic::CircuitDocument original = document;
+	const std::array selected{ KBranchA, KBranchB };
+	const auto result = RedLogic::ModuleAuthoring::CreateModuleFromSelection(document, KRootModuleId, selected, MakeConfiguration(), registry);
+
+	return !result.Succeeded() && !result.Explanation.empty() && document.HasSameContents(original) && !document.IsDirty();
+}
+
 bool ModuleExtractionBoundaryTransformationTest()
 {
 	RedLogic::CircuitDocument document = MakeBoundaryFixture();
@@ -106,12 +118,10 @@ bool ModuleExtractionBoundaryTransformationTest()
 	const bool runtimesRegistered = RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler);
 	const RedLogic::CircuitCompileResult compiledWithoutOrganization = compiler.Compile(document);
 	static_cast<void>(document.EditorMetadata()
-	                          .AddAnnotation(RedLogic::AnnotationId(7),
-	                                         { KRootModuleId, "Routing note", std::optional<std::string>("Moves with extracted circuitry"), { 350.0F, 130.0F, 100.0F, 40.0F }, true }));
+	                          .AddAnnotation(RedLogic::AnnotationId(7), { KRootModuleId, "Routing note", std::optional<std::string>("Moves with extracted circuitry"), { 350.0F, 130.0F, 100.0F, 40.0F }, true }));
 	static_cast<void>(
 		document.EditorMetadata()
-		        .AddGroup(RedLogic::GroupId(8),
-		                  { KRootModuleId, "Router", std::optional<std::string>("Complete selected group"), { 260.0F, 60.0F, 300.0F, 300.0F }, { KBranchA, KBranchB }, false }));
+		        .AddGroup(RedLogic::GroupId(8), { KRootModuleId, "Router", std::optional<std::string>("Complete selected group"), { 260.0F, 60.0F, 300.0F, 300.0F }, { KBranchA, KBranchB }, false }));
 	static_cast<void>(
 		document.EditorMetadata().AddGroup(RedLogic::GroupId(9), { KRootModuleId, "Mixed", std::nullopt, { -40.0F, 60.0F, 400.0F, 180.0F }, { KSourceA, KBranchA }, false }));
 	const RedLogic::CircuitCompileResult compiledWithOrganization = compiler.Compile(document);
@@ -228,10 +238,8 @@ bool ModuleExtractionRejectionTest()
 	interfaceModule.Name = "Interface";
 	interfaceModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("Input") }, {});
 	static_cast<void>(interfaceModule.Graph.AddNode(
-		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt,
-		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("Input") } })));
-	RedLogic::CircuitDocument interfaceDocument(
-		"Interface", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("Input") } })));
+	RedLogic::CircuitDocument interfaceDocument("Interface", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 	static_cast<void>(interfaceDocument.AddModule(KRootModuleId, std::move(interfaceModule)));
 	const std::array interfaceSelection{ RedLogic::NodeId(20) };
 	const RedLogic::ModuleExtractionAnalysis interfaceAnalysis = RedLogic::ModuleAuthoring::AnalyzeModuleSelection(interfaceDocument, KRootModuleId, interfaceSelection, registry);

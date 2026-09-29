@@ -1,11 +1,6 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ConnectionRenderer.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
+#include "Editor/BusRoutingTransition.h"
 #include "RedLogicCore/CompiledCircuit.h"
 #include "RedLogicCore/FoundationTypes.h"
 
@@ -33,19 +28,10 @@ namespace RedLogic
 	public:
 		void Synchronize(const RuntimePath& activeRuntimePath, std::uint64_t presentationRevision);
 		void Reset() noexcept;
-		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
-		void RenderCollapsedBundle(
-			const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
-			const Simulator* simulator, bool affected
-		);
-		void RenderExpandedBundle(
-			const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds,
-			const Simulator* simulator, bool affected
-		);
-		void RenderOverlays(
-			const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator,
-			const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
-		);
+		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected, bool routingAnimated = false);
+		void RenderCollapsedBundle(const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
+		void RenderExpandedBundle(const ConnectionBundle& bundle, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
+		void RenderOverlays(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 		void PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata);
 
 	private:
@@ -55,6 +41,7 @@ namespace RedLogic
 			int PulseStrength = 0;
 			double PulseStartedAt = -1.0;
 			bool Initialized = false;
+			bool RoutingAnimated = false;
 		};
 
 		struct BundlePresentationState final
@@ -76,25 +63,32 @@ namespace RedLogic
 			bool Initialized = false;
 			bool RenderedThisFrame = false;
 			bool Affected = false;
+			bool RoutingAnimated = false;
 		};
 
 		struct ExpandedBundlePresentationState final
 		{
-			std::string GroupName;
 			std::vector<int> EditorConnectionIds;
+			std::array<int, PortGroupDefinition::KMaximumWidth> LaneStrengths{};
 			bool RenderedThisFrame = false;
 			bool Affected = false;
 		};
 
+		struct BundleRoutingState final
+		{
+			BusRoutingTransition Transition;
+			float SourceSpread = 0.0F;
+			float DestinationSpread = 0.0F;
+			std::size_t Width = 0;
+		};
+
+		void RenderBundleRouting(ConnectionBundleId bundleId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
+
 		void RenderScalarPulse(ConnectionId connectionId, int editorConnectionId, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
 		void RenderBundleOverlay(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum, bool hovered, bool selected) const;
 		void RenderBundlePulse(const BundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
-		void RenderExpandedBundleOverlay(
-			const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum
-		) const;
-		void RenderTooltip(
-			const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* simulator
-		);
+		void RenderExpandedBundleOverlay(const ExpandedBundlePresentationState& presentation, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
+		void RenderTooltip(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, const EditorIdRegistry& editorIds, const Simulator* simulator);
 		[[nodiscard]] const RuntimeConnectionPath& RuntimeConnectionPathFor(ConnectionId connectionId);
 
 		RuntimePath ActiveRuntimePath_;
@@ -102,6 +96,8 @@ namespace RedLogic
 		std::map<ConnectionId, ScalarPresentationState> ScalarPresentationStates_;
 		std::map<ConnectionBundleId, BundlePresentationState> BundlePresentationStates_;
 		std::map<ConnectionBundleId, ExpandedBundlePresentationState> ExpandedBundlePresentationStates_;
+		std::map<ConnectionBundleId, BundleRoutingState> BundleRoutingStates_;
 		std::uint64_t PresentationRevision_ = 0;
+		bool ReducedMotion_ = false;
 	};
 }

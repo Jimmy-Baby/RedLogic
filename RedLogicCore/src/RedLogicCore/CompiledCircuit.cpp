@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CompiledCircuit.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CompiledCircuit.h"
 
 #include <sstream>

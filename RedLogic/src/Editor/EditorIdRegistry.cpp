@@ -1,11 +1,7 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorIdRegistry.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorIdRegistry.h"
+#include "RedLogicCore/CircuitDocument.h"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -34,6 +30,64 @@ namespace RedLogic
 
 	void EditorIdRegistry::BeginFrame() noexcept
 	{
+		PortFallbackIds_.clear();
+	}
+
+	void EditorIdRegistry::Prune(const CircuitDocument& document)
+	{
+		const auto nodeExists = [&](const NodeId nodeId)
+		{
+			return std::ranges::any_of(document.Modules(), [&](const auto& entry)
+			{
+				return entry.second.Graph.FindNode(nodeId) != nullptr;
+			});
+		};
+		const auto connectionExists = [&](const ConnectionId connectionId)
+		{
+			return std::ranges::any_of(document.Modules(), [&](const auto& entry)
+			{
+				return entry.second.Graph.FindConnection(connectionId) != nullptr;
+			});
+		};
+		const auto prune = [](auto& ids, auto& reverse, const auto& exists)
+		{
+			std::erase_if(ids, [&](const auto& entry)
+			{
+				if (exists(entry.first))
+					return false;
+
+				reverse.erase(entry.second);
+
+				return true;
+			});
+		};
+
+		prune(NodeIds_, NodesByEditorId_, nodeExists);
+		prune(ConnectionIds_, ConnectionsByEditorId_, connectionExists);
+		prune(ConnectionBundleIds_, ConnectionBundlesByEditorId_, [&](const ConnectionBundleId id)
+		{
+			return document.FindConnectionBundle(id) != nullptr;
+		});
+		prune(AnnotationIds_, AnnotationsByEditorId_, [&](const AnnotationId id)
+		{
+			return document.EditorMetadata().FindAnnotation(id) != nullptr;
+		});
+		prune(GroupIds_, GroupsByEditorId_, [&](const GroupId id)
+		{
+			return document.EditorMetadata().FindGroup(id) != nullptr;
+		});
+		prune(PortIds_, PortsByEditorId_, [&](const EditorPortEndpoint& endpoint)
+		{
+			return nodeExists(endpoint.Node);
+		});
+		prune(PortGroupIds_, PortGroupsByEditorId_, [&](const EditorPortGroupEndpoint& endpoint)
+		{
+			return nodeExists(endpoint.Node);
+		});
+		std::erase_if(NodeContentIds_, [&](const auto& entry)
+		{
+			return !nodeExists(entry.first);
+		});
 		PortFallbackIds_.clear();
 	}
 
@@ -155,15 +209,22 @@ namespace RedLogic
 
 	void EditorIdRegistry::SetPortFallback(const EditorPortEndpoint& endpoint, const EditorPortGroupEndpoint& groupEndpoint)
 	{
-		static_cast<void>(PortIdFor(endpoint));
-		PortFallbackIds_.insert_or_assign(endpoint, PortGroupIdFor(groupEndpoint));
+		const int portId = PortIdFor(endpoint);
+		const int groupId = PortGroupIdFor(groupEndpoint);
+		const auto fallback = std::ranges::lower_bound(PortFallbackIds_, portId, {}, &std::pair<int, int>::first);
+
+		if (fallback != PortFallbackIds_.end() && fallback->first == portId)
+			fallback->second = groupId;
+		else
+			PortFallbackIds_.insert(fallback, { portId, groupId });
 	}
 
 	int EditorIdRegistry::VisiblePortIdFor(const EditorPortEndpoint& endpoint)
 	{
-		const auto fallback = PortFallbackIds_.find(endpoint);
+		const int portId = PortIdFor(endpoint);
+		const auto fallback = std::ranges::lower_bound(PortFallbackIds_, portId, {}, &std::pair<int, int>::first);
 
-		return fallback == PortFallbackIds_.end() ? PortIdFor(endpoint) : fallback->second;
+		return fallback != PortFallbackIds_.end() && fallback->first == portId ? fallback->second : portId;
 	}
 
 	std::optional<NodeId> EditorIdRegistry::FindNodeId(const int editorNodeId) const noexcept

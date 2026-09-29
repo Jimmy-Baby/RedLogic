@@ -1,16 +1,11 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: CircuitPersistenceTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
-#include "RedLogicCore/CircuitPersistence.h"
-
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
+#include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "RedLogicCore/Simulator.h"
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -18,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -53,20 +49,16 @@ namespace
 			root.Graph.AddNode(ComponentInstance(NodeId(101), ComponentTypeId("redlogic.lamp"), "Lamp")) &&
 			root.Graph.AddNode(ComponentInstance(NodeId(102), ComponentTypeId("future.quantum-gate"), "Unknown Gate", std::move(unknownProperties), ModuleId(20),
 			                                     UnknownComponentPlaceholder{ ComponentTypeId("future.quantum-gate") })) &&
-			root.Graph.AddNode(ComponentInstance(NodeId(103), ComponentTypeId("redlogic.module-input"), "Enable", {}, std::nullopt, std::nullopt,
-			                                     ModuleBoundaryBinding{ { PortKey("enable") } })) &&
-			root.Graph.AddNode(ComponentInstance(NodeId(104), ComponentTypeId("redlogic.module-output"), "Powered", {}, std::nullopt, std::nullopt,
-			                                     ModuleBoundaryBinding{ { PortKey("powered") } })) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(103), ComponentTypeId("redlogic.module-input"), "Enable", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ { PortKey("enable") } })) &&
+			root.Graph.AddNode(ComponentInstance(NodeId(104), ComponentTypeId("redlogic.module-output"), "Powered", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ { PortKey("powered") } })) &&
 			root.Graph.AddNode(ComponentInstance(NodeId(105), ComponentTypeId("redlogic.hex-display-4"), "Display")) &&
 			root.Graph.AddConnection(Connection(ConnectionId(1000), NodeId(100), PortKey("output"), NodeId(101), PortKey("input"), 4));
 
 		ModuleDefinition child;
 		child.Name = "child";
 		child.Interface = MakeModuleInterfaceDefinition({ PortKey("input") }, { PortKey("output") });
-		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(200), ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt,
-		                                                      ModuleBoundaryBinding{ { PortKey("input") } })));
-		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(201), ComponentTypeId("redlogic.module-output"), "Output", {}, std::nullopt, std::nullopt,
-		                                                      ModuleBoundaryBinding{ { PortKey("output") } })));
+		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(200), ComponentTypeId("redlogic.module-input"), "Input", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ { PortKey("input") } })));
+		static_cast<void>(child.Graph.AddNode(ComponentInstance(NodeId(201), ComponentTypeId("redlogic.module-output"), "Output", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ { PortKey("output") } })));
 		const bool modulesAdded = rootBuilt && document.AddModule(ModuleId(10), std::move(root)) && document.AddModule(ModuleId(20), std::move(child));
 
 		if (!modulesAdded)
@@ -77,9 +69,9 @@ namespace
 		document.EditorMetadata().SetNodePosition(ModuleId(10), NodeId(102), { 150.0F, 180.0F });
 		static_cast<void>(document.EditorMetadata().SetPortGroupExpanded(ModuleId(10), NodeId(105), PortGroupKey("value"), true));
 		static_cast<void>(
-			document.EditorMetadata().AddAnnotation(AnnotationId(7),
-			                                        { ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"), { 0.0F, -50.0F, 420.0F, 40.0F }, true }));
-		static_cast<void>(document.EditorMetadata().AddGroup(GroupId(8), {
+			document.EditorMetadata().AddAnnotation(AnnotationId(7), { ModuleId(10), "Power path", std::optional<std::string>("Primary power routing"), { 0.0F, -50.0F, 420.0F, 40.0F }, true }));
+		static_cast<void>(document.EditorMetadata().AddGroup(GroupId(8),
+		{
 			                                                     ModuleId(10),
 			                                                     "Output stage",
 			                                                     std::optional<std::string>("Power and output nodes"),
@@ -109,8 +101,7 @@ bool CircuitPersistenceRoundTripTest()
 
 	const RedLogic::ModuleDefinition* const root = loaded.Document->FindModule(RedLogic::ModuleId(10));
 	const RedLogic::ComponentInstance* const unknown = root == nullptr ? nullptr : root->Graph.FindNode(RedLogic::NodeId(102));
-	const bool expansionRestored = loaded.Document->EditorMetadata().IsPortGroupExpanded(
-		RedLogic::ModuleId(10), RedLogic::NodeId(105), RedLogic::PortGroupKey("value"));
+	const bool expansionRestored = loaded.Document->EditorMetadata().IsPortGroupExpanded(RedLogic::ModuleId(10), RedLogic::NodeId(105), RedLogic::PortGroupKey("value"));
 	const RedLogic::DocumentJsonSaveResult savedAgain = RedLogic::SerializeRedLogicDocument(*loaded.Document, registry);
 
 	return expansionRestored && unknown != nullptr && unknown->IsUnknownPlaceholder() && unknown->UnknownPlaceholder()->OriginalTypeId.Value() == "future.quantum-gate" && savedAgain.Succeeded() &&
@@ -373,7 +364,7 @@ bool CircuitPersistenceOldRepeaterPortsTest()
 		root->Graph.Connections().size() == 2 && runtimesRegistered && compiler.Compile(*loaded.Document).Succeeded();
 }
 
-bool CircuitPersistenceVersion3InterfaceRoundTripTest()
+bool CircuitPersistenceCurrentInterfaceRoundTripTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const std::filesystem::path fixture = std::filesystem::current_path() / "RedLogicTests" / "Fixtures" / "Version1NestedModule.redlogic";
@@ -428,7 +419,8 @@ bool ModuleInterfaceBindingValidationTest()
 
 	ModuleDefinition duplicateKeys;
 	duplicateKeys.Name = "Duplicate keys";
-	duplicateKeys.Interface.Ports = {
+	duplicateKeys.Interface.Ports =
+	{
 		MakeModulePortDefinition(PortKey("same"), EModulePortDirection::Input),
 		MakeModulePortDefinition(PortKey("same"), EModulePortDirection::Output)
 	};
@@ -492,4 +484,60 @@ bool CircuitPersistenceVersion1AmbiguousMigrationTest()
 	const RedLogic::DocumentLoadResult loaded = RedLogic::DeserializeRedLogicDocument(json, registry);
 
 	return !loaded.Succeeded() && ContainsError(loaded.Errors, "Version 1 migration is ambiguous");
+}
+
+bool CircuitPersistenceVersionMigrationAndRerunTest()
+{
+	using namespace RedLogic;
+	const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
+	const std::array fixtures{ "Version1NestedModule.redlogic", "Version2ExplicitBindings.redlogic", "Version3Bus.redlogic" };
+
+	for (const char* const fixture : fixtures)
+	{
+		const DocumentLoadResult loaded = LoadRedLogicDocument(std::filesystem::path("RedLogicTests/Fixtures") / fixture, registry);
+
+		if (!loaded.Succeeded() || loaded.Document->Format().Version != KCurrentRedLogicFormatVersion)
+			return false;
+
+		const DocumentJsonSaveResult saved = SerializeRedLogicDocument(*loaded.Document, registry);
+
+		if (!saved.Succeeded())
+			return false;
+
+		const DocumentLoadResult reopened = DeserializeRedLogicDocument(*saved.Json, registry);
+
+		if (!reopened.Succeeded() || !reopened.Document->HasSameContents(*loaded.Document))
+			return false;
+
+		CircuitCompiler compiler(registry);
+
+		if (!RegisterBuiltInComponentRuntimeBehaviors(compiler))
+			return false;
+
+		CircuitCompileResult compilation = compiler.Compile(*reopened.Document);
+
+		if (!compilation.Succeeded())
+			return false;
+
+		Simulator simulator(compilation.TakeCircuit());
+
+		if (!simulator.Reset().Succeeded() || simulator.AdvanceUntilQuiescent({ 64, 10000 }).StopReason != EQuiescenceStopReason::Quiescent)
+			return false;
+
+		if (std::string_view(fixture) == "Version3Bus.redlogic")
+		{
+			const ConnectionBundle* const bundle = reopened.Document->FindConnectionBundle(ConnectionBundleId(1));
+
+			if (bundle == nullptr || bundle->Members != std::vector{ ConnectionId(2), ConnectionId(1) } ||
+				!simulator.SetModuleInputSignal(PortKey("a1"), SignalStrength(15)).Succeeded() ||
+				simulator.ModuleOutputSignal(PortKey("b1")) != SignalStrength(13) || simulator.ModuleOutputSignal(PortKey("b0")) != SignalStrength(0))
+				return false;
+		}
+		else if (simulator.ResolvedInputSignal(NodeId(3), PortKey("input")) != SignalStrength(0))
+		{
+			return false;
+		}
+	}
+
+	return true;
 }

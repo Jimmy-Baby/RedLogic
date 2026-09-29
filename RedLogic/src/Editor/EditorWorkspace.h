@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorWorkspace.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/ComponentPalette.h"

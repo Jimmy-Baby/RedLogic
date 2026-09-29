@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: FoundationTypesTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <compare>

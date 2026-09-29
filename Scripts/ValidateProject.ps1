@@ -4,7 +4,9 @@ param
     [ValidateSet("Debug", "Release", "All")]
     [string] $Configuration = "Debug",
 
-    [switch] $SkipGeneration
+    [switch] $SkipGeneration,
+
+    [switch] $Rebuild
 )
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
@@ -132,10 +134,17 @@ try
     foreach ($requestedConfiguration in $configurations)
     {
         Write-Phase "Build $requestedConfiguration|x64"
+        $buildTarget = "/t:Core\RedLogicCore;Applications\RedLogic;Tests\RedLogicTests"
+
+        if ($Rebuild)
+        {
+            $buildTarget = "/t:Rebuild"
+        }
+
         Invoke-NativeCommand $msBuildPath @(
             $solutionPath,
             "/m",
-            "/t:Core\RedLogicCore;Applications\RedLogic;Tests\RedLogicTests",
+            $buildTarget,
             "/p:Configuration=$requestedConfiguration",
             "/p:Platform=x64"
         )

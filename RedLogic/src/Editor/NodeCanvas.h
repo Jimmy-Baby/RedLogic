@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: NodeCanvas.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/ConnectionRenderer.h"
@@ -53,6 +47,7 @@ namespace RedLogic
 		void RequestLayoutOperation(ELayoutOperation operation) noexcept;
 		void RequestArrangeModuleInterfaceNodes() noexcept;
 		void RequestSelectNode(NodeId nodeId) noexcept;
+		void RequestSelectPortGroup(const EditorPortGroupEndpoint& endpoint);
 		void RequestSelectConnection(ConnectionId connectionId) noexcept;
 		void RequestSelectConnectionBundle(ConnectionBundleId bundleId) noexcept;
 		void OnActiveModuleChanged() noexcept;
@@ -68,42 +63,19 @@ namespace RedLogic
 		[[nodiscard]] bool StatusIsError() const noexcept;
 
 	private:
-		[[nodiscard]] std::optional<NodeId> CreateNode(
-			CircuitDocument& document, const ComponentDefinition& definition, NodePosition position,
-			EditorCommandHistory& commandHistory
-		) const;
-		[[nodiscard]] std::optional<NodeId> CreateModuleNode(
-			CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position,
-			EditorCommandHistory& commandHistory
-		) const;
+		[[nodiscard]] std::optional<NodeId> CreateNode(CircuitDocument& document, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
+		[[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
 		void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		[[nodiscard]] ClipboardSelection CaptureClipboardSelection(const EditorIdRegistry& editorIds);
-		void CopySelection(
-			const CircuitDocument& document, const ComponentRegistry& componentRegistry,
-			const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
-		);
-		void CutSelection(
-			CircuitDocument& document, const ComponentRegistry& componentRegistry,
-			EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds
-		);
-		void PasteSelection(
-			CircuitDocument& document, NodePosition origin, const ComponentRegistry& componentRegistry,
-			EditorCommandHistory& commandHistory
-		);
+		void CopySelection(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void CutSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void PasteSelection(CircuitDocument& document, NodePosition origin, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void PrepareModuleCreation(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds);
 		void RenderModuleCreationModal(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
-		void HandleConnectionInteraction(
-			CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
-			const EditorIdRegistry& editorIds
-		);
-		void UpdateConnectionPreview(
-			const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds
-		);
-		void RenderSignalWatchContextMenus(
-			CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory,
-			const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath
-		);
+		void HandleConnectionInteraction(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
+		void UpdateConnectionPreview(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds);
+		void RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath);
 		void ShowConnectionError(std::string_view reason);
 		void ShowConnectionSuccess(std::string_view message);
 		void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;
@@ -116,10 +88,7 @@ namespace RedLogic
 		void FrameAll(const CircuitDocument& document, EditorIdRegistry& editorIds, const ImVec2& canvasSize) const;
 		void FrameSelection(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
 		void CenterOnSelectedNode(const EditorIdRegistry& editorIds, const ImVec2& canvasSize);
-		void ApplyLayoutOperation(
-			CircuitDocument& document, ELayoutOperation operation, EditorCommandHistory& commandHistory,
-			EditorIdRegistry& editorIds
-		);
+		void ApplyLayoutOperation(CircuitDocument& document, ELayoutOperation operation, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		void ArrangeModuleInterfaceNodes(CircuitDocument& document, EditorCommandHistory& commandHistory);
 		static void RenderPlacementGhost(const ComponentDefinition& definition, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 
@@ -145,6 +114,7 @@ namespace RedLogic
 		std::optional<ModuleOpenRequest> OpenModuleRequest_;
 		std::optional<NodePosition> ContextMenuPosition_;
 		std::optional<NodeId> PendingSelectionNode_;
+		std::optional<EditorPortGroupEndpoint> PendingSelectionPortGroup_;
 		std::optional<ConnectionId> PendingSelectionConnection_;
 		std::optional<ConnectionBundleId> PendingSelectionConnectionBundle_;
 		std::vector<NodeId> PendingSelectionNodes_;
@@ -152,6 +122,7 @@ namespace RedLogic
 		std::optional<AnnotationId> PendingOrganizationAnnotation_;
 		std::optional<GroupId> PendingOrganizationGroup_;
 		std::optional<OrganizationEdit> OrganizationEdit_;
+		std::string OrganizationEditError_;
 		std::optional<std::pair<GroupId, EditorBounds>> PendingGroupResize_;
 		std::optional<AnnotationId> PendingAnnotationCollapse_;
 		std::optional<GroupId> PendingGroupCollapse_;
@@ -180,11 +151,13 @@ namespace RedLogic
 		std::vector<NodeId> NodeIdsScratch_;
 		std::vector<NodeId> RenderedNodeIdsScratch_;
 		std::vector<ConnectionId> ConnectionIdsScratch_;
+		std::vector<ConnectionId> BundledConnectionIdsScratch_;
 		std::vector<ConnectionBundleId> ConnectionBundleIdsScratch_;
 		std::vector<AnnotationId> AnnotationIdsScratch_;
 		std::vector<GroupId> GroupIdsScratch_;
 		std::vector<int> ModuleNodeIdsScratch_;
 		float RenderedUiScale_ = 1.0F;
+		std::optional<std::uint64_t> PrunedEditorRevision_;
 		bool ForcePositionReload_ = false;
 		bool FrameRootOnNextRender_ = false;
 		bool CreateModuleRequested_ = false;

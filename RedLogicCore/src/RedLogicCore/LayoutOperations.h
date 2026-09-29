@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: LayoutOperations.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -51,9 +45,6 @@ namespace RedLogic
 	public:
 		static constexpr float KDefaultGridSpacing = 32.0F;
 
-		[[nodiscard]] static LayoutOperationResult Apply(
-			CircuitDocument& document, ModuleId moduleId, std::span<const LayoutObject> objects, ELayoutOperation operation,
-			float gridSpacing = KDefaultGridSpacing
-		);
+		[[nodiscard]] static LayoutOperationResult Apply(CircuitDocument& document, ModuleId moduleId, std::span<const LayoutObject> objects, ELayoutOperation operation, float gridSpacing = KDefaultGridSpacing);
 	};
 }

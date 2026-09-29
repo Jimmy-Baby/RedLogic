@@ -1,18 +1,23 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: Main.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
-#include "TestHarness.h"
-
 #include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
+#include "TestHarness.h"
 
 #include <array>
 #include <filesystem>
 #include <iostream>
 
+bool EditorCommandBoundedHistoryTest();
+bool BusRoutingTransitionInterruptionTest();
+bool BusRoutingTransitionSnapTest();
+bool ModuleBoundaryExpandedLayoutTest();
+bool ComparisonPresentationStableOutputKeysTest();
+bool ComparisonPresentationLongOutputKeyTest();
+bool EditorCommandDuplicateFailureIsAtomicTest();
+bool EditorCommandMoveFailureIsAtomicTest();
+bool ModuleNavigationBoundedHistoryTest();
+bool EditorIdRegistryPortFallbackFrameLifetimeTest();
+bool EditorIdRegistryDeletedObjectPruningTest();
+bool CircuitPersistenceVersionMigrationAndRerunTest();
 bool SignalStrengthRangeTest();
 bool SignalStrengthAttenuationTest();
 bool SignalStrengthComparisonTest();
@@ -33,6 +38,7 @@ bool CircuitDocumentModuleTableTest();
 bool CircuitDocumentModuleDeletionSafetyTest();
 bool CircuitDocumentModuleInterfaceRefreshTest();
 bool CircuitDocumentNodeMutationTest();
+bool CircuitDocumentInvalidGeometryAtomicityTest();
 bool CircuitDocumentPropertyMutationTest();
 bool CircuitDocumentAttenuationMutationTest();
 bool CircuitPersistenceRoundTripTest();
@@ -46,7 +52,7 @@ bool CircuitPersistenceUnknownComponentTest();
 bool CircuitPersistenceUnsupportedVersionTest();
 bool CircuitPersistenceVersion1MigrationTest();
 bool CircuitPersistenceOldRepeaterPortsTest();
-bool CircuitPersistenceVersion3InterfaceRoundTripTest();
+bool CircuitPersistenceCurrentInterfaceRoundTripTest();
 bool ModuleLibraryRoundTripTest();
 bool ModuleLibraryMalformedFileTest();
 bool ModuleLibraryFingerprintTest();
@@ -75,6 +81,7 @@ bool ConnectionBundleExpansionStateTest();
 bool ConnectionBundleLaneBreakoutHistoryTest();
 bool BusLaneBreakoutConnectionTest();
 bool ConnectionBundleExpansionPersistenceTest();
+bool ConnectionBundleExplicitExpansionHistoryTest();
 bool ConnectionBundleNestedModulePathTest();
 bool BusConnectionAtomicCreationTest();
 bool BusConnectionValidationAndAtomicityTest();
@@ -92,7 +99,7 @@ bool PortGroupDirectionAndSignalKindTest();
 bool PortGroupWidthLimitsTest();
 bool PortGroupAllValueFormatsTest();
 bool PortGroupVersionLoadingTest();
-bool PortGroupVersion3RoundTripAndLaneOrderTest();
+bool PortGroupCurrentRoundTripAndLaneOrderTest();
 bool ModuleInstancePortGroupResolutionTest();
 bool ModulePortGroupValidationDiagnosticsTest();
 bool ModuleDisplayNamePreservesStableConnectionsTest();
@@ -160,7 +167,7 @@ bool StorageEnabledRegisterSequenceTest();
 bool StorageLibrarySaveReopenTest();
 bool StorageLibraryLongDeterministicRunTest();
 bool FourBitSynchronousCounterExampleDocumentTest();
-bool FourBitSynchronousCounterMilestoneTest();
+bool FourBitSynchronousCounterResetAndWraparoundTest();
 bool FourBitSynchronousCounterLongRunTest();
 bool FourBitSynchronousCounterSaveReopenTest();
 bool ModuleNavigationHistoryTest();
@@ -189,10 +196,16 @@ bool LayoutAlignBottomTest();
 bool LayoutDistributeHorizontallyTest();
 bool LayoutDistributeVerticallyTest();
 bool LayoutSnapSelectionToGridTest();
+bool LayoutSnapSingleNodeHistoryTest();
+bool LayoutSnapSingleAnnotationAndGroupTest();
+bool LayoutMinimumSelectionAtomicityTest();
 bool LayoutSpaceBusLanesEvenlyTest();
 bool LayoutGroupMembershipAndHistoryTest();
 bool LayoutArrangeModuleInterfaceNodesTest();
+bool LayoutCoordinateOverflowAtomicityTest();
+bool GroupMoveCoordinateOverflowAtomicityTest();
 bool SelectionClipboardNodeTest();
+bool SelectionClipboardCoordinateOverflowAtomicityTest();
 bool SelectionClipboardInternalLinkTest();
 bool SelectionClipboardBusBundleTest();
 bool SelectionClipboardAnnotationTest();
@@ -213,6 +226,7 @@ bool SelectionClipboardRecursiveDependencyRejectionTest();
 bool SelectionClipboardDependencyUndoRedoTest();
 bool SelectionClipboardDependencySaveReopenTest();
 bool ModuleExtractionBoundaryTransformationTest();
+bool ModuleExtractionCoordinateOverflowAtomicityTest();
 bool ModuleExtractionRejectionTest();
 bool ModuleExtractionCommandHistoryTest();
 bool EmptyModuleCreationTest();
@@ -221,6 +235,8 @@ bool EmptyModulePersistenceRoundTripTest();
 bool EmptyModuleCompilationAndInstanceTest();
 bool ModuleInterfaceScalarPortAdditionTest();
 bool ModuleInterfaceLiveRefreshAndPreservationTest();
+bool ScalarInterfaceReorderSkipsBusLanesTest();
+bool PaletteSearchSubstringTest();
 bool ModuleInterfaceCommandHistoryTest();
 bool ModuleInterfaceSaveReopenTest();
 bool ModuleInterfacePostInstanceLifecycleTest();
@@ -367,7 +383,20 @@ int main(const int argumentCount, char* argumentValues[])
 		return 0;
 	}
 
-	constexpr std::array tests{
+	constexpr std::array KTests
+	{
+		TestHarness::TestCase{ "Bounded undo history, save points, branching, and coalescing", EditorCommandBoundedHistoryTest },
+		TestHarness::TestCase{ "Expanded bus boundary placement and arrangement undo", ModuleBoundaryExpandedLayoutTest },
+		TestHarness::TestCase{ "Bus routing interruption preserves continuity", BusRoutingTransitionInterruptionTest },
+		TestHarness::TestCase{ "Failed node moves preserve document and history", EditorCommandMoveFailureIsAtomicTest },
+		TestHarness::TestCase{ "Bus routing load, reduced motion, and clock reset snap", BusRoutingTransitionSnapTest },
+		TestHarness::TestCase{ "Comparison presentation preserves stable output keys and exact signals", ComparisonPresentationStableOutputKeysTest },
+		TestHarness::TestCase{ "Comparison presentation preserves long output keys", ComparisonPresentationLongOutputKeyTest },
+		TestHarness::TestCase{ "Failed duplicate selections leave document and history unchanged", EditorCommandDuplicateFailureIsAtomicTest },
+		TestHarness::TestCase{ "Bounded navigation and standalone runtime isolation", ModuleNavigationBoundedHistoryTest },
+		TestHarness::TestCase{ "Editor port fallback frame lifetime and reset", EditorIdRegistryPortFallbackFrameLifetimeTest },
+		TestHarness::TestCase{ "Editor ID registry deleted object pruning", EditorIdRegistryDeletedObjectPruningTest },
+		TestHarness::TestCase{ "Genuine version 1, 2, and 3 fixtures migrate, round trip, and rerun", CircuitPersistenceVersionMigrationAndRerunTest },
 		TestHarness::TestCase{ "Signal strength range handling", SignalStrengthRangeTest },
 		TestHarness::TestCase{ "Signal strength attenuation", SignalStrengthAttenuationTest },
 		TestHarness::TestCase{ "Signal strength comparison", SignalStrengthComparisonTest },
@@ -388,6 +417,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Circuit document module deletion safety", CircuitDocumentModuleDeletionSafetyTest },
 		TestHarness::TestCase{ "Circuit document module interface refresh", CircuitDocumentModuleInterfaceRefreshTest },
 		TestHarness::TestCase{ "Circuit document node mutations", CircuitDocumentNodeMutationTest },
+		TestHarness::TestCase{ "Circuit document invalid geometry is atomic", CircuitDocumentInvalidGeometryAtomicityTest },
 		TestHarness::TestCase{ "Circuit document property mutations", CircuitDocumentPropertyMutationTest },
 		TestHarness::TestCase{ "Circuit document attenuation mutations", CircuitDocumentAttenuationMutationTest },
 		TestHarness::TestCase{ "Circuit persistence round trip", CircuitPersistenceRoundTripTest },
@@ -412,7 +442,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Circuit persistence unsupported version", CircuitPersistenceUnsupportedVersionTest },
 		TestHarness::TestCase{ "Circuit persistence version 1 migration", CircuitPersistenceVersion1MigrationTest },
 		TestHarness::TestCase{ "Circuit persistence old repeater ports", CircuitPersistenceOldRepeaterPortsTest },
-		TestHarness::TestCase{ "Circuit persistence version 3 interface round trip", CircuitPersistenceVersion3InterfaceRoundTripTest },
+		TestHarness::TestCase{ "Circuit persistence current interface round trip", CircuitPersistenceCurrentInterfaceRoundTripTest },
 		TestHarness::TestCase{ "Valid scalar-backed connection bundle", ConnectionBundleValidTest },
 		TestHarness::TestCase{ "Connection bundle missing member rejection", ConnectionBundleMissingMemberTest },
 		TestHarness::TestCase{ "Connection bundle lane ordering", ConnectionBundleWrongOrderingTest },
@@ -430,6 +460,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Connection bundle lane deletion, reconnection, undo, and redo", ConnectionBundleLaneBreakoutHistoryTest },
 		TestHarness::TestCase{ "Expanded bus lane scalar and lane-to-lane connections", BusLaneBreakoutConnectionTest },
 		TestHarness::TestCase{ "Connection bundle expansion save and reopen", ConnectionBundleExpansionPersistenceTest },
+		TestHarness::TestCase{ "Connection bundle explicit expansion history", ConnectionBundleExplicitExpansionHistoryTest },
 		TestHarness::TestCase{ "Connection bundle nested-module path", ConnectionBundleNestedModulePathTest },
 		TestHarness::TestCase{ "Atomic ordered 8-lane bus connection", BusConnectionAtomicCreationTest },
 		TestHarness::TestCase{ "Bus connection validation and rejection atomicity", BusConnectionValidationAndAtomicityTest },
@@ -447,7 +478,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Port group width limits", PortGroupWidthLimitsTest },
 		TestHarness::TestCase{ "Port group value formats", PortGroupAllValueFormatsTest },
 		TestHarness::TestCase{ "Port group version 1, 2, and 3 loading", PortGroupVersionLoadingTest },
-		TestHarness::TestCase{ "Port group version 3 round trip and lane ordering", PortGroupVersion3RoundTripAndLaneOrderTest },
+		TestHarness::TestCase{ "Port group current round trip and lane ordering", PortGroupCurrentRoundTripAndLaneOrderTest },
 		TestHarness::TestCase{ "Module instance port group resolution", ModuleInstancePortGroupResolutionTest },
 		TestHarness::TestCase{ "Module port group validation diagnostics", ModulePortGroupValidationDiagnosticsTest },
 		TestHarness::TestCase{ "Module display rename preserves stable connections", ModuleDisplayNamePreservesStableConnectionsTest },
@@ -515,7 +546,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Storage Library save and reopen", StorageLibrarySaveReopenTest },
 		TestHarness::TestCase{ "Storage Library long deterministic run", StorageLibraryLongDeterministicRunTest },
 		TestHarness::TestCase{ "4-bit synchronous counter example document", FourBitSynchronousCounterExampleDocumentTest },
-		TestHarness::TestCase{ "4-bit synchronous counter milestone sequence", FourBitSynchronousCounterMilestoneTest },
+		TestHarness::TestCase{ "4-bit synchronous counter reset and wraparound", FourBitSynchronousCounterResetAndWraparoundTest },
 		TestHarness::TestCase{ "4-bit synchronous counter long deterministic run", FourBitSynchronousCounterLongRunTest },
 		TestHarness::TestCase{ "4-bit synchronous counter save, reopen, and rerun", FourBitSynchronousCounterSaveReopenTest },
 		TestHarness::TestCase{ "Module navigation history", ModuleNavigationHistoryTest },
@@ -544,10 +575,16 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Layout distribute horizontally", LayoutDistributeHorizontallyTest },
 		TestHarness::TestCase{ "Layout distribute vertically", LayoutDistributeVerticallyTest },
 		TestHarness::TestCase{ "Layout snap selection to grid", LayoutSnapSelectionToGridTest },
+		TestHarness::TestCase{ "Layout single-node snap and history", LayoutSnapSingleNodeHistoryTest },
+		TestHarness::TestCase{ "Layout single annotation and group snap", LayoutSnapSingleAnnotationAndGroupTest },
+		TestHarness::TestCase{ "Layout minimum selection rejection is atomic", LayoutMinimumSelectionAtomicityTest },
 		TestHarness::TestCase{ "Layout space expanded bus lanes evenly", LayoutSpaceBusLanesEvenlyTest },
 		TestHarness::TestCase{ "Layout group membership and command history", LayoutGroupMembershipAndHistoryTest },
 		TestHarness::TestCase{ "Layout arrange module interface nodes", LayoutArrangeModuleInterfaceNodesTest },
+		TestHarness::TestCase{ "Layout rejects coordinate overflow atomically", LayoutCoordinateOverflowAtomicityTest },
+		TestHarness::TestCase{ "Group movement rejects member overflow atomically", GroupMoveCoordinateOverflowAtomicityTest },
 		TestHarness::TestCase{ "Selection clipboard components", SelectionClipboardNodeTest },
+		TestHarness::TestCase{ "Clipboard coordinate overflow is atomic", SelectionClipboardCoordinateOverflowAtomicityTest },
 		TestHarness::TestCase{ "Selection clipboard internal scalar links", SelectionClipboardInternalLinkTest },
 		TestHarness::TestCase{ "Selection clipboard bus bundles", SelectionClipboardBusBundleTest },
 		TestHarness::TestCase{ "Selection clipboard annotations", SelectionClipboardAnnotationTest },
@@ -568,6 +605,7 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Selection clipboard dependency undo and redo", SelectionClipboardDependencyUndoRedoTest },
 		TestHarness::TestCase{ "Selection clipboard dependency save and reopen", SelectionClipboardDependencySaveReopenTest },
 		TestHarness::TestCase{ "Module extraction boundary transformation", ModuleExtractionBoundaryTransformationTest },
+		TestHarness::TestCase{ "Module extraction coordinate overflow is atomic", ModuleExtractionCoordinateOverflowAtomicityTest },
 		TestHarness::TestCase{ "Module extraction rejection", ModuleExtractionRejectionTest },
 		TestHarness::TestCase{ "Module extraction command history", ModuleExtractionCommandHistoryTest },
 		TestHarness::TestCase{ "Empty module creation", EmptyModuleCreationTest },
@@ -576,6 +614,8 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Empty module compilation and zero-port instance", EmptyModuleCompilationAndInstanceTest },
 		TestHarness::TestCase{ "Module interface scalar port addition and stable keys", ModuleInterfaceScalarPortAdditionTest },
 		TestHarness::TestCase{ "Module interface live refresh and connection preservation", ModuleInterfaceLiveRefreshAndPreservationTest },
+		TestHarness::TestCase{ "Scalar interface reorder skips bus lanes and preserves history", ScalarInterfaceReorderSkipsBusLanesTest },
+		TestHarness::TestCase{ "Palette search preserves case-insensitive bounded substring matching", PaletteSearchSubstringTest },
 		TestHarness::TestCase{ "Module interface undo, redo, and save boundary", ModuleInterfaceCommandHistoryTest },
 		TestHarness::TestCase{ "Module interface save and reopen", ModuleInterfaceSaveReopenTest },
 		TestHarness::TestCase{ "Module interface post-instance lifecycle", ModuleInterfacePostInstanceLifecycleTest },
@@ -702,5 +742,5 @@ int main(const int argumentCount, char* argumentValues[])
 		TestHarness::TestCase{ "Breakpoint enable, disable, clear, delete, undo, and redo", BreakpointEnableDisableManagementTest }
 	};
 
-	return TestHarness::Run(tests);
+	return TestHarness::Run(KTests);
 }

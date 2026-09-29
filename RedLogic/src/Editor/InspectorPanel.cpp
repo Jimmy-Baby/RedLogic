@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: InspectorPanel.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/InspectorPanel.h"
 
 #include "Editor/EditorDraw.h"
@@ -71,7 +65,8 @@ namespace
 		return "Unknown";
 	}
 
-	constexpr RedLogic::EPortGroupValueFormat KBusValueFormats[]{
+	constexpr RedLogic::EPortGroupValueFormat KBusValueFormats[]
+	{
 		RedLogic::EPortGroupValueFormat::Binary,
 		RedLogic::EPortGroupValueFormat::Hexadecimal,
 		RedLogic::EPortGroupValueFormat::UnsignedDecimal,
@@ -80,24 +75,22 @@ namespace
 
 	std::size_t CountPortConnections(const RedLogic::CircuitGraph& graph, const RedLogic::NodeId nodeId, const RedLogic::PortKey& portKey, const bool input)
 	{
-		return static_cast<std::size_t>(std::ranges::count_if(graph.Connections(),
-		                                                      [nodeId, &portKey, input](const auto& entry)
-		                                                      {
-			                                                      const RedLogic::Connection& connection = entry.second;
+		return static_cast<std::size_t>(std::ranges::count_if(graph.Connections(), [nodeId, &portKey, input](const auto& entry)
+		{
+			const RedLogic::Connection& connection = entry.second;
 
-			                                                      return input ? connection.DestinationNodeId() == nodeId && connection.DestinationPortKey() == portKey : connection.SourceNodeId() == nodeId && connection.SourcePortKey() == portKey;
-		                                                      }));
+			return input ? connection.DestinationNodeId() == nodeId && connection.DestinationPortKey() == portKey : connection.SourceNodeId() == nodeId && connection.SourcePortKey() == portKey;
+		}));
 	}
 
 	std::size_t CountNodeConnections(const RedLogic::CircuitGraph& graph, const RedLogic::NodeId nodeId)
 	{
-		return static_cast<std::size_t>(std::ranges::count_if(graph.Connections(),
-		                                                      [nodeId](const auto& entry)
-		                                                      {
-			                                                      const RedLogic::Connection& connection = entry.second;
+		return static_cast<std::size_t>(std::ranges::count_if(graph.Connections(), [nodeId](const auto& entry)
+		{
+			const RedLogic::Connection& connection = entry.second;
 
-			                                                      return connection.SourceNodeId() == nodeId || connection.DestinationNodeId() == nodeId;
-		                                                      }));
+			return connection.SourceNodeId() == nodeId || connection.DestinationNodeId() == nodeId;
+		}));
 	}
 
 	void RenderDescription(const std::string& description)
@@ -125,6 +118,7 @@ namespace
 
 				break;
 			}
+
 			case RedLogic::EPropertyValueType::Integer:
 			{
 				std::int64_t value = currentValue.Get<std::int64_t>();
@@ -136,6 +130,7 @@ namespace
 
 				break;
 			}
+
 			case RedLogic::EPropertyValueType::Number:
 			{
 				double value = currentValue.Get<double>();
@@ -147,6 +142,7 @@ namespace
 
 				break;
 			}
+
 			case RedLogic::EPropertyValueType::String:
 			{
 				auto value = currentValue.Get<std::string>();
@@ -159,6 +155,7 @@ namespace
 
 				break;
 			}
+
 			case RedLogic::EPropertyValueType::Enumeration:
 			{
 				const RedLogic::PropertyEnumValue& current = currentValue.Get<RedLogic::PropertyEnumValue>();
@@ -200,8 +197,7 @@ namespace
 		{
 			const std::uint64_t simulationTicks = static_cast<std::uint64_t>(redstoneTicks) * RedLogic::KSimulationTicksPerRedstoneTick;
 			char label[64] = {};
-			std::snprintf(label, sizeof(label), "%lld Redstone tick%s  |  %llu simulation ticks", static_cast<long long>(redstoneTicks), redstoneTicks == 1 ? "" : "s",
-			              static_cast<unsigned long long>(simulationTicks));
+			std::snprintf(label, sizeof(label), "%lld Redstone tick%s  |  %llu simulation ticks", static_cast<long long>(redstoneTicks), redstoneTicks == 1 ? "" : "s", static_cast<unsigned long long>(simulationTicks));
 
 			if (ImGui::RadioButton(label, currentDelay == redstoneTicks))
 				changedValue.emplace(redstoneTicks);
@@ -261,9 +257,7 @@ namespace
 		return definition;
 	}
 
-	const RedLogic::PortGroupDefinition* FindPortGroup(
-		const RedLogic::ComponentDefinition& definition, const RedLogic::PortGroupKey& key, const RedLogic::EEditorPortDirection direction
-	)
+	const RedLogic::PortGroupDefinition* FindPortGroup(const RedLogic::ComponentDefinition& definition, const RedLogic::PortGroupKey& key, const RedLogic::EEditorPortDirection direction)
 	{
 		const RedLogic::EPortDirection portDirection = direction == RedLogic::EEditorPortDirection::Input ?
 			RedLogic::EPortDirection::Input : RedLogic::EPortDirection::Output;
@@ -348,6 +342,15 @@ namespace RedLogic
 		SelectionStructureChanged_ = false;
 		ImGui::BeginChild("InspectorPanel", size, true);
 		ImGui::SeparatorText("INSPECTOR");
+
+		if (simulator != nullptr && simulator->TriggeredBreakpoint().has_value())
+		{
+			const BreakpointTrigger& trigger = *simulator->TriggeredBreakpoint();
+			ImGui::TextColored(EditorTheme::Colors().Warning, "Breakpoint #%llu / Watch #%llu", static_cast<unsigned long long>(trigger.Id.Value()), static_cast<unsigned long long>(trigger.Watch.Value()));
+			ImGui::TextWrapped("%s", trigger.Explanation.c_str());
+			ImGui::Text("Tick %llu", static_cast<unsigned long long>(trigger.Tick.Value()));
+		}
+
 		bool interfaceNodesArranged = false;
 
 		if (ImGui::BeginTabBar("InspectorViews"))
@@ -535,9 +538,7 @@ namespace RedLogic
 
 	}
 
-	bool InspectorPanel::RenderModuleInterface(
-		const ModuleId moduleId, CircuitDocument& document, EditorCommandHistory& commandHistory
-	)
+	bool InspectorPanel::RenderModuleInterface(const ModuleId moduleId, CircuitDocument& document, EditorCommandHistory& commandHistory)
 	{
 		const ModuleDefinition* module = document.FindModule(moduleId);
 
@@ -598,8 +599,9 @@ namespace RedLogic
 			{
 				const ModulePortDefinition& port = ports[index];
 				ImGui::PushID(port.Key.Value().c_str());
+				const std::string portHeading = port.DisplayName + "###ScalarPort";
 
-				if (!ImGui::CollapsingHeader(port.DisplayName.c_str()))
+				if (!ImGui::CollapsingHeader(portHeading.c_str()))
 				{
 					ImGui::PopID();
 
@@ -613,7 +615,11 @@ namespace RedLogic
 					ImGui::BeginDisabled();
 
 				if (ImGui::SmallButton("Up"))
-					SetInterfaceUpdateResult(commandHistory.MoveModulePort(document, moduleId, port.Key, -1));
+				{
+					const ModuleInterfaceEditResult result = commandHistory.MoveModulePort(document, moduleId, port.Key, -1);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Changed;
+				}
 
 				if (index == 0)
 					ImGui::EndDisabled();
@@ -624,7 +630,11 @@ namespace RedLogic
 					ImGui::BeginDisabled();
 
 				if (ImGui::SmallButton("Down"))
-					SetInterfaceUpdateResult(commandHistory.MoveModulePort(document, moduleId, port.Key, 1));
+				{
+					const ModuleInterfaceEditResult result = commandHistory.MoveModulePort(document, moduleId, port.Key, 1);
+					SetInterfaceUpdateResult(result);
+					interfaceDocumentChanged |= result.Changed;
+				}
 
 				if (index + 1 == ports.size())
 					ImGui::EndDisabled();
@@ -690,7 +700,7 @@ namespace RedLogic
 			for (const PortGroupDefinition& group : groups)
 			{
 				ImGui::PushID(group.Key.Value().c_str());
-				const std::string groupHeading = group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]";
+				const std::string groupHeading = group.DisplayName + " [" + std::to_string(group.Lanes.size() - 1) + ":0]###BusPort";
 
 				if (!ImGui::CollapsingHeader(groupHeading.c_str()))
 				{
@@ -941,12 +951,8 @@ namespace RedLogic
 
 		ImGui::TextUnformatted("Width");
 		ImGui::SetNextItemWidth(-1.0F);
-		static_cast<void>(ImGui::SliderInt(
-			"##ResizeBusWidth", &PendingBusResizeWidth_, static_cast<int>(PortGroupDefinition::KMinimumWidth), static_cast<int>(PortGroupDefinition::KMaximumWidth)
-		));
-		const ModuleBusResizeAnalysis analysis = ModuleAuthoring::AnalyzeBusResize(
-			document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_)
-		);
+		static_cast<void>(ImGui::SliderInt("##ResizeBusWidth", &PendingBusResizeWidth_, static_cast<int>(PortGroupDefinition::KMinimumWidth), static_cast<int>(PortGroupDefinition::KMaximumWidth)));
+		const ModuleBusResizeAnalysis analysis = ModuleAuthoring::AnalyzeBusResize(document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_));
 
 		if (!analysis.Succeeded())
 		{
@@ -954,8 +960,7 @@ namespace RedLogic
 		}
 		else if (!analysis.RemovedLanes.empty())
 		{
-			ImGui::TextColored(EditorTheme::Colors().Warning, "Shrinking removes %zu highest lane%s.", analysis.RemovedLanes.size(),
-			                   analysis.RemovedLanes.size() == 1 ? "" : "s");
+			ImGui::TextColored(EditorTheme::Colors().Warning, "Shrinking removes %zu highest lane%s.", analysis.RemovedLanes.size(), analysis.RemovedLanes.size() == 1 ? "" : "s");
 			ImGui::TextWrapped("This is one undoable change. Only the highest scalar lanes and wires attached to those lanes are removed.");
 			ImGui::SeparatorText("Connection impact");
 			ImGui::Text("Internal connections: %zu", analysis.InternalConnectionCount());
@@ -979,9 +984,7 @@ namespace RedLogic
 
 		if (ImGui::Button("Resize Bus", ImVec2(130.0F, 0.0F)))
 		{
-			const ModuleInterfaceEditResult result = commandHistory.ResizeModuleBus(
-				document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_)
-			);
+			const ModuleInterfaceEditResult result = commandHistory.ResizeModuleBus(document, *PendingBusResizeModule_, *PendingBusResizeGroup_, static_cast<std::size_t>(PendingBusResizeWidth_));
 			SetInterfaceUpdateResult(result);
 
 			if (result.Succeeded())
@@ -1042,12 +1045,10 @@ namespace RedLogic
 
 		const ModulePortRemovalAnalysis& analysis = *PendingPortRemoval_;
 		const ModulePortDefinition& port = *analysis.Definition;
-		ImGui::TextColored(EditorTheme::Colors().Warning, "Remove %s '%s'?",
-		                   port.Direction == EModulePortDirection::Input ? "input" : "output", port.DisplayName.c_str());
+		ImGui::TextColored(EditorTheme::Colors().Warning, "Remove %s '%s'?", port.Direction == EModulePortDirection::Input ? "input" : "output", port.DisplayName.c_str());
 		ImGui::TextWrapped("Removes this port and its attached wires in every instance. Undo restores the entire change (Ctrl+Z).");
 		ImGui::SeparatorText("Impact");
-		ImGui::Text("Boundary node: %llu (%s)", static_cast<unsigned long long>(analysis.BoundaryNode->Value()),
-		            analysis.BoundaryNodeRemoved ? "removed" : "binding updated");
+		ImGui::Text("Boundary node: %llu (%s)", static_cast<unsigned long long>(analysis.BoundaryNode->Value()), analysis.BoundaryNodeRemoved ? "removed" : "binding updated");
 		ImGui::Text("Internal connections: %zu", analysis.InternalConnections.size());
 		ImGui::Text("Module instances: %zu", analysis.Instances.size());
 		ImGui::Text("External connections: %zu", analysis.ExternalConnectionCount());
@@ -1108,10 +1109,7 @@ namespace RedLogic
 		return removed;
 	}
 
-	void InspectorPanel::RenderComponent(
-		const ModuleId moduleId, const NodeId nodeId, CircuitDocument& document, const ComponentRegistry& componentRegistry,
-		EditorCommandHistory& commandHistory
-	)
+	void InspectorPanel::RenderComponent(const ModuleId moduleId, const NodeId nodeId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory)
 	{
 		const ModuleDefinition* const module = document.FindModule(moduleId);
 		const ComponentInstance* const component = module == nullptr ? nullptr : module->Graph.FindNode(nodeId);
@@ -1202,6 +1200,47 @@ namespace RedLogic
 					continue;
 
 				const PropertyValue& currentValue = PropertyValueFor(*component, property);
+				const bool comparisonPort = component->ReferencedModuleId().has_value() &&
+					(property.Key == "lessPort" || property.Key == "equalPort" || property.Key == "greaterPort");
+
+				if (comparisonPort)
+				{
+					const PropertyDefinition* const presentationProperty = FindProperty(*definition, "presentation");
+					const bool comparison = presentationProperty != nullptr && PropertyValueFor(*component, *presentationProperty).Get<PropertyEnumValue>().Value() == "comparison";
+
+					if (!comparison)
+						continue;
+
+					const std::string selectedKey = currentValue.Get<std::string>();
+					const auto selected = std::ranges::find_if(definition->Outputs, [&selectedKey](const PortDefinition& port)
+					{
+						return port.Key.Value() == selectedKey;
+					});
+					const char* const preview = selected != definition->Outputs.end() ? selected->DisplayName.c_str() : selectedKey.empty() ? "Choose output" : "Missing output";
+					ImGui::PushID(property.Key.c_str());
+					ImGui::TextUnformatted(property.DisplayName.c_str());
+					ImGui::SetNextItemWidth(-1.0F);
+
+					if (ImGui::BeginCombo("##ComparisonOutput", preview))
+					{
+						for (const PortDefinition& port : definition->Outputs)
+						{
+							ImGui::PushID(port.Key.Value().c_str());
+
+							if (ImGui::Selectable(port.DisplayName.c_str(), port.Key.Value() == selectedKey))
+								SetUpdateResult(commandHistory.ChangeComponentProperty(document, moduleId, nodeId, property.Key, PropertyValue(port.Key.Value()), componentRegistry, true));
+
+							ImGui::PopID();
+						}
+
+						ImGui::EndCombo();
+					}
+
+					ImGui::PopID();
+
+					continue;
+				}
+
 				const bool isRepeaterDelay = definition->TypeId.Value() == "redlogic.repeater" && property.Key == "delay";
 				const std::optional<PropertyValue> changedValue = isRepeaterDelay ? RenderRepeaterDelayEditor(property, currentValue) : RenderPropertyEditor(property, currentValue);
 
@@ -1433,7 +1472,8 @@ namespace RedLogic
 			if (!displayLabel.empty())
 				changedLabel = std::move(displayLabel);
 
-			static_cast<void>(commandHistory.ChangeConnectionBundleLabel(document, bundleId, std::move(changedLabel), true));
+			if (!commandHistory.ChangeConnectionBundleLabel(document, bundleId, std::move(changedLabel), true))
+				ValidationMessage_ = "The bus label could not be changed.";
 		}
 
 		ImGui::Text("Current value");
@@ -1450,8 +1490,7 @@ namespace RedLogic
 			ImGui::TextDisabled("Mixed");
 			ImGui::SetNextItemWidth(-1.0F);
 			static_cast<void>(ImGui::InputInt("##BundleAttenuation", &PendingBundleAttenuation_));
-			PendingBundleAttenuation_ = std::clamp(
-				PendingBundleAttenuation_, static_cast<int>(Connection::KMinimumAttenuation), static_cast<int>(Connection::KMaximumAttenuation));
+			PendingBundleAttenuation_ = std::clamp(PendingBundleAttenuation_, static_cast<int>(Connection::KMinimumAttenuation), static_cast<int>(Connection::KMaximumAttenuation));
 
 			if (ImGui::Button("Set All", ImVec2(-1.0F, 0.0F)))
 				SetUpdateResult(commandHistory.ChangeConnectionBundleAttenuation(document, bundleId, PendingBundleAttenuation_));

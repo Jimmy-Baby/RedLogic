@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorDocumentFactory.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDocumentFactory.h"
 
 #include "RedLogicCore/CircuitPersistence.h"
@@ -20,9 +14,9 @@ namespace RedLogic
 	{
 		const ComponentRegistry& BuiltInComponentRegistry()
 		{
-			static const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
+			static const ComponentRegistry KRegistry = ComponentRegistry::CreateBuiltIn();
 
-			return registry;
+			return KRegistry;
 		}
 	}
 

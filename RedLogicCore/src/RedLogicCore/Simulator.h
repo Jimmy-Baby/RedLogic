@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: Simulator.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"

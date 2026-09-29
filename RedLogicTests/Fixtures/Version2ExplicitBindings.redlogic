@@ -1,0 +1,188 @@
+{
+  "format": {
+    "identifier": "redlogic.circuit",
+    "version": 2
+  },
+  "documentMetadata": {
+    "name": "Version 2 Explicit Binding Fixture"
+  },
+  "rootModuleId": 1,
+  "modules": [
+    {
+      "id": 1,
+      "name": "root",
+      "moduleInterface": {
+        "ports": []
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "redlogic.constant",
+          "label": "Source",
+          "properties": []
+        },
+        {
+          "id": 2,
+          "type": "redlogic.module-instance",
+          "label": "Legacy inverter",
+          "properties": [],
+          "referencedModuleId": 2
+        },
+        {
+          "id": 3,
+          "type": "redlogic.lamp",
+          "label": "Lamp",
+          "properties": []
+        }
+      ],
+      "connections": [
+        {
+          "id": 1,
+          "source": {
+            "nodeId": 1,
+            "port": "output"
+          },
+          "destination": {
+            "nodeId": 2,
+            "port": "legacyInput"
+          },
+          "attenuation": 0
+        },
+        {
+          "id": 2,
+          "source": {
+            "nodeId": 2,
+            "port": "legacyOutput"
+          },
+          "destination": {
+            "nodeId": 3,
+            "port": "input"
+          },
+          "attenuation": 0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Legacy Inverter",
+      "moduleInterface": {
+        "ports": [
+          {
+            "key": "legacyInput",
+            "displayName": "Renamed input",
+            "description": "",
+            "direction": "input",
+            "signalKind": "redstone",
+            "multiplicity": "single"
+          },
+          {
+            "key": "legacyOutput",
+            "displayName": "Renamed output",
+            "description": "",
+            "direction": "output",
+            "signalKind": "redstone",
+            "multiplicity": "multiple"
+          }
+        ]
+      },
+      "nodes": [
+        {
+          "id": 10,
+          "type": "redlogic.module-input",
+          "label": "Unrelated boundary label",
+          "properties": [],
+          "boundaryBinding": {
+            "portKeys": [
+              "legacyInput"
+            ]
+          }
+        },
+        {
+          "id": 11,
+          "type": "redlogic.torch",
+          "label": "NOT",
+          "properties": []
+        },
+        {
+          "id": 12,
+          "type": "redlogic.module-output",
+          "label": "Another unrelated label",
+          "properties": [],
+          "boundaryBinding": {
+            "portKeys": [
+              "legacyOutput"
+            ]
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": 10,
+          "source": {
+            "nodeId": 10,
+            "port": "output"
+          },
+          "destination": {
+            "nodeId": 11,
+            "port": "input"
+          },
+          "attenuation": 0
+        },
+        {
+          "id": 11,
+          "source": {
+            "nodeId": 11,
+            "port": "output"
+          },
+          "destination": {
+            "nodeId": 12,
+            "port": "input"
+          },
+          "attenuation": 0
+        }
+      ]
+    }
+  ],
+  "editor": {
+    "nodePositions": [
+      {
+        "moduleId": 1,
+        "nodeId": 1,
+        "x": 0.0,
+        "y": 0.0
+      },
+      {
+        "moduleId": 1,
+        "nodeId": 2,
+        "x": 300.0,
+        "y": 0.0
+      },
+      {
+        "moduleId": 1,
+        "nodeId": 3,
+        "x": 600.0,
+        "y": 0.0
+      },
+      {
+        "moduleId": 2,
+        "nodeId": 10,
+        "x": 0.0,
+        "y": 0.0
+      },
+      {
+        "moduleId": 2,
+        "nodeId": 11,
+        "x": 300.0,
+        "y": 0.0
+      },
+      {
+        "moduleId": 2,
+        "nodeId": 12,
+        "x": 600.0,
+        "y": 0.0
+      }
+    ],
+    "annotations": [],
+    "groups": []
+  }
+}

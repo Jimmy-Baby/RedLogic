@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SimulationEvent.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"

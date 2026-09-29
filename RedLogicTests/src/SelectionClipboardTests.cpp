@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SelectionClipboardTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -11,7 +5,7 @@
 #include "RedLogicCore/SelectionClipboard.h"
 
 #include <algorithm>
-#include <array>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,9 +29,7 @@ namespace
 		return StartupSelection{ module->Graph.Nodes().begin()->first, std::next(module->Graph.Nodes().begin())->first, module->Graph.Connections().begin()->first };
 	}
 
-	RedLogic::ClipboardSerializationResult SerializeStartupSelection(
-		const RedLogic::CircuitDocument& document, const StartupSelection& startup
-	)
+	RedLogic::ClipboardSerializationResult SerializeStartupSelection(const RedLogic::CircuitDocument& document, const StartupSelection& startup)
 	{
 		RedLogic::ClipboardSelection selection;
 		selection.Nodes = { startup.First, startup.Second };
@@ -50,22 +42,22 @@ namespace
 	struct BusSelectionFixture final
 	{
 		BusSelectionFixture()
-			: Document("Clipboard bus", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, Module)
+			: Document("Clipboard bus", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KModule)
 		{
 			RedLogic::ModuleDefinition module;
 			module.Name = "Root";
-			Ready &= Document.AddModule(Module, std::move(module));
-			Source = Document.CreateNode(Module, RedLogic::ComponentTypeId("redlogic.input-8"), "Input", {}, { 40.0F, 80.0F });
-			Destination = Document.CreateNode(Module, RedLogic::ComponentTypeId("redlogic.display-8"), "Display", {}, { 420.0F, 80.0F });
+			Ready &= Document.AddModule(KModule, std::move(module));
+			Source = Document.CreateNode(KModule, RedLogic::ComponentTypeId("redlogic.input-8"), "Input", {}, { 40.0F, 80.0F });
+			Destination = Document.CreateNode(KModule, RedLogic::ComponentTypeId("redlogic.display-8"), "Display", {}, { 420.0F, 80.0F });
 			Ready &= Source.has_value() && Destination.has_value();
 
 			if (Ready)
-				Connection = Document.CreateBusConnection(Module, *Source, RedLogic::PortGroupKey("value"), *Destination, RedLogic::PortGroupKey("value"), 0, Registry);
+				Connection = Document.CreateBusConnection(KModule, *Source, RedLogic::PortGroupKey("value"), *Destination, RedLogic::PortGroupKey("value"), 0, Registry);
 
 			Ready &= Connection.Succeeded();
 		}
 
-		static constexpr RedLogic::ModuleId Module{ 1 };
+		static constexpr RedLogic::ModuleId KModule{ 1 };
 		RedLogic::ComponentRegistry Registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 		RedLogic::CircuitDocument Document;
 		std::optional<RedLogic::NodeId> Source;
@@ -85,10 +77,7 @@ namespace
 		return document;
 	}
 
-	std::optional<RedLogic::NodeId> AddMarkerModule(
-		RedLogic::CircuitDocument& document, const RedLogic::ModuleId moduleId, std::string name,
-		std::string marker, const bool unknown = false
-	)
+	std::optional<RedLogic::NodeId> AddMarkerModule(RedLogic::CircuitDocument& document, const RedLogic::ModuleId moduleId, std::string name, std::string marker, const bool unknown = false)
 	{
 		RedLogic::ModuleDefinition module;
 		module.Name = std::move(name);
@@ -101,9 +90,7 @@ namespace
 		{
 			const RedLogic::ComponentTypeId typeId("plugin.missing-transfer-component");
 
-			return document.CreateNode(
-				moduleId, typeId, std::move(marker), {}, { 175.0F, 225.0F }, std::nullopt, std::nullopt,
-				RedLogic::UnknownComponentPlaceholder{ typeId });
+			return document.CreateNode(moduleId, typeId, std::move(marker), {}, { 175.0F, 225.0F }, std::nullopt, std::nullopt, RedLogic::UnknownComponentPlaceholder{ typeId });
 		}
 
 		return document.CreateNode(moduleId, RedLogic::ComponentTypeId("redlogic.constant"), std::move(marker), {}, { 175.0F, 225.0F });
@@ -114,20 +101,42 @@ namespace
 		std::string label, const RedLogic::NodePosition position = {}
 	)
 	{
-		return document.CreateNode(
-			owner, RedLogic::ComponentTypeId("redlogic.module-instance"), std::move(label), {}, position, referenced);
+		return document.CreateNode(owner, RedLogic::ComponentTypeId("redlogic.module-instance"), std::move(label), {}, position, referenced);
 	}
 
-	RedLogic::ClipboardSerializationResult SerializeNodes(
-		const RedLogic::CircuitDocument& document, const std::vector<RedLogic::NodeId>& nodes,
-		const RedLogic::ComponentRegistry& registry
-	)
+	RedLogic::ClipboardSerializationResult SerializeNodes(const RedLogic::CircuitDocument& document, const std::vector<RedLogic::NodeId>& nodes, const RedLogic::ComponentRegistry& registry)
 	{
 		RedLogic::ClipboardSelection selection;
 		selection.Nodes = nodes;
 
 		return RedLogic::SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
 	}
+}
+
+bool SelectionClipboardCoordinateOverflowAtomicityTest()
+{
+	using namespace RedLogic;
+	CircuitDocument document = MakeTransferDocument("Clipboard geometry");
+	const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
+	const float maximum = std::numeric_limits<float>::max();
+	const auto first = document.CreateNode(document.RootModuleId(), ComponentTypeId("redlogic.lever"), "First", {}, {});
+	const auto second = document.CreateNode(document.RootModuleId(), ComponentTypeId("redlogic.lever"), "Second", {}, { maximum, 0.0F });
+
+	if (!first || !second)
+		return false;
+
+	ClipboardSelection selection;
+	selection.Nodes = { *first, *second };
+	const auto serialized = SelectionClipboard::Serialize(document, document.RootModuleId(), selection, registry);
+
+	if (!serialized.Succeeded())
+		return false;
+
+	document.MarkClean();
+	const CircuitDocument original = document;
+	const auto result = SelectionClipboard::Paste(document, document.RootModuleId(), *serialized.Text, { maximum, 0.0F }, registry);
+
+	return !result.Succeeded() && !result.Explanation.empty() && document.HasSameContents(original) && !document.IsDirty();
 }
 
 bool SelectionClipboardNodeTest()
@@ -182,9 +191,9 @@ bool SelectionClipboardBusBundleTest()
 
 	RedLogic::ClipboardSelection selection;
 	selection.Nodes = { *fixture.Source, *fixture.Destination };
-	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(fixture.Document, fixture.Module, selection, fixture.Registry);
+	const RedLogic::ClipboardSerializationResult serialized = RedLogic::SelectionClipboard::Serialize(fixture.Document, fixture.KModule, selection, fixture.Registry);
 	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
-		RedLogic::SelectionClipboard::Paste(fixture.Document, fixture.Module, *serialized.Text, { 700.0F, 300.0F }, fixture.Registry) : RedLogic::ClipboardPasteResult();
+		RedLogic::SelectionClipboard::Paste(fixture.Document, fixture.KModule, *serialized.Text, { 700.0F, 300.0F }, fixture.Registry) : RedLogic::ClipboardPasteResult();
 
 	if (!pasted.Succeeded() || pasted.Connections.size() != 8 || pasted.ConnectionBundles.size() != 1)
 		return false;
@@ -198,8 +207,7 @@ bool SelectionClipboardAnnotationTest()
 {
 	RedLogic::CircuitDocument document = RedLogic::CreateStartupCircuitDocument();
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const std::optional<RedLogic::AnnotationId> original = document.CreateAnnotation(
-		document.RootModuleId(), "Timing", std::optional<std::string>("Relative note"), { 120.0F, 160.0F, 280.0F, 140.0F });
+	const std::optional<RedLogic::AnnotationId> original = document.CreateAnnotation(document.RootModuleId(), "Timing", std::optional<std::string>("Relative note"), { 120.0F, 160.0F, 280.0F, 140.0F });
 
 	if (!original.has_value())
 		return false;
@@ -224,8 +232,7 @@ bool SelectionClipboardGroupTest()
 	if (!startup.has_value())
 		return false;
 
-	const std::optional<RedLogic::GroupId> original = document.CreateGroup(
-		document.RootModuleId(), "Control", std::nullopt, { 40.0F, 40.0F, 540.0F, 220.0F }, { startup->First, startup->Second });
+	const std::optional<RedLogic::GroupId> original = document.CreateGroup(document.RootModuleId(), "Control", std::nullopt, { 40.0F, 40.0F, 540.0F, 220.0F }, { startup->First, startup->Second });
 
 	if (!original.has_value())
 		return false;
@@ -252,8 +259,7 @@ bool SelectionClipboardModuleInstanceTest()
 	if (!document.AddModule(childId, std::move(child)))
 		return false;
 
-	const std::optional<RedLogic::NodeId> instance = document.CreateNode(
-		document.RootModuleId(), RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, { 200.0F, 240.0F }, childId);
+	const std::optional<RedLogic::NodeId> instance = document.CreateNode(document.RootModuleId(), RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, { 200.0F, 240.0F }, childId);
 
 	if (!instance.has_value())
 		return false;
@@ -279,8 +285,7 @@ bool SelectionClipboardIdRemappingTest()
 		return false;
 
 	const std::optional<RedLogic::AnnotationId> annotation = document.CreateAnnotation(document.RootModuleId(), "Note", std::nullopt, { 20.0F, 20.0F, 100.0F, 80.0F });
-	const std::optional<RedLogic::GroupId> group = document.CreateGroup(
-		document.RootModuleId(), "Group", std::nullopt, { 40.0F, 40.0F, 500.0F, 200.0F }, { startup->First, startup->Second });
+	const std::optional<RedLogic::GroupId> group = document.CreateGroup(document.RootModuleId(), "Group", std::nullopt, { 40.0F, 40.0F, 500.0F, 200.0F }, { startup->First, startup->Second });
 
 	if (!annotation.has_value() || !group.has_value())
 		return false;
@@ -390,8 +395,7 @@ bool SelectionClipboardUnknownPlaceholderTest()
 	if (!original.has_value() || !startup.has_value())
 		return false;
 
-	const RedLogic::ConnectionCreationResult connection = document.CreateConnection(
-		document.RootModuleId(), *original, RedLogic::PortKey("output"), startup->Second, RedLogic::PortKey("input"), 0, registry);
+	const RedLogic::ConnectionCreationResult connection = document.CreateConnection(document.RootModuleId(), *original, RedLogic::PortKey("output"), startup->Second, RedLogic::PortKey("input"), 0, registry);
 
 	if (!connection.Succeeded())
 		return false;
@@ -425,15 +429,12 @@ bool SelectionClipboardOneDependencyTransferTest()
 	if (!source.AddModule(childId, std::move(child)))
 		return false;
 
-	const std::optional<RedLogic::NodeId> sourceInput = source.CreateNode(
-		childId, RedLogic::ComponentTypeId("redlogic.input-8"), "Source input", {}, { 40.0F, 80.0F });
-	const std::optional<RedLogic::NodeId> sourceDisplay = source.CreateNode(
-		childId, RedLogic::ComponentTypeId("redlogic.display-8"), "Source display", {}, { 420.0F, 80.0F });
+	const std::optional<RedLogic::NodeId> sourceInput = source.CreateNode(childId, RedLogic::ComponentTypeId("redlogic.input-8"), "Source input", {}, { 40.0F, 80.0F });
+	const std::optional<RedLogic::NodeId> sourceDisplay = source.CreateNode(childId, RedLogic::ComponentTypeId("redlogic.display-8"), "Source display", {}, { 420.0F, 80.0F });
 	const RedLogic::BusConnectionCreationResult sourceBus = sourceInput.has_value() && sourceDisplay.has_value() ?
 		source.CreateBusConnection(childId, *sourceInput, RedLogic::PortGroupKey("value"), *sourceDisplay, RedLogic::PortGroupKey("value"), 0, registry) :
 		RedLogic::BusConnectionCreationResult();
-	const std::optional<RedLogic::AnnotationId> sourceAnnotation = source.CreateAnnotation(
-		childId, "Imported layout", std::nullopt, { 20.0F, 20.0F, 520.0F, 220.0F });
+	const std::optional<RedLogic::AnnotationId> sourceAnnotation = source.CreateAnnotation(childId, "Imported layout", std::nullopt, { 20.0F, 20.0F, 520.0F, 220.0F });
 	const std::optional<RedLogic::GroupId> sourceGroup = sourceInput.has_value() && sourceDisplay.has_value() ?
 		source.CreateGroup(childId, "Datapath", std::nullopt, { 30.0F, 40.0F, 500.0F, 180.0F }, { *sourceInput, *sourceDisplay }) : std::nullopt;
 	const std::optional<RedLogic::NodeId> instance = AddModuleInstance(source, source.RootModuleId(), childId, "Arithmetic", { 200.0F, 240.0F });
@@ -443,19 +444,14 @@ bool SelectionClipboardOneDependencyTransferTest()
 
 	const RedLogic::ClipboardSerializationResult serialized = SerializeNodes(source, { *instance }, registry);
 	RedLogic::CircuitDocument destination = MakeTransferDocument("Destination");
-	const std::optional<RedLogic::NodeId> occupiedInput = destination.CreateNode(
-		destination.RootModuleId(), RedLogic::ComponentTypeId("redlogic.input-8"), "Existing input", {}, { 0.0F, 0.0F });
-	const std::optional<RedLogic::NodeId> occupiedDisplay = destination.CreateNode(
-		destination.RootModuleId(), RedLogic::ComponentTypeId("redlogic.display-8"), "Existing display", {}, { 300.0F, 0.0F });
+	const std::optional<RedLogic::NodeId> occupiedInput = destination.CreateNode(destination.RootModuleId(), RedLogic::ComponentTypeId("redlogic.input-8"), "Existing input", {}, { 0.0F, 0.0F });
+	const std::optional<RedLogic::NodeId> occupiedDisplay = destination.CreateNode(destination.RootModuleId(), RedLogic::ComponentTypeId("redlogic.display-8"), "Existing display", {}, { 300.0F, 0.0F });
 	const RedLogic::BusConnectionCreationResult occupiedBus = occupiedInput.has_value() && occupiedDisplay.has_value() ?
-		destination.CreateBusConnection(
-			destination.RootModuleId(), *occupiedInput, RedLogic::PortGroupKey("value"), *occupiedDisplay, RedLogic::PortGroupKey("value"), 0, registry) :
+		destination.CreateBusConnection(destination.RootModuleId(), *occupiedInput, RedLogic::PortGroupKey("value"), *occupiedDisplay, RedLogic::PortGroupKey("value"), 0, registry) :
 		RedLogic::BusConnectionCreationResult();
-	const std::optional<RedLogic::AnnotationId> occupiedAnnotation = destination.CreateAnnotation(
-		destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F });
+	const std::optional<RedLogic::AnnotationId> occupiedAnnotation = destination.CreateAnnotation(destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F });
 	const std::optional<RedLogic::GroupId> occupiedGroup = occupiedInput.has_value() && occupiedDisplay.has_value() ?
-		destination.CreateGroup(
-			destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F }, { *occupiedInput, *occupiedDisplay }) : std::nullopt;
+		destination.CreateGroup(destination.RootModuleId(), "Existing", std::nullopt, { 0.0F, 0.0F, 10.0F, 10.0F }, { *occupiedInput, *occupiedDisplay }) : std::nullopt;
 	const RedLogic::ClipboardPasteResult pasted = serialized.Succeeded() ?
 		RedLogic::SelectionClipboard::Paste(destination, destination.RootModuleId(), *serialized.Text, { 600.0F, 400.0F }, registry) : RedLogic::ClipboardPasteResult();
 	const RedLogic::ModuleDefinition* const root = destination.FindModule(destination.RootModuleId());

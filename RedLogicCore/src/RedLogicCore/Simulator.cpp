@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: Simulator.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -18,10 +12,7 @@ namespace RedLogic
 	namespace
 	{
 		template <typename Record, typename Matches>
-		bool AppendBoundedRecord(
-			std::vector<Record>& history, std::size_t& firstRecord, Record record, const std::size_t maximumRecords,
-			std::size_t& compactionWork, Matches matches
-		)
+		bool AppendBoundedRecord(std::vector<Record>& history, std::size_t& firstRecord, Record record, const std::size_t maximumRecords, std::size_t& compactionWork, Matches matches)
 		{
 			if (!history.empty() && matches(history.back(), record))
 				return false;
@@ -351,7 +342,8 @@ namespace RedLogic
 
 	SimulationMetrics Simulator::Metrics() const noexcept
 	{
-		return {
+		return
+		{
 			CurrentTick_, ProcessedEventCount_, EventQueue_.Size(), WorkPerformed_, PropagationWorkPerformed_,
 			HistoryRecordAppendCount_, HistoryCompactionWorkPerformed_, LastChangedNode_
 		};
@@ -711,7 +703,7 @@ namespace RedLogic
 			watch.Definition = definition;
 			watch.InvalidReason = "Target is unavailable at its exact runtime path.";
 
-			std::visit([&](const auto& target)
+			const auto resolveTarget = [&](const auto& target)
 			{
 				using TargetType = std::decay_t<decltype(target)>;
 
@@ -763,7 +755,9 @@ namespace RedLogic
 						watch.Valid = true;
 					}
 				}
-			}, definition.Target);
+			};
+
+			std::visit(resolveTarget, definition.Target);
 
 			if (watch.Valid)
 			{
@@ -1051,10 +1045,7 @@ namespace RedLogic
 		return true;
 	}
 
-	SimulationResult Simulator::ScheduleEvent(
-		const NodeId nodeId, const SimulationTick scheduledTick, const std::uint32_t channel, const EventGeneration generation,
-		const SignalStrength payload
-	)
+	SimulationResult Simulator::ScheduleEvent(const NodeId nodeId, const SimulationTick scheduledTick, const std::uint32_t channel, const EventGeneration generation, const SignalStrength payload)
 	{
 		if (Status_ != ESimulationStatus::Stable)
 			return Result(Status_);
@@ -1105,10 +1096,7 @@ namespace RedLogic
 		return Result(Status_);
 	}
 
-	SimulationResult Simulator::ScheduleEvent(
-		const RuntimePath& path, const SimulationTick scheduledTick, const std::uint32_t channel, const EventGeneration generation,
-		const SignalStrength payload
-	)
+	SimulationResult Simulator::ScheduleEvent(const RuntimePath& path, const SimulationTick scheduledTick, const std::uint32_t channel, const EventGeneration generation, const SignalStrength payload)
 	{
 		if (Status_ != ESimulationStatus::Stable)
 			return Result(Status_);
@@ -1227,10 +1215,7 @@ namespace RedLogic
 		static_cast<void>(BeginEventGeneration(component, channel));
 	}
 
-	void Simulator::ScheduleEventAfter(
-		const RuntimeComponentIndex component, const std::uint64_t delayTicks, const std::uint32_t channel, const EventGeneration generation,
-		const SignalStrength payload
-	)
+	void Simulator::ScheduleEventAfter(const RuntimeComponentIndex component, const std::uint64_t delayTicks, const std::uint32_t channel, const EventGeneration generation, const SignalStrength payload)
 	{
 		if (channel >= EventGenerations_.at(component).size())
 			throw std::out_of_range("Component event channel is out of range");
@@ -1390,31 +1375,39 @@ namespace RedLogic
 				{
 					case EBreakpointCondition::ValueChanged:
 						triggered = previous != *current;
+
 						break;
 					case EBreakpointCondition::BecamePowered:
 						triggered = previous == 0 && *current != 0;
+
 						break;
 					case EBreakpointCondition::BecameUnpowered:
 						triggered = previous != 0 && *current == 0;
+
 						break;
 					case EBreakpointCondition::RisingEdge:
 						triggered = *current > previous;
+
 						break;
 					case EBreakpointCondition::FallingEdge:
 						triggered = *current < previous;
+
 						break;
 					case EBreakpointCondition::ScalarStrengthEquals:
 					case EBreakpointCondition::BusValueEquals:
 						triggered = breakpoint.Definition.ComparisonValue == *current && previous != *current;
+
 						break;
 					case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
 						triggered = previous < *breakpoint.Definition.ComparisonValue && *current >= *breakpoint.Definition.ComparisonValue;
+
 						break;
 					case EBreakpointCondition::BusValueEqualsMasked:
 					{
 						const std::uint64_t mask = *breakpoint.Definition.Mask;
 						const std::uint64_t comparison = *breakpoint.Definition.ComparisonValue & mask;
 						triggered = (*current & mask) == comparison && (previous & mask) != comparison;
+
 						break;
 					}
 				}
@@ -1727,8 +1720,7 @@ namespace RedLogic
 		}
 
 		const bool appended = AppendBoundedRecord(
-			watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
-			[](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
+			watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_, [](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
 		{
 			return left.Value == right.Value && left.Lanes == right.Lanes;
 		});
@@ -1814,6 +1806,7 @@ namespace RedLogic
 				}
 
 				nodePath.pop_back();
+
 				return false;
 			};
 

@@ -1,23 +1,17 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ComponentPalette.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ComponentPalette.h"
 
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
+#include "Editor/PaletteSearch.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
-#include <cctype>
-#include <map>
+#include <cstdio>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <imgui.h>
 
@@ -25,25 +19,11 @@ namespace
 {
 	constexpr auto KComponentPayloadType = "REDLOGIC_COMPONENT";
 	constexpr auto KModulePayloadType = "REDLOGIC_MODULE";
-
-	std::string Normalize(const std::string_view value)
-	{
-		std::string normalized(value);
-		std::ranges::transform(normalized, normalized.begin(), [](const unsigned char character)
-		{
-			return static_cast<char>(std::tolower(character));
-		});
-
-		return normalized;
-	}
 }
 
 namespace RedLogic
 {
-	void ComponentPalette::Render(
-		const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document,
-		const std::span<const ModuleLibraryPaletteEntry> libraryModules, const ModuleId activeModuleId
-	)
+	void ComponentPalette::Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, const std::span<const ModuleLibraryPaletteEntry> libraryModules, const ModuleId activeModuleId)
 	{
 		ImGui::BeginChild("ComponentPalette", size, true);
 		ImGui::SeparatorText("MODULE LIBRARY");
@@ -55,22 +35,37 @@ namespace RedLogic
 
 		ImGui::SeparatorText("BUILT-IN COMPONENTS");
 
-		std::map<std::string, std::vector<const ComponentDefinition*>, std::less<>> categories;
+		// Rebuild borrowed pointers each frame; retain capacity without retaining registry ownership.
+		VisibleDefinitions_.clear();
 
 		for (const auto& [typeId, definition] : componentRegistry.Definitions())
 		{
 			static_cast<void>(typeId);
 
 			if (definition.TypeId.Value() != "redlogic.module-instance" && MatchesSearch(definition))
-				categories[definition.Category].push_back(&definition);
+				VisibleDefinitions_.push_back(&definition);
 		}
 
-		for (const auto& [category, definitions] : categories)
+		std::ranges::sort(VisibleDefinitions_, [](const ComponentDefinition* left, const ComponentDefinition* right)
 		{
-			if (!ImGui::CollapsingHeader(category.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
-				continue;
+			if (left->Category != right->Category)
+				return left->Category < right->Category;
 
-			for (const ComponentDefinition* const definition : definitions)
+			return left->TypeId < right->TypeId;
+		});
+
+		std::optional<std::string_view> currentCategory;
+		bool categoryOpen = false;
+
+		for (const ComponentDefinition* definition : VisibleDefinitions_)
+		{
+			if (currentCategory != definition->Category)
+			{
+				currentCategory = definition->Category;
+				categoryOpen = ImGui::CollapsingHeader(definition->Category.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+			}
+
+			if (categoryOpen)
 				RenderEntry(*definition);
 		}
 
@@ -81,6 +76,7 @@ namespace RedLogic
 			if (moduleId != document.RootModuleId() && MatchesSearch(module))
 			{
 				moduleSearchMatched = true;
+
 				break;
 			}
 		}
@@ -151,7 +147,7 @@ namespace RedLogic
 		if (!matchedLibraryModule)
 			ImGui::TextWrapped(libraryModules.empty() ? "Add a .redlogiclib file to browse reusable modules." : "No library modules match this search.");
 
-		if (categories.empty() && !moduleSearchMatched && !matchedLibraryModule)
+		if (VisibleDefinitions_.empty() && !moduleSearchMatched && !matchedLibraryModule)
 		{
 			ImGui::Spacing();
 			ImGui::TextDisabled("No components match this search.");
@@ -207,10 +203,8 @@ namespace RedLogic
 		if (searchText.empty())
 			return true;
 
-		const std::string normalizedSearch = Normalize(searchText);
-
-		return Normalize(definition.DisplayName).contains(normalizedSearch) || Normalize(definition.Category).contains(normalizedSearch) ||
-			Normalize(definition.Description).contains(normalizedSearch);
+		return MatchesPaletteSearch(definition.DisplayName, searchText) || MatchesPaletteSearch(definition.Category, searchText) ||
+			MatchesPaletteSearch(definition.Description, searchText);
 	}
 
 	bool ComponentPalette::MatchesSearch(const ModuleDefinition& module) const
@@ -220,10 +214,8 @@ namespace RedLogic
 		if (searchText.empty())
 			return true;
 
-		const std::string normalizedSearch = Normalize(searchText);
-
-		return Normalize(module.Name).contains(normalizedSearch) ||
-			(module.Description.has_value() && Normalize(*module.Description).contains(normalizedSearch)) || std::string_view("modules").contains(normalizedSearch);
+		return MatchesPaletteSearch(module.Name, searchText) ||
+			(module.Description.has_value() && MatchesPaletteSearch(*module.Description, searchText)) || MatchesPaletteSearch("modules", searchText);
 	}
 
 	bool ComponentPalette::MatchesSearch(const ModuleLibraryPaletteEntry& entry) const
@@ -233,10 +225,8 @@ namespace RedLogic
 		if (searchText.empty())
 			return true;
 
-		const std::string normalizedSearch = Normalize(searchText);
-
-		return Normalize(entry.LibraryName).contains(normalizedSearch) || Normalize(entry.ModuleName).contains(normalizedSearch) ||
-			(entry.Description.has_value() && Normalize(*entry.Description).contains(normalizedSearch)) || std::string_view("library modules").contains(normalizedSearch);
+		return MatchesPaletteSearch(entry.LibraryName, searchText) || MatchesPaletteSearch(entry.ModuleName, searchText) ||
+			(entry.Description.has_value() && MatchesPaletteSearch(*entry.Description, searchText)) || MatchesPaletteSearch("library modules", searchText);
 	}
 
 	void ComponentPalette::RenderEntry(const ComponentDefinition& definition)
@@ -288,8 +278,9 @@ namespace RedLogic
 
 	void ComponentPalette::RenderModuleEntry(const ModuleId moduleId, const ModuleDefinition& module, const bool enabled)
 	{
-		const std::string identifier = "module:" + std::to_string(moduleId.Value());
-		ImGui::PushID(identifier.c_str());
+		char identifier[32];
+		std::snprintf(identifier, sizeof(identifier), "module:%llu", static_cast<unsigned long long>(moduleId.Value()));
+		ImGui::PushID(identifier);
 
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
@@ -305,8 +296,7 @@ namespace RedLogic
 		const ImVec2 labelSize = ImGui::CalcTextSize(module.Name.c_str());
 		const ImVec2 labelPosition(iconMaximum.x + metrics.ItemInnerSpacing.x, itemMinimum.y + ((itemMaximum.y - itemMinimum.y - labelSize.y) * 0.5f));
 		const ImVec4 labelClip(labelPosition.x, itemMinimum.y, itemMaximum.x - metrics.ItemInnerSpacing.x, itemMaximum.y);
-		ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), labelPosition, EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled),
-		                                    module.Name.c_str(), nullptr, 0.0F, &labelClip);
+		ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), labelPosition, EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled), module.Name.c_str(), nullptr, 0.0F, &labelClip);
 
 		if (clicked && enabled)
 			PlacementRequest_ = ComponentPlacementRequest{ ComponentTypeId("redlogic.module-instance"), moduleId };
@@ -352,8 +342,9 @@ namespace RedLogic
 
 	void ComponentPalette::RenderLibraryModuleEntry(const ModuleLibraryPaletteEntry& entry)
 	{
-		const std::string identifier = "library:" + std::to_string(entry.CollectionIndex) + ":" + std::to_string(entry.Module.Value());
-		ImGui::PushID(identifier.c_str());
+		char identifier[64];
+		std::snprintf(identifier, sizeof(identifier), "library:%zu:%llu", entry.CollectionIndex, static_cast<unsigned long long>(entry.Module.Value()));
+		ImGui::PushID(identifier);
 		const float buttonWidth = ImGui::CalcTextSize("Place").x + (ImGui::GetStyle().FramePadding.x * 2.0F);
 		ImGui::AlignTextToFramePadding();
 		EditorDraw::TruncatedText(entry.ModuleName, std::max(1.0F, ImGui::GetContentRegionAvail().x - buttonWidth - EditorTheme::Metrics().ItemSpacing.x));

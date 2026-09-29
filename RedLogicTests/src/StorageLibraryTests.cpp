@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: StorageLibraryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -24,9 +18,7 @@ namespace
 	constexpr std::size_t KRegisterWidth = 8;
 	constexpr std::uint64_t KStorageSettleTicks = 32;
 
-	const RedLogic::ModuleDefinition* FindModuleByName(
-		const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId
-	)
+	const RedLogic::ModuleDefinition* FindModuleByName(const RedLogic::CircuitDocument& document, const std::string_view name, RedLogic::ModuleId& moduleId)
 	{
 		for (const auto& [candidateId, module] : document.Modules())
 		{
@@ -136,9 +128,7 @@ namespace
 		return output.has_value() && *output == value;
 	}
 
-	bool HasOrderedBus(
-		const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction
-	)
+	bool HasOrderedBus(const RedLogic::ModuleDefinition& module, const std::string_view groupName, const RedLogic::EModulePortDirection direction)
 	{
 		const RedLogic::PortGroupDefinition* const group = module.Interface.FindPortGroup(RedLogic::PortGroupKey(groupName));
 
@@ -154,9 +144,7 @@ namespace
 		return true;
 	}
 
-	std::size_t CountReferencedModuleInstances(
-		const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName
-	)
+	std::size_t CountReferencedModuleInstances(const RedLogic::CircuitDocument& document, const RedLogic::ModuleDefinition& owner, const std::string_view referencedName)
 	{
 		std::size_t count = 0;
 

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorTheme.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
@@ -16,8 +10,7 @@ namespace
 	{
 		constexpr float KChannelScale = 1.0f / 255.0f;
 
-		return ImVec4(static_cast<float>(red) * KChannelScale, static_cast<float>(green) * KChannelScale, static_cast<float>(blue) * KChannelScale,
-		              static_cast<float>(alpha) * KChannelScale);
+		return ImVec4(static_cast<float>(red) * KChannelScale, static_cast<float>(green) * KChannelScale, static_cast<float>(blue) * KChannelScale, static_cast<float>(alpha) * KChannelScale);
 	}
 
 	ImVec2 Scaled(const float x, const float y, const float scale)
@@ -70,8 +63,8 @@ namespace
 		Rgba(113, 77, 75) // Link
 	};
 
-	RedLogic::EditorMetrics GMetrics;
-	bool GReducedMotion = false;
+	RedLogic::EditorMetrics activeMetrics;
+	bool reducedMotionEnabled = false;
 
 	void BuildMetrics(const float scale)
 	{
@@ -128,12 +121,12 @@ namespace
 		metrics.NodeControlWidth = 184.0F * scale;
 		metrics.NodeTitleWidth = 136.0F * scale;
 		metrics.NodeSelectionHalo = 4.0f * scale;
-		GMetrics = metrics;
+		activeMetrics = metrics;
 	}
 
 	void ApplyImGuiStyle()
 	{
-		const RedLogic::EditorMetrics& metrics = GMetrics;
+		const RedLogic::EditorMetrics& metrics = activeMetrics;
 		const RedLogic::EditorColors& colors = KColors;
 		ImGuiStyle& style = ImGui::GetStyle();
 
@@ -229,7 +222,7 @@ namespace
 		style.NodeCornerRounding = 3.0f * scale;
 		style.NodePadding = Scaled(10.0f, 8.0f, scale);
 		style.NodeBorderThickness = 1.0f * scale;
-		style.LinkThickness = GMetrics.InactiveLinkWidth;
+		style.LinkThickness = activeMetrics.InactiveLinkWidth;
 		style.LinkLineSegmentsPerLength = 0.12f;
 		style.LinkHoverDistance = 9.0f * scale;
 		style.PinCircleRadius = 4.5f * scale;
@@ -278,12 +271,12 @@ namespace RedLogic
 {
 	bool EditorTheme::ReducedMotion()
 	{
-		return GReducedMotion;
+		return reducedMotionEnabled;
 	}
 
 	void EditorTheme::SetReducedMotion(const bool reduced)
 	{
-		GReducedMotion = reduced;
+		reducedMotionEnabled = reduced;
 	}
 
 	void EditorTheme::Apply(const float uiScale)
@@ -301,7 +294,7 @@ namespace RedLogic
 
 	const EditorMetrics& EditorTheme::Metrics()
 	{
-		return GMetrics;
+		return activeMetrics;
 	}
 
 	ImVec4 EditorTheme::SignalColor(const int strength)

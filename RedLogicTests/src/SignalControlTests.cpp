@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SignalControlTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -29,11 +23,9 @@ namespace
 		root.Name = "Root";
 		RedLogic::ComponentPropertyValues properties;
 		properties.try_emplace("initialValue", RedLogic::PropertyValue(initialValue));
-		bool ready = root.Graph.AddNode(
-			RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Dial", std::move(properties)));
+		bool ready = root.Graph.AddNode(RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Dial", std::move(properties)));
 		ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KMeterNodeId, RedLogic::ComponentTypeId("redlogic.signal-meter"), "Meter"));
-		ready &= root.Graph.AddConnection(
-			RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
+		ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
 		ready &= document.AddModule(KRootModuleId, std::move(root));
 
 		if (!ready)
@@ -101,15 +93,11 @@ bool SimulationBuiltInSignalMeterStrongestSourceTest()
 	firstProperties.try_emplace("initialValue", RedLogic::PropertyValue(4));
 	RedLogic::ComponentPropertyValues secondProperties;
 	secondProperties.try_emplace("initialValue", RedLogic::PropertyValue(12));
-	bool ready = root.Graph.AddNode(
-		RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "First", std::move(firstProperties)));
-	ready &= root.Graph.AddNode(
-		RedLogic::ComponentInstance(KSecondDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Second", std::move(secondProperties)));
+	bool ready = root.Graph.AddNode(RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "First", std::move(firstProperties)));
+	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSecondDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Second", std::move(secondProperties)));
 	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KMeterNodeId, RedLogic::ComponentTypeId("redlogic.signal-meter"), "Meter"));
-	ready &= root.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
-	ready &= root.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(2), KSecondDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
+	ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
+	ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), KSecondDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
 	ready &= document.AddModule(KRootModuleId, std::move(root));
 	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? Compile(document) : nullptr;
 	const RedLogic::RuntimePath meterPath{ { KMeterNodeId } };
@@ -187,17 +175,14 @@ bool SimulationBuiltInSignalDialNestedRuntimePathTest()
 	RedLogic::CircuitDocument document("Nested signal dial", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
-	bool ready = root.Graph.AddNode(
-		RedLogic::ComponentInstance(KInstanceNodeId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, KChildModuleId));
+	bool ready = root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceNodeId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, KChildModuleId));
 	RedLogic::ModuleDefinition child;
 	child.Name = "Child";
 	RedLogic::ComponentPropertyValues properties;
 	properties.try_emplace("initialValue", RedLogic::PropertyValue(5));
-	ready &= child.Graph.AddNode(
-		RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Dial", std::move(properties)));
+	ready &= child.Graph.AddNode(RedLogic::ComponentInstance(KDialNodeId, RedLogic::ComponentTypeId("redlogic.signal-dial"), "Dial", std::move(properties)));
 	ready &= child.Graph.AddNode(RedLogic::ComponentInstance(KMeterNodeId, RedLogic::ComponentTypeId("redlogic.signal-meter"), "Meter"));
-	ready &= child.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
+	ready &= child.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), KDialNodeId, RedLogic::PortKey("output"), KMeterNodeId, RedLogic::PortKey("input"), 0));
 	ready &= document.AddModule(KRootModuleId, std::move(root));
 	ready &= document.AddModule(KChildModuleId, std::move(child));
 	const std::unique_ptr<RedLogic::Simulator> simulator = ready ? Compile(document) : nullptr;

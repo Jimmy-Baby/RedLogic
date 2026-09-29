@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ComponentRegistryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <array>
@@ -15,7 +9,8 @@
 
 namespace
 {
-	constexpr std::array<std::string_view, 19> KBuiltInTypeIds{
+	constexpr std::array<std::string_view, 19> KBuiltInTypeIds
+	{
 		"redlogic.constant", "redlogic.lever", "redlogic.signal-dial", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock", "redlogic.torch",
 		"redlogic.repeater", "redlogic.comparator", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
 		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
@@ -254,9 +249,9 @@ bool ComponentRegistryDisplay8ContractTest()
 bool ComponentRegistryMultiBitInputContractTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	constexpr std::array widths{ 3U, 8U };
+	constexpr std::array KWidths{ 3U, 8U };
 
-	for (const std::size_t width : widths)
+	for (const std::size_t width : KWidths)
 	{
 		const std::string typeId = "redlogic.input-" + std::to_string(width);
 		const RedLogic::ComponentDefinition* const input = registry.Find(RedLogic::ComponentTypeId(typeId));

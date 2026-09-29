@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ComponentRuntimeBehavior.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ComponentRuntimeBehavior.h"
 
 namespace RedLogic

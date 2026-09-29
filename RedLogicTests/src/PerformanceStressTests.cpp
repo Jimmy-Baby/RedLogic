@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: PerformanceStressTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorIdRegistry.h"
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
@@ -46,9 +40,7 @@ namespace
 
 	RedLogic::CircuitDocument MakeEmptyDocument(const std::string& name)
 	{
-		RedLogic::CircuitDocument document(
-			name, { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId
-		);
+		RedLogic::CircuitDocument document(name, { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 		RedLogic::ModuleDefinition root;
 		root.Name = "Root";
 		static_cast<void>(document.AddModule(KRootModuleId, std::move(root)));
@@ -97,12 +89,8 @@ namespace
 			!AddNamedModule(document, KLevelTwoModuleId, "Hierarchy Level 2") || !AddNamedModule(document, KLevelThreeModuleId, "Hierarchy Level 3"))
 			return std::nullopt;
 
-		const ModuleInterfaceEditResult inputBus = ModuleAuthoring::AddBus(
-			document, KDatapathModuleId, { "Input", EModulePortDirection::Input, KBusWidth, EPortGroupValueFormat::Hexadecimal }
-		);
-		const ModuleInterfaceEditResult outputBus = ModuleAuthoring::AddBus(
-			document, KDatapathModuleId, { "Output", EModulePortDirection::Output, KBusWidth, EPortGroupValueFormat::Hexadecimal }
-		);
+		const ModuleInterfaceEditResult inputBus = ModuleAuthoring::AddBus(document, KDatapathModuleId, { "Input", EModulePortDirection::Input, KBusWidth, EPortGroupValueFormat::Hexadecimal });
+		const ModuleInterfaceEditResult outputBus = ModuleAuthoring::AddBus(document, KDatapathModuleId, { "Output", EModulePortDirection::Output, KBusWidth, EPortGroupValueFormat::Hexadecimal });
 		const ModuleDefinition* datapath = document.FindModule(KDatapathModuleId);
 		const PortGroupDefinition* inputGroup = inputBus.PortGroup.has_value() && datapath != nullptr ? datapath->Interface.FindPortGroup(*inputBus.PortGroup) : nullptr;
 		const PortGroupDefinition* outputGroup = outputBus.PortGroup.has_value() && datapath != nullptr ? datapath->Interface.FindPortGroup(*outputBus.PortGroup) : nullptr;
@@ -116,9 +104,7 @@ namespace
 
 		for (std::size_t lane = 0; lane < KBusWidth; ++lane)
 		{
-			const ConnectionCreationResult created = document.CreateConnection(
-				KDatapathModuleId, *inputBus.BoundaryNode, inputGroup->Lanes[lane], *outputBus.BoundaryNode, outputGroup->Lanes[lane], 0, componentRegistry
-			);
+			const ConnectionCreationResult created = document.CreateConnection(KDatapathModuleId, *inputBus.BoundaryNode, inputGroup->Lanes[lane], *outputBus.BoundaryNode, outputGroup->Lanes[lane], 0, componentRegistry);
 
 			if (!created.Succeeded())
 				return std::nullopt;
@@ -150,9 +136,7 @@ namespace
 			if (pair.size() != 2)
 				return std::nullopt;
 
-			const BusConnectionCreationResult created = document.CreateBusConnection(
-				KRootModuleId, pair[0], *outputBus.PortGroup, pair[1], *inputBus.PortGroup, 0, componentRegistry
-			);
+			const BusConnectionCreationResult created = document.CreateBusConnection(KRootModuleId, pair[0], *outputBus.PortGroup, pair[1], *inputBus.PortGroup, 0, componentRegistry);
 
 			if (!created.Succeeded() || created.Connections.size() != KBusWidth)
 				return std::nullopt;
@@ -165,9 +149,7 @@ namespace
 
 		ComponentPropertyValues sourceProperties;
 		sourceProperties.try_emplace("strength", PropertyValue(std::int64_t{ 15 }));
-		const std::optional<NodeId> source = document.CreateNode(
-			KRootModuleId, ComponentTypeId("redlogic.constant"), "Fan-out source", std::move(sourceProperties), { 0.0F, 500.0F }
-		);
+		const std::optional<NodeId> source = document.CreateNode(KRootModuleId, ComponentTypeId("redlogic.constant"), "Fan-out source", std::move(sourceProperties), { 0.0F, 500.0F });
 		std::vector<ConnectionId> fanOutConnections;
 		fanOutConnections.reserve(KFanOut);
 
@@ -184,9 +166,7 @@ namespace
 			if (!lamp.has_value())
 				return std::nullopt;
 
-			const ConnectionCreationResult connection = document.CreateConnection(
-				KRootModuleId, *source, PortKey("output"), *lamp, PortKey("input"), 0, componentRegistry
-			);
+			const ConnectionCreationResult connection = document.CreateConnection(KRootModuleId, *source, PortKey("output"), *lamp, PortKey("input"), 0, componentRegistry);
 
 			if (!connection.Succeeded())
 				return std::nullopt;
@@ -196,9 +176,7 @@ namespace
 
 		for (std::size_t index = 0; index < 256; ++index)
 		{
-			const std::optional<SignalWatchId> watch = document.CreateSignalWatch(
-				ConnectionSignalWatchTarget{ RuntimeConnectionPath{ {}, fanOutConnections[index] } }, "Fan-out " + std::to_string(index)
-			);
+			const std::optional<SignalWatchId> watch = document.CreateSignalWatch(ConnectionSignalWatchTarget{ RuntimeConnectionPath{ {}, fanOutConnections[index] } }, "Fan-out " + std::to_string(index));
 
 			if (!watch.has_value())
 				return std::nullopt;
@@ -209,9 +187,7 @@ namespace
 		return PerformanceStressFixture{ std::move(document), std::move(clipboardNodes), std::move(fanOutConnections), bundleCount };
 	}
 
-	std::optional<RedLogic::CircuitCompileResult> CompileFixture(
-		const RedLogic::CircuitDocument& document, const RedLogic::ComponentRegistry& componentRegistry
-	)
+	std::optional<RedLogic::CircuitCompileResult> CompileFixture(const RedLogic::CircuitDocument& document, const RedLogic::ComponentRegistry& componentRegistry)
 	{
 		RedLogic::CircuitCompiler compiler(componentRegistry);
 
@@ -286,9 +262,7 @@ bool PerformanceBoundedWatchHistoryAmortizationTest()
 	CircuitDocument document = MakeEmptyDocument("Bounded watch history stress");
 	ComponentPropertyValues properties;
 	properties.try_emplace("initialState", PropertyValue(false));
-	const std::optional<NodeId> lever = document.CreateNode(
-		KRootModuleId, ComponentTypeId("redlogic.lever"), "History source", std::move(properties), {}
-	);
+	const std::optional<NodeId> lever = document.CreateNode(KRootModuleId, ComponentTypeId("redlogic.lever"), "History source", std::move(properties), {});
 	const std::optional<SignalWatchId> watch = lever.has_value() ? document.CreateSignalWatch(
 		ComponentPortSignalWatchTarget{ RuntimePath{ { *lever } }, PortKey("output"), EPortDirection::Output }, "History source"
 	) : std::nullopt;
@@ -359,9 +333,7 @@ bool PerformanceTransferPersistenceAndRefreshStressTest()
 		return false;
 
 	const std::array exportedModules{ KLevelThreeModuleId };
-	const ModuleLibraryResult builtLibrary = BuildModuleLibrary(
-		fixture->Document, exportedModules, "Performance stress library", std::nullopt, std::nullopt, componentRegistry
-	);
+	const ModuleLibraryResult builtLibrary = BuildModuleLibrary(fixture->Document, exportedModules, "Performance stress library", std::nullopt, std::nullopt, componentRegistry);
 	CircuitDocument importDestination = MakeEmptyDocument("Repeated library import destination");
 	std::size_t addedModuleCount = 0;
 	std::size_t reusedModuleCount = 0;

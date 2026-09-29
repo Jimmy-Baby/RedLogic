@@ -1,16 +1,9 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: InputControlTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/Simulator.h"
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -220,8 +213,7 @@ bool SimulationBuiltInInputNestedModuleActionTest()
 	RedLogic::CircuitDocument document("Nested input", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KRootModuleId);
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
-	bool ready = root.Graph.AddNode(
-		RedLogic::ComponentInstance(KInstanceNodeId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, KChildModuleId));
+	bool ready = root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceNodeId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, KChildModuleId));
 	RedLogic::ModuleDefinition child;
 	child.Name = "Child";
 	RedLogic::ComponentPropertyValues properties;

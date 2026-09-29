@@ -1,11 +1,5 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SimulationTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
-#include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "Editor/SimulationPlayback.h"
+#include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -255,8 +249,7 @@ namespace
 
 	bool Connect(RedLogic::ModuleDefinition& module, const std::uint64_t id, const std::uint64_t source, const std::uint64_t destination, const int attenuation = 0)
 	{
-		return module.Graph.AddConnection(
-			RedLogic::Connection(RedLogic::ConnectionId(id), RedLogic::NodeId(source), RedLogic::PortKey("out"), RedLogic::NodeId(destination), RedLogic::PortKey("in"), attenuation));
+		return module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(id), RedLogic::NodeId(source), RedLogic::PortKey("out"), RedLogic::NodeId(destination), RedLogic::PortKey("in"), attenuation));
 	}
 
 	struct SimulationFixture
@@ -288,54 +281,47 @@ namespace
 			Ready &= Document.AddModule(KModuleId, std::move(module));
 
 			RedLogic::CircuitCompiler compiler(Registry);
-			Ready &= compiler.RegisterBehavior("test.constant15", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<ConstantBehavior>(15);
-			                                   });
+			Ready &= compiler.RegisterBehavior("test.constant15", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<ConstantBehavior>(15);
+			});
 			Ready &=
 				compiler.RegisterBehavior("test.relay", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
 				{
 					return std::make_unique<RelayBehavior>();
 				});
-			Ready &= compiler.RegisterBehavior("test.delay", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<DelayedRelayBehavior>();
-			                                   });
+			Ready &= compiler.RegisterBehavior("test.delay", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<DelayedRelayBehavior>();
+			});
 			Ready &= compiler.RegisterBehavior("test.event-output", 1, [eventLog](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
 			{
 				return std::make_unique<EventOutputBehavior>(eventLog);
 			});
-			Ready &= compiler.RegisterBehavior("test.inverter", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<InverterBehavior>();
-			                                   });
-			Ready &= compiler.RegisterBehavior("test.same-tick-storm", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<SameTickEventStormBehavior>();
-			                                   });
-			Ready &= compiler.RegisterBehavior("test.delayed-storm", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<DelayedEventStormBehavior>();
-			                                   });
-			Ready &= compiler.RegisterBehavior("test.queue-flood", 1,
-			                                   [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			                                   {
-				                                   return std::make_unique<QueueFloodBehavior>();
-			                                   });
-			Ready &= compiler.RegisterBehavior("test.numeric-control", 1,
-			                                   [](const RedLogic::ComponentInstance& instance, const RedLogic::ComponentDefinition& definition)
-			                                   {
-				                                   const auto configured = instance.PropertyValues().find("initialValue");
-				                                   const RedLogic::PropertyValue& initialValue =
-					                                   configured == instance.PropertyValues().end() ? definition.Properties.front().DefaultValue : configured->second;
+			Ready &= compiler.RegisterBehavior("test.inverter", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<InverterBehavior>();
+			});
+			Ready &= compiler.RegisterBehavior("test.same-tick-storm", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<SameTickEventStormBehavior>();
+			});
+			Ready &= compiler.RegisterBehavior("test.delayed-storm", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<DelayedEventStormBehavior>();
+			});
+			Ready &= compiler.RegisterBehavior("test.queue-flood", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+			{
+				return std::make_unique<QueueFloodBehavior>();
+			});
+			Ready &= compiler.RegisterBehavior("test.numeric-control", 1, [](const RedLogic::ComponentInstance& instance, const RedLogic::ComponentDefinition& definition)
+			{
+				const auto configured = instance.PropertyValues().find("initialValue");
+				const RedLogic::PropertyValue& initialValue =
+					configured == instance.PropertyValues().end() ? definition.Properties.front().DefaultValue : configured->second;
 
-				                                   return std::make_unique<NumericControlBehavior>(initialValue.Get<std::int64_t>());
-			                                   });
+				return std::make_unique<NumericControlBehavior>(initialValue.Get<std::int64_t>());
+			});
 
 			RedLogic::CircuitCompileResult compilation = compiler.Compile(Document);
 
@@ -363,13 +349,10 @@ namespace
 		return signal && signal->Value() == expected;
 	}
 
-	std::unique_ptr<RedLogic::Simulator> CompileBuiltInCircuit(
-		const RedLogic::CircuitDocument& document,
-		const std::size_t probeHistoryLimit = RedLogic::Simulator::KDefaultMaximumProbeHistoryRecords
-	)
+	std::unique_ptr<RedLogic::Simulator> CompileBuiltInCircuit(const RedLogic::CircuitDocument& document, const std::size_t probeHistoryLimit = RedLogic::Simulator::KDefaultMaximumProbeHistoryRecords)
 	{
-		static const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-		RedLogic::CircuitCompiler compiler(registry);
+		static const RedLogic::ComponentRegistry KRegistry = RedLogic::ComponentRegistry::CreateBuiltIn();
+		RedLogic::CircuitCompiler compiler(KRegistry);
 
 		if (!RedLogic::RegisterBuiltInComponentRuntimeBehaviors(compiler))
 			return nullptr;
@@ -438,9 +421,7 @@ namespace
 		return CompileBuiltInCircuit(document);
 	}
 
-	std::unique_ptr<RedLogic::Simulator> CompileLockableRepeaterCircuit(
-		const bool rearInitialState = false, const bool leftInitialState = false, const bool rightInitialState = false, const std::int64_t delay = 2
-	)
+	std::unique_ptr<RedLogic::Simulator> CompileLockableRepeaterCircuit(const bool rearInitialState = false, const bool leftInitialState = false, const bool rightInitialState = false, const std::int64_t delay = 2)
 	{
 		constexpr RedLogic::NodeId KRearId{ 1 };
 		constexpr RedLogic::NodeId KLeftId{ 2 };
@@ -726,7 +707,8 @@ bool SimulationBuiltInHexDisplay4AllCombinationsTest()
 
 bool SimulationBuiltInDisplay8AllCombinationsAndFormatsTest()
 {
-	constexpr std::array KBitSourceIds{
+	constexpr std::array KBitSourceIds
+	{
 		RedLogic::NodeId(1), RedLogic::NodeId(2), RedLogic::NodeId(3), RedLogic::NodeId(4),
 		RedLogic::NodeId(5), RedLogic::NodeId(6), RedLogic::NodeId(7), RedLogic::NodeId(8)
 	};
@@ -749,8 +731,7 @@ bool SimulationBuiltInDisplay8AllCombinationsAndFormatsTest()
 	{
 		RedLogic::ComponentPropertyValues properties;
 		properties.try_emplace("displayFormat", RedLogic::PropertyValue(RedLogic::PropertyEnumValue(KFormats[formatIndex])));
-		ready &= module.Graph.AddNode(
-			RedLogic::ComponentInstance(KDisplayIds[formatIndex], RedLogic::ComponentTypeId("redlogic.display-8"), std::string(KFormats[formatIndex]), std::move(properties)));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KDisplayIds[formatIndex], RedLogic::ComponentTypeId("redlogic.display-8"), std::string(KFormats[formatIndex]), std::move(properties)));
 	}
 
 	std::uint64_t connectionId = 1;
@@ -959,8 +940,7 @@ bool SimulationTypedNumericUserActionsTest()
 	module.Name = "Typed numeric actions";
 	RedLogic::ComponentPropertyValues properties;
 	properties.try_emplace("initialValue", RedLogic::PropertyValue(6));
-	fixture.Ready &= module.Graph.AddNode(
-		RedLogic::ComponentInstance(KNumericControlId, RedLogic::ComponentTypeId("test.numeric-control"), "Numeric control", std::move(properties)));
+	fixture.Ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KNumericControlId, RedLogic::ComponentTypeId("test.numeric-control"), "Numeric control", std::move(properties)));
 	const std::unique_ptr<RedLogic::Simulator> simulator = fixture.Compile(std::move(module));
 
 	if (!fixture.Ready || simulator == nullptr || !simulator->Reset().Succeeded() || simulator->ComponentDisplayValue(KNumericControlId) != 6)
@@ -1549,9 +1529,9 @@ bool SimulationBuiltInRepeaterEitherSideLockTest()
 {
 	constexpr RedLogic::NodeId KRearId{ 1 };
 	constexpr RedLogic::NodeId KRepeaterId{ 4 };
-	constexpr std::array lockIds{ RedLogic::NodeId(2), RedLogic::NodeId(3) };
+	constexpr std::array KLockIds{ RedLogic::NodeId(2), RedLogic::NodeId(3) };
 
-	for (const RedLogic::NodeId lockId : lockIds)
+	for (const RedLogic::NodeId lockId : KLockIds)
 	{
 		const std::unique_ptr<RedLogic::Simulator> simulator = CompileLockableRepeaterCircuit();
 
@@ -1617,29 +1597,28 @@ bool SimulationBuiltInComparatorSubtractAllStrengthsTest()
 bool SimulationBuiltInComparatorStrongestSourcesTest()
 {
 	constexpr RedLogic::NodeId KComparatorId{ 7 };
-	constexpr std::array strengths{ 12, 7, 4, 10, 8, 3 };
-	constexpr std::array<std::string_view, 6> destinationPorts{ "rear", "rear", "left", "left", "right", "right" };
+	constexpr std::array KStrengths{ 12, 7, 4, 10, 8, 3 };
+	constexpr std::array<std::string_view, 6> KDestinationPorts{ "rear", "rear", "left", "left", "right", "right" };
 	RedLogic::CircuitDocument document("Comparator strongest sources", { "redlogic.circuit", 1 }, KModuleId);
 	RedLogic::ModuleDefinition module;
 	module.Name = "Comparator strongest sources";
 	bool ready = true;
 
-	for (std::size_t index = 0; index < strengths.size(); ++index)
+	for (std::size_t index = 0; index < KStrengths.size(); ++index)
 	{
 		RedLogic::ComponentPropertyValues properties;
-		properties.try_emplace("strength", RedLogic::PropertyValue(strengths[index]));
+		properties.try_emplace("strength", RedLogic::PropertyValue(KStrengths[index]));
 		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(index + 1), RedLogic::ComponentTypeId("redlogic.constant"), "Source", std::move(properties)));
 	}
 
 	RedLogic::ComponentPropertyValues comparatorProperties;
 	comparatorProperties.try_emplace("mode", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")));
-	ready &= module.Graph.AddNode(
-		RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
+	ready &= module.Graph.AddNode(RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
 
-	for (std::size_t index = 0; index < strengths.size(); ++index)
+	for (std::size_t index = 0; index < KStrengths.size(); ++index)
 	{
 		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(index + 1), RedLogic::NodeId(index + 1), RedLogic::PortKey("output"), KComparatorId,
-		                                                         RedLogic::PortKey(destinationPorts[index]), 0));
+		                                                         RedLogic::PortKey(KDestinationPorts[index]), 0));
 	}
 
 	ready &= document.AddModule(KModuleId, std::move(module));
@@ -1748,8 +1727,7 @@ bool SimulationBuiltInComparatorNestedModuleTest()
 	RedLogic::CircuitDocument document("Nested comparator", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition comparatorModule;
 	comparatorModule.Name = "Comparator module";
-	comparatorModule.Interface = RedLogic::MakeModuleInterfaceDefinition(
-		{ RedLogic::PortKey("rear"), RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("output") });
+	comparatorModule.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("rear"), RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("output") });
 	bool ready = comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KRearInputId, RedLogic::ComponentTypeId("redlogic.module-input"), "rear", {}, std::nullopt,
 	                                                                       std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("rear") } }));
 	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KLeftInputId, RedLogic::ComponentTypeId("redlogic.module-input"), "left", {}, std::nullopt,
@@ -1758,38 +1736,32 @@ bool SimulationBuiltInComparatorNestedModuleTest()
 	                                                                   std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("right") } }));
 	RedLogic::ComponentPropertyValues comparatorProperties;
 	comparatorProperties.try_emplace("mode", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")));
-	ready &= comparatorModule.Graph.AddNode(
-		RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
+	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KComparatorId, RedLogic::ComponentTypeId("redlogic.comparator"), "Comparator", std::move(comparatorProperties)));
 	ready &= comparatorModule.Graph.AddNode(RedLogic::ComponentInstance(KOutputId, RedLogic::ComponentTypeId("redlogic.module-output"), "output", {}, std::nullopt,
 	                                                                  std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("output") } }));
-	ready &= comparatorModule.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(100), KRearInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("rear"), 0));
-	ready &= comparatorModule.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(101), KLeftInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("left"), 0));
-	ready &= comparatorModule.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(102), KRightInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("right"), 0));
-	ready &= comparatorModule.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(103), KComparatorId, RedLogic::PortKey("output"), KOutputId, RedLogic::PortKey("input"), 0));
+	ready &= comparatorModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), KRearInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("rear"), 0));
+	ready &= comparatorModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), KLeftInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("left"), 0));
+	ready &= comparatorModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(102), KRightInputId, RedLogic::PortKey("output"), KComparatorId, RedLogic::PortKey("right"), 0));
+	ready &= comparatorModule.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(103), KComparatorId, RedLogic::PortKey("output"), KOutputId, RedLogic::PortKey("input"), 0));
 
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
-	constexpr std::array sourceStrengths{ 13, 4, 7 };
-	constexpr std::array sourceIds{ KRearSourceId, KLeftSourceId, KRightSourceId };
-	constexpr std::array<std::string_view, 3> instancePorts{ "rear", "left", "right" };
+	constexpr std::array KSourceStrengths{ 13, 4, 7 };
+	constexpr std::array KSourceIds{ KRearSourceId, KLeftSourceId, KRightSourceId };
+	constexpr std::array<std::string_view, 3> KInstancePorts{ "rear", "left", "right" };
 
-	for (std::size_t index = 0; index < sourceIds.size(); ++index)
+	for (std::size_t index = 0; index < KSourceIds.size(); ++index)
 	{
 		RedLogic::ComponentPropertyValues properties;
-		properties.try_emplace("strength", RedLogic::PropertyValue(sourceStrengths[index]));
-		ready &= root.Graph.AddNode(RedLogic::ComponentInstance(sourceIds[index], RedLogic::ComponentTypeId("redlogic.constant"), "Source", std::move(properties)));
+		properties.try_emplace("strength", RedLogic::PropertyValue(KSourceStrengths[index]));
+		ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KSourceIds[index], RedLogic::ComponentTypeId("redlogic.constant"), "Source", std::move(properties)));
 	}
 
 	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInstanceId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Comparator module", {}, KComparatorModuleId));
 
-	for (std::size_t index = 0; index < sourceIds.size(); ++index)
+	for (std::size_t index = 0; index < KSourceIds.size(); ++index)
 	{
-		ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(index + 1), sourceIds[index], RedLogic::PortKey("output"), KInstanceId,
-		                                                   RedLogic::PortKey(instancePorts[index]), 0));
+		ready &= root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(index + 1), KSourceIds[index], RedLogic::PortKey("output"), KInstanceId, RedLogic::PortKey(KInstancePorts[index]), 0));
 	}
 
 	ready &= document.AddModule(KRootModuleId, std::move(root));
@@ -1907,15 +1879,12 @@ bool SimulationRunUntilStableRepeaterChainTest()
 	sourceProperties.try_emplace("initialState", RedLogic::PropertyValue(false));
 	RedLogic::ComponentPropertyValues repeaterProperties;
 	repeaterProperties.try_emplace("delay", RedLogic::PropertyValue(std::int64_t{ 1 }));
-	bool ready = module.Graph.AddNode(
-		RedLogic::ComponentInstance(KSourceId, RedLogic::ComponentTypeId("redlogic.lever"), "Source", std::move(sourceProperties)));
+	bool ready = module.Graph.AddNode(RedLogic::ComponentInstance(KSourceId, RedLogic::ComponentTypeId("redlogic.lever"), "Source", std::move(sourceProperties)));
 
 	for (std::uint64_t node = 2; node <= KFinalRepeaterId.Value(); ++node)
 	{
-		ready &= module.Graph.AddNode(
-			RedLogic::ComponentInstance(RedLogic::NodeId(node), RedLogic::ComponentTypeId("redlogic.repeater"), "Repeater", repeaterProperties));
-		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(node - 1), RedLogic::NodeId(node - 1), RedLogic::PortKey("output"),
-			RedLogic::NodeId(node), RedLogic::PortKey("input"), 0));
+		ready &= module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(node), RedLogic::ComponentTypeId("redlogic.repeater"), "Repeater", repeaterProperties));
+		ready &= module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(node - 1), RedLogic::NodeId(node - 1), RedLogic::PortKey("output"), RedLogic::NodeId(node), RedLogic::PortKey("input"), 0));
 	}
 
 	ready &= document.AddModule(KModuleId, std::move(module));
@@ -2365,7 +2334,8 @@ bool SimulationLargeGeneratedCircuitLinearWorkTest()
 
 		const RedLogic::SimulationResult reset = simulator->Reset();
 
-		return WorkMeasurement{
+		return WorkMeasurement
+		{
 			reset.WorkPerformed, reset.PropagationWorkPerformed,
 			reset.Succeeded() && HasSignal(simulator->OutputSignal(RedLogic::NodeId(destinationId), RedLogic::PortKey("out")), 15)
 		};
@@ -2482,24 +2452,19 @@ bool SimulationModulePortMappingTest()
 	RedLogic::CircuitDocument document("Module port mapping", { "redlogic.circuit", 1 }, KRootModuleId);
 	RedLogic::ModuleDefinition child;
 	child.Name = "Two channels";
-	child.Interface = RedLogic::MakeModuleInterfaceDefinition(
-		{ RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("leftOut"), RedLogic::PortKey("rightOut") });
+	child.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("left"), RedLogic::PortKey("right") }, { RedLogic::PortKey("leftOut"), RedLogic::PortKey("rightOut") });
 	bool ready = child.Graph.AddNode(
-		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "right", {}, std::nullopt, std::nullopt,
-		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("right") } }));
+		RedLogic::ComponentInstance(RedLogic::NodeId(20), RedLogic::ComponentTypeId("redlogic.module-input"), "right", {}, std::nullopt, std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("right") } }));
 	ready &= child.Graph.AddNode(
-		RedLogic::ComponentInstance(RedLogic::NodeId(21), RedLogic::ComponentTypeId("redlogic.module-input"), "left", {}, std::nullopt, std::nullopt,
-		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("left") } }));
+		RedLogic::ComponentInstance(RedLogic::NodeId(21), RedLogic::ComponentTypeId("redlogic.module-input"), "left", {}, std::nullopt, std::nullopt, RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("left") } }));
 	ready &= child.Graph.AddNode(
 		RedLogic::ComponentInstance(RedLogic::NodeId(22), RedLogic::ComponentTypeId("redlogic.module-output"), "rightOut", {}, std::nullopt, std::nullopt,
 		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("rightOut") } }));
 	ready &= child.Graph.AddNode(
 		RedLogic::ComponentInstance(RedLogic::NodeId(23), RedLogic::ComponentTypeId("redlogic.module-output"), "leftOut", {}, std::nullopt, std::nullopt,
 		                            RedLogic::ModuleBoundaryBinding{ { RedLogic::PortKey("leftOut") } }));
-	ready &= child.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(100), RedLogic::NodeId(21), RedLogic::PortKey("output"), RedLogic::NodeId(23), RedLogic::PortKey("input"), 0));
-	ready &= child.Graph.AddConnection(
-		RedLogic::Connection(RedLogic::ConnectionId(101), RedLogic::NodeId(20), RedLogic::PortKey("output"), RedLogic::NodeId(22), RedLogic::PortKey("input"), 0));
+	ready &= child.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(100), RedLogic::NodeId(21), RedLogic::PortKey("output"), RedLogic::NodeId(23), RedLogic::PortKey("input"), 0));
+	ready &= child.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(101), RedLogic::NodeId(20), RedLogic::PortKey("output"), RedLogic::NodeId(22), RedLogic::PortKey("input"), 0));
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
 	RedLogic::ComponentPropertyValues leftProperties;
@@ -2573,7 +2538,8 @@ bool SimulationModuleInstancesHaveIndependentStateTest()
 		return false;
 
 	const RedLogic::CompiledCircuit& compiled = *compilation.Circuit();
-	const std::array expectedPaths{
+	const std::array expectedPaths
+	{
 		RedLogic::RuntimePath{ { KSourceA } },
 		RedLogic::RuntimePath{ { KSourceB } },
 		RedLogic::RuntimePath{ { KInstanceA, KModuleInput } },

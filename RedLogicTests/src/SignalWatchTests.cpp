@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SignalWatchTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/SimulationPlayback.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -80,7 +74,8 @@ namespace
 
 	RedLogic::PortGroupDefinition MakeGroup(const RedLogic::EPortDirection direction)
 	{
-		return { RedLogic::PortGroupKey("value"), "Value", "Ordered test bus.", RedLogic::EPortGroupKind::Bus, direction,
+		return
+		{ RedLogic::PortGroupKey("value"), "Value", "Ordered test bus.", RedLogic::EPortGroupKind::Bus, direction,
 			{ RedLogic::PortKey("bit0"), RedLogic::PortKey("bit1") }, RedLogic::EPortGroupValueFormat::Hexadecimal };
 	}
 
@@ -115,14 +110,10 @@ namespace
 	{
 		RedLogic::ModuleDefinition module;
 		module.Name = "root";
-		static_cast<void>(module.Graph.AddNode(
-			RedLogic::ComponentInstance(RedLogic::NodeId(1), RedLogic::ComponentTypeId("test.watch-source"), "Source")));
-		static_cast<void>(module.Graph.AddNode(
-			RedLogic::ComponentInstance(RedLogic::NodeId(2), RedLogic::ComponentTypeId("test.watch-sink"), "Sink")));
-		static_cast<void>(module.Graph.AddConnection(
-			RedLogic::Connection(RedLogic::ConnectionId(1), RedLogic::NodeId(1), RedLogic::PortKey("bit0"), RedLogic::NodeId(2), RedLogic::PortKey("bit0"), 0)));
-		static_cast<void>(module.Graph.AddConnection(
-			RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(1), RedLogic::PortKey("bit1"), RedLogic::NodeId(2), RedLogic::PortKey("bit1"), 0)));
+		static_cast<void>(module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(1), RedLogic::ComponentTypeId("test.watch-source"), "Source")));
+		static_cast<void>(module.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(2), RedLogic::ComponentTypeId("test.watch-sink"), "Sink")));
+		static_cast<void>(module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), RedLogic::NodeId(1), RedLogic::PortKey("bit0"), RedLogic::NodeId(2), RedLogic::PortKey("bit0"), 0)));
+		static_cast<void>(module.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(1), RedLogic::PortKey("bit1"), RedLogic::NodeId(2), RedLogic::PortKey("bit1"), 0)));
 
 		return module;
 	}
@@ -150,16 +141,14 @@ namespace
 	)
 	{
 		RedLogic::CircuitCompiler compiler(registry);
-		static_cast<void>(compiler.RegisterBehavior("test.watch-source", 1,
-			[](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			{
-				return std::make_unique<WatchSourceBehavior>();
-			}));
-		static_cast<void>(compiler.RegisterBehavior("test.watch-sink", 1,
-			[](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
-			{
-				return std::make_unique<WatchSinkBehavior>();
-			}));
+		static_cast<void>(compiler.RegisterBehavior("test.watch-source", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+		{
+			return std::make_unique<WatchSourceBehavior>();
+		}));
+		static_cast<void>(compiler.RegisterBehavior("test.watch-sink", 1, [](const RedLogic::ComponentInstance&, const RedLogic::ComponentDefinition&)
+		{
+			return std::make_unique<WatchSinkBehavior>();
+		}));
 		RedLogic::CircuitCompileResult compilation = compiler.Compile(document);
 
 		if (!compilation.Succeeded())
@@ -231,8 +220,7 @@ namespace
 		using namespace RedLogic;
 		const ComponentRegistry registry = MakeRegistry();
 		CircuitDocument document = MakeConnectedDocument();
-		const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-			ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scalar");
+		const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scalar");
 		std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
 		if (!watchId.has_value() || simulator == nullptr)
@@ -256,8 +244,7 @@ bool SignalWatchExactTransitionAndResetTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "bit0");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "bit0");
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
 	if (!watchId.has_value() || simulator == nullptr)
@@ -292,8 +279,7 @@ bool SignalWatchNestedExactPathTest()
 	static_cast<void>(root.Graph.AddNode(ComponentInstance(NodeId(11), ComponentTypeId("module"), "B", {}, KChildModule)));
 	static_cast<void>(document.AddModule(KRootModule, std::move(root)));
 	static_cast<void>(document.AddModule(KChildModule, std::move(child)));
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(10), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "nested bit0");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(10), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "nested bit0");
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
 	if (!watchId.has_value() || simulator == nullptr)
@@ -313,10 +299,8 @@ bool SignalWatchBusAssemblyAndLaneDetailTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> groupWatch = document.CreateSignalWatch(
-		PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Value");
-	const std::optional<SignalWatchId> bundleWatch = document.CreateSignalWatch(
-		ConnectionBundleSignalWatchTarget{ {}, ConnectionBundleId(1) }, "Bus");
+	const std::optional<SignalWatchId> groupWatch = document.CreateSignalWatch(PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Value");
+	const std::optional<SignalWatchId> bundleWatch = document.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ {}, ConnectionBundleId(1) }, "Bus");
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
 	if (!groupWatch.has_value() || !bundleWatch.has_value() || simulator == nullptr)
@@ -339,8 +323,7 @@ bool SignalWatchBoundedHistoryTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ConnectionSignalWatchTarget{ RuntimeConnectionPath{ {}, ConnectionId(1) } }, "Connection");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ConnectionSignalWatchTarget{ RuntimeConnectionPath{ {}, ConnectionId(1) } }, "Connection");
 	std::unique_ptr<Simulator> simulator = Compile(document, registry, 3);
 
 	if (!watchId.has_value() || simulator == nullptr)
@@ -365,8 +348,7 @@ bool SignalWatchStaleTargetNoFallbackTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(99), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "stale");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(99), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "stale");
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
 	if (!watchId.has_value() || simulator == nullptr)
@@ -386,14 +368,11 @@ bool SignalWatchPersistenceAndTopologyTest()
 	CircuitDocument document = MakeConnectedDocument();
 	const std::size_t nodeCount = document.FindModule(KRootModule)->Graph.Nodes().size();
 	const std::size_t connectionCount = document.FindModule(KRootModule)->Graph.Connections().size();
-	static_cast<void>(document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Output"));
+	static_cast<void>(document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Output"));
 	static_cast<void>(document.CreateSignalWatch(ConnectionSignalWatchTarget{ RuntimeConnectionPath{ {}, ConnectionId(1) } }, "Connection"));
-	static_cast<void>(document.CreateSignalWatch(
-		PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Group", EPortGroupValueFormat::Binary, false));
+	static_cast<void>(document.CreateSignalWatch(PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Group", EPortGroupValueFormat::Binary, false));
 	static_cast<void>(document.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ {}, ConnectionBundleId(1) }, "Bundle"));
-	static_cast<void>(document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(999) } }, PortKey("gone"), EPortDirection::Input }, "Stale"));
+	static_cast<void>(document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(999) } }, PortKey("gone"), EPortDirection::Input }, "Stale"));
 	const DocumentJsonSaveResult saved = SerializeRedLogicDocument(document, registry);
 	const DocumentLoadResult loaded = saved.Succeeded() ? DeserializeRedLogicDocument(*saved.Json, registry) : DocumentLoadResult{};
 	const ModuleDefinition* const loadedRoot = loaded.Succeeded() ? loaded.Document->FindModule(KRootModule) : nullptr;
@@ -432,10 +411,8 @@ bool BreakpointNestedPathAndInvalidTargetTest()
 	static_cast<void>(root.Graph.AddNode(ComponentInstance(NodeId(11), ComponentTypeId("module"), "B", {}, KChildModule)));
 	static_cast<void>(document.AddModule(KRootModule, std::move(root)));
 	static_cast<void>(document.AddModule(KChildModule, std::move(child)));
-	const std::optional<SignalWatchId> nestedWatch = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(10), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Nested");
-	const std::optional<SignalWatchId> staleWatch = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(99), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Stale");
+	const std::optional<SignalWatchId> nestedWatch = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(10), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Nested");
+	const std::optional<SignalWatchId> staleWatch = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(99), NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Stale");
 	const std::optional<BreakpointId> nestedBreakpoint = nestedWatch.has_value() ? document.CreateBreakpoint(*nestedWatch, EBreakpointCondition::ValueChanged) : std::nullopt;
 	const std::optional<BreakpointId> staleBreakpoint = staleWatch.has_value() ? document.CreateBreakpoint(*staleWatch, EBreakpointCondition::ValueChanged) : std::nullopt;
 	const std::optional<BreakpointId> missingWatchBreakpoint = document.CreateBreakpoint(SignalWatchId(999), EBreakpointCondition::ValueChanged);
@@ -460,8 +437,7 @@ bool BreakpointImmediatePausedActionTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Immediate");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Immediate");
 	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
@@ -484,8 +460,7 @@ bool BreakpointRunAndSingleStepTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scheduled");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Scheduled");
 	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
@@ -527,8 +502,7 @@ bool BreakpointRunUntilStableInterruptionTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Settle breakpoint");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Settle breakpoint");
 	const std::optional<BreakpointId> breakpointId = watchId.has_value() ? document.CreateBreakpoint(*watchId, EBreakpointCondition::BecamePowered) : std::nullopt;
 	std::unique_ptr<Simulator> simulator = Compile(document, registry);
 
@@ -560,8 +534,7 @@ bool BreakpointPersistenceRoundTripTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Bus");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(PortGroupSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortGroupKey("value"), EPortDirection::Output }, "Bus");
 	const std::optional<BreakpointId> breakpointId = watchId.has_value() ?
 		document.CreateBreakpoint(*watchId, EBreakpointCondition::BusValueEqualsMasked, 2, 3, false, "Masked bus") : std::nullopt;
 
@@ -582,8 +555,7 @@ bool BreakpointEnableDisableManagementTest()
 	using namespace RedLogic;
 	const ComponentRegistry registry = MakeRegistry();
 	CircuitDocument document = MakeConnectedDocument();
-	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(
-		ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Managed");
+	const std::optional<SignalWatchId> watchId = document.CreateSignalWatch(ComponentPortSignalWatchTarget{ RuntimePath{ { NodeId(1) } }, PortKey("bit0"), EPortDirection::Output }, "Managed");
 	EditorCommandHistory history;
 	history.Reset(document);
 	const std::optional<BreakpointId> breakpointId = watchId.has_value() ?

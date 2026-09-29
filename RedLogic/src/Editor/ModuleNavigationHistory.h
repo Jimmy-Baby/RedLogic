@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ModuleNavigationHistory.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -18,9 +12,12 @@ namespace RedLogic
 	class ModuleNavigationHistory final
 	{
 	public:
+		static constexpr std::size_t KMaximumEntries = 128;
+
 		void Reset(ModuleId rootModuleId);
 		[[nodiscard]] ModuleId ActiveModuleId() const noexcept;
 		[[nodiscard]] const RuntimePath& ActiveRuntimePath() const noexcept;
+		[[nodiscard]] bool HasRuntimeInstance() const noexcept;
 		[[nodiscard]] std::span<const ModuleId> Breadcrumbs() const noexcept;
 		[[nodiscard]] bool CanGoBack() const noexcept;
 		[[nodiscard]] bool CanGoForward() const noexcept;

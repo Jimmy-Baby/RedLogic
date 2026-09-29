@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorCommandHistory.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -13,6 +7,7 @@
 #include "RedLogicCore/ModuleLibrary.h"
 #include "RedLogicCore/SelectionClipboard.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -43,6 +38,8 @@ namespace RedLogic
 	class EditorCommandHistory final
 	{
 	public:
+		static constexpr std::size_t KMaximumEntries = 128;
+
 		void Reset(CircuitDocument& document, bool documentIsSaved = true);
 		void MarkSaved(CircuitDocument& document) noexcept;
 
@@ -60,22 +57,13 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,
 			ComponentPropertyValues propertyValues, NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt
 		);
-		[[nodiscard]] DuplicateComponentsResult DuplicateComponents(
-			CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, NodePosition offset,
-			const ComponentRegistry& componentRegistry
-		);
-		[[nodiscard]] ClipboardSerializationResult CopySelection(
-			const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
-			const ComponentRegistry& componentRegistry
-		) const;
+		[[nodiscard]] DuplicateComponentsResult DuplicateComponents(CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, NodePosition offset, const ComponentRegistry& componentRegistry);
+		[[nodiscard]] ClipboardSerializationResult CopySelection(const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection, const ComponentRegistry& componentRegistry) const;
 		[[nodiscard]] ClipboardSerializationResult CutSelection(
 			CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection,
 			const ComponentRegistry& componentRegistry, const std::function<bool(std::string_view)>& clipboardWriter
 		);
-		[[nodiscard]] ClipboardPasteResult PasteSelection(
-			CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin,
-			const ComponentRegistry& componentRegistry
-		);
+		[[nodiscard]] ClipboardPasteResult PasteSelection(CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] bool DeleteItems(
 			CircuitDocument& document, ModuleId moduleId, std::span<const NodeId> nodeIds, std::span<const ConnectionId> connectionIds,
 			std::span<const AnnotationId> annotationIds = {}, std::span<const GroupId> groupIds = {},
@@ -99,16 +87,10 @@ namespace RedLogic
 		);
 		[[nodiscard]] bool RemoveConnectionBundle(CircuitDocument& document, ConnectionBundleId bundleId);
 		[[nodiscard]] bool DeleteConnectionBundle(CircuitDocument& document, ConnectionBundleId bundleId);
-		[[nodiscard]] bool ChangeConnectionBundleLabel(
-			CircuitDocument& document, ConnectionBundleId bundleId, std::optional<std::string> displayLabel, bool coalesce = false
-		);
-		[[nodiscard]] EDocumentUpdateError ChangeConnectionBundleAttenuation(
-			CircuitDocument& document, ConnectionBundleId bundleId, int attenuation, bool coalesce = false
-		);
+		[[nodiscard]] bool ChangeConnectionBundleLabel(CircuitDocument& document, ConnectionBundleId bundleId, std::optional<std::string> displayLabel, bool coalesce = false);
+		[[nodiscard]] EDocumentUpdateError ChangeConnectionBundleAttenuation(CircuitDocument& document, ConnectionBundleId bundleId, int attenuation, bool coalesce = false);
 		[[nodiscard]] bool ChangeConnectionBundleCollapsed(CircuitDocument& document, ConnectionBundleId bundleId, bool collapsed);
-		[[nodiscard]] bool ChangePortGroupExpanded(
-			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded
-		);
+		[[nodiscard]] bool ChangePortGroupExpanded(CircuitDocument& document, ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
 		[[nodiscard]] std::optional<SignalWatchId> AddSignalWatch(
 			CircuitDocument& document, SignalWatchTarget target, std::string displayName = {},
 			EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, bool includeLaneDetails = true
@@ -125,31 +107,17 @@ namespace RedLogic
 			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
 			const ComponentRegistry& componentRegistry, bool coalesce = false
 		);
-		[[nodiscard]] EDocumentUpdateError ChangeComponentLabel(
-			CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string displayLabel,
-			const ComponentRegistry& componentRegistry, bool coalesce = false
-		);
+		[[nodiscard]] EDocumentUpdateError ChangeComponentLabel(CircuitDocument& document, ModuleId moduleId, NodeId nodeId, std::string displayLabel, const ComponentRegistry& componentRegistry, bool coalesce = false);
 		[[nodiscard]] EDocumentUpdateError ChangeConnectionAttenuation(CircuitDocument& document, ModuleId moduleId, ConnectionId connectionId, int attenuation, bool coalesce = false);
 		[[nodiscard]] bool MoveNodes(CircuitDocument& document, ModuleId moduleId, std::span<const NodeMove> moves, bool coalesce = false);
-		[[nodiscard]] LayoutOperationResult LayoutSelection(
-			CircuitDocument& document, ModuleId moduleId, std::span<const LayoutObject> objects, ELayoutOperation operation,
-			float gridSpacing = LayoutOperations::KDefaultGridSpacing
-		);
-		[[nodiscard]] std::optional<AnnotationId> AddAnnotation(
-			CircuitDocument& document, ModuleId moduleId, std::string text, std::optional<std::string> description,
-			EditorBounds bounds
-		);
-		[[nodiscard]] std::optional<GroupId> AddGroup(
-			CircuitDocument& document, ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,
-			std::vector<NodeId> nodeIds
-		);
+		[[nodiscard]] LayoutOperationResult LayoutSelection(CircuitDocument& document, ModuleId moduleId, std::span<const LayoutObject> objects, ELayoutOperation operation, float gridSpacing = LayoutOperations::KDefaultGridSpacing);
+		[[nodiscard]] std::optional<AnnotationId> AddAnnotation(CircuitDocument& document, ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
+		[[nodiscard]] std::optional<GroupId> AddGroup(CircuitDocument& document, ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds, std::vector<NodeId> nodeIds);
 		[[nodiscard]] bool ChangeAnnotation(CircuitDocument& document, AnnotationId annotationId, EditorAnnotation annotation, bool coalesce = false);
 		[[nodiscard]] bool ChangeGroup(CircuitDocument& document, GroupId groupId, EditorGroupMetadata group, bool coalesce = false);
 		[[nodiscard]] bool MoveAnnotation(CircuitDocument& document, AnnotationId annotationId, EditorBounds bounds, bool coalesce = false);
 		[[nodiscard]] bool ChangeGroupBounds(CircuitDocument& document, GroupId groupId, EditorBounds bounds, bool moveContents, bool coalesce = false);
-		[[nodiscard]] EmptyModuleCreationResult CreateEmptyModule(
-			CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {}
-		);
+		[[nodiscard]] EmptyModuleCreationResult CreateEmptyModule(CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {});
 		[[nodiscard]] ModuleExtractionResult CreateModuleFromSelection(
 			CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
@@ -157,34 +125,21 @@ namespace RedLogic
 		[[nodiscard]] ModuleInterfaceEditResult AddModulePort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
 		[[nodiscard]] ModuleInterfaceEditResult AddModuleBus(CircuitDocument& document, ModuleId moduleId, BusCreationConfiguration configuration);
 		[[nodiscard]] ModuleInterfaceEditResult RemoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
-		[[nodiscard]] ModuleInterfaceEditResult ResizeModuleBus(
-			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width
-		);
-		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusName(
-			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, bool coalesce = false
-		);
-		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusValueFormat(
-			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat
-		);
+		[[nodiscard]] ModuleInterfaceEditResult ResizeModuleBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusName(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName, bool coalesce = false);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleBusValueFormat(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat);
 		[[nodiscard]] ModuleInterfaceEditResult UngroupModuleBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleName(CircuitDocument& document, ModuleId moduleId, std::string name, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult ChangeModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description, bool coalesce = false);
-		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortName(
-			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName, bool coalesce = false
-		);
-		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortDescription(
-			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description, bool coalesce = false
-		);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortName(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName, bool coalesce = false);
+		[[nodiscard]] ModuleInterfaceEditResult ChangeModulePortDescription(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description, bool coalesce = false);
 		[[nodiscard]] ModuleInterfaceEditResult MoveModulePort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, int direction);
 		[[nodiscard]] ModuleInterfaceEditResult ArrangeModuleInterfaceNodes(CircuitDocument& document, ModuleId moduleId);
 		[[nodiscard]] ModuleLibraryPlacementResult PlaceModuleLibraryModule(
 			CircuitDocument& document, ModuleId ownerModuleId, const ModuleLibrary& library, ModuleId exportedModule,
 			NodePosition position, const ComponentRegistry& componentRegistry
 		);
-		[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(
-			CircuitDocument& document, const ModuleLibrary& library, std::span<const ModuleId> exportedModules,
-			const ComponentRegistry& componentRegistry
-		);
+		[[nodiscard]] ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& document, const ModuleLibrary& library, std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry);
 
 		void EndCoalescing() noexcept;
 

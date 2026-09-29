@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: SimulationToolbar.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/SimulationPlayback.h"

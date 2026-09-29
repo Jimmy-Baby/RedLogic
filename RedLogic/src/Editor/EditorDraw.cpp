@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorDraw.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDraw.h"
 
 #include "Editor/EditorTheme.h"
@@ -204,6 +198,31 @@ namespace
 
 namespace RedLogic
 {
+	void EditorDraw::BreakpointMarker(ImDrawList& drawList, const ImVec2& minimum, const ImVec2& maximum, const bool armed, const bool hit, const double hitElapsed)
+	{
+		const EditorColors& colors = EditorTheme::Colors();
+		const EditorMetrics& metrics = EditorTheme::Metrics();
+		const ImU32 outline = EditorTheme::Color(hit ? colors.Warning : armed ? colors.TextPrimary : colors.TextDisabled);
+		Icon(drawList, EEditorIcon::Breakpoint, minimum, maximum, outline, EditorTheme::Color(armed ? colors.Warning : colors.Panel));
+
+		if (!armed)
+			drawList.AddLine(minimum, maximum, EditorTheme::Color(colors.TextDisabled), metrics.IconStroke);
+
+		if (hit)
+		{
+			const ImVec2 center((minimum.x + maximum.x) * 0.5F, (minimum.y + maximum.y) * 0.5F);
+			const float radius = (maximum.x - minimum.x) * 0.7F;
+			drawList.AddCircle(center, radius, outline, 16, metrics.IconStroke);
+
+			if (!EditorTheme::ReducedMotion() && hitElapsed >= 0.0 && hitElapsed < 0.6)
+			{
+				const float progress = static_cast<float>(hitElapsed / 0.6);
+				const ImU32 pulse = EditorTheme::Color(EditorTheme::WithAlpha(colors.Warning, 1.0F - progress));
+				drawList.AddCircle(center, radius + progress * 9.0F * metrics.UiScale, pulse, 24, metrics.IconStroke);
+			}
+		}
+	}
+
 	void EditorDraw::TruncatedText(const std::string_view text, const float width)
 	{
 		const float safeWidth = std::max(width, 1.0F);
@@ -212,10 +231,10 @@ namespace RedLogic
 
 		if (truncated)
 		{
-			constexpr std::string_view ellipsis = "...";
+			constexpr std::string_view KEllipsis = "...";
 			display.assign(text);
 
-			while (!display.empty() && ImGui::CalcTextSize(display.c_str()).x + ImGui::CalcTextSize(ellipsis.data()).x > safeWidth)
+			while (!display.empty() && ImGui::CalcTextSize(display.c_str()).x + ImGui::CalcTextSize(KEllipsis.data()).x > safeWidth)
 			{
 				std::size_t characterStart = display.size() - 1;
 
@@ -225,7 +244,7 @@ namespace RedLogic
 				display.erase(characterStart);
 			}
 
-			display.append(ellipsis);
+			display.append(KEllipsis);
 		}
 
 		ImGui::Dummy(ImVec2(safeWidth, ImGui::GetTextLineHeight()));
@@ -310,51 +329,67 @@ namespace RedLogic
 		{
 			case EEditorIcon::Add:
 				DrawPlus(drawList, geometry, color, stroke);
+
 				break;
 			case EEditorIcon::Delete:
 				DrawDelete(drawList, geometry, color, stroke);
+
 				break;
 			case EEditorIcon::Play:
 				DrawPlay(drawList, geometry, accent);
+
 				break;
 			case EEditorIcon::Pause:
 				DrawPause(drawList, geometry, color);
+
 				break;
 			case EEditorIcon::Step:
 				DrawStep(drawList, geometry, color, stroke);
+
 				break;
 			case EEditorIcon::Settle:
 				DrawSettle(drawList, geometry, color, stroke);
+
 				break;
 			case EEditorIcon::Reset:
 				DrawReset(drawList, geometry, color, stroke);
+
 				break;
 			case EEditorIcon::Lever:
 				DrawLever(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Button:
 				DrawButton(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Clock:
 				DrawClock(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Torch:
 				DrawTorch(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Repeater:
 				DrawRepeater(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Comparator:
 				DrawComparator(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Lamp:
 				DrawLamp(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::HexDisplay:
 				DrawHexDisplay(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Module:
 				DrawModule(drawList, geometry, color, accent, stroke);
+
 				break;
 			case EEditorIcon::Bus:
 				DrawBus(drawList, geometry, color, accent, stroke);
@@ -394,6 +429,7 @@ namespace RedLogic
 				break;
 			case EEditorIcon::Probe:
 				DrawProbe(drawList, geometry, color, accent, stroke);
+
 				break;
 		}
 	}

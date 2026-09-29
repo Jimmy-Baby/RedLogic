@@ -1,0 +1,165 @@
+{
+  "format": {
+    "identifier": "redlogic.circuit",
+    "version": 3
+  },
+  "documentMetadata": {
+    "name": "Version 3 Bus Fixture"
+  },
+  "rootModuleId": 1,
+  "modules": [
+    {
+      "id": 1,
+      "name": "Root",
+      "moduleInterface": {
+        "ports": [
+          {
+            "key": "a1",
+            "displayName": "High",
+            "description": "",
+            "direction": "input",
+            "signalKind": "redstone",
+            "multiplicity": "single"
+          },
+          {
+            "key": "a0",
+            "displayName": "Low",
+            "description": "",
+            "direction": "input",
+            "signalKind": "redstone",
+            "multiplicity": "single"
+          },
+          {
+            "key": "b1",
+            "displayName": "High out",
+            "description": "",
+            "direction": "output",
+            "signalKind": "redstone",
+            "multiplicity": "multiple"
+          },
+          {
+            "key": "b0",
+            "displayName": "Low out",
+            "description": "",
+            "direction": "output",
+            "signalKind": "redstone",
+            "multiplicity": "multiple"
+          }
+        ],
+        "portGroups": [
+          {
+            "key": "a",
+            "displayName": "A",
+            "description": "Least significant lane first, independent of lexical key order.",
+            "kind": "bus",
+            "direction": "input",
+            "laneKeys": [
+              "a1",
+              "a0"
+            ],
+            "defaultValueFormat": "hexadecimal"
+          },
+          {
+            "key": "b",
+            "displayName": "B",
+            "description": "Least significant lane first, independent of lexical key order.",
+            "kind": "bus",
+            "direction": "output",
+            "laneKeys": [
+              "b1",
+              "b0"
+            ],
+            "defaultValueFormat": "hexadecimal"
+          }
+        ]
+      },
+      "nodes": [
+        {
+          "id": 1,
+          "type": "redlogic.module-input",
+          "label": "Source",
+          "properties": [],
+          "boundaryBinding": {
+            "portKeys": [
+              "a1",
+              "a0"
+            ]
+          }
+        },
+        {
+          "id": 2,
+          "type": "redlogic.module-output",
+          "label": "Destination",
+          "properties": [],
+          "boundaryBinding": {
+            "portKeys": [
+              "b1",
+              "b0"
+            ]
+          }
+        }
+      ],
+      "connections": [
+        {
+          "id": 1,
+          "source": {
+            "nodeId": 1,
+            "port": "a0"
+          },
+          "destination": {
+            "nodeId": 2,
+            "port": "b0"
+          },
+          "attenuation": 0
+        },
+        {
+          "id": 2,
+          "source": {
+            "nodeId": 1,
+            "port": "a1"
+          },
+          "destination": {
+            "nodeId": 2,
+            "port": "b1"
+          },
+          "attenuation": 2
+        }
+      ]
+    }
+  ],
+  "editor": {
+    "nodePositions": [
+      {
+        "moduleId": 1,
+        "nodeId": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "moduleId": 1,
+        "nodeId": 2,
+        "x": 300,
+        "y": 0
+      }
+    ],
+    "annotations": [],
+    "groups": [],
+    "portGroupExpansions": [],
+    "connectionBundles": [
+      {
+        "id": 1,
+        "moduleId": 1,
+        "sourceNodeId": 1,
+        "sourcePortGroupKey": "a",
+        "destinationNodeId": 2,
+        "destinationPortGroupKey": "b",
+        "connectionIds": [
+          2,
+          1
+        ],
+        "displayLabel": "Reversed keys",
+        "collapsed": true
+      }
+    ]
+  }
+}

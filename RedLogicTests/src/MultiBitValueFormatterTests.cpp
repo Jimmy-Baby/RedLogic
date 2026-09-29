@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: MultiBitValueFormatterTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/MultiBitValueFormatter.h"
 
 #include <array>
@@ -11,7 +5,8 @@
 
 bool BusValuePackingTest()
 {
-	const std::array lanes{
+	const std::array lanes
+	{
 		RedLogic::SignalStrength(0), RedLogic::SignalStrength(1), RedLogic::SignalStrength(0), RedLogic::SignalStrength(15),
 		RedLogic::SignalStrength(0), RedLogic::SignalStrength(6), RedLogic::SignalStrength(0), RedLogic::SignalStrength(12)
 	};
@@ -46,7 +41,8 @@ bool Display8ValueFormattingAllCombinationsTest()
 	using RedLogic::EPortGroupValueFormat;
 
 	constexpr char KHexadecimalDigits[] = "0123456789ABCDEF";
-	constexpr std::array formats{
+	constexpr std::array KFormats
+	{
 		EPortGroupValueFormat::Hexadecimal,
 		EPortGroupValueFormat::Binary,
 		EPortGroupValueFormat::UnsignedDecimal,
@@ -58,16 +54,17 @@ bool Display8ValueFormattingAllCombinationsTest()
 		std::string hexadecimal = "0x00";
 		hexadecimal[2] = KHexadecimalDigits[(value >> 4) & 0x0F];
 		hexadecimal[3] = KHexadecimalDigits[value & 0x0F];
-		const std::array expected{
+		const std::array expected
+		{
 			hexadecimal,
 			"0b" + std::bitset<8>(value).to_string(),
 			std::to_string(value),
 			std::to_string(value < 0x80 ? static_cast<std::int64_t>(value) : static_cast<std::int64_t>(value) - 0x100)
 		};
 
-		for (std::size_t formatIndex = 0; formatIndex < formats.size(); ++formatIndex)
+		for (std::size_t formatIndex = 0; formatIndex < KFormats.size(); ++formatIndex)
 		{
-			if (RedLogic::FormatMultiBitValue(value, 8, formats[formatIndex]) != expected[formatIndex])
+			if (RedLogic::FormatMultiBitValue(value, 8, KFormats[formatIndex]) != expected[formatIndex])
 				return false;
 		}
 	}

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: RenderConfiguration.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <array>

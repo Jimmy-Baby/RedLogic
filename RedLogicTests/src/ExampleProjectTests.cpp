@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ExampleProjectTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -295,7 +289,7 @@ bool LogicLibraryExampleDocumentTest()
 	if (!errors.empty() || document.IsDirty() || document.Name() != "Logic Library" || document.Modules().size() != 7 || root == nullptr)
 		return false;
 
-	constexpr std::array gateNames{ "NOT", "NOR2", "OR2", "NAND2", "AND2", "XOR2" };
+	constexpr std::array KGateNames{ "NOT", "NOR2", "OR2", "NAND2", "AND2", "XOR2" };
 	std::size_t rootInstanceCount = 0;
 
 	for (const auto& [moduleId, module] : document.Modules())
@@ -305,7 +299,7 @@ bool LogicLibraryExampleDocumentTest()
 
 		bool knownName = false;
 
-		for (const std::string_view gateName : gateNames)
+		for (const std::string_view gateName : KGateNames)
 			knownName |= module.Name == gateName;
 
 		if (!knownName || module.Interface.PortCount(RedLogic::EModulePortDirection::Input) == 0 ||
@@ -351,12 +345,13 @@ bool LogicLibraryExampleDocumentTest()
 			return false;
 	}
 
-	return rootInstanceCount == gateNames.size() && document.EditorMetadata().Groups().size() >= 6;
+	return rootInstanceCount == KGateNames.size() && document.EditorMetadata().Groups().size() >= 6;
 }
 
 bool LogicLibraryNotTruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"NOT", false, 1, [](const bool a, const bool)
 		{
 			return !a;
@@ -366,7 +361,8 @@ bool LogicLibraryNotTruthTableTest()
 
 bool LogicLibraryNor2TruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"NOR2", true, 1, [](const bool a, const bool b)
 		{
 			return !(a || b);
@@ -376,7 +372,8 @@ bool LogicLibraryNor2TruthTableTest()
 
 bool LogicLibraryOr2TruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"OR2", true, 0, [](const bool a, const bool b)
 		{
 			return a || b;
@@ -386,7 +383,8 @@ bool LogicLibraryOr2TruthTableTest()
 
 bool LogicLibraryNand2TruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"NAND2", true, 1, [](const bool a, const bool b)
 		{
 			return !(a && b);
@@ -396,7 +394,8 @@ bool LogicLibraryNand2TruthTableTest()
 
 bool LogicLibraryAnd2TruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"AND2", true, 2, [](const bool a, const bool b)
 		{
 			return a && b;
@@ -406,7 +405,8 @@ bool LogicLibraryAnd2TruthTableTest()
 
 bool LogicLibraryXor2TruthTableTest()
 {
-	return SimulateTruthTable({
+	return SimulateTruthTable(
+	{
 		"XOR2", true, 2, [](const bool a, const bool b)
 		{
 			return a != b;
@@ -425,7 +425,7 @@ bool SequentialLogicLibraryExampleDocumentTest()
 		!OrganizationBoundsAreSeparated(document, document.RootModuleId()))
 		return false;
 
-	constexpr std::array sequentialNames{ "SR Latch", "Gated D Latch", "Rising-edge D Flip-Flop", "T Flip-Flop with Reset" };
+	constexpr std::array KSequentialNames{ "SR Latch", "Gated D Latch", "Rising-edge D Flip-Flop", "T Flip-Flop with Reset" };
 	std::size_t rootSequentialInstances = 0;
 	std::size_t rootProbeCount = 0;
 	std::size_t slowClockCount = 0;
@@ -455,11 +455,11 @@ bool SequentialLogicLibraryExampleDocumentTest()
 		if (referenced == nullptr)
 			return false;
 
-		for (const std::string_view name : sequentialNames)
+		for (const std::string_view name : KSequentialNames)
 			rootSequentialInstances += referenced->Name == name ? 1U : 0U;
 	}
 
-	for (const std::string_view name : sequentialNames)
+	for (const std::string_view name : KSequentialNames)
 	{
 		RedLogic::ModuleId moduleId;
 		const RedLogic::ModuleDefinition* const module = FindModuleByName(document, name, moduleId);
@@ -494,7 +494,7 @@ bool SequentialLogicLibraryExampleDocumentTest()
 			return false;
 	}
 
-	return rootSequentialInstances == sequentialNames.size() && rootProbeCount >= 7 && slowClockCount == 2;
+	return rootSequentialInstances == KSequentialNames.size() && rootProbeCount >= 7 && slowClockCount == 2;
 }
 
 bool SequentialSrLatchSetResetTest()
@@ -629,7 +629,7 @@ bool FourBitSynchronousCounterExampleDocumentTest()
 	return clockCount == 1 && resetCount == 1 && flipFlopCount == 4 && nextStateCount == 1 && lampCount == 4 && displayCount == 1 && probeCount >= 6;
 }
 
-bool FourBitSynchronousCounterMilestoneTest()
+bool FourBitSynchronousCounterResetAndWraparoundTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument document = RedLogic::ExampleProjectBuilder(registry).BuildFourBitSynchronousCounter();

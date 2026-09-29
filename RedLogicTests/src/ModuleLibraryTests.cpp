@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleLibraryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ModuleAuthoring.h"
@@ -45,9 +39,7 @@ namespace
 		return document.CreateNode(id, type, label, {}, { 120.0F, 240.0F }, std::nullopt, std::nullopt, placeholder).has_value();
 	}
 
-	std::optional<RedLogic::NodeId> AddInstance(
-		RedLogic::CircuitDocument& document, const RedLogic::ModuleId owner, const RedLogic::ModuleId referenced, const std::string& label
-	)
+	std::optional<RedLogic::NodeId> AddInstance(RedLogic::CircuitDocument& document, const RedLogic::ModuleId owner, const RedLogic::ModuleId referenced, const std::string& label)
 	{
 		return document.CreateNode(owner, RedLogic::ComponentTypeId("redlogic.module-instance"), label, {}, { 320.0F, 160.0F }, referenced);
 	}
@@ -248,8 +240,7 @@ bool ModuleLibraryRepeatedPlacementTest()
 	if (!built.Succeeded())
 		return false;
 
-	const RedLogic::ModuleLibraryPlacementResult first = RedLogic::PlaceModuleLibraryModule(
-		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 120.0F }, registry);
+	const RedLogic::ModuleLibraryPlacementResult first = RedLogic::PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 120.0F }, registry);
 	const std::size_t afterFirst = destination.Modules().size();
 	const RedLogic::ModuleLibraryPlacementResult second = first.Succeeded() ? RedLogic::PlaceModuleLibraryModule(
 		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 300.0F, 120.0F }, registry) : RedLogic::ModuleLibraryPlacementResult{};
@@ -318,8 +309,7 @@ bool ModuleLibraryPlacementHistoryAtomicityTest()
 	if (!built.Succeeded())
 		return false;
 
-	const RedLogic::ModuleLibraryPlacementResult placed = history.PlaceModuleLibraryModule(
-		destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 100.0F }, registry);
+	const RedLogic::ModuleLibraryPlacementResult placed = history.PlaceModuleLibraryModule(destination, destination.RootModuleId(), *built.Library, RedLogic::ModuleId(20), { 100.0F, 100.0F }, registry);
 	const RedLogic::ModuleDefinition* const rootAfterPlace = destination.FindModule(destination.RootModuleId());
 	const bool placedAtomically = placed.Succeeded() && history.EntryCount() == 1 && destination.Modules().size() == 4 &&
 		rootAfterPlace != nullptr && rootAfterPlace->Graph.Nodes().size() == 1;

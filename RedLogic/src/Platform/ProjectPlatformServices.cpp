@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ProjectPlatformServices.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Platform/ProjectPlatformServices.h"
 
 #include <SDL.h>
@@ -19,7 +13,6 @@
 #include <ShObjIdl.h>
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cstdint>
 #include <fstream>
@@ -237,6 +230,7 @@ namespace
 				if (WriteFile(file, contents.data() + offset, requested, &written, nullptr) == FALSE || written == 0)
 				{
 					writeSucceeded = false;
+
 					break;
 				}
 
@@ -337,9 +331,7 @@ namespace
 		}
 
 	private:
-		[[nodiscard]] RedLogic::PlatformOperationResult LoadPathList(
-			const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description
-		)
+		[[nodiscard]] RedLogic::PlatformOperationResult LoadPathList(const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description)
 		{
 			paths.clear();
 			std::error_code existsError;
@@ -375,9 +367,7 @@ namespace
 			return {};
 		}
 
-		[[nodiscard]] RedLogic::PlatformOperationResult StorePathList(
-			const std::filesystem::path& destination, const std::span<const std::filesystem::path> paths
-		)
+		[[nodiscard]] RedLogic::PlatformOperationResult StorePathList(const std::filesystem::path& destination, const std::span<const std::filesystem::path> paths)
 		{
 			std::error_code directoryError;
 			std::filesystem::create_directories(destination.parent_path(), directoryError);
@@ -397,9 +387,7 @@ namespace
 		}
 
 		template <typename DialogType>
-		[[nodiscard]] RedLogic::FileDialogResult ConfigureAndShow(
-			DialogType* const dialog, const bool opening, const std::filesystem::path& suggestedFileName, const bool moduleLibrary
-		)
+		[[nodiscard]] RedLogic::FileDialogResult ConfigureAndShow(DialogType* const dialog, const bool opening, const std::filesystem::path& suggestedFileName, const bool moduleLibrary)
 		{
 			constexpr COMDLG_FILTERSPEC projectFilters[]{ { L"RedLogic project (*.redlogic)", L"*.redlogic" }, { L"All files (*.*)", L"*.*" } };
 			constexpr COMDLG_FILTERSPEC libraryFilters[]{ { L"RedLogic module library (*.redlogiclib)", L"*.redlogiclib" }, { L"All files (*.*)", L"*.*" } };

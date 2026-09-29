@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ModuleComponentDefinition.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleComponentDefinition.h"
 
 #include <utility>
@@ -47,9 +41,7 @@ namespace RedLogic
 		return definition;
 	}
 
-	ComponentDefinition MakeModuleBoundaryComponentDefinition(
-		const ComponentInstance& component, const ModuleDefinition& ownerModule, const ComponentRegistry& componentRegistry
-	)
+	ComponentDefinition MakeModuleBoundaryComponentDefinition(const ComponentInstance& component, const ModuleDefinition& ownerModule, const ComponentRegistry& componentRegistry)
 	{
 		const ComponentDefinition* const registered = componentRegistry.Find(component.TypeId());
 		ComponentDefinition definition = registered == nullptr ? ComponentDefinition{} : *registered;
@@ -114,9 +106,7 @@ namespace RedLogic
 		Synchronized_ = false;
 	}
 
-	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveModule(
-		const ModuleId moduleId, const ModuleDefinition& module, const ComponentRegistry& componentRegistry
-	)
+	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveModule(const ModuleId moduleId, const ModuleDefinition& module, const ComponentRegistry& componentRegistry)
 	{
 		++RequestCount_;
 		auto [iterator, inserted] = ModuleDefinitions_.try_emplace(moduleId);

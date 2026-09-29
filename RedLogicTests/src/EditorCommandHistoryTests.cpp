@@ -1,16 +1,13 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorCommandHistoryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/CircuitPersistence.h"
 
 #include <array>
+#include <cstddef>
 #include <filesystem>
+#include <limits>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -335,4 +332,85 @@ bool EditorCommandOrganizationHistoryTest()
 		return false;
 
 	return document.EditorMetadata().FindAnnotation(*annotationId) != nullptr && document.EditorMetadata().FindGroup(*groupId) != nullptr;
+}
+
+bool EditorCommandBoundedHistoryTest()
+{
+	using namespace RedLogic;
+	CircuitDocument document = CreateNewCircuitDocument();
+	EditorCommandHistory history;
+	history.Reset(document);
+	constexpr std::size_t KEdits = EditorCommandHistory::KMaximumEntries + 9;
+
+	for (std::size_t index = 0; index < KEdits; ++index)
+	{
+		if (!history.ChangeModuleName(document, document.RootModuleId(), "Root " + std::to_string(index)).Succeeded())
+			return false;
+	}
+
+	if (history.EntryCount() != EditorCommandHistory::KMaximumEntries || !history.IsDirty())
+		return false;
+
+	history.MarkSaved(document);
+
+	for (std::size_t index = 0; index < EditorCommandHistory::KMaximumEntries; ++index)
+	{
+		if (!history.Undo(document) || !history.IsDirty())
+			return false;
+	}
+
+	if (history.CanUndo() || document.FindModule(document.RootModuleId())->Name != "Root 8")
+		return false;
+
+	for (std::size_t index = 0; index < EditorCommandHistory::KMaximumEntries; ++index)
+	{
+		if (!history.Redo(document))
+			return false;
+	}
+
+	if (history.IsDirty() || !history.Undo(document) || !history.ChangeModuleName(document, document.RootModuleId(), "Branched").Succeeded())
+		return false;
+
+	if (history.CanRedo() || !history.IsDirty() || !history.ChangeModuleName(document, document.RootModuleId(), "Coalesced", true).Succeeded())
+		return false;
+
+	const std::size_t count = history.EntryCount();
+
+	return history.ChangeModuleName(document, document.RootModuleId(), "Coalesced again", true).Succeeded() && history.EntryCount() == count &&
+		history.Undo(document) && document.FindModule(document.RootModuleId())->Name == "Branched";
+}
+
+bool EditorCommandMoveFailureIsAtomicTest()
+{
+	using namespace RedLogic;
+	CircuitDocument document = CreateStartupCircuitDocument();
+	EditorCommandHistory history;
+	history.Reset(document);
+	const CircuitDocument before = document;
+	const NodeId valid = document.FindModule(document.RootModuleId())->Graph.Nodes().begin()->first;
+	const std::array staleMoves{ NodeMove{ valid, { 123.0F, 456.0F } }, NodeMove{ NodeId(999999), { 1.0F, 2.0F } } };
+	const std::array invalidMoves{ NodeMove{ valid, { 123.0F, 456.0F } }, NodeMove{ valid, { std::numeric_limits<float>::infinity(), 2.0F } } };
+
+	return !history.MoveNodes(document, document.RootModuleId(), staleMoves, false) &&
+		!history.MoveNodes(document, document.RootModuleId(), invalidMoves, false) && document.HasSameContents(before) &&
+		!document.IsDirty() && !history.IsDirty() && history.EntryCount() == 0 && history.CurrentRevision() == 0;
+}
+
+bool EditorCommandDuplicateFailureIsAtomicTest()
+{
+	using namespace RedLogic;
+	CircuitDocument document = CreateStartupCircuitDocument();
+	const CircuitDocument before = document;
+	const ComponentRegistry registry = ComponentRegistry::CreateBuiltIn();
+	EditorCommandHistory history;
+	history.Reset(document);
+	const NodeId valid = document.FindModule(document.RootModuleId())->Graph.Nodes().begin()->first;
+	const std::array staleSelection{ valid, NodeId(999999) };
+	const std::array repeatedSelection{ valid, valid };
+
+	if (history.DuplicateComponents(document, document.RootModuleId(), staleSelection, { 32.0F, 32.0F }, registry).Succeeded() ||
+		history.DuplicateComponents(document, document.RootModuleId(), repeatedSelection, { 32.0F, 32.0F }, registry).Succeeded())
+		return false;
+
+	return document.HasSameContents(before) && !history.IsDirty() && history.EntryCount() == 0;
 }

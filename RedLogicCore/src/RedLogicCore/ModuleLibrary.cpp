@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ModuleLibrary.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ModuleLibrary.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -24,6 +18,7 @@
 
 namespace RedLogic::ModuleLibraryDetail
 {
+	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
 	struct FormatDto final
 	{
 		std::string identifier;
@@ -134,10 +129,7 @@ namespace RedLogic::ModuleLibraryDetail
 		return ModuleId(candidate);
 	}
 
-	std::optional<std::string> ExtractDependencyClosure(
-		const CircuitDocument& document, const std::span<const ModuleId> roots, const ComponentRegistry& componentRegistry,
-		std::string& explanation
-	)
+	std::optional<std::string> ExtractDependencyClosure(const CircuitDocument& document, const std::span<const ModuleId> roots, const ComponentRegistry& componentRegistry, std::string& explanation)
 	{
 		CircuitDocument source = document;
 		const std::optional<ModuleId> wrapperId = FreeModuleId(source);
@@ -172,8 +164,7 @@ namespace RedLogic::ModuleLibraryDetail
 				return std::nullopt;
 			}
 
-			const std::optional<NodeId> node = source.CreateNode(
-				*wrapperId, ComponentTypeId("redlogic.module-instance"), "Export", {}, { static_cast<float>(index) * 32.0F, 0.0F }, root);
+			const std::optional<NodeId> node = source.CreateNode(*wrapperId, ComponentTypeId("redlogic.module-instance"), "Export", {}, { static_cast<float>(index) * 32.0F, 0.0F }, root);
 
 			if (!node.has_value())
 			{
@@ -225,9 +216,7 @@ namespace RedLogic::ModuleLibraryDetail
 		return { required.begin(), required.end() };
 	}
 
-	std::vector<ModuleLibraryExport> MakeExports(
-		const CircuitDocument& content, const std::span<const ModuleId> roots, const std::string_view contentJson
-	)
+	std::vector<ModuleLibraryExport> MakeExports(const CircuitDocument& content, const std::span<const ModuleId> roots, const std::string_view contentJson)
 	{
 		std::vector<ModuleLibraryExport> exports;
 
@@ -556,9 +545,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ModuleLibraryFileSaveResult SaveModuleLibrary(
-		const std::filesystem::path& path, const ModuleLibrary& library, const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryFileSaveResult SaveModuleLibrary(const std::filesystem::path& path, const ModuleLibrary& library, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryFileSaveResult result;
@@ -681,19 +668,14 @@ namespace RedLogic
 		return visited.empty() ? 0 : visited.size() - 1;
 	}
 
-	ModuleLibraryImportResult PreviewModuleLibraryImport(
-		const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
-		const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry)
 	{
 		CircuitDocument preview = destination;
 
 		return ImportModuleLibrary(preview, library, exportedModules, componentRegistry);
 	}
 
-	ModuleLibraryImportResult ImportModuleLibrary(
-		CircuitDocument& destination, const ModuleLibrary& library, const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& destination, const ModuleLibrary& library, const ComponentRegistry& componentRegistry)
 	{
 		std::vector<ModuleId> exportedModules;
 		exportedModules.reserve(library.Exports.size());
@@ -704,10 +686,7 @@ namespace RedLogic
 		return ImportModuleLibrary(destination, library, exportedModules, componentRegistry);
 	}
 
-	ModuleLibraryImportResult ImportModuleLibrary(
-		CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
-		const ComponentRegistry& componentRegistry
-	)
+	ModuleLibraryImportResult ImportModuleLibrary(CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryImportResult result;
@@ -738,8 +717,7 @@ namespace RedLogic
 			}
 		}
 
-		const ModuleLibraryResult selected = BuildModuleLibrary(
-			library.Content, exportedModules, library.DisplayName, library.Description, library.AuthoringMetadata, componentRegistry);
+		const ModuleLibraryResult selected = BuildModuleLibrary(library.Content, exportedModules, library.DisplayName, library.Description, library.AuthoringMetadata, componentRegistry);
 
 		if (!selected.Succeeded())
 		{
@@ -815,7 +793,13 @@ namespace RedLogic
 			}
 
 			exportedModuleIds.emplace(importedLibrary.Exports[index].Module, *node->ReferencedModuleId());
-			static_cast<void>(changed.RemoveNode(changed.RootModuleId(), pasted.Nodes[index]));
+
+			if (!changed.RemoveNode(changed.RootModuleId(), pasted.Nodes[index]))
+			{
+				AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", "Imported export instance could not be removed");
+
+				return result;
+			}
 		}
 
 		for (const auto& [sourceId, destinationId] : pasted.ModuleIds)
@@ -882,8 +866,7 @@ namespace RedLogic
 			return result;
 		}
 
-		result.Instance = changed.CreateNode(
-			ownerModuleId, ComponentTypeId("redlogic.module-instance"), imported->Name, {}, position, mapped->second);
+		result.Instance = changed.CreateNode(ownerModuleId, ComponentTypeId("redlogic.module-instance"), imported->Name, {}, position, mapped->second);
 
 		if (!result.Instance.has_value())
 		{

@@ -41,7 +41,7 @@ project "RedLogic"
 
    postbuildcommands
    {
-      '{COPYFILE} "../vendor/SDL2/lib/x64/SDL2.dll" "%{cfg.targetdir}/SDL2.dll"'
+      '{COPYFILE} "../vendor/SDL2/lib/x64/SDL2.dll" "$(OutDir)SDL2.dll"'
    }
 
    filter "configurations:Dist"

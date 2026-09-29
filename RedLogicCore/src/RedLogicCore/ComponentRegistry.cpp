@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ComponentRegistry.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <algorithm>
@@ -27,10 +21,7 @@ namespace RedLogic
 			return PropertyDefinition("label", "Label", "Optional name shown in the editor.", std::move(schema), PropertyValue(defaultValue));
 		}
 
-		PropertyDefinition MakeIntegerProperty(
-			const std::string_view key, const std::string_view displayName, const std::string_view description, const std::int64_t defaultValue,
-			const std::int64_t minimum, const std::int64_t maximum
-		)
+		PropertyDefinition MakeIntegerProperty(const std::string_view key, const std::string_view displayName, const std::string_view description, const std::int64_t defaultValue, const std::int64_t minimum, const std::int64_t maximum)
 		{
 			PropertySchema schema;
 			schema.ValueType = EPropertyValueType::Integer;
@@ -38,6 +29,14 @@ namespace RedLogic
 			schema.MaximumInteger = maximum;
 
 			return PropertyDefinition(std::string(key), std::string(displayName), std::string(description), std::move(schema), PropertyValue(defaultValue));
+		}
+
+		PropertyDefinition MakeComparisonPortProperty(const std::string_view key, const std::string_view displayName)
+		{
+			PropertySchema schema;
+			schema.ValueType = EPropertyValueType::String;
+
+			return PropertyDefinition(std::string(key), std::string(displayName), "Choose the module output that reports this relation. This changes the display only.", std::move(schema), PropertyValue(""));
 		}
 
 		PropertyDefinition MakeBooleanProperty(const std::string_view key, const std::string_view displayName, const std::string_view description, const bool defaultValue)
@@ -48,10 +47,7 @@ namespace RedLogic
 			return PropertyDefinition(std::string(key), std::string(displayName), std::string(description), std::move(schema), PropertyValue(defaultValue));
 		}
 
-		PropertyDefinition MakeEnumerationProperty(
-			const std::string_view key, const std::string_view displayName, const std::string_view description, const std::string_view defaultValue,
-			std::vector<PropertyEnumValue> values
-		)
+		PropertyDefinition MakeEnumerationProperty(const std::string_view key, const std::string_view displayName, const std::string_view description, const std::string_view defaultValue, std::vector<PropertyEnumValue> values)
 		{
 			PropertySchema schema;
 			schema.ValueType = EPropertyValueType::Enumeration;
@@ -111,8 +107,10 @@ namespace RedLogic
 					MakeLabelProperty()
 				},
 				EComponentVisualCategory::Control, EComponentNodeStyle::Standard, "multi-bit-input");
-			definition.PortGroups.push_back(
-				{ PortGroupKey("value"), "Value", widthText + "-bit controlled value.", EPortGroupKind::Bus, EPortDirection::Output, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
+			definition.PortGroups.push_back({ PortGroupKey("value"), "Value", widthText + "-bit controlled value.", EPortGroupKind::Bus, EPortDirection::Output, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
+
+			if (width == 3)
+				definition.Properties.push_back(MakeEnumerationProperty("controlStyle", "Control Style", "Optional operation names for the scalar opcode inputs.", "numeric", { PropertyEnumValue("numeric"), PropertyEnumValue("alu-operation") }));
 
 			return definition;
 		}
@@ -142,8 +140,7 @@ namespace RedLogic
 					MakeLabelProperty()
 				},
 				EComponentVisualCategory::Display, EComponentNodeStyle::Display, "display-" + widthText);
-			definition.PortGroups.push_back(
-				{ PortGroupKey("value"), "Value", widthText + "-bit displayed value.", EPortGroupKind::Bus, EPortDirection::Input, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
+			definition.PortGroups.push_back({ PortGroupKey("value"), "Value", widthText + "-bit displayed value.", EPortGroupKind::Bus, EPortDirection::Input, std::move(lanes), EPortGroupValueFormat::Hexadecimal });
 
 			return definition;
 		}
@@ -342,8 +339,7 @@ namespace RedLogic
 			               {
 				               MakeIntegerProperty("highLength", "High Length", "High phase duration in simulation ticks.", 10, 1, KMaximumConfigurableTickLength),
 				               MakeIntegerProperty("lowLength", "Low Length", "Low phase duration in simulation ticks.", 10, 1, KMaximumConfigurableTickLength),
-				               MakeEnumerationProperty("initialPhase", "Initial Phase", "Phase applied when the circuit resets.", "low",
-				                                       { PropertyEnumValue("low"), PropertyEnumValue("high") }),
+				               MakeEnumerationProperty("initialPhase", "Initial Phase", "Phase applied when the circuit resets.", "low", { PropertyEnumValue("low"), PropertyEnumValue("high") }),
 				               MakeLabelProperty()
 			               },
 			               EComponentVisualCategory::Timing, EComponentNodeStyle::Standard, "clock")));
@@ -406,9 +402,14 @@ namespace RedLogic
 		static_cast<void>(registry.Register(MakeDefinition("redlogic.module-output", "Module Output", "Module Interface", "Publishes an internal graph signal as a module output.",
 		                                                   { MakePort("input", "Input", "Signal published by the containing module output.", multiple) }, {},
 		                                                   { MakeLabelProperty("Output") }, EComponentVisualCategory::ModuleInterface, EComponentNodeStyle::Interface, "module-output")));
-		static_cast<void>(registry.Register(MakeDefinition("redlogic.module-instance", "Module Instance", "Modules",
-		                                                   "Instantiates a module definition with ports derived from its declared interface.", {}, {}, { MakeLabelProperty("Module") },
-		                                                   EComponentVisualCategory::ModuleInterface, EComponentNodeStyle::Standard, "module-instance")));
+		ComponentDefinition moduleInstance = MakeDefinition("redlogic.module-instance", "Module Instance", "Modules",
+			"Instantiates a module definition with ports derived from its declared interface.", {}, {}, { MakeLabelProperty("Module") },
+			EComponentVisualCategory::ModuleInterface, EComponentNodeStyle::Standard, "module-instance");
+		moduleInstance.Properties.push_back(MakeEnumerationProperty("presentation", "Presentation", "Optional view over declared module outputs; never evaluates comparison logic.", "standard", { PropertyEnumValue("standard"), PropertyEnumValue("comparison") }));
+		moduleInstance.Properties.push_back(MakeComparisonPortProperty("lessPort", "A < B Output"));
+		moduleInstance.Properties.push_back(MakeComparisonPortProperty("equalPort", "A = B Output"));
+		moduleInstance.Properties.push_back(MakeComparisonPortProperty("greaterPort", "A > B Output"));
+		static_cast<void>(registry.Register(std::move(moduleInstance)));
 
 		return registry;
 	}

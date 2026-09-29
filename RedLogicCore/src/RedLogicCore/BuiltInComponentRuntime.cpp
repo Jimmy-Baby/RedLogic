@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: BuiltInComponentRuntime.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 
 #include "RedLogicCore/CircuitCompiler.h"
@@ -115,12 +109,15 @@ namespace RedLogic
 							return false;
 
 						Value_ = static_cast<int>(*action.NumericPayload);
+
 						break;
 					case EComponentUserActionType::Increment:
 						Value_ = std::min(Value_ + 1, SignalStrength::KMaximum);
+
 						break;
 					case EComponentUserActionType::Decrement:
 						Value_ = std::max(Value_ - 1, SignalStrength::KMinimum);
+
 						break;
 					case EComponentUserActionType::Toggle:
 					case EComponentUserActionType::Press:
@@ -220,18 +217,22 @@ namespace RedLogic
 							return false;
 
 						Value_ = static_cast<std::uint64_t>(*action.NumericPayload);
+
 						break;
 					case EComponentUserActionType::Increment:
 						Value_ = (Value_ + 1) & MaximumValue_;
+
 						break;
 					case EComponentUserActionType::Decrement:
 						Value_ = (Value_ - 1) & MaximumValue_;
+
 						break;
 					case EComponentUserActionType::ToggleBit:
 						if (*action.NumericPayload < 0 || static_cast<std::size_t>(*action.NumericPayload) >= Width_)
 							return false;
 
 						Value_ ^= std::uint64_t{ 1 } << *action.NumericPayload;
+
 						break;
 					case EComponentUserActionType::Toggle:
 					case EComponentUserActionType::Press:
@@ -676,9 +677,7 @@ namespace RedLogic
 			return std::make_unique<ButtonRuntimeBehavior>(static_cast<std::uint64_t>(value->Get<std::int64_t>()));
 		}
 
-		std::unique_ptr<IComponentRuntimeBehavior> CreateMultiBitInputBehavior(
-			const ComponentInstance& instance, const ComponentDefinition& definition, const std::size_t width
-		)
+		std::unique_ptr<IComponentRuntimeBehavior> CreateMultiBitInputBehavior(const ComponentInstance& instance, const ComponentDefinition& definition, const std::size_t width)
 		{
 			const PropertyValue* const value = FindPropertyValue(instance, definition, "initialValue");
 			const std::int64_t maximumValue = (std::int64_t{ 1 } << width) - 1;

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: LayoutOperations.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/LayoutOperations.h"
 
 #include <algorithm>
@@ -30,10 +24,12 @@ namespace
 
 	ObjectKey KeyFor(const RedLogic::LayoutObjectId& id)
 	{
-		return std::visit([kind = id.index()](const auto value)
+		const auto makeKey = [kind = id.index()](const auto value)
 		{
 			return ObjectKey{ kind, value.Value() };
-		}, id);
+		};
+
+		return std::visit(makeKey, id);
 	}
 
 	bool IsFiniteBounds(const RedLogic::EditorBounds& bounds)
@@ -52,10 +48,6 @@ namespace
 		return static_cast<double>(bounds.Y) + (static_cast<double>(bounds.Height) * 0.5);
 	}
 
-	bool SameDelta(const RedLogic::NodePosition left, const RedLogic::NodePosition right)
-	{
-		return left == right;
-	}
 }
 
 namespace RedLogic
@@ -65,10 +57,7 @@ namespace RedLogic
 		return Explanation.empty();
 	}
 
-	LayoutOperationResult LayoutOperations::Apply(
-		CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects,
-		const ELayoutOperation operation, const float gridSpacing
-	)
+	LayoutOperationResult LayoutOperations::Apply(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation, const float gridSpacing)
 	{
 		LayoutOperationResult result;
 		const ModuleDefinition* const module = document.FindModule(moduleId);
@@ -99,7 +88,10 @@ namespace RedLogic
 			if (!seen.insert(key).second || !IsFiniteBounds(object.Bounds))
 				continue;
 
-			if (const GroupId* const groupId = std::get_if<GroupId>(&object.Id))
+			const GroupId* const groupId = std::get_if<GroupId>(&object.Id);
+			const AnnotationId* const annotationId = std::get_if<AnnotationId>(&object.Id);
+
+			if (groupId != nullptr)
 			{
 				const EditorGroupMetadata* const group = document.EditorMetadata().FindGroup(*groupId);
 
@@ -109,7 +101,7 @@ namespace RedLogic
 				positioned.push_back({ object.Id, group->Bounds, group->Bounds });
 				nodesOwnedBySelectedGroups.insert(group->Nodes.begin(), group->Nodes.end());
 			}
-			else if (const AnnotationId* const annotationId = std::get_if<AnnotationId>(&object.Id))
+			else if (annotationId != nullptr)
 			{
 				const EditorAnnotation* const annotation = document.EditorMetadata().FindAnnotation(*annotationId);
 
@@ -141,9 +133,11 @@ namespace RedLogic
 		}), positioned.end());
 		result.ObjectCount = positioned.size();
 
-		if (positioned.size() < 2)
+		const std::size_t minimumObjectCount = operation == ELayoutOperation::SnapToGrid ? 1 : 2;
+
+		if (positioned.size() < minimumObjectCount)
 		{
-			result.Explanation = "Select at least two suitable objects.";
+			result.Explanation = minimumObjectCount == 1 ? "Select at least one suitable object." : "Select at least two suitable objects.";
 
 			return result;
 		}
@@ -174,6 +168,7 @@ namespace RedLogic
 			case ELayoutOperation::AlignLeft:
 				for (PositionedObject& object : positioned)
 					object.Target.X = static_cast<float>(minimumX);
+
 				break;
 			case ELayoutOperation::AlignHorizontalCenters:
 			{
@@ -181,15 +176,19 @@ namespace RedLogic
 
 				for (PositionedObject& object : positioned)
 					object.Target.X = static_cast<float>(center - (static_cast<double>(object.Original.Width) * 0.5));
+
 				break;
 			}
+
 			case ELayoutOperation::AlignRight:
 				for (PositionedObject& object : positioned)
 					object.Target.X = static_cast<float>(rightEdge - object.Original.Width);
+
 				break;
 			case ELayoutOperation::AlignTop:
 				for (PositionedObject& object : positioned)
 					object.Target.Y = static_cast<float>(minimumY);
+
 				break;
 			case ELayoutOperation::AlignVerticalCenters:
 			{
@@ -197,11 +196,14 @@ namespace RedLogic
 
 				for (PositionedObject& object : positioned)
 					object.Target.Y = static_cast<float>(center - (static_cast<double>(object.Original.Height) * 0.5));
+
 				break;
 			}
+
 			case ELayoutOperation::AlignBottom:
 				for (PositionedObject& object : positioned)
 					object.Target.Y = static_cast<float>(bottomEdge - object.Original.Height);
+
 				break;
 			case ELayoutOperation::DistributeHorizontally:
 			{
@@ -227,8 +229,10 @@ namespace RedLogic
 
 					cursor += positioned[index].Original.Width + gap;
 				}
+
 				break;
 			}
+
 			case ELayoutOperation::DistributeVertically:
 			{
 				std::ranges::sort(positioned, verticalOrder);
@@ -253,14 +257,17 @@ namespace RedLogic
 
 					cursor += positioned[index].Original.Height + gap;
 				}
+
 				break;
 			}
+
 			case ELayoutOperation::SnapToGrid:
 				for (PositionedObject& object : positioned)
 				{
 					object.Target.X = static_cast<float>(std::round(static_cast<double>(object.Original.X) / gridSpacing) * gridSpacing);
 					object.Target.Y = static_cast<float>(std::round(static_cast<double>(object.Original.Y) / gridSpacing) * gridSpacing);
 				}
+
 				break;
 			case ELayoutOperation::SpaceBusLanesEvenly:
 			{
@@ -272,6 +279,7 @@ namespace RedLogic
 					object.Target.Y = static_cast<float>(cursor);
 					cursor += object.Original.Height + gridSpacing;
 				}
+
 				break;
 			}
 		}
@@ -281,13 +289,21 @@ namespace RedLogic
 
 		for (const PositionedObject& object : positioned)
 		{
+			if (!IsFiniteBounds(object.Target))
+			{
+				result.Explanation = "The layout would exceed the finite coordinate range.";
+
+				return result;
+			}
+
 			const GroupId* const groupId = std::get_if<GroupId>(&object.Id);
 
 			if (groupId == nullptr)
 				continue;
 
 			const EditorGroupMetadata* const group = document.EditorMetadata().FindGroup(*groupId);
-			const NodePosition delta{ object.Target.X - object.Original.X, object.Target.Y - object.Original.Y };
+			const double deltaX = static_cast<double>(object.Target.X) - object.Original.X;
+			const double deltaY = static_cast<double>(object.Target.Y) - object.Original.Y;
 
 			for (const NodeId nodeId : group->Nodes)
 			{
@@ -296,10 +312,18 @@ namespace RedLogic
 				if (position == nullptr)
 					continue;
 
-				const NodePosition target{ position->X + delta.X, position->Y + delta.Y };
+				const NodePosition target{ static_cast<float>(position->X + deltaX), static_cast<float>(position->Y + deltaY) };
+
+				if (!std::isfinite(target.X) || !std::isfinite(target.Y))
+				{
+					result.Explanation = "Moving a group member would exceed the finite coordinate range.";
+
+					return result;
+				}
+
 				const auto existing = groupMemberTargets.find(nodeId);
 
-				if (existing != groupMemberTargets.end() && !SameDelta(existing->second, target))
+				if (existing != groupMemberTargets.end() && existing->second != target)
 				{
 					result.Explanation = "Selected groups share a member but require different movement.";
 
@@ -312,21 +336,43 @@ namespace RedLogic
 
 		for (const PositionedObject& object : positioned)
 		{
-			std::visit([&](const auto id)
+			if (object.Target == object.Original)
+				continue;
+
+			const auto applyPosition = [&](const auto id)
 			{
 				using IdType = std::decay_t<decltype(id)>;
 
 				if constexpr (std::same_as<IdType, NodeId>)
-					static_cast<void>(candidate.SetNodePosition(moduleId, id, { object.Target.X, object.Target.Y }));
+					return candidate.SetNodePosition(moduleId, id, { object.Target.X, object.Target.Y });
 				else if constexpr (std::same_as<IdType, AnnotationId>)
-					static_cast<void>(candidate.SetAnnotationBounds(id, object.Target));
+					return candidate.SetAnnotationBounds(id, object.Target);
 				else
-					static_cast<void>(candidate.SetGroupBounds(id, object.Target, false));
-			}, object.Id);
+					return candidate.SetGroupBounds(id, object.Target, false);
+			};
+
+			if (!std::visit(applyPosition, object.Id))
+			{
+				result.Explanation = "A selected object could not be moved. The layout was not applied.";
+
+				return result;
+			}
 		}
 
 		for (const auto& [nodeId, position] : groupMemberTargets)
-			static_cast<void>(candidate.SetNodePosition(moduleId, nodeId, position));
+		{
+			const NodePosition* const existing = candidate.EditorMetadata().FindNodePosition(moduleId, nodeId);
+
+			if (existing != nullptr && *existing == position)
+				continue;
+
+			if (!candidate.SetNodePosition(moduleId, nodeId, position))
+			{
+				result.Explanation = "A group member could not be moved. The layout was not applied.";
+
+				return result;
+			}
+		}
 
 		if (candidate.HasSameContents(document))
 			return result;

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitPersistence.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitPersistence.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -15,7 +9,6 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
-#include <limits>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -24,6 +17,7 @@ namespace RedLogic::PersistenceDetail
 {
 	using JsonValue = glz::generic_json<glz::num_mode::i64>;
 
+	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
 	struct FormatDto
 	{
 		std::string identifier;
@@ -456,38 +450,38 @@ namespace RedLogic::PersistenceDetail
 		PropertyDto dto;
 		dto.key = key;
 
-		std::visit(
-			[&dto](const auto& storedValue)
-			{
-				using ValueType = std::decay_t<decltype(storedValue)>;
+		const auto storeProperty = [&dto](const auto& storedValue)
+		{
+			using ValueType = std::decay_t<decltype(storedValue)>;
 
-				if constexpr (std::same_as<ValueType, bool>)
-				{
-					dto.type = "boolean";
-					dto.value = storedValue;
-				}
-				else if constexpr (std::same_as<ValueType, std::int64_t>)
-				{
-					dto.type = "integer";
-					dto.value = storedValue;
-				}
-				else if constexpr (std::same_as<ValueType, double>)
-				{
-					dto.type = "number";
-					dto.value = storedValue;
-				}
-				else if constexpr (std::same_as<ValueType, std::string>)
-				{
-					dto.type = "string";
-					dto.value = storedValue;
-				}
-				else
-				{
-					dto.type = "enumeration";
-					dto.value = storedValue.Value();
-				}
-			},
-			value.Storage());
+			if constexpr (std::same_as<ValueType, bool>)
+			{
+				dto.type = "boolean";
+				dto.value = storedValue;
+			}
+			else if constexpr (std::same_as<ValueType, std::int64_t>)
+			{
+				dto.type = "integer";
+				dto.value = storedValue;
+			}
+			else if constexpr (std::same_as<ValueType, double>)
+			{
+				dto.type = "number";
+				dto.value = storedValue;
+			}
+			else if constexpr (std::same_as<ValueType, std::string>)
+			{
+				dto.type = "string";
+				dto.value = storedValue;
+			}
+			else
+			{
+				dto.type = "enumeration";
+				dto.value = storedValue.Value();
+			}
+		};
+
+		std::visit(storeProperty, value.Storage());
 
 		return dto;
 	}
@@ -551,10 +545,7 @@ namespace RedLogic::PersistenceDetail
 		return { bounds.x, bounds.y, bounds.width, bounds.height };
 	}
 
-	bool NodeHasPortGroup(
-		const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node,
-		const PortGroupKey& groupKey, const ComponentRegistry& componentRegistry
-	)
+	bool NodeHasPortGroup(const CircuitDocument& document, const ModuleDefinition& ownerModule, const ComponentInstance& node, const PortGroupKey& groupKey, const ComponentRegistry& componentRegistry)
 	{
 		if (node.ReferencedModuleId().has_value())
 		{
@@ -670,8 +661,7 @@ namespace RedLogic::PersistenceDetail
 
 		for (const auto& [annotationId, annotation] : document.EditorMetadata().Annotations())
 		{
-			dto.editor.annotations.push_back(
-				{ annotationId.Value(), annotation.Module.Value(), annotation.Text, annotation.Description, ToDto(annotation.Bounds), annotation.DescriptionCollapsed });
+			dto.editor.annotations.push_back({ annotationId.Value(), annotation.Module.Value(), annotation.Text, annotation.Description, ToDto(annotation.Bounds), annotation.DescriptionCollapsed });
 		}
 
 		for (const auto& [groupId, group] : document.EditorMetadata().Groups())
@@ -692,8 +682,7 @@ namespace RedLogic::PersistenceDetail
 
 		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : document.EditorMetadata().PortGroupExpansions())
 		{
-			dto.editor.portGroupExpansions->push_back(
-				{ expansion.Module.Value(), expansion.Node.Value(), expansion.Group.Value(), true });
+			dto.editor.portGroupExpansions->push_back({ expansion.Module.Value(), expansion.Node.Value(), expansion.Group.Value(), true });
 		}
 
 		for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
@@ -724,7 +713,7 @@ namespace RedLogic::PersistenceDetail
 			watchDto.valueFormat = PortGroupValueFormatName(watch.ValueFormat);
 			watchDto.includeLaneDetails = watch.IncludeLaneDetails;
 
-			std::visit([&watchDto](const auto& target)
+			const auto storeTarget = [&watchDto](const auto& target)
 			{
 				using TargetType = std::decay_t<decltype(target)>;
 
@@ -762,7 +751,9 @@ namespace RedLogic::PersistenceDetail
 					for (const NodeId nodeId : target.Instances)
 						watchDto.runtimePath.push_back(nodeId.Value());
 				}
-			}, watch.Target);
+			};
+
+			std::visit(storeTarget, watch.Target);
 
 			dto.editor.signalWatches->push_back(std::move(watchDto));
 		}
@@ -961,10 +952,7 @@ namespace RedLogic::PersistenceDetail
 		}
 	}
 
-	void ValidateConnections(
-		const CircuitDocument& document, const ModuleDefinition& module, const ComponentRegistry& componentRegistry, const std::string& path,
-		std::vector<PersistenceError>& errors
-	)
+	void ValidateConnections(const CircuitDocument& document, const ModuleDefinition& module, const ComponentRegistry& componentRegistry, const std::string& path, std::vector<PersistenceError>& errors)
 	{
 		using EndpointKey = std::pair<NodeId, PortKey>;
 		std::map<EndpointKey, std::size_t> incomingCounts;
@@ -977,8 +965,7 @@ namespace RedLogic::PersistenceDetail
 			const ComponentInstance* const destination = module.Graph.FindNode(connection.DestinationNodeId());
 
 			if (source == nullptr)
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.nodeId",
-				         "Connection source node " + std::to_string(connection.SourceNodeId().Value()) + " does not exist");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.nodeId", "Connection source node " + std::to_string(connection.SourceNodeId().Value()) + " does not exist");
 
 			if (destination == nullptr)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.nodeId",
@@ -1144,6 +1131,7 @@ namespace RedLogic::PersistenceDetail
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
 			         "Version 1 migration cannot bind " + std::to_string(ports.size()) + ' ' + std::string(DirectionName(direction)) + " port(s) to " +
 			         std::to_string(nodes.size()) + " boundary node(s)");
+
 			return;
 		}
 
@@ -1162,8 +1150,8 @@ namespace RedLogic::PersistenceDetail
 
 			if (exactMatches.size() > 1)
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
-				         "Version 1 migration is ambiguous: multiple boundary nodes have legacy label '" + port->Key.Value() + "'");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface", "Version 1 migration is ambiguous: multiple boundary nodes have legacy label '" + port->Key.Value() + "'");
+
 				return;
 			}
 
@@ -1187,8 +1175,8 @@ namespace RedLogic::PersistenceDetail
 
 			if (node == nodes.end())
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
-				         "Version 1 migration could not bind legacy port '" + port->Key.Value() + "'");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface", "Version 1 migration could not bind legacy port '" + port->Key.Value() + "'");
+
 				return;
 			}
 
@@ -1201,8 +1189,7 @@ namespace RedLogic::PersistenceDetail
 	std::optional<CircuitDocument> FromDto(const RedLogicDocumentDto& dto, const ComponentRegistry& componentRegistry, std::vector<PersistenceError>& errors)
 	{
 		if (dto.format.identifier != KRedLogicFormatIdentifier)
-			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier",
-			         "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
+			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier", "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
 
 		if (dto.format.version < 1 || dto.format.version > KCurrentRedLogicFormatVersion)
 			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version",
@@ -1247,21 +1234,18 @@ namespace RedLogic::PersistenceDetail
 			{
 				if (!moduleDto.moduleInterface.inputs.has_value() || !moduleDto.moduleInterface.outputs.has_value())
 				{
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
-					         "Version 1 module interface must contain input and output key arrays");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface", "Version 1 module interface must contain input and output key arrays");
 				}
 				else
 				{
 					for (const std::string& input : *moduleDto.moduleInterface.inputs)
 					{
-						module.Interface.Ports.push_back(
-							{ PortKey(input), input, "Migrated module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
+						module.Interface.Ports.push_back({ PortKey(input), input, "Migrated module input.", EModulePortDirection::Input, ESignalKind::Redstone, EConnectionMultiplicity::Single });
 					}
 
 					for (const std::string& output : *moduleDto.moduleInterface.outputs)
 					{
-						module.Interface.Ports.push_back(
-							{ PortKey(output), output, "Migrated module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
+						module.Interface.Ports.push_back({ PortKey(output), output, "Migrated module output.", EModulePortDirection::Output, ESignalKind::Redstone, EConnectionMultiplicity::Multiple });
 					}
 
 					MigrateLegacyBoundaryDirection(moduleDto, module.Interface, EModulePortDirection::Input, "redlogic.module-input", modulePath, migratedBindings, errors);
@@ -1290,13 +1274,11 @@ namespace RedLogic::PersistenceDetail
 						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".signalKind", "Unsupported module port signal kind '" + portDto.signalKind + "'");
 
 					if (!multiplicity.has_value())
-						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".multiplicity",
-						         "Unsupported module port connection multiplicity '" + portDto.multiplicity + "'");
+						AddError(errors, EPersistenceErrorCode::InvalidDocument, portPath + ".multiplicity", "Unsupported module port connection multiplicity '" + portDto.multiplicity + "'");
 
 					if (direction.has_value() && signalKind.has_value() && multiplicity.has_value())
 					{
-						module.Interface.Ports.push_back(
-							{ PortKey(portDto.key), portDto.displayName, portDto.description, *direction, *signalKind, *multiplicity });
+						module.Interface.Ports.push_back({ PortKey(portDto.key), portDto.displayName, portDto.description, *direction, *signalKind, *multiplicity });
 					}
 				}
 
@@ -1323,8 +1305,7 @@ namespace RedLogic::PersistenceDetail
 
 						if (!valueFormat.has_value())
 						{
-							AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".defaultValueFormat",
-							         "Unsupported port group value format '" + groupDto.defaultValueFormat + "'");
+							AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".defaultValueFormat", "Unsupported port group value format '" + groupDto.defaultValueFormat + "'");
 						}
 
 						if (!kind.has_value() || !direction.has_value() || !valueFormat.has_value())
@@ -1409,8 +1390,7 @@ namespace RedLogic::PersistenceDetail
 						boundaryBinding->PortKeys.emplace_back(portKey);
 				}
 
-				const bool added = module.Graph.AddNode(
-					ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder), std::move(boundaryBinding)));
+				const bool added = module.Graph.AddNode(ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder), std::move(boundaryBinding)));
 
 				if (!added)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".id", "Duplicate node ID " + std::to_string(nodeDto.id) + " in module");
@@ -1450,7 +1430,8 @@ namespace RedLogic::PersistenceDetail
 				}
 			}
 
-			static_cast<void>(document.AddModule(ModuleId(moduleDto.id), std::move(module)));
+			if (!document.AddModule(ModuleId(moduleDto.id), std::move(module)))
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath, "Module could not be added to the document");
 		}
 
 		if (!moduleIds.contains(dto.rootModuleId))
@@ -1669,8 +1650,7 @@ namespace RedLogic::PersistenceDetail
 
 			if (document.EditorMetadata().FindNodePosition(ModuleId(position.moduleId), NodeId(position.nodeId)) != nullptr)
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, path,
-				         "Duplicate node position for module " + std::to_string(position.moduleId) + ", node " + std::to_string(position.nodeId));
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Duplicate node position for module " + std::to_string(position.moduleId) + ", node " + std::to_string(position.nodeId));
 
 				continue;
 			}
@@ -1691,8 +1671,7 @@ namespace RedLogic::PersistenceDetail
 
 				if (module == nullptr)
 				{
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".moduleId",
-					         "Port-group expansion references undefined module " + std::to_string(expansion.moduleId));
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".moduleId", "Port-group expansion references undefined module " + std::to_string(expansion.moduleId));
 
 					continue;
 				}
@@ -1701,8 +1680,7 @@ namespace RedLogic::PersistenceDetail
 
 				if (node == nullptr)
 				{
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".nodeId",
-					         "Port-group expansion references undefined node " + std::to_string(expansion.nodeId));
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".nodeId", "Port-group expansion references undefined node " + std::to_string(expansion.nodeId));
 
 					continue;
 				}
@@ -1716,8 +1694,7 @@ namespace RedLogic::PersistenceDetail
 
 				if (!NodeHasPortGroup(document, *module, *node, PortGroupKey(expansion.portGroupKey), componentRegistry))
 				{
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey",
-					         "Port-group expansion references an unavailable group '" + expansion.portGroupKey + "'");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".portGroupKey", "Port-group expansion references an unavailable group '" + expansion.portGroupKey + "'");
 
 					continue;
 				}
@@ -1729,8 +1706,8 @@ namespace RedLogic::PersistenceDetail
 					continue;
 				}
 
-				static_cast<void>(document.SetPortGroupExpanded(
-					ModuleId(expansion.moduleId), NodeId(expansion.nodeId), PortGroupKey(expansion.portGroupKey), expansion.expanded));
+				if (expansion.expanded && !document.SetPortGroupExpanded(ModuleId(expansion.moduleId), NodeId(expansion.nodeId), PortGroupKey(expansion.portGroupKey), true))
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Port-group expansion could not be restored");
 			}
 		}
 
@@ -1750,8 +1727,7 @@ namespace RedLogic::PersistenceDetail
 			if (!IsFinite(bounds) || bounds.Width < 0.0F || bounds.Height < 0.0F)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".bounds", "Annotation bounds must be finite with non-negative dimensions");
 
-			if (!document.EditorMetadata().AddAnnotation(AnnotationId(annotation.id),
-			                                             { ModuleId(annotation.moduleId), annotation.text, annotation.description, bounds, annotation.descriptionCollapsed }))
+			if (!document.EditorMetadata().AddAnnotation(AnnotationId(annotation.id), { ModuleId(annotation.moduleId), annotation.text, annotation.description, bounds, annotation.descriptionCollapsed }))
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate annotation ID " + std::to_string(annotation.id));
 		}
 
@@ -1792,8 +1768,7 @@ namespace RedLogic::PersistenceDetail
 				}
 				else if (module == nullptr || module->Graph.FindNode(NodeId(nodeId)) == nullptr)
 				{
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".nodeIds[" + std::to_string(nodeIndex) + "]",
-					         "Group references undefined node " + std::to_string(nodeId));
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".nodeIds[" + std::to_string(nodeIndex) + "]", "Group references undefined node " + std::to_string(nodeId));
 				}
 
 				group.Nodes.emplace_back(nodeId);
@@ -1886,8 +1861,7 @@ namespace RedLogic
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".unknownComponent.originalType", "Unknown-component original type must match the node type");
 
 				if (node.ReferencedModuleId().has_value() && document.FindModule(*node.ReferencedModuleId()) == nullptr)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".referencedModuleId",
-					         "Referenced module " + std::to_string(node.ReferencedModuleId()->Value()) + " is not defined");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".referencedModuleId", "Referenced module " + std::to_string(node.ReferencedModuleId()->Value()) + " is not defined");
 
 				const ComponentDefinition* const definition = componentRegistry.Find(node.TypeId());
 				ValidateProperties(node, definition, nodePath, errors);
@@ -1979,7 +1953,7 @@ namespace RedLogic
 			if (!validFormat)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".valueFormat", "Signal watch value format is invalid");
 
-			std::visit([&](const auto& target)
+			const auto validateTarget = [&](const auto& target)
 			{
 				using TargetType = std::decay_t<decltype(target)>;
 				const auto pathContainsZero = [](const std::vector<NodeId>& nodes)
@@ -2009,7 +1983,9 @@ namespace RedLogic
 				{
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".target", "Connection-bundle watch target is structurally invalid");
 				}
-			}, watch.Target);
+			};
+
+			std::visit(validateTarget, watch.Target);
 		}
 
 		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
@@ -2121,8 +2097,7 @@ namespace RedLogic
 
 		if (temporaryPath.empty())
 		{
-			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path),
-			                            "Could not allocate a temporary file beside the destination");
+			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Could not allocate a temporary file beside the destination");
 
 			return result;
 		}
@@ -2143,8 +2118,7 @@ namespace RedLogic
 		{
 			stream.close();
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
-			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path),
-			                            "Could not write and flush the complete temporary file");
+			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Could not write and flush the complete temporary file");
 
 			return result;
 		}
@@ -2165,8 +2139,7 @@ namespace RedLogic
 		{
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
 			const std::string validationMessage = validation.Errors.empty() ? "Temporary file contents differ from the document" : validation.Errors.front().ToString();
-			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path),
-			                            "Temporary file validation failed: " + validationMessage);
+			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Temporary file validation failed: " + validationMessage);
 
 			return result;
 		}
@@ -2177,8 +2150,7 @@ namespace RedLogic
 		if (replaceError)
 		{
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
-			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path),
-			                            "Could not replace the destination file: " + replaceError.message());
+			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Could not replace the destination file: " + replaceError.message());
 		}
 
 		return result;

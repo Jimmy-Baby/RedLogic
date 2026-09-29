@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ModuleLibraryCollection.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleLibraryCollection.h"
 
 #include <algorithm>

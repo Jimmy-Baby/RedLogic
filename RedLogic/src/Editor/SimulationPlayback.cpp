@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: SimulationPlayback.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/SimulationPlayback.h"
 
 #include <cmath>

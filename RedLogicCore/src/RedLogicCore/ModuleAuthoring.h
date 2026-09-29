@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ModuleAuthoring.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -169,13 +163,8 @@ namespace RedLogic
 	{
 	public:
 		[[nodiscard]] static std::string SuggestEmptyModuleName(const CircuitDocument& document);
-		[[nodiscard]] static EmptyModuleCreationResult CreateEmptyModule(
-			CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {}
-		);
-		[[nodiscard]] static ModuleExtractionAnalysis AnalyzeModuleSelection(
-			const CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
-			const ComponentRegistry& componentRegistry
-		);
+		[[nodiscard]] static EmptyModuleCreationResult CreateEmptyModule(CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {});
+		[[nodiscard]] static ModuleExtractionAnalysis AnalyzeModuleSelection(const CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] static ModuleExtractionResult CreateModuleFromSelection(
 			CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
 			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry
@@ -184,23 +173,15 @@ namespace RedLogic
 		[[nodiscard]] static ModuleInterfaceEditResult AddBus(CircuitDocument& document, ModuleId moduleId, BusCreationConfiguration configuration);
 		[[nodiscard]] static ModulePortRemovalAnalysis AnalyzeScalarPortRemoval(const CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RemoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
-		[[nodiscard]] static ModuleBusResizeAnalysis AnalyzeBusResize(
-			const CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width
-		);
+		[[nodiscard]] static ModuleBusResizeAnalysis AnalyzeBusResize(const CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
 		[[nodiscard]] static ModuleInterfaceEditResult ResizeBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
-		[[nodiscard]] static ModuleInterfaceEditResult RenameBus(
-			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName
-		);
-		[[nodiscard]] static ModuleInterfaceEditResult SetBusValueFormat(
-			CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat
-		);
+		[[nodiscard]] static ModuleInterfaceEditResult RenameBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::string displayName);
+		[[nodiscard]] static ModuleInterfaceEditResult SetBusValueFormat(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, EPortGroupValueFormat valueFormat);
 		[[nodiscard]] static ModuleInterfaceEditResult UngroupBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameModule(CircuitDocument& document, ModuleId moduleId, std::string name);
 		[[nodiscard]] static ModuleInterfaceEditResult SetModuleDescription(CircuitDocument& document, ModuleId moduleId, std::string description);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string displayName);
-		[[nodiscard]] static ModuleInterfaceEditResult SetScalarPortDescription(
-			CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description
-		);
+		[[nodiscard]] static ModuleInterfaceEditResult SetScalarPortDescription(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, std::string description);
 		[[nodiscard]] static ModuleInterfaceEditResult MoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey, int direction);
 		[[nodiscard]] static ModuleInterfaceEditResult ArrangeInterfaceNodes(CircuitDocument& document, ModuleId moduleId);
 	};

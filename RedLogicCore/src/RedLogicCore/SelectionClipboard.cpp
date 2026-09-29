@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SelectionClipboard.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/SelectionClipboard.h"
 
 #include "RedLogicCore/CircuitPersistence.h"
@@ -22,6 +16,7 @@
 
 namespace RedLogic::SelectionClipboardDetail
 {
+	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
 	struct FormatDto final
 	{
 		std::string identifier;
@@ -189,10 +184,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return result;
 	}
 
-	bool VisitModuleDependencies(
-		const CircuitDocument& document, const ModuleId moduleId, std::map<ModuleId, int>& states,
-		std::vector<ModuleId>& order, std::string& explanation
-	)
+	bool VisitModuleDependencies(const CircuitDocument& document, const ModuleId moduleId, std::map<ModuleId, int>& states, std::vector<ModuleId>& order, std::string& explanation)
 	{
 		const int state = states[moduleId];
 
@@ -231,9 +223,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return true;
 	}
 
-	std::optional<std::vector<ModuleId>> DependencyOrder(
-		const CircuitDocument& document, const std::set<ModuleId>& roots, std::string& explanation
-	)
+	std::optional<std::vector<ModuleId>> DependencyOrder(const CircuitDocument& document, const std::set<ModuleId>& roots, std::string& explanation)
 	{
 		std::map<ModuleId, int> states;
 		std::vector<ModuleId> order;
@@ -247,7 +237,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return order;
 	}
 
-	void CopyModuleEditorMetadata(const CircuitDocument& source, const std::set<ModuleId>& moduleIds, CircuitDocument& destination)
+	bool CopyModuleEditorMetadata(const CircuitDocument& source, const std::set<ModuleId>& moduleIds, CircuitDocument& destination)
 	{
 		for (const auto& [moduleId, positions] : source.EditorMetadata().NodePositions())
 		{
@@ -260,35 +250,34 @@ namespace RedLogic::SelectionClipboardDetail
 
 		for (const auto& [annotationId, annotation] : source.EditorMetadata().Annotations())
 		{
-			if (moduleIds.contains(annotation.Module))
-				static_cast<void>(destination.EditorMetadata().AddAnnotation(annotationId, annotation));
+			if (moduleIds.contains(annotation.Module) && !destination.EditorMetadata().AddAnnotation(annotationId, annotation))
+				return false;
 		}
 
 		for (const auto& [groupId, group] : source.EditorMetadata().Groups())
 		{
-			if (moduleIds.contains(group.Module))
-				static_cast<void>(destination.EditorMetadata().AddGroup(groupId, group));
+			if (moduleIds.contains(group.Module) && !destination.EditorMetadata().AddGroup(groupId, group))
+				return false;
 		}
 
 		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : source.EditorMetadata().PortGroupExpansions())
 		{
-			if (moduleIds.contains(expansion.Module))
-				static_cast<void>(destination.EditorMetadata().SetPortGroupExpanded(expansion.Module, expansion.Node, expansion.Group, true));
+			if (moduleIds.contains(expansion.Module) && !destination.EditorMetadata().SetPortGroupExpanded(expansion.Module, expansion.Node, expansion.Group, true))
+				return false;
 		}
 
 		for (const auto& [bundleId, bundle] : source.EditorMetadata().ConnectionBundles())
 		{
 			static_cast<void>(bundleId);
 
-			if (moduleIds.contains(bundle.Module))
-				static_cast<void>(destination.EditorMetadata().AddConnectionBundle(bundle));
+			if (moduleIds.contains(bundle.Module) && !destination.EditorMetadata().AddConnectionBundle(bundle))
+				return false;
 		}
+
+		return true;
 	}
 
-	std::optional<std::string> SerializeModuleLibrary(
-		const CircuitDocument& document, const std::vector<ModuleId>& order,
-		const ComponentRegistry& componentRegistry, std::string& explanation
-	)
+	std::optional<std::string> SerializeModuleLibrary(const CircuitDocument& document, const std::vector<ModuleId>& order, const ComponentRegistry& componentRegistry, std::string& explanation)
 	{
 		if (order.empty())
 			return std::nullopt;
@@ -306,7 +295,12 @@ namespace RedLogic::SelectionClipboardDetail
 			}
 		}
 
-		CopyModuleEditorMetadata(document, moduleIds, library);
+		if (!CopyModuleEditorMetadata(document, moduleIds, library))
+		{
+			explanation = "Could not copy the clipboard module library layout";
+
+			return std::nullopt;
+		}
 
 		const DocumentJsonSaveResult serialized = SerializeRedLogicDocument(library, componentRegistry);
 
@@ -337,10 +331,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return values;
 	}
 
-	bool HasSameModuleContents(
-		const CircuitDocument& sourceDocument, const ModuleId sourceId, const CircuitDocument& destinationDocument,
-		const ModuleId destinationId, const std::map<ModuleId, ModuleId>& moduleIds
-	)
+	bool HasSameModuleContents(const CircuitDocument& sourceDocument, const ModuleId sourceId, const CircuitDocument& destinationDocument, const ModuleId destinationId, const std::map<ModuleId, ModuleId>& moduleIds)
 	{
 		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
 		const ModuleDefinition* const destination = destinationDocument.FindModule(destinationId);
@@ -675,8 +666,7 @@ namespace RedLogic::SelectionClipboardDetail
 			if (annotation.Module != sourceId)
 				continue;
 
-			const std::optional<AnnotationId> created = destinationDocument.CreateAnnotation(
-				destinationId, annotation.Text, annotation.Description, annotation.Bounds);
+			const std::optional<AnnotationId> created = destinationDocument.CreateAnnotation(destinationId, annotation.Text, annotation.Description, annotation.Bounds);
 
 			if (!created.has_value())
 			{
@@ -687,7 +677,13 @@ namespace RedLogic::SelectionClipboardDetail
 
 			EditorAnnotation changed = *destinationDocument.EditorMetadata().FindAnnotation(*created);
 			changed.DescriptionCollapsed = annotation.DescriptionCollapsed;
-			static_cast<void>(destinationDocument.UpdateAnnotation(*created, std::move(changed)));
+
+			if (annotation.DescriptionCollapsed && !destinationDocument.UpdateAnnotation(*created, std::move(changed)))
+			{
+				explanation = "Could not restore the imported annotation layout";
+
+				return false;
+			}
 		}
 
 		for (const auto& [groupId, group] : sourceDocument.EditorMetadata().Groups())
@@ -702,8 +698,7 @@ namespace RedLogic::SelectionClipboardDetail
 			for (const NodeId nodeId : group.Nodes)
 				members.push_back(nodeIds.at(nodeId));
 
-			const std::optional<GroupId> created = destinationDocument.CreateGroup(
-				destinationId, group.Label, group.Description, group.Bounds, std::move(members));
+			const std::optional<GroupId> created = destinationDocument.CreateGroup(destinationId, group.Label, group.Description, group.Bounds, std::move(members));
 
 			if (!created.has_value())
 			{
@@ -714,7 +709,13 @@ namespace RedLogic::SelectionClipboardDetail
 
 			EditorGroupMetadata changed = *destinationDocument.EditorMetadata().FindGroup(*created);
 			changed.DescriptionCollapsed = group.DescriptionCollapsed;
-			static_cast<void>(destinationDocument.UpdateGroup(*created, std::move(changed)));
+
+			if (group.DescriptionCollapsed && !destinationDocument.UpdateGroup(*created, std::move(changed)))
+			{
+				explanation = "Could not restore the imported group layout";
+
+				return false;
+			}
 		}
 
 		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : sourceDocument.EditorMetadata().PortGroupExpansions())
@@ -733,10 +734,7 @@ namespace RedLogic::SelectionClipboardDetail
 
 namespace RedLogic
 {
-	ClipboardSerializationResult SelectionClipboard::Serialize(
-		const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection,
-		const ComponentRegistry& componentRegistry
-	)
+	ClipboardSerializationResult SelectionClipboard::Serialize(const CircuitDocument& document, const ModuleId moduleId, const ClipboardSelection& selection, const ComponentRegistry& componentRegistry)
 	{
 		using namespace SelectionClipboardDetail;
 
@@ -944,10 +942,7 @@ namespace RedLogic
 		return result;
 	}
 
-	ClipboardPasteResult SelectionClipboard::Paste(
-		CircuitDocument& document, const ModuleId moduleId, const std::string_view text, const NodePosition origin,
-		const ComponentRegistry& componentRegistry
-	)
+	ClipboardPasteResult SelectionClipboard::Paste(CircuitDocument& document, const ModuleId moduleId, const std::string_view text, const NodePosition origin, const ComponentRegistry& componentRegistry)
 	{
 		using namespace SelectionClipboardDetail;
 
@@ -1164,16 +1159,17 @@ namespace RedLogic
 			if (dto.id == 0 || !annotationIds.insert(dto.id).second || !IsFinite(dto.bounds))
 				return Failure("Clipboard contains an invalid or duplicate annotation");
 
-			const std::optional<AnnotationId> annotationId = changed.CreateAnnotation(
-				moduleId, dto.text, dto.description,
-				{ origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height });
+			const std::optional<AnnotationId> annotationId = changed.CreateAnnotation(moduleId, dto.text, dto.description, { origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height });
 
 			if (!annotationId.has_value())
 				return Failure("Could not allocate an ID for a pasted annotation");
 
 			EditorAnnotation annotation = *changed.EditorMetadata().FindAnnotation(*annotationId);
 			annotation.DescriptionCollapsed = dto.descriptionCollapsed;
-			static_cast<void>(changed.UpdateAnnotation(*annotationId, std::move(annotation)));
+
+			if (dto.descriptionCollapsed && !changed.UpdateAnnotation(*annotationId, std::move(annotation)))
+				return Failure("Could not restore the pasted annotation layout");
+
 			result.Annotations.push_back(*annotationId);
 		}
 
@@ -1195,16 +1191,17 @@ namespace RedLogic
 				members.push_back(node->second);
 			}
 
-			const std::optional<GroupId> groupId = changed.CreateGroup(
-				moduleId, dto.label, dto.description, { origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height },
-				std::move(members));
+			const std::optional<GroupId> groupId = changed.CreateGroup(moduleId, dto.label, dto.description, { origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height }, std::move(members));
 
 			if (!groupId.has_value())
 				return Failure("Could not allocate an ID for a pasted group");
 
 			EditorGroupMetadata group = *changed.EditorMetadata().FindGroup(*groupId);
 			group.DescriptionCollapsed = dto.descriptionCollapsed;
-			static_cast<void>(changed.UpdateGroup(*groupId, std::move(group)));
+
+			if (dto.descriptionCollapsed && !changed.UpdateGroup(*groupId, std::move(group)))
+				return Failure("Could not restore the pasted group layout");
+
 			result.Groups.push_back(*groupId);
 		}
 

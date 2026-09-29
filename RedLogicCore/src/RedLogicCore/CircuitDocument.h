@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitDocument.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
@@ -57,9 +51,7 @@ namespace RedLogic
 		bool operator==(const ModuleInterfaceDefinition&) const = default;
 	};
 
-	[[nodiscard]] ModulePortDefinition MakeModulePortDefinition(
-		PortKey key, EModulePortDirection direction, std::string displayName = {}, std::string description = {}
-	);
+	[[nodiscard]] ModulePortDefinition MakeModulePortDefinition(PortKey key, EModulePortDirection direction, std::string displayName = {}, std::string description = {});
 	[[nodiscard]] ModuleInterfaceDefinition MakeModuleInterfaceDefinition(std::vector<PortKey> inputs, std::vector<PortKey> outputs);
 	[[nodiscard]] std::vector<PortKey> ModulePortKeys(const ModuleInterfaceDefinition& moduleInterface, EModulePortDirection direction);
 
@@ -545,10 +537,7 @@ namespace RedLogic
 		[[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
 		[[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
 		[[nodiscard]] EDocumentUpdateError SetNodeDisplayLabel(ModuleId moduleId, NodeId nodeId, std::string displayLabel, const ComponentRegistry& componentRegistry);
-		[[nodiscard]] EDocumentUpdateError SetNodeProperty(
-			ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value,
-			const ComponentRegistry& componentRegistry
-		);
+		[[nodiscard]] EDocumentUpdateError SetNodeProperty(ModuleId moduleId, NodeId nodeId, std::string_view propertyKey, PropertyValue value, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] EDocumentUpdateError SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
 		[[nodiscard]] bool SetPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
@@ -578,10 +567,7 @@ namespace RedLogic
 		[[nodiscard]] bool UpdateBreakpoint(BreakpointDefinition definition);
 		[[nodiscard]] bool RemoveBreakpoint(BreakpointId breakpointId);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
-		[[nodiscard]] std::optional<GroupId> CreateGroup(
-			ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds,
-			std::vector<NodeId> nodeIds
-		);
+		[[nodiscard]] std::optional<GroupId> CreateGroup(ModuleId moduleId, std::string label, std::optional<std::string> description, EditorBounds bounds, std::vector<NodeId> nodeIds);
 		[[nodiscard]] bool UpdateAnnotation(AnnotationId annotationId, EditorAnnotation annotation);
 		[[nodiscard]] bool UpdateGroup(GroupId groupId, EditorGroupMetadata group);
 		[[nodiscard]] bool SetAnnotationBounds(AnnotationId annotationId, EditorBounds bounds);

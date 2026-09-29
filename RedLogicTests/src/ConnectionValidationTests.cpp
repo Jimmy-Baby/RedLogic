@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ConnectionValidationTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
@@ -39,15 +33,14 @@ namespace
 	struct ConnectionFixture
 	{
 		ConnectionFixture()
-			: Document("Connections", { "redlogic.circuit", 1 }, ModuleId)
+			: Document("Connections", { "redlogic.circuit", 1 }, KModuleId)
 		{
 			Ready &= Registry.Register(MakeDefinition("test.red-source", {}, { MakePort("out", RedLogic::EConnectionMultiplicity::Single) }));
 			Ready &= Registry.Register(MakeDefinition("test.boolean-source", {}, { MakePort("out", RedLogic::EConnectionMultiplicity::Single, RedLogic::ESignalKind::Boolean) }));
 			Ready &= Registry.Register(MakeDefinition("test.single-sink", { MakePort("in") }, {}));
 			Ready &= Registry.Register(MakeDefinition("test.multi-sink", { MakePort("in", RedLogic::EConnectionMultiplicity::Multiple) }, {}));
 			Ready &= Registry.Register(MakeDefinition("test.boolean-sink", { MakePort("in", RedLogic::EConnectionMultiplicity::Multiple, RedLogic::ESignalKind::Boolean) }, {}));
-			Ready &= Registry.Register(
-				MakeDefinition("test.relay", { MakePort("in", RedLogic::EConnectionMultiplicity::Multiple) }, { MakePort("out", RedLogic::EConnectionMultiplicity::Single) }));
+			Ready &= Registry.Register(MakeDefinition("test.relay", { MakePort("in", RedLogic::EConnectionMultiplicity::Multiple) }, { MakePort("out", RedLogic::EConnectionMultiplicity::Single) }));
 
 			RedLogic::ModuleDefinition module;
 			module.Name = "Root";
@@ -60,7 +53,7 @@ namespace
 			Ready &= module.Graph.AddNode(MakeNode(7, "test.relay"));
 			Ready &= module.Graph.AddNode(MakeNode(8, "test.relay"));
 			Ready &= module.Graph.AddNode(MakeNode(9, "test.missing-definition"));
-			Ready &= Document.AddModule(ModuleId, std::move(module));
+			Ready &= Document.AddModule(KModuleId, std::move(module));
 			Document.MarkClean();
 		}
 
@@ -69,16 +62,12 @@ namespace
 			return RedLogic::ComponentInstance(RedLogic::NodeId(id), RedLogic::ComponentTypeId(typeId), std::string(typeId));
 		}
 
-		RedLogic::ConnectionCreationResult Connect(
-			const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination,
-			const std::string_view destinationPort, const int attenuation = 0
-		)
+		RedLogic::ConnectionCreationResult Connect(const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination, const std::string_view destinationPort, const int attenuation = 0)
 		{
-			return Document.CreateConnection(ModuleId, RedLogic::NodeId(source), RedLogic::PortKey(sourcePort), RedLogic::NodeId(destination), RedLogic::PortKey(destinationPort),
-			                                 attenuation, Registry);
+			return Document.CreateConnection(KModuleId, RedLogic::NodeId(source), RedLogic::PortKey(sourcePort), RedLogic::NodeId(destination), RedLogic::PortKey(destinationPort), attenuation, Registry);
 		}
 
-		static constexpr RedLogic::ModuleId ModuleId{ 1 };
+		static constexpr RedLogic::ModuleId KModuleId{ 1 };
 		RedLogic::ComponentRegistry Registry;
 		RedLogic::CircuitDocument Document;
 		bool Ready = true;
@@ -126,7 +115,7 @@ bool ConnectionDuplicateValidationTest()
 	const auto duplicate = fixture.Connect(1, "out", 5, "in", 2);
 	const auto distinctAttenuation = fixture.Connect(1, "out", 5, "in", 3);
 
-	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::ModuleId);
+	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::KModuleId);
 
 	return fixture.Ready && first.Id == RedLogic::ConnectionId(1) && duplicate.Error == RedLogic::EConnectionValidationError::DuplicateConnection &&
 		distinctAttenuation.Id == RedLogic::ConnectionId(2) && module != nullptr && module->Graph.Connections().size() == 2;
@@ -168,8 +157,7 @@ bool ConnectionMissingNodeValidationTest()
 	ConnectionFixture fixture;
 	const auto missingSource = fixture.Connect(100, "out", 5, "in");
 	const auto missingDestination = fixture.Connect(1, "out", 100, "in");
-	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5),
-	                                                             RedLogic::PortKey("in"), 0, fixture.Registry);
+	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5), RedLogic::PortKey("in"), 0, fixture.Registry);
 
 	return fixture.Ready && missingSource.Error == RedLogic::EConnectionValidationError::MissingSourceNode &&
 		missingDestination.Error == RedLogic::EConnectionValidationError::MissingDestinationNode && missingModule.Error == RedLogic::EConnectionValidationError::MissingModule;
@@ -184,8 +172,8 @@ bool ConnectionRemovalMutationTest()
 		return false;
 
 	fixture.Document.MarkClean();
-	const bool removed = fixture.Document.RemoveConnection(ConnectionFixture::ModuleId, *created.Id);
-	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::ModuleId);
+	const bool removed = fixture.Document.RemoveConnection(ConnectionFixture::KModuleId, *created.Id);
+	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::KModuleId);
 
 	return removed && fixture.Document.IsDirty() && module != nullptr && module->Graph.FindConnection(*created.Id) == nullptr;
 }

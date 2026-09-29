@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ConnectionBundleTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -27,11 +21,10 @@ namespace
 		std::vector<RedLogic::ConnectionId> Members;
 	};
 
-	RedLogic::PortGroupDefinition MakeGroup(
-		std::string key, const RedLogic::EPortDirection direction, std::vector<RedLogic::PortKey> lanes
-	)
+	RedLogic::PortGroupDefinition MakeGroup(std::string key, const RedLogic::EPortDirection direction, std::vector<RedLogic::PortKey> lanes)
 	{
-		return {
+		return
+		{
 			RedLogic::PortGroupKey(key), std::move(key), "Connection bundle test group.", RedLogic::EPortGroupKind::Bus,
 			direction, std::move(lanes), RedLogic::EPortGroupValueFormat::Binary
 		};
@@ -48,9 +41,7 @@ namespace
 			destinationWidth == 2 ? std::vector{ PortKey("destination0"), PortKey("destination1") }
 			                      : std::vector{ PortKey("destination0"), PortKey("destination1"), PortKey("destination2") }
 		);
-		module.Interface.PortGroups.push_back(MakeGroup(
-			"source", EPortDirection::Input, { PortKey("source0"), PortKey("source1") }
-		));
+		module.Interface.PortGroups.push_back(MakeGroup("source", EPortDirection::Input, { PortKey("source0"), PortKey("source1") }));
 		module.Interface.PortGroups.push_back(MakeGroup(
 			"destination", EPortDirection::Output,
 			destinationWidth == 2 ? std::vector{ PortKey("destination0"), PortKey("destination1") }
@@ -67,10 +58,7 @@ namespace
 		if (destinationWidth == 3)
 			destinationKeys.emplace_back("destination2");
 
-		static_cast<void>(module.Graph.AddNode(ComponentInstance(
-			destination, ComponentTypeId("redlogic.module-output"), "Destination", {}, std::nullopt, std::nullopt,
-			ModuleBoundaryBinding{ destinationKeys }
-		)));
+		static_cast<void>(module.Graph.AddNode(ComponentInstance(destination, ComponentTypeId("redlogic.module-output"), "Destination", {}, std::nullopt, std::nullopt, ModuleBoundaryBinding{ destinationKeys })));
 		static_cast<void>(module.Graph.AddConnection(Connection(ConnectionId(20), source, PortKey("source0"), destination, PortKey("destination0"), 0)));
 		static_cast<void>(module.Graph.AddConnection(Connection(ConnectionId(21), source, PortKey("source1"), destination, PortKey("destination1"), 0)));
 		static_cast<void>(document.AddModule(ModuleId(1), std::move(module)));
@@ -79,9 +67,7 @@ namespace
 		return { std::move(document), source, destination, { ConnectionId(20), ConnectionId(21) } };
 	}
 
-	RedLogic::ConnectionBundleCreationResult CreateBundle(
-		BundleFixture& fixture, const RedLogic::ComponentRegistry& registry, std::vector<RedLogic::ConnectionId> members
-	)
+	RedLogic::ConnectionBundleCreationResult CreateBundle(BundleFixture& fixture, const RedLogic::ComponentRegistry& registry, std::vector<RedLogic::ConnectionId> members)
 	{
 		return fixture.Document.CreateConnectionBundle(
 			RedLogic::ModuleId(1), fixture.Source, RedLogic::PortGroupKey("source"), fixture.Destination,
@@ -146,49 +132,42 @@ namespace
 			const RedLogic::EConnectionMultiplicity destinationMultiplicity = RedLogic::EConnectionMultiplicity::Single,
 			const bool exhaustConnectionIds = false
 		)
-			: Document("Atomic bus connections", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, Module)
+			: Document("Atomic bus connections", { std::string(RedLogic::KRedLogicFormatIdentifier), RedLogic::KCurrentRedLogicFormatVersion }, KModule)
 		{
 			using namespace RedLogic;
 			Ready &= Registry.Register(MakeBusComponent("test.bus-source", "source", EPortDirection::Output, sourceWidth, sourceSignalKind));
-			Ready &= Registry.Register(MakeBusComponent(
-				"test.bus-destination", "destination", EPortDirection::Input, destinationWidth, destinationSignalKind, destinationMultiplicity));
+			Ready &= Registry.Register(MakeBusComponent("test.bus-destination", "destination", EPortDirection::Input, destinationWidth, destinationSignalKind, destinationMultiplicity));
 			Ready &= Registry.Register(MakeScalarDestination());
 
 			ModuleDefinition module;
 			module.Name = "Root";
-			Ready &= module.Graph.AddNode(ComponentInstance(Source, ComponentTypeId("test.bus-source"), "Source"));
-			Ready &= module.Graph.AddNode(ComponentInstance(AlternateSource, ComponentTypeId("test.bus-source"), "Alternate source"));
-			Ready &= module.Graph.AddNode(ComponentInstance(Destination, ComponentTypeId("test.bus-destination"), "Destination"));
-			Ready &= module.Graph.AddNode(ComponentInstance(AlternateDestination, ComponentTypeId("test.bus-destination"), "Alternate destination"));
-			Ready &= module.Graph.AddNode(ComponentInstance(ScalarDestination, ComponentTypeId("test.scalar-destination"), "Scalar destination"));
+			Ready &= module.Graph.AddNode(ComponentInstance(KSource, ComponentTypeId("test.bus-source"), "Source"));
+			Ready &= module.Graph.AddNode(ComponentInstance(KAlternateSource, ComponentTypeId("test.bus-source"), "Alternate source"));
+			Ready &= module.Graph.AddNode(ComponentInstance(KDestination, ComponentTypeId("test.bus-destination"), "Destination"));
+			Ready &= module.Graph.AddNode(ComponentInstance(KAlternateDestination, ComponentTypeId("test.bus-destination"), "Alternate destination"));
+			Ready &= module.Graph.AddNode(ComponentInstance(KScalarDestination, ComponentTypeId("test.scalar-destination"), "Scalar destination"));
 
 			if (exhaustConnectionIds)
 			{
 				const ConnectionId highId(std::numeric_limits<std::uint64_t>::max() - 2);
-				Ready &= module.Graph.AddConnection(Connection(
-					highId, Source, PortKey("source0"), AlternateDestination, PortKey("destination0"), 0));
+				Ready &= module.Graph.AddConnection(Connection(highId, KSource, PortKey("source0"), KAlternateDestination, PortKey("destination0"), 0));
 			}
 
-			Ready &= Document.AddModule(Module, std::move(module));
+			Ready &= Document.AddModule(KModule, std::move(module));
 			Document.MarkClean();
 		}
 
-		RedLogic::BusConnectionCreationResult Connect(
-			const RedLogic::NodeId source = Source, const RedLogic::NodeId destination = Destination,
-			const int attenuation = 0
-		)
+		RedLogic::BusConnectionCreationResult Connect(const RedLogic::NodeId source = KSource, const RedLogic::NodeId destination = KDestination, const int attenuation = 0)
 		{
-			return Document.CreateBusConnection(
-				Module, source, RedLogic::PortGroupKey("source"), destination,
-				RedLogic::PortGroupKey("destination"), attenuation, Registry);
+			return Document.CreateBusConnection(KModule, source, RedLogic::PortGroupKey("source"), destination, RedLogic::PortGroupKey("destination"), attenuation, Registry);
 		}
 
-		static constexpr RedLogic::ModuleId Module{ 1 };
-		static constexpr RedLogic::NodeId Source{ 1 };
-		static constexpr RedLogic::NodeId AlternateSource{ 2 };
-		static constexpr RedLogic::NodeId Destination{ 3 };
-		static constexpr RedLogic::NodeId AlternateDestination{ 4 };
-		static constexpr RedLogic::NodeId ScalarDestination{ 5 };
+		static constexpr RedLogic::ModuleId KModule{ 1 };
+		static constexpr RedLogic::NodeId KSource{ 1 };
+		static constexpr RedLogic::NodeId KAlternateSource{ 2 };
+		static constexpr RedLogic::NodeId KDestination{ 3 };
+		static constexpr RedLogic::NodeId KAlternateDestination{ 4 };
+		static constexpr RedLogic::NodeId KScalarDestination{ 5 };
 		RedLogic::ComponentRegistry Registry;
 		RedLogic::CircuitDocument Document;
 		bool Ready = true;
@@ -316,12 +295,12 @@ bool ConnectionBundleCommonAttenuationUpdateTest()
 {
 	using namespace RedLogic;
 	AtomicBusFixture fixture;
-	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::Source, AtomicBusFixture::Destination, 2);
+	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::KSource, AtomicBusFixture::KDestination, 2);
 
 	if (!created.Succeeded() || fixture.Document.SetConnectionBundleAttenuation(*created.BundleId, 9) != EDocumentUpdateError::None)
 		return false;
 
-	const ModuleDefinition* const module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* const module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 	const ConnectionBundleAttenuation attenuation = fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId);
 
 	if (module == nullptr || attenuation.Mixed || attenuation.Value != std::optional<int>(9))
@@ -339,9 +318,9 @@ bool ConnectionBundleMixedAttenuationDetectionTest()
 {
 	using namespace RedLogic;
 	AtomicBusFixture fixture;
-	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::Source, AtomicBusFixture::Destination, 1);
+	const BusConnectionCreationResult created = fixture.Connect(AtomicBusFixture::KSource, AtomicBusFixture::KDestination, 1);
 	const EDocumentUpdateError laneChanged = created.Succeeded() ?
-		fixture.Document.SetConnectionAttenuation(AtomicBusFixture::Module, created.Connections[3], 6) : EDocumentUpdateError::MissingConnection;
+		fixture.Document.SetConnectionAttenuation(AtomicBusFixture::KModule, created.Connections[3], 6) : EDocumentUpdateError::MissingConnection;
 	const ConnectionBundleAttenuation mixed = created.Succeeded() ?
 		fixture.Document.ConnectionBundleAttenuationFor(*created.BundleId) : ConnectionBundleAttenuation{};
 	const EDocumentUpdateError setAll = created.Succeeded() ?
@@ -387,18 +366,18 @@ bool ConnectionBundleDeletionAtomicityTest()
 	if (!created.Succeeded() || !history.DeleteConnectionBundle(fixture.Document, *created.BundleId) || history.EntryCount() != 1)
 		return false;
 
-	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || !module->Graph.Connections().empty() || fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr || !history.Undo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || module->Graph.Connections().size() != created.Connections.size() || fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr ||
 		!history.Redo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	return module != nullptr && module->Graph.Connections().empty() && fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr;
 }
@@ -423,30 +402,26 @@ bool ConnectionBundleExpansionStateTest()
 	EditorCommandHistory history;
 	history.Reset(fixture.Document);
 	const BusConnectionCreationResult created = history.CreateBusConnection(
-		fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"),
-		AtomicBusFixture::Destination, PortGroupKey("destination"), 0, fixture.Registry);
+		fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"),
+		AtomicBusFixture::KDestination, PortGroupKey("destination"), 0, fixture.Registry);
 
-	if (!created.Succeeded() || !history.ChangePortGroupExpanded(
-			fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"), true))
+	if (!created.Succeeded() || !history.ChangePortGroupExpanded(fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"), true))
 		return false;
 
 	const ConnectionBundle* bundle = fixture.Document.FindConnectionBundle(*created.BundleId);
 
-	if (bundle == nullptr || bundle->Collapsed || !fixture.Document.EditorMetadata().IsPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source")) || !history.Undo(fixture.Document))
+	if (bundle == nullptr || bundle->Collapsed || !fixture.Document.EditorMetadata().IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source")) || !history.Undo(fixture.Document))
 		return false;
 
 	bundle = fixture.Document.FindConnectionBundle(*created.BundleId);
 
-	if (bundle == nullptr || !bundle->Collapsed || fixture.Document.EditorMetadata().IsPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source")) || !history.Redo(fixture.Document) ||
+	if (bundle == nullptr || !bundle->Collapsed || fixture.Document.EditorMetadata().IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source")) || !history.Redo(fixture.Document) ||
 		!history.ChangeConnectionBundleCollapsed(fixture.Document, *created.BundleId, true))
 		return false;
 
 	bundle = fixture.Document.FindConnectionBundle(*created.BundleId);
 
-	return bundle != nullptr && bundle->Collapsed && !fixture.Document.EditorMetadata().IsPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"));
+	return bundle != nullptr && bundle->Collapsed && !fixture.Document.EditorMetadata().IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"));
 }
 
 bool ConnectionBundleLaneBreakoutHistoryTest()
@@ -456,34 +431,34 @@ bool ConnectionBundleLaneBreakoutHistoryTest()
 	EditorCommandHistory history;
 	history.Reset(fixture.Document);
 	const BusConnectionCreationResult created = history.CreateBusConnection(
-		fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"),
-		AtomicBusFixture::Destination, PortGroupKey("destination"), 0, fixture.Registry);
+		fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"),
+		AtomicBusFixture::KDestination, PortGroupKey("destination"), 0, fixture.Registry);
 
-	if (!created.Succeeded() || !history.DeleteConnection(fixture.Document, AtomicBusFixture::Module, created.Connections[3]))
+	if (!created.Succeeded() || !history.DeleteConnection(fixture.Document, AtomicBusFixture::KModule, created.Connections[3]))
 		return false;
 
-	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || module->Graph.Connections().size() != 7 || fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr)
 		return false;
 
 	const ConnectionCreationResult reconnected = history.CreateConnection(
-		fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::AlternateSource, PortKey("source3"),
-		AtomicBusFixture::Destination, PortKey("destination3"), 0, fixture.Registry);
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+		fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KAlternateSource, PortKey("source3"),
+		AtomicBusFixture::KDestination, PortKey("destination3"), 0, fixture.Registry);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 	const Connection* const replacement = reconnected.Succeeded() ? module->Graph.FindConnection(*reconnected.Id) : nullptr;
 
-	if (replacement == nullptr || module->Graph.Connections().size() != 8 || replacement->SourceNodeId() != AtomicBusFixture::AlternateSource ||
+	if (replacement == nullptr || module->Graph.Connections().size() != 8 || replacement->SourceNodeId() != AtomicBusFixture::KAlternateSource ||
 		!history.Undo(fixture.Document) || !history.Undo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || module->Graph.Connections().size() != 8 || fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr ||
 		!history.Redo(fixture.Document) || !history.Redo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	return module != nullptr && module->Graph.Connections().size() == 8 && fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr &&
 		module->Graph.FindConnection(*reconnected.Id) != nullptr;
@@ -493,22 +468,20 @@ bool BusLaneBreakoutConnectionTest()
 {
 	using namespace RedLogic;
 	AtomicBusFixture fixture;
-	const bool sourceExpanded = fixture.Document.SetPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"), true);
-	const bool destinationExpanded = fixture.Document.SetPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Destination, PortGroupKey("destination"), true);
+	const bool sourceExpanded = fixture.Document.SetPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"), true);
+	const bool destinationExpanded = fixture.Document.SetPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KDestination, PortGroupKey("destination"), true);
 	const ConnectionCreationResult scalarBreakout = fixture.Document.CreateConnection(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortKey("source2"), AtomicBusFixture::ScalarDestination,
+		AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortKey("source2"), AtomicBusFixture::KScalarDestination,
 		PortKey("input"), 0, fixture.Registry);
 	const ConnectionCreationResult laneToLane = fixture.Document.CreateConnection(
-		AtomicBusFixture::Module, AtomicBusFixture::AlternateSource, PortKey("source5"), AtomicBusFixture::Destination,
+		AtomicBusFixture::KModule, AtomicBusFixture::KAlternateSource, PortKey("source5"), AtomicBusFixture::KDestination,
 		PortKey("destination5"), 0, fixture.Registry);
-	const ModuleDefinition* const module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* const module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 	const Connection* const scalarConnection = scalarBreakout.Succeeded() ? module->Graph.FindConnection(*scalarBreakout.Id) : nullptr;
 	const Connection* const laneConnection = laneToLane.Succeeded() ? module->Graph.FindConnection(*laneToLane.Id) : nullptr;
 
 	return fixture.Ready && sourceExpanded && destinationExpanded && scalarConnection != nullptr && laneConnection != nullptr &&
-		scalarConnection->DestinationNodeId() == AtomicBusFixture::ScalarDestination && laneConnection->DestinationPortKey() == PortKey("destination5");
+		scalarConnection->DestinationNodeId() == AtomicBusFixture::KScalarDestination && laneConnection->DestinationPortKey() == PortKey("destination5");
 }
 
 bool ConnectionBundleExpansionPersistenceTest()
@@ -516,14 +489,42 @@ bool ConnectionBundleExpansionPersistenceTest()
 	using namespace RedLogic;
 	AtomicBusFixture fixture;
 	const BusConnectionCreationResult created = fixture.Connect();
-	const bool expanded = created.Succeeded() && fixture.Document.SetPortGroupExpanded(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"), true);
+	const bool expanded = created.Succeeded() && fixture.Document.SetPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"), true);
 	const DocumentJsonSaveResult saved = SerializeRedLogicDocument(fixture.Document, fixture.Registry);
 	const DocumentLoadResult loaded = saved.Succeeded() ? DeserializeRedLogicDocument(*saved.Json, fixture.Registry) : DocumentLoadResult{};
 	const ConnectionBundle* const bundle = loaded.Succeeded() ? loaded.Document->FindConnectionBundle(*created.BundleId) : nullptr;
 
 	return expanded && saved.Succeeded() && loaded.Succeeded() && bundle != nullptr && !bundle->Collapsed &&
-		loaded.Document->EditorMetadata().IsPortGroupExpanded(AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"));
+		loaded.Document->EditorMetadata().IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"));
+}
+
+bool ConnectionBundleExplicitExpansionHistoryTest()
+{
+	using namespace RedLogic;
+	AtomicBusFixture fixture;
+	const BusConnectionCreationResult created = fixture.Connect();
+	EditorCommandHistory history;
+	history.Reset(fixture.Document);
+	const CircuitDocument before = fixture.Document;
+
+	if (!created.Succeeded() || !history.ChangeConnectionBundleCollapsed(fixture.Document, *created.BundleId, false))
+		return false;
+
+	const CircuitDocument expanded = fixture.Document;
+	const CircuitEditorMetadata& metadata = expanded.EditorMetadata();
+	const ModuleDefinition* const module = expanded.FindModule(AtomicBusFixture::KModule);
+
+	if (!metadata.IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source")) ||
+		!metadata.IsPortGroupExpanded(AtomicBusFixture::KModule, AtomicBusFixture::KDestination, PortGroupKey("destination")) ||
+		expanded.FindConnectionBundle(*created.BundleId)->Collapsed || module == nullptr || module->Graph.Connections().size() != 8 ||
+		expanded.FindConnectionBundle(*created.BundleId)->Members != created.Connections || history.EntryCount() != 1)
+		return false;
+
+	if (!history.Undo(fixture.Document) || !fixture.Document.HasSameContents(before) ||
+		!history.Redo(fixture.Document) || !fixture.Document.HasSameContents(expanded))
+		return false;
+
+	return !history.ChangeConnectionBundleCollapsed(fixture.Document, *created.BundleId, false) && history.EntryCount() == 1;
 }
 
 bool ConnectionBundleNestedModulePathTest()
@@ -548,8 +549,7 @@ bool ConnectionBundleNestedModulePathTest()
 	const bool leafAdded = document.AddModule(ModuleId(3), std::move(leaf));
 	const bool middleAdded = document.AddModule(ModuleId(2), std::move(middle));
 	const bool rootAdded = document.AddModule(ModuleId(1), std::move(root));
-	const BusConnectionCreationResult created = document.CreateBusConnection(
-		ModuleId(3), source, PortGroupKey("source"), destination, PortGroupKey("destination"), 0, registry);
+	const BusConnectionCreationResult created = document.CreateBusConnection(ModuleId(3), source, PortGroupKey("source"), destination, PortGroupKey("destination"), 0, registry);
 	const bool expanded = created.Succeeded() && document.SetPortGroupExpanded(ModuleId(3), source, PortGroupKey("source"), true);
 	const DocumentJsonSaveResult saved = SerializeRedLogicDocument(document, registry);
 	const DocumentLoadResult loaded = saved.Succeeded() ? DeserializeRedLogicDocument(*saved.Json, registry) : DocumentLoadResult{};
@@ -567,9 +567,9 @@ bool BusConnectionAtomicCreationTest()
 	RedLogic::EditorCommandHistory history;
 	history.Reset(fixture.Document);
 	const RedLogic::BusConnectionCreationResult created = history.CreateBusConnection(
-		fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, RedLogic::PortGroupKey("source"),
-		AtomicBusFixture::Destination, RedLogic::PortGroupKey("destination"), 3, fixture.Registry);
-	const RedLogic::ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::Module);
+		fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, RedLogic::PortGroupKey("source"),
+		AtomicBusFixture::KDestination, RedLogic::PortGroupKey("destination"), 3, fixture.Registry);
+	const RedLogic::ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 	const RedLogic::ConnectionBundle* const bundle = created.Succeeded() ? fixture.Document.FindConnectionBundle(*created.BundleId) : nullptr;
 
 	if (!fixture.Ready || module == nullptr || bundle == nullptr || history.EntryCount() != 1 || created.Connections.size() != 8 ||
@@ -588,12 +588,12 @@ bool BusConnectionAtomicCreationTest()
 	if (!history.Undo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || !module->Graph.Connections().empty() || fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr || !history.Redo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	return module != nullptr && module->Graph.Connections().size() == 8 && fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr;
 }
@@ -606,13 +606,13 @@ bool BusConnectionValidationAndAtomicityTest()
 	widthHistory.Reset(widthMismatch.Document);
 	const CircuitDocument widthBefore = widthMismatch.Document;
 	const BusConnectionCreationResult widthResult = widthHistory.CreateBusConnection(
-		widthMismatch.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"),
-		AtomicBusFixture::Destination, PortGroupKey("destination"), 0, widthMismatch.Registry);
+		widthMismatch.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"),
+		AtomicBusFixture::KDestination, PortGroupKey("destination"), 0, widthMismatch.Registry);
 	AtomicBusFixture directionMismatch;
 	const CircuitDocument directionBefore = directionMismatch.Document;
 	const BusConnectionCreationResult directionResult = directionMismatch.Document.CreateBusConnection(
-		AtomicBusFixture::Module, AtomicBusFixture::Destination, PortGroupKey("destination"),
-		AtomicBusFixture::Source, PortGroupKey("source"), 0, directionMismatch.Registry);
+		AtomicBusFixture::KModule, AtomicBusFixture::KDestination, PortGroupKey("destination"),
+		AtomicBusFixture::KSource, PortGroupKey("source"), 0, directionMismatch.Registry);
 	AtomicBusFixture signalMismatch(8, 8, ESignalKind::Redstone, ESignalKind::Boolean);
 	const CircuitDocument signalBefore = signalMismatch.Document;
 	const BusConnectionCreationResult signalResult = signalMismatch.Connect();
@@ -630,14 +630,14 @@ bool BusConnectionLaneMultiplicityAndDuplicateTest()
 	using namespace RedLogic;
 	AtomicBusFixture occupied;
 	const ConnectionCreationResult occupiedLane = occupied.Document.CreateConnection(
-		AtomicBusFixture::Module, AtomicBusFixture::AlternateSource, PortKey("source4"), AtomicBusFixture::Destination,
+		AtomicBusFixture::KModule, AtomicBusFixture::KAlternateSource, PortKey("source4"), AtomicBusFixture::KDestination,
 		PortKey("destination4"), 0, occupied.Registry);
 	occupied.Document.MarkClean();
 	const CircuitDocument occupiedBefore = occupied.Document;
 	const BusConnectionCreationResult occupiedResult = occupied.Connect();
 	AtomicBusFixture duplicate(8, 8, ESignalKind::Redstone, ESignalKind::Redstone, EConnectionMultiplicity::Multiple);
 	const ConnectionCreationResult duplicateLane = duplicate.Document.CreateConnection(
-		AtomicBusFixture::Module, AtomicBusFixture::Source, PortKey("source5"), AtomicBusFixture::Destination,
+		AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortKey("source5"), AtomicBusFixture::KDestination,
 		PortKey("destination5"), 0, duplicate.Registry);
 	duplicate.Document.MarkClean();
 	const CircuitDocument duplicateBefore = duplicate.Document;
@@ -654,11 +654,11 @@ bool BusConnectionFanOutAndIdAvailabilityTest()
 	using namespace RedLogic;
 	AtomicBusFixture fanOut;
 	const BusConnectionCreationResult first = fanOut.Connect();
-	const BusConnectionCreationResult second = fanOut.Connect(AtomicBusFixture::Source, AtomicBusFixture::AlternateDestination);
+	const BusConnectionCreationResult second = fanOut.Connect(AtomicBusFixture::KSource, AtomicBusFixture::KAlternateDestination);
 	AtomicBusFixture exhausted(8, 8, ESignalKind::Redstone, ESignalKind::Redstone, EConnectionMultiplicity::Single, true);
 	const CircuitDocument exhaustedBefore = exhausted.Document;
 	const BusConnectionCreationResult exhaustedResult = exhausted.Connect();
-	const ModuleDefinition* const module = fanOut.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* const module = fanOut.Document.FindModule(AtomicBusFixture::KModule);
 
 	return fanOut.Ready && first.Succeeded() && second.Succeeded() && module != nullptr && module->Graph.Connections().size() == 16 &&
 		first.BundleId != second.BundleId &&
@@ -695,8 +695,7 @@ bool BusConnectionDynamicModuleInstanceTest()
 	CircuitDocument document("Dynamic module bus", { "redlogic.circuit", 1 }, ModuleId(1));
 	const bool childAdded = document.AddModule(childId, std::move(child));
 	const bool rootAdded = document.AddModule(ModuleId(1), std::move(root));
-	const BusConnectionCreationResult created = document.CreateBusConnection(
-		ModuleId(1), source, PortGroupKey("output"), destination, PortGroupKey("input"), 0, registry);
+	const BusConnectionCreationResult created = document.CreateBusConnection(ModuleId(1), source, PortGroupKey("output"), destination, PortGroupKey("input"), 0, registry);
 	const ModuleDefinition* const changedRoot = document.FindModule(ModuleId(1));
 
 	return sourceAdded && destinationAdded && childAdded && rootAdded && resolved.PortGroups.size() == 2 &&
@@ -711,24 +710,24 @@ bool BusConnectionDeleteDissolveHistoryTest()
 	EditorCommandHistory history;
 	history.Reset(fixture.Document);
 	const BusConnectionCreationResult created = history.CreateBusConnection(
-		fixture.Document, AtomicBusFixture::Module, AtomicBusFixture::Source, PortGroupKey("source"),
-		AtomicBusFixture::Destination, PortGroupKey("destination"), 0, fixture.Registry);
+		fixture.Document, AtomicBusFixture::KModule, AtomicBusFixture::KSource, PortGroupKey("source"),
+		AtomicBusFixture::KDestination, PortGroupKey("destination"), 0, fixture.Registry);
 
 	if (!created.Succeeded() || !history.DeleteConnectionBundle(fixture.Document, *created.BundleId))
 		return false;
 
-	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	const ModuleDefinition* module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || !module->Graph.Connections().empty() || !history.Undo(fixture.Document))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || module->Graph.Connections().size() != 8 || fixture.Document.FindConnectionBundle(*created.BundleId) == nullptr ||
 		!history.Redo(fixture.Document) || !history.Undo(fixture.Document) || !history.RemoveConnectionBundle(fixture.Document, *created.BundleId))
 		return false;
 
-	module = fixture.Document.FindModule(AtomicBusFixture::Module);
+	module = fixture.Document.FindModule(AtomicBusFixture::KModule);
 
 	if (module == nullptr || module->Graph.Connections().size() != 8 || fixture.Document.FindConnectionBundle(*created.BundleId) != nullptr || !history.Undo(fixture.Document))
 		return false;

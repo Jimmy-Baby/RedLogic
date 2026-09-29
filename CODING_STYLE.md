@@ -46,9 +46,11 @@ ProgramAnalysisManager.cpp
 
 Do not rename third-party files or persisted interfaces merely to match source style.
 
-## Function Parameters and Calls
+## Line Breaking and Statement Layout
 
-Do not chop function parameters, prototypes, or call arguments across multiple lines under normal circumstances.
+Avoid chopping statements or expressions across multiple lines under normal circumstances.
+
+Prefer keeping a complete logical statement on one line when it remains reasonably readable. This applies to function declarations and calls, variable declarations, assignments, return statements, conditions, ternary expressions, constructor calls, and similar expressions.
 
 Prefer:
 
@@ -56,15 +58,84 @@ Prefer:
 Result<ProjectInfo> OpenProject(const std::filesystem::path& projectFile, const bool validateFirst);
 ```
 
-and:
-
 ```cpp
 auto result = OpenProject(projectFile, true);
 ```
 
-rather than vertically splitting every parameter or argument.
+```cpp
+const auto projectPath = ResolveProjectPath(directory, projectName);
+```
 
-Only split when a line would become genuinely unreasonable or the expression is otherwise substantially harder to read.
+```cpp
+return project.IsValid() ? ProjectState::Ready : ProjectState::Invalid;
+```
+
+```cpp
+const auto state = condition ? expression_if_true : expression_if_false;
+```
+
+rather than unnecessarily splitting their components:
+
+```cpp
+Result<ProjectInfo> OpenProject(
+    const std::filesystem::path& projectFile,
+    const bool validateFirst
+);
+```
+
+```cpp
+auto result = OpenProject(
+    projectFile,
+    true
+);
+```
+
+```cpp
+const auto projectPath =
+    ResolveProjectPath(
+        directory,
+        projectName
+    );
+```
+
+```cpp
+const auto state = condition
+    ? expression_if_true
+    : expression_if_false;
+```
+
+In particular, do not split ternary operators merely to place `?` and `:` on separate lines. A concise ternary should remain a single expression:
+
+```cpp
+condition ? expression_if_true : expression_if_false;
+```
+
+Only introduce line breaks when the complete statement would become genuinely unreasonable in length or when keeping it together would make its structure substantially harder to understand.
+
+When splitting is necessary, break at meaningful structural boundaries rather than mechanically placing every operand, parameter, argument, or subexpression on its own line. Preserve visually related parts of the expression together wherever practical.
+
+Prefer:
+
+```cpp
+auto result = BuildProjectConfiguration(
+    projectPath, platform, configuration,
+    enableValidation, generateDebugSymbols);
+```
+
+over:
+
+```cpp
+auto result =
+    BuildProjectConfiguration(
+        projectPath,
+        platform,
+        configuration,
+        enableValidation,
+        generateDebugSymbols
+    );
+```
+
+Line wrapping should be a readability tool, not a default formatting pattern. Prefer compact statements first; use multi-line formatting only where it provides a clear readability benefit.
 
 ## Initializers
 

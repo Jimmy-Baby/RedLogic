@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SimulationPlayback.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/SimulationPlayback.h"
 
 #include <cmath>
@@ -44,6 +38,7 @@ namespace RedLogic
 
 		RunState_ = ESimulationRunState::Paused;
 		AccumulatedSimulationSeconds_ = 0.0;
+
 		const SimulationResult result = simulator.AdvanceOneTick();
 
 		if (!result.Succeeded())
@@ -67,6 +62,7 @@ namespace RedLogic
 		if (RunState_ != ESimulationRunState::Running)
 			return advance;
 
+		// A paused user action can trip a breakpoint between rendered frames.
 		if (simulator.TriggeredBreakpoint().has_value())
 		{
 			Pause();
@@ -81,6 +77,7 @@ namespace RedLogic
 			return advance;
 		}
 
+		// Bound catch-up work so a slow frame cannot monopolize the next one.
 		std::size_t ticksDue = KMaximumCatchUpTicksPerFrame;
 
 		if (Speed_ != ESimulationPlaybackSpeed::Maximum)
@@ -111,6 +108,7 @@ namespace RedLogic
 				break;
 			}
 
+			// Stop at the triggering tick even when more ticks are due this frame.
 			if (simulator.TriggeredBreakpoint().has_value())
 			{
 				Pause();
@@ -156,15 +154,21 @@ namespace RedLogic
 		{
 			case ESimulationPlaybackSpeed::Quarter:
 				return 0.25;
+
 			case ESimulationPlaybackSpeed::Half:
 				return 0.5;
+
 			case ESimulationPlaybackSpeed::Normal:
 				return 1.0;
+
 			case ESimulationPlaybackSpeed::Double:
 				return 2.0;
+
 			case ESimulationPlaybackSpeed::Quadruple:
 				return 4.0;
-			case ESimulationPlaybackSpeed::Maximum: default:
+
+			case ESimulationPlaybackSpeed::Maximum:
+			default:
 				return 0.0;
 		}
 	}

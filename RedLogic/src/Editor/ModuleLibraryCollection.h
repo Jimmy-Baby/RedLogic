@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleLibraryCollection.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <cstddef>

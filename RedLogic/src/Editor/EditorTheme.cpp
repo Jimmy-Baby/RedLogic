@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorTheme.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorTheme.h"
 
 #include <algorithm>
@@ -31,42 +25,42 @@ namespace
 
 	const RedLogic::EditorColors KColors
 	{
-		Rgba(18, 20, 22), // ApplicationBackground
-		Rgba(24, 27, 30), // MenuBar
-		Rgba(27, 30, 33), // Toolbar
-		Rgba(30, 33, 36), // Panel
-		Rgba(36, 40, 44), // PanelRaised
-		Rgba(25, 28, 31), // Canvas
-		Rgba(42, 46, 50), // Control
-		Rgba(52, 57, 62), // ControlHovered
-		Rgba(61, 67, 72), // ControlActive
-		Rgba(55, 60, 65), // Border
-		Rgba(79, 86, 92), // BorderStrong
-		Rgba(226, 229, 232), // TextPrimary
-		Rgba(164, 170, 176), // TextSecondary
-		Rgba(133, 140, 147), // TextDisabled
-		Rgba(45, 91, 116), // Selection
-		Rgba(55, 111, 142), // SelectionHovered
-		Rgba(64, 130, 164), // SelectionActive
-		Rgba(224, 166, 64), // Warning
-		Rgba(218, 91, 151), // Error
-		Rgba(89, 178, 128), // Success
-		Rgba(76, 52, 52), // SignalOff
-		Rgba(112, 38, 36), // SignalLow
-		Rgba(171, 48, 43), // SignalMedium
-		Rgba(225, 62, 52), // SignalHigh
-		Rgba(225, 62, 52, 38), // SignalGlow
-		Rgba(72, 77, 82, 72), // Grid
-		Rgba(91, 97, 103, 105), // GridPrimary
-		Rgba(38, 42, 45), // NodeBody
-		Rgba(44, 49, 53), // NodeBodyHovered
-		Rgba(43, 56, 63), // NodeBodySelected
-		Rgba(49, 53, 57), // NodeTitle
-		Rgba(57, 62, 67), // NodeTitleHovered
-		Rgba(45, 91, 116), // NodeTitleSelected
-		Rgba(119, 76, 73), // Pin
-		Rgba(225, 62, 52), // PinHovered
-		Rgba(113, 77, 75) // Link
+		.ApplicationBackground = Rgba(18, 20, 22),
+		.MenuBar = Rgba(24, 27, 30),
+		.Toolbar = Rgba(27, 30, 33),
+		.Panel = Rgba(30, 33, 36),
+		.PanelRaised = Rgba(36, 40, 44),
+		.Canvas = Rgba(25, 28, 31),
+		.Control = Rgba(42, 46, 50),
+		.ControlHovered = Rgba(52, 57, 62),
+		.ControlActive = Rgba(61, 67, 72),
+		.Border = Rgba(55, 60, 65),
+		.BorderStrong = Rgba(79, 86, 92),
+		.TextPrimary = Rgba(226, 229, 232),
+		.TextSecondary = Rgba(164, 170, 176),
+		.TextDisabled = Rgba(133, 140, 147),
+		.Selection = Rgba(45, 91, 116),
+		.SelectionHovered = Rgba(55, 111, 142),
+		.SelectionActive = Rgba(64, 130, 164),
+		.Warning = Rgba(224, 166, 64),
+		.Error = Rgba(218, 91, 151),
+		.Success = Rgba(89, 178, 128),
+		.SignalOff = Rgba(76, 52, 52),
+		.SignalLow = Rgba(112, 38, 36),
+		.SignalMedium = Rgba(171, 48, 43),
+		.SignalHigh = Rgba(225, 62, 52),
+		.SignalGlow = Rgba(225, 62, 52, 38),
+		.Grid = Rgba(72, 77, 82, 72),
+		.GridPrimary = Rgba(91, 97, 103, 105),
+		.NodeBody = Rgba(38, 42, 45),
+		.NodeBodyHovered = Rgba(44, 49, 53),
+		.NodeBodySelected = Rgba(43, 56, 63),
+		.NodeTitle = Rgba(49, 53, 57),
+		.NodeTitleHovered = Rgba(57, 62, 67),
+		.NodeTitleSelected = Rgba(45, 91, 116),
+		.Pin = Rgba(119, 76, 73),
+		.PinHovered = Rgba(225, 62, 52),
+		.Link = Rgba(113, 77, 75)
 	};
 
 	RedLogic::EditorMetrics activeMetrics;
@@ -76,6 +70,7 @@ namespace
 	{
 		using RedLogic::EditorMetrics;
 
+		// Start from the unscaled dimensions on every display change to avoid cumulative rounding.
 		EditorMetrics metrics;
 		metrics.UiScale = scale;
 		metrics.WindowPadding = Scaled(8.0f, 7.0f, scale);
@@ -138,6 +133,8 @@ namespace
 
 		style.Alpha = 1.0f;
 		style.DisabledAlpha = 0.60F;
+
+		// Use the same padding for layout calculations and the widgets that consume that space.
 		style.WindowPadding = metrics.WindowPadding;
 		style.WindowRounding = metrics.WindowRadius;
 		style.WindowBorderSize = metrics.WindowBorderWidth;
@@ -224,6 +221,7 @@ namespace
 		const RedLogic::EditorColors& colors = KColors;
 		ImNodesStyle& style = ImNodes::GetStyle();
 
+		// Scale the visible grid with the canvas so a snapped node still lands on a grid line.
 		style.GridSpacing = 32.0f * scale;
 		style.NodeCornerRounding = 3.0f * scale;
 		style.NodePadding = Scaled(10.0f, 8.0f, scale);
@@ -285,9 +283,11 @@ namespace RedLogic
 		reducedMotionEnabled = reduced;
 	}
 
+	// Derive sizes from the base theme each time so repeated DPI changes do not compound.
 	void EditorTheme::Apply(const float uiScale)
 	{
 		const float safeScale = std::clamp(uiScale, 0.5f, 4.0f);
+
 		BuildMetrics(safeScale);
 		ApplyImGuiStyle();
 		ApplyImNodesStyle(safeScale);
@@ -307,6 +307,7 @@ namespace RedLogic
 	{
 		const int clampedStrength = std::clamp(strength, 0, 15);
 
+		// An unpowered wire needs a distinct colour from even the weakest powered signal.
 		if (clampedStrength == 0)
 			return KColors.SignalOff;
 

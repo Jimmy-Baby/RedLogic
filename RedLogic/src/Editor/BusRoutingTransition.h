@@ -1,14 +1,8 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: BusRoutingTransition.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 namespace RedLogic
 {
-	// Presentation time controls routing only; loading and simulation boundaries snap to exact state.
+	// Loading or resetting the simulation skips the routing animation.
 	class BusRoutingTransition final
 	{
 	public:

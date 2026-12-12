@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ProjectPlatformServices.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Platform/ProjectPlatformServices.h"
 
 #include <SDL.h>
@@ -126,12 +120,14 @@ namespace
 				throw std::runtime_error("Could not obtain the native Windows handle: " + std::string(SDL_GetError()));
 
 			Owner_ = windowInformation.info.win.window;
+
 			char* const preferencePath = SDL_GetPrefPath("RedLogic", "RedLogic");
 
 			if (preferencePath == nullptr)
 				throw std::runtime_error("Could not locate the user settings directory: " + std::string(SDL_GetError()));
 
 			const std::u8string preferencePathUtf8(reinterpret_cast<const char8_t*>(preferencePath));
+
 			RecentProjectsPath_ = std::filesystem::path(preferencePathUtf8) / "recent-projects.txt";
 			ModuleLibrariesPath_ = std::filesystem::path(preferencePathUtf8) / "module-libraries.txt";
 			SDL_free(preferencePath);
@@ -159,6 +155,7 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Open dialog: " + WindowsErrorMessage(created) };
 
 			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, true, {}, false);
+
 			dialog->Release();
 
 			return result;
@@ -173,6 +170,7 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Save dialog: " + WindowsErrorMessage(created) };
 
 			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, false, suggestedFileName, false);
+
 			dialog->Release();
 
 			return result;
@@ -187,6 +185,7 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Open dialog: " + WindowsErrorMessage(created) };
 
 			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, true, {}, true);
+
 			dialog->Release();
 
 			return result;
@@ -201,6 +200,7 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not create the Save dialog: " + WindowsErrorMessage(created) };
 
 			const RedLogic::FileDialogResult result = ConfigureAndShow(dialog, false, suggestedFileName, true);
+
 			dialog->Release();
 
 			return result;
@@ -259,6 +259,7 @@ namespace
 					error = "Temporary file validation failed after flushing it to disk";
 			}
 
+			// Replace the old file only after the complete temporary file has been written.
 			if (error.empty() && MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == FALSE)
 				error = "Could not replace the destination file: " + LastWindowsErrorMessage();
 
@@ -271,6 +272,7 @@ namespace
 		[[nodiscard]] RedLogic::PlatformOperationResult LoadRecentProjects(std::vector<std::filesystem::path>& paths) override
 		{
 			paths.clear();
+
 			std::error_code existsError;
 
 			if (!std::filesystem::exists(RecentProjectsPath_, existsError))
@@ -337,6 +339,7 @@ namespace
 		[[nodiscard]] static RedLogic::PlatformOperationResult LoadPathList(const std::filesystem::path& source, std::vector<std::filesystem::path>& paths, const std::string_view description)
 		{
 			paths.clear();
+
 			std::error_code existsError;
 
 			if (!std::filesystem::exists(source, existsError))
@@ -411,6 +414,7 @@ namespace
 			if (SUCCEEDED(result))
 				result = dialog->SetFileTypeIndex(1);
 
+			// Only a save dialog needs a proposed file name and default extension.
 			if constexpr (std::same_as<DialogType, IFileSaveDialog>)
 			{
 				if (SUCCEEDED(result))
@@ -423,6 +427,7 @@ namespace
 			if (SUCCEEDED(result))
 				result = dialog->Show(Owner_);
 
+			// Closing the dialog is a normal cancellation and should not produce an error message.
 			if (result == HRESULT_FROM_WIN32(ERROR_CANCELLED))
 				return {};
 
@@ -430,12 +435,14 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "The file dialog failed: " + WindowsErrorMessage(result) };
 
 			IShellItem* selectedItem = nullptr;
+
 			result = dialog->GetResult(&selectedItem);
 
 			if (FAILED(result))
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not read the selected file: " + WindowsErrorMessage(result) };
 
 			wchar_t* selectedPath = nullptr;
+
 			result = selectedItem->GetDisplayName(SIGDN_FILESYSPATH, &selectedPath);
 			selectedItem->Release();
 
@@ -443,6 +450,7 @@ namespace
 				return { RedLogic::EFileDialogStatus::Failed, {}, "Could not resolve the selected file path: " + WindowsErrorMessage(result) };
 
 			RedLogic::FileDialogResult selected{ RedLogic::EFileDialogStatus::Selected, std::filesystem::path(selectedPath), {} };
+
 			CoTaskMemFree(selectedPath);
 
 			return selected;

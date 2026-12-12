@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorDocumentFactory.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDocumentFactory.h"
 
 #include "RedLogicCore/CircuitPersistence.h"
@@ -37,6 +31,7 @@ namespace RedLogic
 		if (!document.AddModule(rootModuleId, std::move(rootModule)))
 			throw std::logic_error("Failed to create a new circuit document");
 
+		// Constructing the initial graph uses the same operations as editing it.
 		document.MarkClean();
 
 		return document;

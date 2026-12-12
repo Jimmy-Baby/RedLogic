@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleLibraryCollection.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleLibraryCollection.h"
 
 #include <algorithm>
@@ -33,6 +27,8 @@ namespace RedLogic
 			return;
 
 		const std::filesystem::path normalized = path.lexically_normal();
+
+		// Reopening a library moves its existing entry to the front.
 		Remove(normalized);
 		Items_.insert(Items_.begin(), normalized);
 

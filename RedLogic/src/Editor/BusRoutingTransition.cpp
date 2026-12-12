@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: BusRoutingTransition.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/BusRoutingTransition.h"
 
 #include <algorithm>
@@ -28,9 +22,11 @@ namespace RedLogic
 
 		const float progress = static_cast<float>(std::clamp((time - StartedAt_) / KDurationSeconds, 0.0, 1.0));
 		const float eased = progress * progress * (3.0F - 2.0F * progress);
+
 		Amount_ = StartAmount_ + (TargetAmount_ - StartAmount_) * eased;
 		LastTime_ = time;
 
+		// Reversing halfway through a transition must start at the current position.
 		if (target != TargetAmount_)
 		{
 			StartAmount_ = Amount_;

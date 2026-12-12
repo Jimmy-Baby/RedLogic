@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ConnectionRenderer.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/BusRoutingTransition.h"
@@ -37,8 +31,7 @@ namespace RedLogic
 		void RenderScalar(ConnectionId connectionId, const Connection& connection, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected, bool routingAnimated = false);
 		void RenderCollapsedBundle(const ConnectionBundle& bundle, const PortGroupDefinition& group, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
 		void RenderExpandedBundle(const ConnectionBundle& bundle, const CircuitGraph& graph, EditorIdRegistry& editorIds, const Simulator* simulator, bool affected);
-		void RenderOverlays(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum,
-			const ImVec2& canvasMaximum);
+		void RenderOverlays(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata, EditorIdRegistry& editorIds, const Simulator* simulator, const ImVec2& canvasMinimum, const ImVec2& canvasMaximum);
 		void PrunePresentationState(const CircuitGraph& graph, const CircuitEditorMetadata& editorMetadata);
 
 	private:

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: PaletteSearch.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <algorithm>

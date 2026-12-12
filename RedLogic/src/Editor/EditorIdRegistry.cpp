@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorIdRegistry.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorIdRegistry.h"
 #include "RedLogicCore/CircuitDocument.h"
 
@@ -39,6 +33,7 @@ namespace RedLogic
 		PortFallbackIds_.clear();
 	}
 
+	// Surviving objects need stable ImNodes IDs so their selections survive unrelated edits.
 	void EditorIdRegistry::Prune(const CircuitDocument& document)
 	{
 		const auto nodeExists = [&](const NodeId nodeId)
@@ -55,6 +50,8 @@ namespace RedLogic
 				return entry.second.Graph.FindConnection(connectionId) != nullptr;
 			});
 		};
+
+		// Remove both directions together so an old editor ID can never select a different document object.
 		const auto prune = [](auto& ids, auto& reverse, const auto& exists)
 		{
 			std::erase_if(ids, [&](const auto& entry)
@@ -106,10 +103,12 @@ namespace RedLogic
 	{
 		const auto iterator = NodeIds_.find(nodeId);
 
+		// Reusing an ID across frames preserves the node's ImNodes selection.
 		if (iterator != NodeIds_.end())
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		NodeIds_.try_emplace(nodeId, editorId);
 		NodesByEditorId_.try_emplace(editorId, nodeId);
 
@@ -124,6 +123,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		NodeContentIds_.try_emplace(nodeId, editorId);
 
 		return editorId;
@@ -137,6 +137,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		ConnectionIds_.try_emplace(connectionId, editorId);
 		ConnectionsByEditorId_.try_emplace(editorId, connectionId);
 
@@ -151,6 +152,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		ConnectionBundleIds_.try_emplace(bundleId, editorId);
 		ConnectionBundlesByEditorId_.try_emplace(editorId, bundleId);
 
@@ -165,6 +167,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		AnnotationIds_.try_emplace(annotationId, editorId);
 		AnnotationsByEditorId_.try_emplace(editorId, annotationId);
 
@@ -179,6 +182,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		GroupIds_.try_emplace(groupId, editorId);
 		GroupsByEditorId_.try_emplace(editorId, groupId);
 
@@ -193,6 +197,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		PortIds_.try_emplace(endpoint, editorId);
 		PortsByEditorId_.try_emplace(editorId, endpoint);
 
@@ -207,6 +212,7 @@ namespace RedLogic
 			return iterator->second;
 
 		const int editorId = AllocateId();
+
 		PortGroupIds_.try_emplace(endpoint, editorId);
 		PortGroupsByEditorId_.try_emplace(editorId, endpoint);
 
@@ -219,6 +225,7 @@ namespace RedLogic
 		const int groupId = PortGroupIdFor(groupEndpoint);
 		const auto fallback = std::ranges::lower_bound(PortFallbackIds_, portId, {}, &std::pair<int, int>::first);
 
+		// A hidden scalar pin can still be the endpoint of a wire on a collapsed bus.
 		if (fallback != PortFallbackIds_.end() && fallback->first == portId)
 			fallback->second = groupId;
 		else
@@ -284,6 +291,7 @@ namespace RedLogic
 
 	int EditorIdRegistry::AllocateId()
 	{
+		// Wrapping the shared ID counter could make two unrelated objects respond to the same selection.
 		if (NextId_ == std::numeric_limits<int>::max())
 			throw std::overflow_error("ImNodes editor ID space exhausted");
 

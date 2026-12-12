@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: DiagnosticsPanel.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/SimulationDiagnostics.h"

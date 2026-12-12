@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleNavigationHistory.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleNavigationHistory.h"
 
 #include <optional>
@@ -70,10 +64,12 @@ namespace RedLogic
 		return Commit(NavigationEntry{ { moduleId }, {} });
 	}
 
+	// A definition alone cannot identify which instance produced a watched signal.
 	bool ModuleNavigationHistory::OpenRuntimePath(const CircuitDocument& document, const std::span<const NodeId> instancePath)
 	{
 		NavigationEntry entry;
 		entry.Modules.push_back(document.RootModuleId());
+
 		const ModuleDefinition* module = document.FindModule(document.RootModuleId());
 
 		for (const NodeId instanceNodeId : instancePath)
@@ -135,6 +131,7 @@ namespace RedLogic
 		return true;
 	}
 
+	// Undo and deletion can remove an intermediate instance while its definition still exists.
 	bool ModuleNavigationHistory::Reconcile(const CircuitDocument& document)
 	{
 		const ModuleId previousModule = ActiveModuleId();
@@ -158,9 +155,11 @@ namespace RedLogic
 					break;
 				}
 
+				// An existing child definition is insufficient if the parent no longer references it through this instance.
 				if (moduleIndex + 1 < entry.Modules.size())
 				{
 					const ComponentInstance* const instance = module->Graph.FindNode(entry.Runtime.Nodes[moduleIndex]);
+
 					valid = instance != nullptr && instance->ReferencedModuleId() == entry.Modules[moduleIndex + 1];
 				}
 			}
@@ -170,10 +169,12 @@ namespace RedLogic
 
 			validEntries.push_back(entry);
 
+			// Each discarded entry before the cursor shifts the active index back by one.
 			if (entryIndex <= Cursor_)
 				reconciledCursor = validEntries.size() - 1;
 		}
 
+		// If the active path is gone, return to a known module before drawing another frame.
 		if (validEntries.empty() || !reconciledCursor.has_value())
 		{
 			Reset(document.RootModuleId());
@@ -193,6 +194,7 @@ namespace RedLogic
 		if (entry.Modules.empty() || entry.Runtime.Nodes.size() + 1 != entry.Modules.size() || (!Entries_.empty() && Entries_[Cursor_] == entry))
 			return false;
 
+		// Opening a new path after going back replaces the old forward history.
 		if (!Entries_.empty() && Cursor_ + 1 < Entries_.size())
 			Entries_.erase(Entries_.begin() + static_cast<std::ptrdiff_t>(Cursor_ + 1), Entries_.end());
 

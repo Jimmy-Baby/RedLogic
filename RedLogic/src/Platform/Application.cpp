@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: Application.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Platform/Application.h"
 
 #include "Platform/RenderConfiguration.h"
@@ -49,13 +43,7 @@ namespace
 
 		SDL_GL_ResetAttributes();
 
-		return SetGlAttribute(SDL_GL_CONTEXT_FLAGS, 0, "context flags", error) && SetGlAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "context profile", error) &&
-			SetGlAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, contextConfiguration.MajorVersion, "major version", error) &&
-			SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error) && SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error) &&
-			SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error) &&
-			SetGlAttribute(SDL_GL_STENCIL_SIZE, renderConfiguration.StencilBufferBits, "stencil size", error) &&
-			SetGlAttribute(SDL_GL_MULTISAMPLEBUFFERS, multisampleSamples > 0 ? 1 : 0, "multisample buffer", error) &&
-			SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
+		return SetGlAttribute(SDL_GL_CONTEXT_FLAGS, 0, "context flags", error) && SetGlAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE, "context profile", error) && SetGlAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, contextConfiguration.MajorVersion, "major version", error) && SetGlAttribute(SDL_GL_CONTEXT_MINOR_VERSION, contextConfiguration.MinorVersion, "minor version", error) && SetGlAttribute(SDL_GL_DOUBLEBUFFER, 1, "double-buffer", error) && SetGlAttribute(SDL_GL_DEPTH_SIZE, renderConfiguration.DepthBufferBits, "depth size", error) && SetGlAttribute(SDL_GL_STENCIL_SIZE, renderConfiguration.StencilBufferBits, "stencil size", error) && SetGlAttribute(SDL_GL_MULTISAMPLEBUFFERS, multisampleSamples > 0 ? 1 : 0, "multisample buffer", error) && SetGlAttribute(SDL_GL_MULTISAMPLESAMPLES, multisampleSamples, "multisample samples", error);
 	}
 
 	bool TryCreateGraphicsContext(const RedLogic::GlContextConfiguration& contextConfiguration, const int multisampleSamples, SDL_Window*& window, SDL_GLContext& glContext, std::string& error)
@@ -67,8 +55,7 @@ namespace
 		const RedLogic::RenderConfiguration& renderConfiguration = RedLogic::KRenderConfiguration;
 
 		SDL_ClearError();
-		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight,
-			KWindowFlags);
+		window = SDL_CreateWindow(RedLogic::KApplicationName.data(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, renderConfiguration.InitialWindowWidth, renderConfiguration.InitialWindowHeight, KWindowFlags);
 
 		if (window == nullptr)
 		{
@@ -79,6 +66,7 @@ namespace
 
 		glContext = SDL_GL_CreateContext(window);
 
+		// Release the window on failure so the next graphics configuration starts clean.
 		if (glContext == nullptr)
 		{
 			error = "OpenGL context creation failed: " + std::string(SDL_GetError());
@@ -90,6 +78,7 @@ namespace
 
 		const int makeCurrentResult = SDL_GL_MakeCurrent(window, glContext);
 
+		// The renderer needs this context bound to the calling thread before it can issue graphics calls.
 		if (makeCurrentResult != 0)
 		{
 			error = "Making the OpenGL context current failed: " + std::string(SDL_GetError());
@@ -115,6 +104,7 @@ namespace
 		float horizontalDpi = 0.0f;
 		const int dpiResult = SDL_GetDisplayDPI(displayIndex, nullptr, &horizontalDpi, nullptr);
 
+		// Some display drivers cannot report a usable DPI.
 		if (dpiResult != 0 || horizontalDpi <= 0.0f)
 		{
 			SDL_ClearError();
@@ -157,6 +147,7 @@ namespace RedLogic
 
 	int Application::Run(const bool exitAfterInitialization) const
 	{
+		// The startup check needs a working graphics context but no event loop.
 		if (exitAfterInitialization)
 			return EXIT_SUCCESS;
 
@@ -176,12 +167,14 @@ namespace RedLogic
 				if (event.type == SDL_QUIT)
 					EditorWorkspace_->RequestClose();
 
+				// Other SDL windows can receive close events without closing the editor.
 				if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(Window_))
 					EditorWorkspace_->RequestClose();
 			}
 
 			const float nextDisplayScale = GetUiScale(Window_);
 
+			// Moving the window between displays can change the scale without changing the window size.
 			if (nextDisplayScale != displayScale)
 			{
 				EditorTheme::Apply(EditorTheme::Metrics().UiScale * nextDisplayScale / displayScale);
@@ -194,8 +187,10 @@ namespace RedLogic
 			{
 				// Rebuild glyphs at native resolution instead of stretching a previous DPI atlas.
 				ImGuiIO& io = ImGui::GetIO();
+
 				ImGui_ImplOpenGL3_DestroyFontsTexture();
 				io.Fonts->Clear();
+
 				ImFontConfig configuration;
 				configuration.SizePixels = KRenderConfiguration.DefaultFontSize * nextFontScale;
 				io.Fonts->AddFontDefault(&configuration);
@@ -274,6 +269,7 @@ namespace RedLogic
 				break;
 			}
 
+			// A driver can support the required context without multisampling.
 			if (KPreferredMultisampleSamples > 0 && TryCreateGraphicsContext(contextConfiguration, 0, Window_, GlContext_, graphicsContextError))
 			{
 				selectedContextConfiguration = &contextConfiguration;
@@ -282,6 +278,7 @@ namespace RedLogic
 			}
 		}
 
+		// Only report startup failure after all supported context configurations have been tried.
 		if (selectedContextConfiguration == nullptr)
 			throw ApplicationInitializationError("No supported OpenGL core context could be created: " + graphicsContextError);
 
@@ -290,8 +287,7 @@ namespace RedLogic
 		const GlContextConfiguration& preferredContextConfiguration = KRenderConfiguration.GlContexts.front();
 
 		if (selectedContextConfiguration != &preferredContextConfiguration)
-			std::println(stderr, "RedLogic warning: OpenGL {}.{} core is unavailable; using OpenGL {}.{} core", preferredContextConfiguration.MajorVersion,
-				preferredContextConfiguration.MinorVersion, selectedContextConfiguration->MajorVersion, selectedContextConfiguration->MinorVersion);
+			std::println(stderr, "RedLogic warning: OpenGL {}.{} core is unavailable; using OpenGL {}.{} core", preferredContextConfiguration.MajorVersion, preferredContextConfiguration.MinorVersion, selectedContextConfiguration->MajorVersion, selectedContextConfiguration->MinorVersion);
 
 		if (KRenderConfiguration.EnableMultisampling && selectedMultisampleSamples == 0)
 			std::println(stderr, "RedLogic warning: {}x multisampling is unavailable; continuing without multisampling", KRenderConfiguration.MultisampleSamples);
@@ -317,6 +313,7 @@ namespace RedLogic
 			throw ApplicationInitializationError("ImNodes context creation failed");
 
 		const float uiScale = GetUiScale(Window_);
+
 		EditorTheme::Apply(uiScale);
 
 		ImFontConfig fontConfiguration;
@@ -348,6 +345,7 @@ namespace RedLogic
 
 	void Application::Shutdown() noexcept
 	{
+		// Initialization can stop partway through. Shut down only the backends that started.
 		if (RendererBackendInitialized_)
 		{
 			ImGui_ImplOpenGL3_Shutdown();
@@ -363,6 +361,7 @@ namespace RedLogic
 		EditorWorkspace_.reset();
 		ProjectPlatformServices_.reset();
 
+		// ImNodes borrows ImGui state and must release it before its owner goes away.
 		if (ImNodesContext_ != nullptr)
 		{
 			ImNodes::DestroyContext(ImNodesContext_);
@@ -375,6 +374,7 @@ namespace RedLogic
 			ImGuiContext_ = nullptr;
 		}
 
+		// The renderer needs a current context until it has released its graphics resources.
 		if (GlContext_ != nullptr)
 		{
 			SDL_GL_DeleteContext(GlContext_);

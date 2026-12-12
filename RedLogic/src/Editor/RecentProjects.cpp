@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: RecentProjects.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/RecentProjects.h"
 
 #include <algorithm>
@@ -23,6 +17,7 @@ namespace RedLogic
 	{
 		Items_.clear();
 
+		// Add inserts at the front, so replay the saved list from oldest to newest.
 		for (auto iterator = paths.rbegin(); iterator != paths.rend(); ++iterator)
 			Add(*iterator);
 	}
@@ -33,6 +28,7 @@ namespace RedLogic
 			return;
 
 		const std::filesystem::path normalized = path.lexically_normal();
+
 		Remove(normalized);
 		Items_.insert(Items_.begin(), normalized);
 

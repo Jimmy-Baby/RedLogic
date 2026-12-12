@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorDraw.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDraw.h"
 
 #include "Editor/EditorTheme.h"
@@ -107,6 +101,7 @@ namespace
 		if (accent != signalOff)
 		{
 			const ImU32 glow = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+
 			drawList.AddCircleFilled(geometry.Point(0.0f, -0.24f), geometry.Size * 0.23f, glow, 18);
 		}
 
@@ -137,12 +132,14 @@ namespace
 	{
 		const ImU32 signalOff = RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalOff);
 		const ImU32 glow = accent == signalOff ? signalOff : RedLogic::EditorTheme::Color(RedLogic::EditorTheme::Colors().SignalGlow);
+
 		drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.30f, glow, 20);
 		drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.19f, accent, 16);
 		drawList.AddCircle(geometry.Center, geometry.Size * 0.27f, color, 20, stroke);
 
 		constexpr float KRayStart = 0.34f;
 		constexpr float KRayEnd = 0.45f;
+
 		drawList.AddLine(geometry.Point(0.0f, -KRayStart), geometry.Point(0.0f, -KRayEnd), color, stroke);
 		drawList.AddLine(geometry.Point(0.0f, KRayStart), geometry.Point(0.0f, KRayEnd), color, stroke);
 		drawList.AddLine(geometry.Point(-KRayStart, 0.0f), geometry.Point(-KRayEnd, 0.0f), color, stroke);
@@ -183,9 +180,11 @@ namespace
 	void DrawTransfer(ImDrawList& drawList, const IconGeometry& geometry, const bool outward, const ImU32 color, const ImU32 accent, const float stroke)
 	{
 		drawList.AddRect(geometry.Point(-0.38F, -0.34F), geometry.Point(0.12F, 0.34F), color, 0.0F, ImDrawFlags_None, stroke);
+
 		const float tip = outward ? 0.44F : -0.18F;
 		const float tail = outward ? -0.18F : 0.44F;
 		const float wing = outward ? tip - 0.18F : tip + 0.18F;
+
 		drawList.AddLine(geometry.Point(tail, 0.0F), geometry.Point(tip, 0.0F), accent, stroke);
 		drawList.AddLine(geometry.Point(wing, -0.17F), geometry.Point(tip, 0.0F), accent, stroke);
 		drawList.AddLine(geometry.Point(wing, 0.17F), geometry.Point(tip, 0.0F), accent, stroke);
@@ -209,6 +208,7 @@ namespace RedLogic
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
 		const ImU32 outline = EditorTheme::Color(hit ? colors.Warning : armed ? colors.TextPrimary : colors.TextDisabled);
+
 		Icon(drawList, EEditorIcon::Breakpoint, minimum, maximum, outline, EditorTheme::Color(armed ? colors.Warning : colors.Panel));
 
 		if (!armed)
@@ -218,17 +218,21 @@ namespace RedLogic
 		{
 			const ImVec2 center((minimum.x + maximum.x) * 0.5F, (minimum.y + maximum.y) * 0.5F);
 			const float radius = (maximum.x - minimum.x) * 0.7F;
+
 			drawList.AddCircle(center, radius, outline, 16, metrics.IconStroke);
 
+			// Reduced motion keeps the hit marker visible without pulsing it.
 			if (!EditorTheme::ReducedMotion() && hitElapsed >= 0.0 && hitElapsed < 0.6)
 			{
 				const float progress = static_cast<float>(hitElapsed / 0.6);
 				const ImU32 pulse = EditorTheme::Color(EditorTheme::WithAlpha(colors.Warning, 1.0F - progress));
+
 				drawList.AddCircle(center, radius + progress * 9.0F * metrics.UiScale, pulse, 24, metrics.IconStroke);
 			}
 		}
 	}
 
+	// Truncation must leave enough space for the ellipsis without splitting a UTF-8 character.
 	void EditorDraw::TruncatedText(const std::string_view text, const float width)
 	{
 		const float safeWidth = std::max(width, 1.0F);
@@ -238,12 +242,14 @@ namespace RedLogic
 		if (truncated)
 		{
 			constexpr std::string_view KEllipsis = "...";
+
 			display.assign(text);
 
 			while (!display.empty() && ImGui::CalcTextSize(display.c_str()).x + ImGui::CalcTextSize(KEllipsis.data()).x > safeWidth)
 			{
 				std::size_t characterStart = display.size() - 1;
 
+				// Back up to the start of a UTF-8 character so clipping cannot leave an incomplete byte sequence.
 				while (characterStart > 0 && (static_cast<unsigned char>(display[characterStart]) & 0xC0U) == 0x80U)
 					--characterStart;
 
@@ -254,6 +260,7 @@ namespace RedLogic
 		}
 
 		ImGui::Dummy(ImVec2(safeWidth, ImGui::GetTextLineHeight()));
+
 		ImDrawList* const drawList = ImGui::GetWindowDrawList();
 
 		if (truncated)
@@ -261,6 +268,7 @@ namespace RedLogic
 		else
 			drawList->AddText(ImGui::GetItemRectMin(), ImGui::GetColorU32(ImGuiCol_Text), text.data(), text.data() + text.size());
 
+		// Only a clipped label needs a tooltip containing the original text.
 		if (truncated && ImGui::IsItemHovered())
 			ImGui::SetTooltip("%.*s", static_cast<int>(text.size()), text.data());
 	}
@@ -269,6 +277,7 @@ namespace RedLogic
 	{
 		const std::string_view iconKey = definition.Visual.IconKey;
 
+		// A boundary's direction determines which side of the icon carries the pin.
 		if (definition.TypeId.Value() == "redlogic.module-input")
 			return EEditorIcon::ModuleInput;
 
@@ -309,14 +318,19 @@ namespace RedLogic
 		{
 			case EComponentVisualCategory::Source:
 				return EEditorIcon::Lever;
+
 			case EComponentVisualCategory::Control:
 				return EEditorIcon::Button;
+
 			case EComponentVisualCategory::Timing:
 				return EEditorIcon::Clock;
+
 			case EComponentVisualCategory::Logic:
 				return EEditorIcon::Torch;
+
 			case EComponentVisualCategory::Indicator:
 				return EEditorIcon::Lamp;
+
 			case EComponentVisualCategory::Routing:
 			case EComponentVisualCategory::Display:
 			case EComponentVisualCategory::ModuleInterface:
@@ -329,114 +343,187 @@ namespace RedLogic
 	void EditorDraw::Icon(ImDrawList& drawList, const EEditorIcon icon, const ImVec2& minimum, const ImVec2& maximum, const ImU32 color, const ImU32 accent)
 	{
 		const IconGeometry geometry = Geometry(minimum, maximum);
+
+		// A minimum stroke keeps small icons legible when the toolbar shrinks.
 		const float stroke = std::max(EditorTheme::Metrics().IconStroke, geometry.Size * 0.075f);
 
 		switch (icon)
 		{
 			case EEditorIcon::Add:
+			{
 				DrawPlus(drawList, geometry, color, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Delete:
+			{
 				DrawDelete(drawList, geometry, color, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Play:
+			{
 				DrawPlay(drawList, geometry, accent);
 
 				break;
+			}
+
 			case EEditorIcon::Pause:
+			{
 				DrawPause(drawList, geometry, color);
 
 				break;
+			}
+
 			case EEditorIcon::Step:
+			{
 				DrawStep(drawList, geometry, color, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Settle:
+			{
 				DrawSettle(drawList, geometry, color, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Reset:
+			{
 				DrawReset(drawList, geometry, color, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Lever:
+			{
 				DrawLever(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Button:
+			{
 				DrawButton(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Clock:
+			{
 				DrawClock(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Torch:
+			{
 				DrawTorch(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Repeater:
+			{
 				DrawRepeater(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Comparator:
+			{
 				DrawComparator(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Lamp:
+			{
 				DrawLamp(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::HexDisplay:
+			{
 				DrawHexDisplay(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Module:
+			{
 				DrawModule(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Bus:
+			{
 				DrawBus(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::GroupedPort:
+			{
 				DrawBus(drawList, geometry, color, accent, stroke);
 				drawList.AddRect(geometry.Point(-0.46F, -0.38F), geometry.Point(-0.25F, 0.38F), color, 0.0F, ImDrawFlags_None, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::ModuleInput:
 			case EEditorIcon::LibraryImport:
+			{
 				DrawTransfer(drawList, geometry, false, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::ModuleOutput:
 			case EEditorIcon::LibraryExport:
+			{
 				DrawTransfer(drawList, geometry, true, color, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::NewModule:
+			{
 				drawList.AddRect(geometry.Point(-0.40F, -0.40F), geometry.Point(0.40F, 0.40F), color, 0.0F, ImDrawFlags_None, stroke);
 				DrawPlus(drawList, geometry, accent, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Breakpoint:
+			{
 				drawList.AddQuad(geometry.Point(0.0F, -0.38F), geometry.Point(0.38F, 0.0F), geometry.Point(0.0F, 0.38F), geometry.Point(-0.38F, 0.0F), color, stroke);
 				drawList.AddCircleFilled(geometry.Center, geometry.Size * 0.08F, accent, 8);
 
 				break;
+			}
+
 			case EEditorIcon::LockedRepeater:
+			{
 				DrawRepeater(drawList, geometry, color, accent, stroke);
 				drawList.AddRectFilled(geometry.Point(-0.15F, -0.05F), geometry.Point(0.15F, 0.30F), color);
 				drawList.PathArcTo(geometry.Point(0.0F, -0.05F), geometry.Size * 0.15F, 3.14159F, 6.28319F, 12);
 				drawList.PathStroke(color, ImDrawFlags_None, stroke);
 
 				break;
+			}
+
 			case EEditorIcon::Probe:
+			{
 				DrawProbe(drawList, geometry, color, accent, stroke);
 
 				break;
+			}
 		}
 	}
 
@@ -447,8 +534,8 @@ namespace RedLogic
 		const bool clicked = ImGui::Button(paddedLabel.c_str(), size);
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 iconMinimum(minimum.x + metrics.FramePadding.x, minimum.y + (ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5F);
-		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), ImGui::GetColorU32(ImGuiCol_Text),
-			ImGui::GetColorU32(ImGuiCol_Text));
+
+		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), ImGui::GetColorU32(ImGuiCol_Text), ImGui::GetColorU32(ImGuiCol_Text));
 
 		return clicked;
 	}
@@ -461,6 +548,7 @@ namespace RedLogic
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 iconMinimum(minimum.x + metrics.ItemInnerSpacing.x, minimum.y + (ImGui::GetItemRectSize().y - metrics.IconSize) * 0.5F);
 		const ImU32 color = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+
 		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, ImVec2(iconMinimum.x + metrics.IconSize, iconMinimum.y + metrics.IconSize), color, color);
 
 		return clicked;
@@ -489,6 +577,7 @@ namespace RedLogic
 		const ImVec2 iconMaximum(itemMaximum.x - iconPadding.x, itemMaximum.y - iconPadding.y);
 		const ImU32 iconColor = EditorTheme::Color(enabled ? colors.TextPrimary : colors.TextDisabled);
 		const ImU32 accentColor = EditorTheme::Color(enabled ? colors.SignalHigh : colors.TextDisabled);
+
 		Icon(*ImGui::GetWindowDrawList(), icon, iconMinimum, iconMaximum, iconColor, accentColor);
 
 		if (tooltip != nullptr && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort) || ImGui::IsItemFocused()))

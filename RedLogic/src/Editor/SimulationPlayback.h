@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: SimulationPlayback.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/Simulator.h"
@@ -45,8 +39,12 @@ namespace RedLogic
 		void Run() noexcept;
 		void Pause() noexcept;
 		[[nodiscard]] SimulationResult Reset(Simulator& simulator);
+
+		// A pending breakpoint hit blocks single stepping until the user acknowledges it.
 		[[nodiscard]] SimulationResult Step(Simulator& simulator);
 		[[nodiscard]] QuiescenceResult Settle(Simulator& simulator, QuiescenceLimits limits);
+
+		// A frame may advance fewer ticks than requested when a breakpoint fires or catch-up reaches its limit.
 		[[nodiscard]] SimulationFrameAdvance AdvanceFrame(Simulator& simulator, double elapsedSeconds);
 		void OnSimulatorReplaced() noexcept;
 

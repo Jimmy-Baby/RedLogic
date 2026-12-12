@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: DiagnosticsPanel.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/DiagnosticsPanel.h"
 
 #include "Editor/EditorTheme.h"
@@ -85,6 +79,7 @@ namespace RedLogic
 		const std::size_t editorErrorCount = editorDiagnostics.size() - editorWarningCount;
 		const std::size_t warningCount = diagnostics.WarningCount() + editorWarningCount;
 		const std::size_t errorCount = diagnostics.ErrorCount() + editorErrorCount;
+
 		ImGui::BeginChild("DiagnosticsPanel", size, true);
 		ImGui::TextUnformatted("DIAGNOSTICS");
 		ImGui::SameLine();
@@ -95,11 +90,12 @@ namespace RedLogic
 		if (simulator != nullptr)
 		{
 			const SimulationMetrics metrics = simulator->Metrics();
+
 			ImGui::SameLine();
-			ImGui::TextDisabled("| Tick %llu | Processed events %zu | Queued %zu | Last changed node ", static_cast<unsigned long long>(metrics.Tick.Value()), metrics.ProcessedEventCount,
-				metrics.QueuedEventCount);
+			ImGui::TextDisabled("| Tick %llu | Processed events %zu | Queued %zu | Last changed node ", static_cast<unsigned long long>(metrics.Tick.Value()), metrics.ProcessedEventCount, metrics.QueuedEventCount);
 			ImGui::SameLine(0.0F, 0.0F);
 
+			// The last changed objects help locate the path that consumed the simulation budget.
 			if (metrics.LastChangedNode.has_value())
 				ImGui::Text("%llu", static_cast<unsigned long long>(metrics.LastChangedNode->Value()));
 			else
@@ -108,6 +104,7 @@ namespace RedLogic
 
 		ImGui::Separator();
 
+		// Editor warnings can still be present when the simulator has no diagnostics.
 		if (diagnostics.Empty() && editorDiagnostics.empty())
 		{
 			ImGui::Spacing();
@@ -122,6 +119,7 @@ namespace RedLogic
 		{
 			const EditorDiagnostic& diagnostic = editorDiagnostics[index];
 			const ImVec4& color = diagnostic.Severity == EDiagnosticSeverity::Error ? colors.Error : colors.Warning;
+
 			ImGui::PushID(static_cast<int>(index));
 			ImGui::TextColored(color, "%s", diagnostic.Summary.c_str());
 			ImGui::PushTextWrapPos(0.0F);
@@ -135,9 +133,11 @@ namespace RedLogic
 		{
 			const SimulationDiagnostic& diagnostic = diagnostics.Items()[index];
 			const ImVec4& color = diagnostic.Severity == EDiagnosticSeverity::Error ? colors.Error : colors.Warning;
+
 			ImGui::PushID(static_cast<int>(index));
 			ImGui::TextColored(color, "%s", diagnostic.Summary.c_str());
 
+			// Compilation failures can occur before the simulator has a tick to report.
 			if (diagnostic.Tick.has_value())
 			{
 				ImGui::SameLine();

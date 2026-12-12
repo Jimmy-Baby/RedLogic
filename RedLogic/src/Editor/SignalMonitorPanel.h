@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: SignalMonitorPanel.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"

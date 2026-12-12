@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleComponentDefinition.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/ModuleComponentDefinition.h"
 
 #include <utility>
@@ -52,6 +46,7 @@ namespace RedLogic
 		const ComponentDefinition* const registered = componentRegistry.Find(component.TypeId());
 		ComponentDefinition definition = registered == nullptr ? ComponentDefinition{} : *registered;
 		const bool inputBoundary = component.TypeId().Value() == "redlogic.module-input";
+
 		definition.Inputs.clear();
 		definition.Outputs.clear();
 		definition.PortGroups.clear();
@@ -78,6 +73,7 @@ namespace RedLogic
 
 		for (const PortGroupDefinition& ownerGroup : ownerModule.Interface.PortGroups)
 		{
+			// A group only represents this boundary when its lanes match in the same order.
 			if (ownerGroup.Lanes != component.BoundaryBinding()->PortKeys)
 				continue;
 
@@ -96,6 +92,7 @@ namespace RedLogic
 		if (Synchronized_ && DocumentRevision_ == documentRevision)
 			return;
 
+		// The same module ID can describe a new set of ports after an interface edit.
 		ModuleDefinitions_.clear();
 		BoundaryDefinitions_.clear();
 		DocumentRevision_ = documentRevision;
@@ -115,6 +112,7 @@ namespace RedLogic
 	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveModule(const ModuleId moduleId, const ModuleDefinition& module, const ComponentRegistry& componentRegistry)
 	{
 		++RequestCount_;
+
 		auto [iterator, inserted] = ModuleDefinitions_.try_emplace(moduleId);
 
 		if (inserted)
@@ -126,10 +124,10 @@ namespace RedLogic
 		return iterator->second;
 	}
 
-	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveBoundary(const ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule,
-		const ComponentRegistry& componentRegistry)
+	const ComponentDefinition& ModuleComponentDefinitionCache::ResolveBoundary(const ModuleId ownerModuleId, const ComponentInstance& component, const ModuleDefinition& ownerModule, const ComponentRegistry& componentRegistry)
 	{
 		++RequestCount_;
+
 		const std::pair key{ ownerModuleId, component.Id() };
 		auto [iterator, inserted] = BoundaryDefinitions_.try_emplace(key);
 

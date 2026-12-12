@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ModuleNavigationHistory.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -23,6 +17,8 @@ namespace RedLogic
 		void Reset(ModuleId rootModuleId);
 		[[nodiscard]] ModuleId ActiveModuleId() const noexcept;
 		[[nodiscard]] const RuntimePath& ActiveRuntimePath() const noexcept;
+
+		// A definition opened on its own has no running instance to inspect.
 		[[nodiscard]] bool HasRuntimeInstance() const noexcept;
 		[[nodiscard]] std::span<const ModuleId> Breadcrumbs() const noexcept;
 		[[nodiscard]] bool CanGoBack() const noexcept;
@@ -34,6 +30,8 @@ namespace RedLogic
 		[[nodiscard]] bool ReturnToRoot();
 		[[nodiscard]] bool GoBack() noexcept;
 		[[nodiscard]] bool GoForward() noexcept;
+
+		// Reconcile after a document change before using the active path for simulation lookups.
 		[[nodiscard]] bool Reconcile(const CircuitDocument& document);
 
 	private:

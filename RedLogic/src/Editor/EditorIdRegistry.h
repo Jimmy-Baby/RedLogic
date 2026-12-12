@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorIdRegistry.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
@@ -56,6 +50,8 @@ namespace RedLogic
 		[[nodiscard]] int GroupIdFor(GroupId groupId);
 		[[nodiscard]] int PortIdFor(const EditorPortEndpoint& endpoint);
 		[[nodiscard]] int PortGroupIdFor(const EditorPortGroupEndpoint& endpoint);
+
+		// A collapsed group supplies the visible endpoint for wires whose scalar pins are hidden.
 		void SetPortFallback(const EditorPortEndpoint& endpoint, const EditorPortGroupEndpoint& groupEndpoint);
 		[[nodiscard]] int VisiblePortIdFor(const EditorPortEndpoint& endpoint);
 		[[nodiscard]] std::optional<NodeId> FindNodeId(int editorNodeId) const noexcept;

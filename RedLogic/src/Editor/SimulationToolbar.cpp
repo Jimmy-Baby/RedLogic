@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: SimulationToolbar.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/SimulationToolbar.h"
 
 #include "Editor/EditorDraw.h"
@@ -21,49 +15,51 @@ namespace RedLogic
 	{
 		const EditorColors& colors = EditorTheme::Colors();
 		const EditorMetrics& metrics = EditorTheme::Metrics();
+
+		// Text fields and popups need first use of the same shortcut keys.
 		const bool keyboardShortcutsAvailable = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+
 		ImGui::PushStyleColor(ImGuiCol_ChildBg, colors.Toolbar);
 		ImGui::BeginChild("SimulationToolbar", ImVec2(0.0f, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
 		AddRequested_ |= EditorDraw::IconButton("##AddComponent", EEditorIcon::Add, "Add component (A)");
 		ImGui::SameLine();
+
 		const bool deleteRequested = EditorDraw::IconButton("##DeleteSelection", EEditorIcon::Delete, canDelete ? "Delete selection (Del)" : "Select an item to delete", false, canDelete);
+
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 1.7F);
 
-		const bool resetRequested = EditorDraw::IconButton("##ResetSimulation", EEditorIcon::Reset, "Reset simulation (F12)", false, simulator != nullptr) ||
-			(simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F12));
+		const bool resetRequested = EditorDraw::IconButton("##ResetSimulation", EEditorIcon::Reset, "Reset simulation (F12)", false, simulator != nullptr) || (simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F12));
 
 		if (resetRequested)
 			Reset(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
 
-		const bool runRequested = EditorDraw::IconButton("##RunSimulation", EEditorIcon::Play, "Run simulation (F5)", Playback_.RunState() == ESimulationRunState::Running, simulator != nullptr) ||
-			(simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F5));
+		const bool runRequested = EditorDraw::IconButton("##RunSimulation", EEditorIcon::Play, "Run simulation (F5)", Playback_.RunState() == ESimulationRunState::Running, simulator != nullptr) || (simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F5));
 
 		if (runRequested)
 			Run(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
 
-		const bool pauseRequested = EditorDraw::IconButton("##PauseSimulation", EEditorIcon::Pause, "Pause simulation (F6)", Playback_.RunState() == ESimulationRunState::Paused,
-										simulator != nullptr) ||
-			(simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F6));
+		const bool pauseRequested = EditorDraw::IconButton("##PauseSimulation", EEditorIcon::Pause, "Pause simulation (F6)", Playback_.RunState() == ESimulationRunState::Paused, simulator != nullptr) || (simulator != nullptr && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F6));
 
 		if (pauseRequested)
 			Pause(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
+
+		// Single stepping while playback advances would move more than one tick.
 		const bool canStep = simulator != nullptr && Playback_.RunState() != ESimulationRunState::Running;
-		const bool stepRequested = EditorDraw::IconButton("##StepSimulation", EEditorIcon::Step, "Single tick (F10)", false, canStep) ||
-			(canStep && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F10));
+		const bool stepRequested = EditorDraw::IconButton("##StepSimulation", EEditorIcon::Step, "Single tick (F10)", false, canStep) || (canStep && keyboardShortcutsAvailable && ImGui::IsKeyPressed(ImGuiKey_F10));
 
 		if (stepRequested)
 			Step(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 0.65F);
-		const bool settleRequested = EditorDraw::IconButton("##SettleSimulation", EEditorIcon::Settle,
-			canStep ? "Settle: advance to stability, breakpoint, or bounded activity limit" : "Pause simulation to Settle", false, canStep);
+
+		const bool settleRequested = EditorDraw::IconButton("##SettleSimulation", EEditorIcon::Settle, canStep ? "Settle: advance to stability, breakpoint, or bounded activity limit" : "Pause simulation to Settle", false, canStep);
 
 		if (settleRequested)
 			Settle(simulator);
@@ -80,13 +76,17 @@ namespace RedLogic
 		if (speedChanged)
 			Playback_.SetSpeed(static_cast<ESimulationPlaybackSpeed>(PlaybackSpeedIndex_));
 
+		// Apply the user's pause or speed change before spending this frame's time budget.
 		AdvanceSimulation(simulator, static_cast<double>(ImGui::GetIO().DeltaTime));
 
 		ImGui::SameLine();
+
 		const std::uint64_t tick = simulator == nullptr ? 0 : simulator->CurrentTick().Value();
 		const std::size_t pendingEvents = simulator == nullptr ? 0 : simulator->PendingEventCount();
 		const std::uint64_t milliseconds = tick > std::numeric_limits<std::uint64_t>::max() / 50 ? std::numeric_limits<std::uint64_t>::max() : tick * 50;
+
 		ImGui::TextDisabled("Tick %llu  |  %llu ms  |  Events %zu", static_cast<unsigned long long>(tick), static_cast<unsigned long long>(milliseconds), pendingEvents);
+
 		const float metricsRight = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
 
 		const ESimulationRunState runState = Playback_.RunState();
@@ -103,7 +103,7 @@ namespace RedLogic
 			const bool settled = StatusMessage_.starts_with("Settled");
 			const bool limited = StatusMessage_.starts_with("Settle stopped");
 			const bool failed = StatusMessage_.starts_with("Simulation stopped:");
-			const char* const feedback = failed ? "SIMULATION FAILED" : limited ? "SETTLE LIMIT" : settled ? "SETTLED" : structuralReset ? "REBUILT + RESET" : reset ? "RESET" : "NOTICE";
+			const char* const feedback = failed ? "SIMULATION FAILED" : limited ? "SETTLE LIMIT" : settled         ? "SETTLED" : structuralReset ? "REBUILT + RESET" : reset           ? "RESET" : "NOTICE";
 			const float feedbackWidth = ImGui::CalcTextSize(feedback).x;
 
 			if (metricsRight + feedbackWidth + (metrics.ItemSpacing.x * 2.0F) < rightAlignedPosition)
@@ -131,6 +131,7 @@ namespace RedLogic
 	bool SimulationToolbar::ConsumeAddRequest() noexcept
 	{
 		const bool requested = AddRequested_;
+
 		AddRequested_ = false;
 
 		return requested;
@@ -165,6 +166,7 @@ namespace RedLogic
 			return;
 		}
 
+		// A user action can trip a breakpoint before the next playback update.
 		if (simulator->TriggeredBreakpoint().has_value())
 		{
 			Playback_.Pause();
@@ -191,7 +193,9 @@ namespace RedLogic
 			return;
 
 		StatusMessage_.clear();
+
 		const SimulationResult result = Playback_.Step(*simulator);
+
 		++PresentationRevision_;
 
 		if (!result.Succeeded())
@@ -203,32 +207,48 @@ namespace RedLogic
 		if (simulator == nullptr)
 			return;
 
+		// A free-running clock never settles, so bound both the elapsed ticks and the work within them.
 		const QuiescenceResult result = Playback_.Settle(*simulator, { KMaximumSettleTicks, KMaximumSettleWork });
+
 		++PresentationRevision_;
 
 		switch (result.StopReason)
 		{
 			case EQuiescenceStopReason::Quiescent:
-				StatusMessage_ = "Settled at tick " + std::to_string(result.Simulation.Tick.Value()) + " after " + std::to_string(result.TicksAdvanced) + " ticks and " +
-					std::to_string(result.WorkPerformed) + " work units";
+			{
+				StatusMessage_ = "Settled at tick " + std::to_string(result.Simulation.Tick.Value()) + " after " + std::to_string(result.TicksAdvanced) + " ticks and " + std::to_string(result.WorkPerformed) + " work units";
 
 				break;
+			}
+
 			case EQuiescenceStopReason::TickLimitReached:
+			{
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": tick limit reached; recurring activity may remain";
 
 				break;
+			}
+
 			case EQuiescenceStopReason::WorkLimitReached:
+			{
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": work limit reached; activity remains";
 
 				break;
+			}
+
 			case EQuiescenceStopReason::BreakpointTriggered:
+			{
 				StatusMessage_.clear();
 
 				break;
-			case EQuiescenceStopReason::SimulationFailed: default:
+			}
+
+			case EQuiescenceStopReason::SimulationFailed:
+			default:
+			{
 				StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
 
 				break;
+			}
 		}
 	}
 
@@ -238,6 +258,7 @@ namespace RedLogic
 			return;
 
 		const SimulationResult result = Playback_.Reset(*simulator);
+
 		++PresentationRevision_;
 
 		if (!result.Succeeded())
@@ -268,9 +289,12 @@ namespace RedLogic
 		{
 			case ESimulationRunState::Running:
 				return "Simulation running";
+
 			case ESimulationRunState::Paused:
 				return "Simulation paused";
-			case ESimulationRunState::Stopped: default:
+
+			case ESimulationRunState::Stopped:
+			default:
 				return "Simulation stopped";
 		}
 	}

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: Application.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <memory>
@@ -31,8 +25,11 @@ namespace RedLogic
 		~Application();
 
 		Application(const Application&) = delete;
+
 		Application& operator=(const Application&) = delete;
+
 		Application(Application&&) = delete;
+
 		Application& operator=(Application&&) = delete;
 
 		int Run(bool exitAfterInitialization = false) const;

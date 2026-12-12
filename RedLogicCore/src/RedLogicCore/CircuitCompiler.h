@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitCompiler.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CompiledCircuit.h"
@@ -55,6 +49,8 @@ namespace RedLogic
 		[[nodiscard]] const SimulationDiagnostics& Diagnostics() const noexcept;
 		[[nodiscard]] const CircuitCompilationMetrics& Metrics() const noexcept;
 		[[nodiscard]] const CompiledCircuit* Circuit() const noexcept;
+
+		// Taking the circuit transfers its runtime behaviors to the caller.
 		[[nodiscard]] CompiledCircuit TakeCircuit();
 
 	private:
@@ -73,6 +69,8 @@ namespace RedLogic
 		explicit CircuitCompiler(const ComponentRegistry& componentRegistry) noexcept;
 
 		[[nodiscard]] bool RegisterBehavior(std::string behaviorKey, std::uint32_t version, ComponentRuntimeBehaviorFactory factory);
+
+		// Each occurrence of a shared module gets its own runtime state and instance path.
 		[[nodiscard]] CircuitCompileResult Compile(const CircuitDocument& document) const;
 		[[nodiscard]] CircuitCompileResult Compile(const CircuitDocument& document, ModuleId moduleId) const;
 

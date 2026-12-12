@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SelectionClipboard.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/SelectionClipboard.h"
 
 #include "RedLogicCore/CircuitPersistence.h"
@@ -22,7 +16,7 @@
 
 namespace RedLogic::SelectionClipboardDetail
 {
-	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
+	// Renaming a member changes the JSON key Glaze writes to the clipboard.
 	struct FormatDto final
 	{
 		std::string identifier;
@@ -189,6 +183,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return result;
 	}
 
+	// Visit children first so a parent can remap its references during paste.
 	bool VisitModuleDependencies(const CircuitDocument& document, const ModuleId moduleId, std::map<ModuleId, int>& states, std::vector<ModuleId>& order, std::string& explanation)
 	{
 		const int state = states[moduleId];
@@ -336,26 +331,26 @@ namespace RedLogic::SelectionClipboardDetail
 		return values;
 	}
 
-	bool HasSameModuleContents(const CircuitDocument& sourceDocument, const ModuleId sourceId, const CircuitDocument& destinationDocument, const ModuleId destinationId,
-		const std::map<ModuleId, ModuleId>& moduleIds)
+	bool HasSameModuleContents(const CircuitDocument& sourceDocument, const ModuleId sourceId, const CircuitDocument& destinationDocument, const ModuleId destinationId, const std::map<ModuleId, ModuleId>& moduleIds)
 	{
 		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
 		const ModuleDefinition* const destination = destinationDocument.FindModule(destinationId);
 
-		if (source == nullptr || destination == nullptr || source->Description != destination->Description || source->Interface != destination->Interface ||
-			source->Graph.Nodes().size() != destination->Graph.Nodes().size() || source->Graph.Connections().size() != destination->Graph.Connections().size())
+		if (source == nullptr || destination == nullptr || source->Description != destination->Description || source->Interface != destination->Interface || source->Graph.Nodes().size() != destination->Graph.Nodes().size() || source->Graph.Connections().size() != destination->Graph.Connections().size())
 			return false;
 
 		std::map<NodeId, NodeId> nodeIds;
 		auto sourceNode = source->Graph.Nodes().begin();
 		auto destinationNode = destination->Graph.Nodes().begin();
 
+		// Equivalent modules can use different IDs. Pair their nodes before comparing any wires.
 		for (; sourceNode != source->Graph.Nodes().end(); ++sourceNode, ++destinationNode)
 		{
 			const ComponentInstance& left = sourceNode->second;
 			const ComponentInstance& right = destinationNode->second;
 			std::optional<ModuleId> referencedModule;
 
+			// A nested reference must point to the child already chosen for this import.
 			if (left.ReferencedModuleId().has_value())
 			{
 				const auto mapped = moduleIds.find(*left.ReferencedModuleId());
@@ -366,8 +361,7 @@ namespace RedLogic::SelectionClipboardDetail
 				referencedModule = mapped->second;
 			}
 
-			if (left.TypeId() != right.TypeId() || left.DisplayLabel() != right.DisplayLabel() || left.PropertyValues() != right.PropertyValues() || referencedModule != right.ReferencedModuleId() ||
-				left.UnknownPlaceholder() != right.UnknownPlaceholder() || left.BoundaryBinding() != right.BoundaryBinding())
+			if (left.TypeId() != right.TypeId() || left.DisplayLabel() != right.DisplayLabel() || left.PropertyValues() != right.PropertyValues() || referencedModule != right.ReferencedModuleId() || left.UnknownPlaceholder() != right.UnknownPlaceholder() || left.BoundaryBinding() != right.BoundaryBinding())
 				return false;
 
 			nodeIds.emplace(sourceNode->first, destinationNode->first);
@@ -375,6 +369,7 @@ namespace RedLogic::SelectionClipboardDetail
 			const NodePosition* const leftPosition = sourceDocument.EditorMetadata().FindNodePosition(sourceId, sourceNode->first);
 			const NodePosition* const rightPosition = destinationDocument.EditorMetadata().FindNodePosition(destinationId, destinationNode->first);
 
+			// An absent position lets the editor choose a location. It differs from an explicit origin.
 			if ((leftPosition == nullptr) != (rightPosition == nullptr) || (leftPosition != nullptr && *leftPosition != *rightPosition))
 				return false;
 		}
@@ -388,8 +383,8 @@ namespace RedLogic::SelectionClipboardDetail
 			const Connection& left = sourceConnection->second;
 			const Connection& right = destinationConnection->second;
 
-			if (nodeIds.at(left.SourceNodeId()) != right.SourceNodeId() || left.SourcePortKey() != right.SourcePortKey() || nodeIds.at(left.DestinationNodeId()) != right.DestinationNodeId() ||
-				left.DestinationPortKey() != right.DestinationPortKey() || left.Attenuation() != right.Attenuation())
+			// Compare the mapped endpoints so an identical set of nodes with different wiring stays distinct.
+			if (nodeIds.at(left.SourceNodeId()) != right.SourceNodeId() || left.SourcePortKey() != right.SourcePortKey() || nodeIds.at(left.DestinationNodeId()) != right.DestinationNodeId() || left.DestinationPortKey() != right.DestinationPortKey() || left.Attenuation() != right.Attenuation())
 				return false;
 
 			connectionIds.emplace(sourceConnection->first, destinationConnection->first);
@@ -434,6 +429,7 @@ namespace RedLogic::SelectionClipboardDetail
 			const EditorGroupMetadata& right = *destinationGroups[index];
 			std::vector<NodeId> mappedNodes;
 
+			// Group membership must follow the node mapping even when both groups have the same bounds.
 			for (const NodeId nodeId : left.Nodes)
 				mappedNodes.push_back(nodeIds.at(nodeId));
 
@@ -459,11 +455,11 @@ namespace RedLogic::SelectionClipboardDetail
 			const ConnectionBundle& right = *destinationBundles[index];
 			std::vector<ConnectionId> mappedMembers;
 
+			// Remapping in member order preserves which signal supplies each bit.
 			for (const ConnectionId connectionId : left.Members)
 				mappedMembers.push_back(connectionIds.at(connectionId));
 
-			if (nodeIds.at(left.SourceNode) != right.SourceNode || left.SourcePortGroup != right.SourcePortGroup || nodeIds.at(left.DestinationNode) != right.DestinationNode ||
-				left.DestinationPortGroup != right.DestinationPortGroup || mappedMembers != right.Members || left.DisplayLabel != right.DisplayLabel || left.Collapsed != right.Collapsed)
+			if (nodeIds.at(left.SourceNode) != right.SourceNode || left.SourcePortGroup != right.SourcePortGroup || nodeIds.at(left.DestinationNode) != right.DestinationNode || left.DestinationPortGroup != right.DestinationPortGroup || mappedMembers != right.Members || left.DisplayLabel != right.DisplayLabel || left.Collapsed != right.Collapsed)
 				return false;
 		}
 
@@ -530,8 +526,7 @@ namespace RedLogic::SelectionClipboardDetail
 		return candidate;
 	}
 
-	bool ImportModule(const CircuitDocument& sourceDocument, const ModuleId sourceId, CircuitDocument& destinationDocument, const ModuleId destinationId, const std::string& name,
-		const std::map<ModuleId, ModuleId>& moduleIds, const ComponentRegistry& componentRegistry, std::string& explanation)
+	bool ImportModule(const CircuitDocument& sourceDocument, const ModuleId sourceId, CircuitDocument& destinationDocument, const ModuleId destinationId, const std::string& name, const std::map<ModuleId, ModuleId>& moduleIds, const ComponentRegistry& componentRegistry, std::string& explanation)
 	{
 		const ModuleDefinition* const source = sourceDocument.FindModule(sourceId);
 
@@ -556,6 +551,7 @@ namespace RedLogic::SelectionClipboardDetail
 
 		std::map<NodeId, NodeId> nodeIds;
 
+		// Resolve child references before creating any parent instance that needs them.
 		for (const auto& [nodeId, node] : source->Graph.Nodes())
 		{
 			std::optional<ModuleId> referencedModule;
@@ -575,8 +571,7 @@ namespace RedLogic::SelectionClipboardDetail
 			}
 
 			const NodePosition* const sourcePosition = sourceDocument.EditorMetadata().FindNodePosition(sourceId, nodeId);
-			const std::optional<NodeId> created = destinationDocument.CreateNode(destinationId, node.TypeId(), node.DisplayLabel(), node.PropertyValues(),
-				sourcePosition == nullptr ? NodePosition() : *sourcePosition, referencedModule, node.BoundaryBinding(), node.UnknownPlaceholder());
+			const std::optional<NodeId> created = destinationDocument.CreateNode(destinationId, node.TypeId(), node.DisplayLabel(), node.PropertyValues(), sourcePosition == nullptr ? NodePosition() : *sourcePosition, referencedModule, node.BoundaryBinding(), node.UnknownPlaceholder());
 
 			if (!created.has_value())
 			{
@@ -593,10 +588,10 @@ namespace RedLogic::SelectionClipboardDetail
 
 		std::map<ConnectionId, ConnectionId> connectionIds;
 
+		// Both endpoints now have destination IDs, including wires that point back to an earlier node.
 		for (const auto& [connectionId, connection] : source->Graph.Connections())
 		{
-			const ConnectionCreationResult created = destinationDocument.CreateConnection(destinationId, nodeIds.at(connection.SourceNodeId()), connection.SourcePortKey(),
-				nodeIds.at(connection.DestinationNodeId()), connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
+			const ConnectionCreationResult created = destinationDocument.CreateConnection(destinationId, nodeIds.at(connection.SourceNodeId()), connection.SourcePortKey(), nodeIds.at(connection.DestinationNodeId()), connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
 
 			if (!created.Succeeded())
 			{
@@ -608,6 +603,7 @@ namespace RedLogic::SelectionClipboardDetail
 			connectionIds.emplace(connectionId, *created.Id);
 		}
 
+		// Bundle members refer to wires, so they need the completed connection map.
 		for (const auto& [bundleId, bundle] : sourceDocument.EditorMetadata().ConnectionBundles())
 		{
 			static_cast<void>(bundleId);
@@ -620,8 +616,7 @@ namespace RedLogic::SelectionClipboardDetail
 			for (const ConnectionId connectionId : bundle.Members)
 				members.push_back(connectionIds.at(connectionId));
 
-			const ConnectionBundleCreationResult created = destinationDocument.CreateConnectionBundle(destinationId, nodeIds.at(bundle.SourceNode), bundle.SourcePortGroup,
-				nodeIds.at(bundle.DestinationNode), bundle.DestinationPortGroup, std::move(members), bundle.DisplayLabel, bundle.Collapsed, componentRegistry);
+			const ConnectionBundleCreationResult created = destinationDocument.CreateConnectionBundle(destinationId, nodeIds.at(bundle.SourceNode), bundle.SourcePortGroup, nodeIds.at(bundle.DestinationNode), bundle.DestinationPortGroup, std::move(members), bundle.DisplayLabel, bundle.Collapsed, componentRegistry);
 
 			if (!created.Succeeded())
 			{
@@ -667,6 +662,7 @@ namespace RedLogic::SelectionClipboardDetail
 
 			std::vector<NodeId> members;
 
+			// Group bounds alone cannot establish which nodes move with the group.
 			for (const NodeId nodeId : group.Nodes)
 				members.push_back(nodeIds.at(nodeId));
 

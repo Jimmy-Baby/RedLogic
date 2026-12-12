@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitPersistence.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitPersistence.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -23,7 +17,7 @@ namespace RedLogic::PersistenceDetail
 {
 	using JsonValue = glz::generic_json<glz::num_mode::i64>;
 
-	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
+	// Renaming a member changes the JSON key Glaze writes to project files.
 	struct FormatDto
 	{
 		std::string identifier;
@@ -245,6 +239,7 @@ namespace RedLogic::PersistenceDetail
 		{
 			std::filesystem::path temporary = destination;
 			temporary += ".tmp." + std::to_string(nextSuffix.fetch_add(1));
+
 			std::error_code existsError;
 			const bool exists = std::filesystem::exists(temporary, existsError);
 
@@ -317,10 +312,13 @@ namespace RedLogic::PersistenceDetail
 		{
 			case EPortGroupValueFormat::Binary:
 				return "binary";
+
 			case EPortGroupValueFormat::Hexadecimal:
 				return "hexadecimal";
+
 			case EPortGroupValueFormat::UnsignedDecimal:
 				return "unsignedDecimal";
+
 			case EPortGroupValueFormat::SignedDecimal:
 				return "signedDecimal";
 		}
@@ -392,20 +390,28 @@ namespace RedLogic::PersistenceDetail
 		{
 			case EBreakpointCondition::ValueChanged:
 				return "valueChanged";
+
 			case EBreakpointCondition::BecamePowered:
 				return "becamePowered";
+
 			case EBreakpointCondition::BecameUnpowered:
 				return "becameUnpowered";
+
 			case EBreakpointCondition::RisingEdge:
 				return "risingEdge";
+
 			case EBreakpointCondition::FallingEdge:
 				return "fallingEdge";
+
 			case EBreakpointCondition::ScalarStrengthEquals:
 				return "scalarStrengthEquals";
+
 			case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
 				return "scalarStrengthGreaterThanOrEqual";
+
 			case EBreakpointCondition::BusValueEquals:
 				return "busValueEquals";
+
 			case EBreakpointCondition::BusValueEqualsMasked:
 				return "busValueEqualsMasked";
 		}
@@ -447,8 +453,7 @@ namespace RedLogic::PersistenceDetail
 
 	bool BreakpointConditionRequiresComparison(const EBreakpointCondition condition) noexcept
 	{
-		return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual || condition == EBreakpointCondition::BusValueEquals ||
-			condition == EBreakpointCondition::BusValueEqualsMasked;
+		return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual || condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
 	}
 
 	PropertyDto ToDto(const std::string& key, const PropertyValue& value)
@@ -501,6 +506,7 @@ namespace RedLogic::PersistenceDetail
 			return std::nullopt;
 		}
 
+		// The declared type must agree with the JSON value before it enters the property map.
 		if (dto.type == "boolean")
 		{
 			const bool* const value = dto.value.get_if<bool>();
@@ -593,11 +599,7 @@ namespace RedLogic::PersistenceDetail
 
 			for (const ModulePortDefinition& port : module.Interface.Ports)
 			{
-				moduleDto.moduleInterface.ports->push_back(
-					{
-						port.Key.Value(), port.DisplayName, port.Description, std::string(DirectionName(port.Direction)),
-					std::string(SignalKindName(port.SignalKind)), std::string(MultiplicityName(port.Multiplicity))
-					});
+				moduleDto.moduleInterface.ports->push_back({ port.Key.Value(), port.DisplayName, port.Description, std::string(DirectionName(port.Direction)), std::string(SignalKindName(port.SignalKind)), std::string(MultiplicityName(port.Multiplicity)) });
 			}
 
 			moduleDto.moduleInterface.portGroups.emplace();
@@ -701,6 +703,7 @@ namespace RedLogic::PersistenceDetail
 			bundleDto.displayLabel = bundle.DisplayLabel;
 			bundleDto.collapsed = bundle.Collapsed;
 
+			// The order of connection IDs determines the bit positions after reload.
 			for (const ConnectionId connectionId : bundle.Members)
 				bundleDto.connectionIds.push_back(connectionId.Value());
 
@@ -709,6 +712,7 @@ namespace RedLogic::PersistenceDetail
 
 		dto.editor.signalWatches.emplace();
 
+		// A local signal ID only identifies a trace together with its full instance path.
 		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
 		{
 			SignalWatchDto watchDto;
@@ -830,12 +834,12 @@ namespace RedLogic::PersistenceDetail
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".defaultValueFormat", "Unsupported port group value format");
 
 			if (group.Lanes.size() < PortGroupDefinition::KMinimumWidth || group.Lanes.size() > PortGroupDefinition::KMaximumWidth)
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".laneKeys",
-					"Port group width must be between " + std::to_string(PortGroupDefinition::KMinimumWidth) + " and " + std::to_string(PortGroupDefinition::KMaximumWidth) + " lanes");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, groupPath + ".laneKeys", "Port group width must be between " + std::to_string(PortGroupDefinition::KMinimumWidth) + " and " + std::to_string(PortGroupDefinition::KMaximumWidth) + " lanes");
 
 			std::set<PortKey> laneKeys;
 			std::optional<ESignalKind> signalKind;
 
+			// Report the specific lane so a malformed bus can be repaired without guessing.
 			for (std::size_t laneIndex = 0; laneIndex < group.Lanes.size(); ++laneIndex)
 			{
 				const PortKey& lane = group.Lanes[laneIndex];
@@ -865,6 +869,7 @@ namespace RedLogic::PersistenceDetail
 			}
 		}
 
+		// A boundary binds the public interface to the graph inside the module.
 		for (const auto& [nodeId, node] : module.Graph.Nodes())
 		{
 			const bool isInputBoundary = node.TypeId().Value() == "redlogic.module-input";
@@ -916,6 +921,7 @@ namespace RedLogic::PersistenceDetail
 			}
 		}
 
+		// Checking nodes alone would miss a port with no boundary at all.
 		for (const ModulePortDefinition& port : module.Interface.Ports)
 		{
 			if (!boundPorts.contains(port.Key))
@@ -969,8 +975,7 @@ namespace RedLogic::PersistenceDetail
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.nodeId", "Connection source node " + std::to_string(connection.SourceNodeId().Value()) + " does not exist");
 
 			if (destination == nullptr)
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.nodeId",
-					"Connection destination node " + std::to_string(connection.DestinationNodeId().Value()) + " does not exist");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.nodeId", "Connection destination node " + std::to_string(connection.DestinationNodeId().Value()) + " does not exist");
 
 			if (connection.SourcePortKey().Value().empty())
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port", "Connection source port must not be empty");
@@ -983,6 +988,7 @@ namespace RedLogic::PersistenceDetail
 			if (!endpoints.insert(endpointTuple).second)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath, "Duplicate connection endpoints and attenuation");
 
+			// Keep the endpoint errors above, but skip pin checks that would dereference a missing node.
 			if (source == nullptr || destination == nullptr)
 				continue;
 
@@ -998,23 +1004,24 @@ namespace RedLogic::PersistenceDetail
 			if (source->ReferencedModuleId().has_value())
 			{
 				const ModuleDefinition* const referenced = document.FindModule(*source->ReferencedModuleId());
+
 				sourceModuleDefinition = referenced == nullptr ? nullptr : referenced->Interface.FindPort(connection.SourcePortKey(), EModulePortDirection::Output);
 				sourceModulePort = sourceModuleDefinition != nullptr;
 
 				if (!sourceModulePort)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port",
-						"Port '" + connection.SourcePortKey().Value() + "' is not an output of referenced module " + std::to_string(source->ReferencedModuleId()->Value()));
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port", "Port '" + connection.SourcePortKey().Value() + "' is not an output of referenced module " + std::to_string(source->ReferencedModuleId()->Value()));
 			}
 			else if (sourceDefinition != nullptr)
 			{
 				const ModuleBoundaryBinding* const boundaryBinding = source->TypeId().Value() == "redlogic.module-input" && source->BoundaryBinding().has_value() ? &*source->BoundaryBinding() : nullptr;
-				const bool matchesBoundaryPort = boundaryBinding != nullptr &&
-					((boundaryBinding->PortKeys.size() == 1 && connection.SourcePortKey() == PortKey("output")) ||
-						std::ranges::find(boundaryBinding->PortKeys, connection.SourcePortKey()) != boundaryBinding->PortKeys.end());
+
+				// A scalar boundary uses a fixed pin name. A grouped boundary exposes one key per lane.
+				const bool matchesBoundaryPort = boundaryBinding != nullptr && ((boundaryBinding->PortKeys.size() == 1 && connection.SourcePortKey() == PortKey("output")) || std::ranges::find(boundaryBinding->PortKeys, connection.SourcePortKey()) != boundaryBinding->PortKeys.end());
 
 				if (matchesBoundaryPort)
 				{
 					const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : connection.SourcePortKey();
+
 					sourceModuleDefinition = module.Interface.FindPort(boundKey, EModulePortDirection::Input);
 					sourceModulePort = sourceModuleDefinition != nullptr;
 				}
@@ -1024,32 +1031,28 @@ namespace RedLogic::PersistenceDetail
 				}
 
 				if (sourcePort == nullptr && !sourceModulePort)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port",
-						"Port '" + connection.SourcePortKey().Value() + "' is not an output of component type '" + source->TypeId().Value() + "'");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".source.port", "Port '" + connection.SourcePortKey().Value() + "' is not an output of component type '" + source->TypeId().Value() + "'");
 			}
 
 			if (destination->ReferencedModuleId().has_value())
 			{
 				const ModuleDefinition* const referenced = document.FindModule(*destination->ReferencedModuleId());
+
 				destinationModuleDefinition = referenced == nullptr ? nullptr : referenced->Interface.FindPort(connection.DestinationPortKey(), EModulePortDirection::Input);
 				destinationModulePort = destinationModuleDefinition != nullptr;
 
 				if (!destinationModulePort)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port",
-						"Port '" + connection.DestinationPortKey().Value() + "' is not an input of referenced module " + std::to_string(destination->ReferencedModuleId()->Value()));
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port", "Port '" + connection.DestinationPortKey().Value() + "' is not an input of referenced module " + std::to_string(destination->ReferencedModuleId()->Value()));
 			}
 			else if (destinationDefinition != nullptr)
 			{
-				const ModuleBoundaryBinding* const boundaryBinding = destination->TypeId().Value() == "redlogic.module-output" && destination->BoundaryBinding().has_value() ?
-					&*destination->BoundaryBinding() :
-					nullptr;
-				const bool matchesBoundaryPort = boundaryBinding != nullptr &&
-					((boundaryBinding->PortKeys.size() == 1 && connection.DestinationPortKey() == PortKey("input")) ||
-						std::ranges::find(boundaryBinding->PortKeys, connection.DestinationPortKey()) != boundaryBinding->PortKeys.end());
+				const ModuleBoundaryBinding* const boundaryBinding = destination->TypeId().Value() == "redlogic.module-output" && destination->BoundaryBinding().has_value() ? &*destination->BoundaryBinding() : nullptr;
+				const bool matchesBoundaryPort = boundaryBinding != nullptr && ((boundaryBinding->PortKeys.size() == 1 && connection.DestinationPortKey() == PortKey("input")) || std::ranges::find(boundaryBinding->PortKeys, connection.DestinationPortKey()) != boundaryBinding->PortKeys.end());
 
 				if (matchesBoundaryPort)
 				{
 					const PortKey& boundKey = boundaryBinding->PortKeys.size() == 1 ? boundaryBinding->PortKeys.front() : connection.DestinationPortKey();
+
 					destinationModuleDefinition = module.Interface.FindPort(boundKey, EModulePortDirection::Output);
 					destinationModulePort = destinationModuleDefinition != nullptr;
 				}
@@ -1059,17 +1062,13 @@ namespace RedLogic::PersistenceDetail
 				}
 
 				if (destinationPort == nullptr && !destinationModulePort)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port",
-						"Port '" + connection.DestinationPortKey().Value() + "' is not an input of component type '" + destination->TypeId().Value() + "'");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination.port", "Port '" + connection.DestinationPortKey().Value() + "' is not an input of component type '" + destination->TypeId().Value() + "'");
 			}
 
-			const std::optional<ESignalKind> sourceSignalKind = sourcePort != nullptr ? std::optional(sourcePort->SignalKind) :
-				sourceModuleDefinition != nullptr									  ? std::optional(sourceModuleDefinition->SignalKind) :
-																						std::nullopt;
-			const std::optional<ESignalKind> destinationSignalKind = destinationPort != nullptr ? std::optional(destinationPort->SignalKind) :
-				destinationModuleDefinition != nullptr											? std::optional(destinationModuleDefinition->SignalKind) :
-																								  std::nullopt;
+			const std::optional<ESignalKind> sourceSignalKind = sourcePort != nullptr ? std::optional(sourcePort->SignalKind) : sourceModuleDefinition != nullptr ? std::optional(sourceModuleDefinition->SignalKind) : std::nullopt;
+			const std::optional<ESignalKind> destinationSignalKind = destinationPort != nullptr ? std::optional(destinationPort->SignalKind) : destinationModuleDefinition != nullptr ? std::optional(destinationModuleDefinition->SignalKind) : std::nullopt;
 
+			// An unavailable component can leave the signal kind unknown at one end.
 			if (sourceSignalKind.has_value() && destinationSignalKind.has_value() && sourceSignalKind != destinationSignalKind)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath, "Connection endpoint signal kinds are incompatible");
 
@@ -1077,9 +1076,9 @@ namespace RedLogic::PersistenceDetail
 			{
 				const EndpointKey destinationKey{ connection.DestinationNodeId(), connection.DestinationPortKey() };
 				const std::size_t incomingCount = ++incomingCounts[destinationKey];
-
 				const EConnectionMultiplicity multiplicity = destinationModuleDefinition != nullptr ? destinationModuleDefinition->Multiplicity : destinationPort->Multiplicity;
 
+				// Multiple drivers are legal only when the receiving pin explicitly supports them.
 				if (incomingCount > 1 && multiplicity == EConnectionMultiplicity::Single)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath + ".destination", "Component input accepts only one incoming connection");
 			}
@@ -1102,8 +1101,8 @@ namespace RedLogic::PersistenceDetail
 		return node.label;
 	}
 
-	void MigrateLegacyBoundaryDirection(const ModuleDto& moduleDto, const ModuleInterfaceDefinition& moduleInterface, const EModulePortDirection direction, const std::string_view nodeType,
-		const std::string& modulePath, std::map<std::uint64_t, ModuleBoundaryBinding>& bindings, std::vector<PersistenceError>& errors)
+	// Earlier files can lack the explicit binding between a port and its boundary node.
+	void MigrateLegacyBoundaryDirection(const ModuleDto& moduleDto, const ModuleInterfaceDefinition& moduleInterface, const EModulePortDirection direction, const std::string_view nodeType, const std::string& modulePath, std::map<std::uint64_t, ModuleBoundaryBinding>& bindings, std::vector<PersistenceError>& errors)
 	{
 		std::vector<const ModulePortDefinition*> ports;
 		std::vector<const NodeDto*> nodes;
@@ -1124,8 +1123,7 @@ namespace RedLogic::PersistenceDetail
 
 		if (nodes.size() != ports.size())
 		{
-			AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
-				"Version 1 migration cannot bind " + std::to_string(ports.size()) + ' ' + std::string(DirectionName(direction)) + " port(s) to " + std::to_string(nodes.size()) + " boundary node(s)");
+			AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface", "Version 1 migration cannot bind " + std::to_string(ports.size()) + ' ' + std::string(DirectionName(direction)) + " port(s) to " + std::to_string(nodes.size()) + " boundary node(s)");
 
 			return;
 		}
@@ -1133,6 +1131,7 @@ namespace RedLogic::PersistenceDetail
 		std::set<std::uint64_t> usedNodes;
 		std::set<PortKey> assignedPorts;
 
+		// Prefer exact label matches before assigning any remaining legacy boundaries.
 		for (const ModulePortDefinition* const port : ports)
 		{
 			std::vector<const NodeDto*> exactMatches;
@@ -1145,8 +1144,7 @@ namespace RedLogic::PersistenceDetail
 
 			if (exactMatches.size() > 1)
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface",
-					"Version 1 migration is ambiguous: multiple boundary nodes have legacy label '" + port->Key.Value() + "'");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface", "Version 1 migration is ambiguous: multiple boundary nodes have legacy label '" + port->Key.Value() + "'");
 
 				return;
 			}
@@ -1161,6 +1159,7 @@ namespace RedLogic::PersistenceDetail
 
 		auto node = nodes.begin();
 
+		// Only unmatched nodes are available for the remaining ports.
 		for (const ModulePortDefinition* const port : ports)
 		{
 			if (assignedPorts.contains(port->Key))
@@ -1185,12 +1184,11 @@ namespace RedLogic::PersistenceDetail
 	std::optional<CircuitDocument> FromDto(const RedLogicDocumentDto& dto, const ComponentRegistry& componentRegistry, std::vector<PersistenceError>& errors)
 	{
 		if (dto.format.identifier != KRedLogicFormatIdentifier)
-			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier",
-				"Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
+			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.identifier", "Expected format identifier '" + std::string(KRedLogicFormatIdentifier) + "', found '" + dto.format.identifier + "'");
 
+		// Refuse newer schemas before dropping fields this reader cannot preserve.
 		if (dto.format.version < 1 || dto.format.version > KCurrentRedLogicFormatVersion)
-			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version",
-				"Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 through " + std::to_string(KCurrentRedLogicFormatVersion));
+			AddError(errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version", "Unsupported .redlogic format version " + std::to_string(dto.format.version) + "; this build supports versions 1 through " + std::to_string(KCurrentRedLogicFormatVersion));
 
 		if (dto.documentMetadata.name.empty())
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.documentMetadata.name", "Document name must not be empty");
@@ -1224,8 +1222,10 @@ namespace RedLogic::PersistenceDetail
 			ModuleDefinition module;
 			module.Name = moduleDto.name;
 			module.Description = moduleDto.description;
+
 			std::map<std::uint64_t, ModuleBoundaryBinding> migratedBindings;
 
+			// Version one stored separate input and output names without explicit boundary bindings.
 			if (dto.format.version == 1)
 			{
 				if (!moduleDto.moduleInterface.inputs.has_value() || !moduleDto.moduleInterface.outputs.has_value())
@@ -1246,8 +1246,7 @@ namespace RedLogic::PersistenceDetail
 			}
 			else if (!moduleDto.moduleInterface.ports.has_value())
 			{
-				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.ports",
-					"Version " + std::to_string(dto.format.version) + " module interface must contain ordered port definitions");
+				AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.ports", "Version " + std::to_string(dto.format.version) + " module interface must contain ordered port definitions");
 			}
 			else
 			{
@@ -1272,10 +1271,13 @@ namespace RedLogic::PersistenceDetail
 						module.Interface.Ports.push_back({ PortKey(portDto.key), portDto.displayName, portDto.description, *direction, *signalKind, *multiplicity });
 				}
 
+				// Older documents can legitimately omit groups. A missing table in a newer file indicates incomplete data.
 				if (dto.format.version >= 3 && !moduleDto.moduleInterface.portGroups.has_value())
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.portGroups",
-						"Version " + std::to_string(dto.format.version) + " module interface must contain ordered port group definitions");
+				{
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".moduleInterface.portGroups", "Version " + std::to_string(dto.format.version) + " module interface must contain ordered port group definitions");
+				}
 				else if (dto.format.version >= 3)
+				{
 					for (std::size_t groupIndex = 0; groupIndex < moduleDto.moduleInterface.portGroups->size(); ++groupIndex)
 					{
 						const PortGroupDto& groupDto = (*moduleDto.moduleInterface.portGroups)[groupIndex];
@@ -1309,6 +1311,7 @@ namespace RedLogic::PersistenceDetail
 
 						module.Interface.PortGroups.push_back(std::move(group));
 					}
+				}
 			}
 
 			for (std::size_t nodeIndex = 0; nodeIndex < moduleDto.nodes.size(); ++nodeIndex)
@@ -1348,6 +1351,8 @@ namespace RedLogic::PersistenceDetail
 
 				const ComponentTypeId typeId(nodeDto.type);
 				const ComponentDefinition* const definition = componentRegistry.Find(typeId);
+
+				// Keep unavailable component types identifiable when the user saves the file again.
 				std::optional<UnknownComponentPlaceholder> placeholder;
 
 				if (nodeDto.unknownComponent.has_value() && nodeDto.unknownComponent->originalType != nodeDto.type)
@@ -1374,8 +1379,7 @@ namespace RedLogic::PersistenceDetail
 						boundaryBinding->PortKeys.emplace_back(portKey);
 				}
 
-				const bool added = module.Graph.AddNode(
-					ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder), std::move(boundaryBinding)));
+				const bool added = module.Graph.AddNode(ComponentInstance(NodeId(nodeDto.id), typeId, nodeDto.label, std::move(properties), referencedModuleId, std::move(placeholder), std::move(boundaryBinding)));
 
 				if (!added)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".id", "Duplicate node ID " + std::to_string(nodeDto.id) + " in module");
@@ -1403,14 +1407,14 @@ namespace RedLogic::PersistenceDetail
 					continue;
 				}
 
-				const bool added = module.Graph.AddConnection(Connection(ConnectionId(connectionDto.id), NodeId(connectionDto.source.nodeId), PortKey(connectionDto.source.port),
-					NodeId(connectionDto.destination.nodeId), PortKey(connectionDto.destination.port), connectionDto.attenuation));
+				const bool added = module.Graph.AddConnection(Connection(ConnectionId(connectionDto.id), NodeId(connectionDto.source.nodeId), PortKey(connectionDto.source.port), NodeId(connectionDto.destination.nodeId), PortKey(connectionDto.destination.port), connectionDto.attenuation));
 
 				if (!added)
 				{
 					const bool missingSource = module.Graph.FindNode(NodeId(connectionDto.source.nodeId)) == nullptr;
 					const bool missingDestination = module.Graph.FindNode(NodeId(connectionDto.destination.nodeId)) == nullptr;
 					const std::string reason = missingSource || missingDestination ? "Connection endpoint references a node that does not exist in this module" : "Duplicate connection endpoints and attenuation";
+
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, connectionPath, reason);
 				}
 			}
@@ -1422,6 +1426,7 @@ namespace RedLogic::PersistenceDetail
 		if (!moduleIds.contains(dto.rootModuleId))
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.rootModuleId", "Root module " + std::to_string(dto.rootModuleId) + " is not defined");
 
+		// Watches and breakpoints entered the format in different versions.
 		if (dto.format.version >= 4 && !dto.editor.signalWatches.has_value())
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.signalWatches", "Version 4 editor metadata must contain signal watches");
 
@@ -1429,6 +1434,7 @@ namespace RedLogic::PersistenceDetail
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.editor.breakpoints", "Version 5 editor metadata must contain breakpoints");
 
 		if (dto.editor.connectionBundles.has_value())
+		{
 			for (std::size_t index = 0; index < dto.editor.connectionBundles->size(); ++index)
 			{
 				const ConnectionBundleDto& bundleDto = (*dto.editor.connectionBundles)[index];
@@ -1465,8 +1471,10 @@ namespace RedLogic::PersistenceDetail
 				if (!document.EditorMetadata().AddConnectionBundle(std::move(bundle)))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate connection bundle ID or scalar membership");
 			}
+		}
 
 		if (dto.editor.signalWatches.has_value())
+		{
 			for (std::size_t index = 0; index < dto.editor.signalWatches->size(); ++index)
 			{
 				const SignalWatchDto& watchDto = (*dto.editor.signalWatches)[index];
@@ -1490,6 +1498,7 @@ namespace RedLogic::PersistenceDetail
 				std::vector<NodeId> runtimePath;
 				bool validRuntimePath = true;
 
+				// Repeated instances can share every local ID along the last part of a path.
 				for (const std::uint64_t nodeId : watchDto.runtimePath)
 				{
 					if (nodeId == 0)
@@ -1552,8 +1561,10 @@ namespace RedLogic::PersistenceDetail
 				if (!document.EditorMetadata().AddSignalWatch(std::move(definition)))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate signal watch ID " + std::to_string(watchDto.id));
 			}
+		}
 
 		if (dto.editor.breakpoints.has_value())
+		{
 			for (std::size_t index = 0; index < dto.editor.breakpoints->size(); ++index)
 			{
 				const BreakpointDto& breakpointDto = (*dto.editor.breakpoints)[index];
@@ -1576,12 +1587,10 @@ namespace RedLogic::PersistenceDetail
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Breakpoint condition requires a comparison value");
 				else if (*condition == EBreakpointCondition::BusValueEqualsMasked && !breakpointDto.mask.has_value())
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".mask", "Masked bus breakpoint requires a mask");
-				else if ((*condition == EBreakpointCondition::ScalarStrengthEquals || *condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
-					*breakpointDto.comparisonValue > SignalStrength::KMaximum)
+				else if ((*condition == EBreakpointCondition::ScalarStrengthEquals || *condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) && *breakpointDto.comparisonValue > SignalStrength::KMaximum)
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Scalar breakpoint comparison must be between 0 and 15");
 
-				if (breakpointDto.targetSignalWatchId == 0 || !condition.has_value() || (BreakpointConditionRequiresComparison(*condition) && !breakpointDto.comparisonValue.has_value()) ||
-					(*condition == EBreakpointCondition::BusValueEqualsMasked && !breakpointDto.mask.has_value()))
+				if (breakpointDto.targetSignalWatchId == 0 || !condition.has_value() || (BreakpointConditionRequiresComparison(*condition) && !breakpointDto.comparisonValue.has_value()) || (*condition == EBreakpointCondition::BusValueEqualsMasked && !breakpointDto.mask.has_value()))
 					continue;
 
 				BreakpointDefinition definition
@@ -1593,6 +1602,7 @@ namespace RedLogic::PersistenceDetail
 				if (!document.EditorMetadata().AddBreakpoint(std::move(definition)))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Duplicate breakpoint ID " + std::to_string(breakpointDto.id));
 			}
+		}
 
 		for (std::size_t index = 0; index < dto.editor.nodePositions.size(); ++index)
 		{
@@ -1634,6 +1644,7 @@ namespace RedLogic::PersistenceDetail
 		std::set<std::tuple<std::uint64_t, std::uint64_t, std::string>> portGroupExpansionKeys;
 
 		if (dto.editor.portGroupExpansions.has_value())
+		{
 			for (std::size_t index = 0; index < dto.editor.portGroupExpansions->size(); ++index)
 			{
 				const PortGroupExpansionDto& expansion = (*dto.editor.portGroupExpansions)[index];
@@ -1681,6 +1692,7 @@ namespace RedLogic::PersistenceDetail
 				if (expansion.expanded && !document.SetPortGroupExpanded(ModuleId(expansion.moduleId), NodeId(expansion.nodeId), PortGroupKey(expansion.portGroupKey), true))
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, path, "Port-group expansion could not be restored");
 			}
+		}
 
 		for (std::size_t index = 0; index < dto.editor.annotations.size(); ++index)
 		{
@@ -1750,11 +1762,14 @@ namespace RedLogic::PersistenceDetail
 		}
 
 		std::vector<PersistenceError> validationErrors = ValidateRedLogicDocument(document, componentRegistry);
+
 		errors.insert(errors.end(), std::make_move_iterator(validationErrors.begin()), std::make_move_iterator(validationErrors.end()));
 
+		// Never expose a partially reconstructed graph to the editor.
 		if (!errors.empty())
 			return std::nullopt;
 
+		// Building the graph uses normal editing operations. A freshly loaded project starts clean.
 		document.MarkClean();
 
 		return document;
@@ -1835,6 +1850,7 @@ namespace RedLogic
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, nodePath + ".referencedModuleId", "Referenced module " + std::to_string(node.ReferencedModuleId()->Value()) + " is not defined");
 
 				const ComponentDefinition* const definition = componentRegistry.Find(node.TypeId());
+
 				ValidateProperties(node, definition, nodePath, errors);
 			}
 
@@ -1846,8 +1862,7 @@ namespace RedLogic
 					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".connections[id=0].id", "Connection ID must be greater than zero");
 
 				if (!connectionIds.insert(connectionId).second)
-					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".connections[id=" + std::to_string(connectionId.Value()) + "].id",
-						"Duplicate connection ID " + std::to_string(connectionId.Value()) + " across modules");
+					AddError(errors, EPersistenceErrorCode::InvalidDocument, modulePath + ".connections[id=" + std::to_string(connectionId.Value()) + "].id", "Duplicate connection ID " + std::to_string(connectionId.Value()) + " across modules");
 			}
 
 			ValidateConnections(document, module, componentRegistry, modulePath, errors);
@@ -1883,10 +1898,10 @@ namespace RedLogic
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".bounds", "Annotation bounds must be finite with non-negative dimensions");
 		}
 
+		// A saved expansion can refer to a pin that no longer exists on the current interface.
 		for (const CircuitEditorMetadata::PortGroupExpansion& expansion : document.EditorMetadata().PortGroupExpansions())
 		{
-			const std::string path = "$.editor.portGroupExpansions[moduleId=" + std::to_string(expansion.Module.Value()) + ",nodeId=" + std::to_string(expansion.Node.Value()) +
-				",portGroupKey=" + expansion.Group.Value() + "]";
+			const std::string path = "$.editor.portGroupExpansions[moduleId=" + std::to_string(expansion.Module.Value()) + ",nodeId=" + std::to_string(expansion.Node.Value()) + ",portGroupKey=" + expansion.Group.Value() + "]";
 			const ModuleDefinition* const module = document.FindModule(expansion.Module);
 			const ComponentInstance* const node = module == nullptr ? nullptr : module->Graph.FindNode(expansion.Node);
 
@@ -1911,6 +1926,7 @@ namespace RedLogic
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path, std::string(ConnectionBundleValidationMessage(validationError)));
 		}
 
+		// A well-formed watch can outlive its target. Runtime resolution reports a missing signal.
 		for (const auto& [watchId, watch] : document.EditorMetadata().SignalWatches())
 		{
 			const std::string path = "$.editor.signalWatches[id=" + std::to_string(watchId.Value()) + "]";
@@ -1918,8 +1934,7 @@ namespace RedLogic
 			if (watchId.Value() == 0 || watch.Id != watchId)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".id", "Signal watch ID must be a consistent nonzero identifier");
 
-			const bool validFormat = watch.ValueFormat == EPortGroupValueFormat::Binary || watch.ValueFormat == EPortGroupValueFormat::Hexadecimal ||
-				watch.ValueFormat == EPortGroupValueFormat::UnsignedDecimal || watch.ValueFormat == EPortGroupValueFormat::SignedDecimal;
+			const bool validFormat = watch.ValueFormat == EPortGroupValueFormat::Binary || watch.ValueFormat == EPortGroupValueFormat::Hexadecimal || watch.ValueFormat == EPortGroupValueFormat::UnsignedDecimal || watch.ValueFormat == EPortGroupValueFormat::SignedDecimal;
 
 			if (!validFormat)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".valueFormat", "Signal watch value format is invalid");
@@ -1959,6 +1974,7 @@ namespace RedLogic
 			std::visit(validateTarget, watch.Target);
 		}
 
+		// Preserve unresolved breakpoint IDs so restoring a deleted watch can reconnect them.
 		for (const auto& [breakpointId, breakpoint] : document.EditorMetadata().Breakpoints())
 		{
 			const std::string path = "$.editor.breakpoints[id=" + std::to_string(breakpointId.Value()) + "]";
@@ -1976,8 +1992,7 @@ namespace RedLogic
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Breakpoint condition requires a comparison value");
 			else if (breakpoint.Condition == EBreakpointCondition::BusValueEqualsMasked && !breakpoint.Mask.has_value())
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".mask", "Masked bus breakpoint requires a mask");
-			else if ((breakpoint.Condition == EBreakpointCondition::ScalarStrengthEquals || breakpoint.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) &&
-				*breakpoint.ComparisonValue > SignalStrength::KMaximum)
+			else if ((breakpoint.Condition == EBreakpointCondition::ScalarStrengthEquals || breakpoint.Condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual) && *breakpoint.ComparisonValue > SignalStrength::KMaximum)
 				AddError(errors, EPersistenceErrorCode::InvalidDocument, path + ".comparisonValue", "Scalar breakpoint comparison must be between 0 and 15");
 		}
 
@@ -2064,6 +2079,7 @@ namespace RedLogic
 			return result;
 		}
 
+		// Write beside the destination so the final rename stays on the same filesystem.
 		const std::filesystem::path temporaryPath = PersistenceDetail::TemporarySavePath(path);
 
 		if (temporaryPath.empty())
@@ -2096,6 +2112,7 @@ namespace RedLogic
 
 		stream.close();
 
+		// Closing a buffered stream can report a write failure that earlier checks missed.
 		if (!stream)
 		{
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
@@ -2106,10 +2123,13 @@ namespace RedLogic
 
 		const DocumentLoadResult validation = LoadRedLogicDocument(temporaryPath, componentRegistry);
 
+		// A readable file can still be incomplete. Compare the saved data before replacing the original.
 		if (!validation.Succeeded() || !validation.Document->HasSamePersistedContents(document))
 		{
 			PersistenceDetail::RemoveTemporaryFile(temporaryPath);
+
 			const std::string validationMessage = validation.Errors.empty() ? "Temporary file contents differ from the document" : validation.Errors.front().ToString();
+
 			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Temporary file validation failed: " + validationMessage);
 
 			return result;
@@ -2134,6 +2154,7 @@ namespace RedLogic
 		if (!stream)
 		{
 			DocumentLoadResult result;
+
 			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Could not open file for reading");
 
 			return result;
@@ -2144,6 +2165,7 @@ namespace RedLogic
 		if (!stream.eof() && stream.fail())
 		{
 			DocumentLoadResult result;
+
 			PersistenceDetail::AddError(result.Errors, EPersistenceErrorCode::InputOutput, PersistenceDetail::PathToUtf8(path), "Could not read complete file");
 
 			return result;

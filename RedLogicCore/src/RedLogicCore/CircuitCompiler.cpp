@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitCompiler.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitCompiler.h"
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -43,7 +37,9 @@ namespace RedLogic
 		{
 		public:
 			explicit ModuleBoundaryBehavior(const std::size_t laneCount) noexcept
-				: LaneCount_(laneCount) {}
+				: LaneCount_(laneCount)
+			{
+			}
 
 			void Evaluate(ComponentRuntimeContext& context) override
 			{
@@ -98,10 +94,13 @@ namespace RedLogic
 
 				if (existingState != states.end())
 				{
+					// Only a module on the current path closes a cycle. Siblings may share a definition.
 					if (existingState->second == EVisitState::Visiting)
 					{
+						// Keep just the loop so the diagnostic points at the instances that close it.
 						const auto cycleStart = std::ranges::find(moduleStack, moduleId);
 						const std::size_t offset = static_cast<std::size_t>(cycleStart - moduleStack.begin());
+
 						cycle.emplace();
 						cycle->Modules.assign(cycleStart, moduleStack.end());
 						cycle->Modules.push_back(moduleId);
@@ -113,9 +112,11 @@ namespace RedLogic
 
 				states.emplace(moduleId, EVisitState::Visiting);
 				moduleStack.push_back(moduleId);
+
 				const ModuleDefinition* const module = document.FindModule(moduleId);
 
 				if (module != nullptr)
+				{
 					for (const auto& [nodeId, instance] : module->Graph.Nodes())
 					{
 						if (!instance.ReferencedModuleId().has_value())
@@ -128,6 +129,7 @@ namespace RedLogic
 						if (cycle.has_value())
 							break;
 					}
+				}
 
 				moduleStack.pop_back();
 				states[moduleId] = EVisitState::Complete;
@@ -195,13 +197,16 @@ namespace RedLogic
 			throw std::logic_error("Cannot take a failed circuit compilation");
 
 		CompiledCircuit circuit = std::move(*Circuit_);
+
 		Circuit_.reset();
 
 		return circuit;
 	}
 
 	CircuitCompiler::CircuitCompiler(const ComponentRegistry& componentRegistry) noexcept
-		: ComponentRegistry_(componentRegistry) {}
+		: ComponentRegistry_(componentRegistry)
+	{
+	}
 
 	bool CircuitCompiler::RegisterBehavior(std::string behaviorKey, const std::uint32_t version, ComponentRuntimeBehaviorFactory factory)
 	{

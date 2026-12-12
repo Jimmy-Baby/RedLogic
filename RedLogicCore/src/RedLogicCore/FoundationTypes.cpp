@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: FoundationTypes.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <algorithm>
@@ -14,7 +8,9 @@
 namespace RedLogic
 {
 	ComponentTypeId::ComponentTypeId(const std::string_view value)
-		: Value_(value) {}
+		: Value_(value)
+	{
+	}
 
 	const std::string& ComponentTypeId::Value() const noexcept
 	{
@@ -22,7 +18,9 @@ namespace RedLogic
 	}
 
 	PortKey::PortKey(const std::string_view value)
-		: Value_(value) {}
+		: Value_(value)
+	{
+	}
 
 	const std::string& PortKey::Value() const noexcept
 	{
@@ -30,7 +28,9 @@ namespace RedLogic
 	}
 
 	PortGroupKey::PortGroupKey(const std::string_view value)
-		: Value_(value) {}
+		: Value_(value)
+	{
+	}
 
 	const std::string& PortGroupKey::Value() const noexcept
 	{
@@ -64,6 +64,7 @@ namespace RedLogic
 
 	SignalStrength SignalStrength::AttenuatedBy(const unsigned int attenuation) const noexcept
 	{
+		// Subtracting a larger attenuation from an unsigned strength would wrap.
 		if (attenuation >= Value_)
 			return SignalStrength(0, UncheckedTag{});
 
@@ -71,7 +72,9 @@ namespace RedLogic
 	}
 
 	PropertyEnumValue::PropertyEnumValue(const std::string_view value)
-		: Value_(value) {}
+		: Value_(value)
+	{
+	}
 
 	const std::string& PropertyEnumValue::Value() const noexcept
 	{
@@ -79,16 +82,24 @@ namespace RedLogic
 	}
 
 	PropertyValue::PropertyValue(const bool value) noexcept
-		: Value_(value) {}
+		: Value_(value)
+	{
+	}
 
 	PropertyValue::PropertyValue(const char* const value)
-		: Value_(std::string(value)) {}
+		: Value_(std::string(value))
+	{
+	}
 
 	PropertyValue::PropertyValue(const std::string_view value)
-		: Value_(std::string(value)) {}
+		: Value_(std::string(value))
+	{
+	}
 
 	PropertyValue::PropertyValue(PropertyEnumValue value)
-		: Value_(std::move(value)) {}
+		: Value_(std::move(value))
+	{
+	}
 
 	const PropertyValue::Variant& PropertyValue::Storage() const noexcept
 	{
@@ -97,13 +108,15 @@ namespace RedLogic
 
 	IdAllocator::IdAllocator(const std::uint64_t firstValue) noexcept
 		: Nodes_{ firstValue, false },
-		  Connections_{ firstValue, false },
-		  ConnectionBundles_{ firstValue, false },
-		  SignalWatches_{ firstValue, false },
-		  Breakpoints_{ firstValue, false },
-		  Modules_{ firstValue, false },
-		  Annotations_{ firstValue, false },
-		  Groups_{ firstValue, false } {}
+		Connections_{ firstValue, false },
+		ConnectionBundles_{ firstValue, false },
+		SignalWatches_{ firstValue, false },
+		Breakpoints_{ firstValue, false },
+		Modules_{ firstValue, false },
+		Annotations_{ firstValue, false },
+		Groups_{ firstValue, false }
+	{
+	}
 
 	NodeId IdAllocator::NextNodeId()
 	{
@@ -147,6 +160,7 @@ namespace RedLogic
 
 	std::uint64_t IdAllocator::Next(Sequence& sequence)
 	{
+		// Exhaustion belongs to this ID sequence. Other kinds of objects can still allocate IDs.
 		if (sequence.Exhausted)
 			throw std::overflow_error("ID sequence exhausted");
 

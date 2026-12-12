@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ModuleLibrary.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ModuleLibrary.h"
 
 #include "RedLogicCore/ComponentRegistry.h"
@@ -23,7 +17,7 @@
 
 namespace RedLogic::ModuleLibraryDetail
 {
-	// Glaze reflects these member names into persisted JSON keys; their spelling is a format contract.
+	// Renaming a member changes the JSON key Glaze writes to library files.
 	struct FormatDto final
 	{
 		std::string identifier;
@@ -155,6 +149,7 @@ namespace RedLogic::ModuleLibraryDetail
 
 		ClipboardSelection selection;
 
+		// Temporary instances let the clipboard collect shared dependencies once across all exports.
 		for (std::size_t index = 0; index < roots.size(); ++index)
 		{
 			const ModuleId root = roots[index];
@@ -226,6 +221,7 @@ namespace RedLogic::ModuleLibraryDetail
 		{
 			const ModuleDefinition* const module = content.FindModule(root);
 			const std::string fingerprintInput = std::string(contentJson) + "#module=" + std::to_string(root.Value());
+
 			exports.push_back({ root, module == nullptr ? std::string() : module->Name, Fingerprint(fingerprintInput) });
 		}
 
@@ -240,6 +236,7 @@ namespace RedLogic::ModuleLibraryDetail
 		{
 			std::filesystem::path temporary = destination;
 			temporary += ".tmp." + std::to_string(nextSuffix.fetch_add(1));
+
 			std::error_code error;
 
 			if (!std::filesystem::exists(temporary, error) && !error)
@@ -296,6 +293,7 @@ namespace RedLogic
 
 		std::set<ModuleId> exportedIds;
 
+		// A library can expose only definitions that its own document contains.
 		for (std::size_t index = 0; index < library.Exports.size(); ++index)
 		{
 			const ModuleLibraryExport& entry = library.Exports[index];
@@ -312,6 +310,7 @@ namespace RedLogic
 		}
 
 		std::vector<PersistenceError> documentErrors = ValidateRedLogicDocument(library.Content, componentRegistry);
+
 		errors.insert(errors.end(), std::make_move_iterator(documentErrors.begin()), std::make_move_iterator(documentErrors.end()));
 
 		if (!errors.empty())
@@ -328,6 +327,7 @@ namespace RedLogic
 
 		const std::string expectedContentFingerprint = Fingerprint(*content.Json);
 
+		// Recompute the fingerprint from the content before trusting the saved manifest.
 		if (library.ContentFingerprint != expectedContentFingerprint)
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.contentFingerprint", "Library content fingerprint does not match its content");
 
@@ -351,6 +351,8 @@ namespace RedLogic
 			AddError(errors, EPersistenceErrorCode::InvalidDocument, "$.requiredComponentTypeIds", "Required component type IDs do not match the included modules");
 
 		std::string explanation;
+
+		// Every included definition must be reachable from an exported module.
 		const std::optional<std::string> closure = ExtractDependencyClosure(library.Content, exportedRoots, componentRegistry, explanation);
 
 		if (!closure.has_value())
@@ -368,8 +370,7 @@ namespace RedLogic
 		return errors;
 	}
 
-	ModuleLibraryResult BuildModuleLibrary(const CircuitDocument& document, const std::span<const ModuleId> exportedModules, std::string displayName, std::optional<std::string> description,
-		std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata, const ComponentRegistry& componentRegistry)
+	ModuleLibraryResult BuildModuleLibrary(const CircuitDocument& document, const std::span<const ModuleId> exportedModules, std::string displayName, std::optional<std::string> description, std::optional<ModuleLibraryAuthoringMetadata> authoringMetadata, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryResult result;
@@ -383,6 +384,7 @@ namespace RedLogic
 
 		std::set uniqueRoots(exportedModules.begin(), exportedModules.end());
 
+		// Duplicate roots would give one definition multiple export entries.
 		if (uniqueRoots.size() != exportedModules.size())
 		{
 			AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "Exported module IDs must be unique");
@@ -391,6 +393,8 @@ namespace RedLogic
 		}
 
 		std::string explanation;
+
+		// Exclude unrelated modules from the project before computing the library's identity.
 		const std::optional<std::string> closure = ExtractDependencyClosure(document, exportedModules, componentRegistry, explanation);
 
 		if (!closure.has_value())
@@ -438,6 +442,7 @@ namespace RedLogic
 		ModuleLibraryJsonResult result;
 		result.Errors = ValidateModuleLibrary(library, componentRegistry);
 
+		// A malformed manifest must never be written as a valid library.
 		if (!result.Errors.empty())
 			return result;
 
@@ -495,6 +500,7 @@ namespace RedLogic
 			return result;
 		}
 
+		// The library envelope has its own version, independent of the embedded circuit.
 		if (dto.format.version != KCurrentRedLogicLibraryFormatVersion)
 		{
 			AddError(result.Errors, EPersistenceErrorCode::UnsupportedFormat, "$.format.version", "Unsupported .redlogiclib format version");
@@ -543,6 +549,7 @@ namespace RedLogic
 			return result;
 		}
 
+		// Keep the temporary file beside the destination so the final rename stays on one volume.
 		const std::filesystem::path temporary = TemporaryPath(path);
 
 		if (temporary.empty())
@@ -577,6 +584,7 @@ namespace RedLogic
 
 		const ModuleLibraryResult validation = LoadModuleLibrary(temporary, componentRegistry);
 
+		// A successful write alone cannot detect a file that loads as a different library.
 		if (!validation.Succeeded() || validation.Library->ContentFingerprint != library.ContentFingerprint)
 		{
 			RemoveTemporary(temporary);
@@ -605,6 +613,7 @@ namespace RedLogic
 		if (!stream)
 		{
 			ModuleLibraryResult result;
+
 			AddError(result.Errors, EPersistenceErrorCode::InputOutput, path.string(), "Could not open module-library file for reading");
 
 			return result;
@@ -615,6 +624,7 @@ namespace RedLogic
 		if (!stream.eof() && stream.fail())
 		{
 			ModuleLibraryResult result;
+
 			AddError(result.Errors, EPersistenceErrorCode::InputOutput, path.string(), "Could not read complete module-library file");
 
 			return result;
@@ -631,8 +641,10 @@ namespace RedLogic
 		while (!pending.empty())
 		{
 			const ModuleId current = pending.back();
+
 			pending.pop_back();
 
+			// Shared children contribute once even when several exported modules use them.
 			if (!visited.insert(current).second)
 				continue;
 
@@ -653,8 +665,7 @@ namespace RedLogic
 		return visited.empty() ? 0 : visited.size() - 1;
 	}
 
-	ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules,
-		const ComponentRegistry& componentRegistry)
+	ModuleLibraryImportResult PreviewModuleLibraryImport(const CircuitDocument& destination, const ModuleLibrary& library, const std::span<const ModuleId> exportedModules, const ComponentRegistry& componentRegistry)
 	{
 		CircuitDocument preview = destination;
 

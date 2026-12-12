@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SimulationEvent.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
@@ -32,7 +26,10 @@ namespace RedLogic
 	class DeterministicEventQueue final
 	{
 	public:
+		// The queue assigns the sequence number so equal-tick events retain insertion order.
 		[[nodiscard]] EventSequence Push(SimulationEvent event);
+
+		// The returned pointer borrows heap storage and is valid only until the queue changes.
 		[[nodiscard]] const SimulationEvent* Peek() const noexcept;
 		[[nodiscard]] std::optional<SimulationEvent> Pop();
 		[[nodiscard]] bool Empty() const noexcept;

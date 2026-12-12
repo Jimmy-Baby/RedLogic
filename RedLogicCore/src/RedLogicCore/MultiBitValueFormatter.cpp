@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: MultiBitValueFormatter.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/MultiBitValueFormatter.h"
 
 #include <algorithm>
@@ -100,17 +94,22 @@ namespace RedLogic
 		{
 			case EPortGroupValueFormat::Binary:
 				return FormatBinary(maskedValue, width);
+
 			case EPortGroupValueFormat::Hexadecimal:
 				return FormatHexadecimal(maskedValue, width);
+
 			case EPortGroupValueFormat::UnsignedDecimal:
 				return FormatDecimal(maskedValue);
+
 			case EPortGroupValueFormat::SignedDecimal:
 			{
+				// The sign bit belongs to the displayed width, which can be narrower than the stored value.
 				const std::uint64_t signMask = std::uint64_t{ 1 } << (width - 1);
 
 				if ((maskedValue & signMask) == 0)
 					return FormatDecimal(static_cast<std::int64_t>(maskedValue));
 
+				// Shifting a 64-bit one by 64 places would be undefined.
 				if (width == PortGroupDefinition::KMaximumWidth)
 					return FormatDecimal(std::bit_cast<std::int64_t>(maskedValue));
 
@@ -145,6 +144,7 @@ namespace RedLogic
 		std::uint64_t parsed = 0;
 		const std::from_chars_result result = std::from_chars(digits.data(), digits.data() + digits.size(), parsed, base);
 
+		// A successful prefix parse can still leave invalid trailing characters.
 		if (digits.empty() || result.ec != std::errc{} || result.ptr != digits.data() + digits.size() || parsed > MaximumValueForWidth(width))
 			return false;
 
@@ -155,6 +155,7 @@ namespace RedLogic
 
 	std::optional<EPortGroupValueFormat> ParseMultiBitValueFormat(const std::string_view text) noexcept
 	{
+		// Saved properties use both the original names and the newer lowercase spellings.
 		if (text == "Binary" || text == "binary")
 			return EPortGroupValueFormat::Binary;
 
@@ -176,10 +177,13 @@ namespace RedLogic
 		{
 			case EPortGroupValueFormat::Binary:
 				return "Binary";
+
 			case EPortGroupValueFormat::Hexadecimal:
 				return "Hexadecimal";
+
 			case EPortGroupValueFormat::UnsignedDecimal:
 				return "UnsignedDecimal";
+
 			case EPortGroupValueFormat::SignedDecimal:
 				return "SignedDecimal";
 		}

@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ComponentRuntimeBehavior.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ComponentRuntimeBehavior.h"
 
 namespace RedLogic
@@ -38,6 +32,7 @@ namespace RedLogic
 		return { EComponentUserActionType::ToggleBit, bitIndex };
 	}
 
+	// Payloads are signed so invalid negative indices can be rejected before conversion.
 	bool ComponentUserAction::HasValidPayload() const noexcept
 	{
 		switch (Type)
@@ -47,8 +42,10 @@ namespace RedLogic
 			case EComponentUserActionType::Increment:
 			case EComponentUserActionType::Decrement:
 				return !NumericPayload.has_value();
+
 			case EComponentUserActionType::SetValue:
 				return NumericPayload.has_value();
+
 			case EComponentUserActionType::ToggleBit:
 				return NumericPayload.has_value() && *NumericPayload >= 0 && *NumericPayload <= KMaximumBitIndex;
 		}
@@ -61,9 +58,13 @@ namespace RedLogic
 		return 0;
 	}
 
-	void IComponentRuntimeBehavior::Reset(ComponentRuntimeContext&) {}
+	void IComponentRuntimeBehavior::Reset(ComponentRuntimeContext&)
+	{
+	}
 
-	void IComponentRuntimeBehavior::HandleEvent(ComponentRuntimeContext&, const SimulationEvent&) {}
+	void IComponentRuntimeBehavior::HandleEvent(ComponentRuntimeContext&, const SimulationEvent&)
+	{
+	}
 
 	bool IComponentRuntimeBehavior::ApplyUserAction(ComponentRuntimeContext&, const ComponentUserAction&)
 	{

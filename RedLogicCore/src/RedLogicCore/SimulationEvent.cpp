@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SimulationEvent.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/SimulationEvent.h"
 
 #include <algorithm>
@@ -20,18 +14,21 @@ namespace RedLogic
 
 		event.Sequence = NextSequence_;
 
+		// The largest sequence number is usable once. Wrapping it would reorder equal-tick events.
 		if (NextSequence_ == std::numeric_limits<EventSequence>::max())
 			SequenceExhausted_ = true;
 		else
 			++NextSequence_;
 
 		const EventSequence assignedSequence = event.Sequence;
+
 		Heap_.push_back(std::move(event));
 		std::push_heap(Heap_.begin(), Heap_.end(), LaterEvent{});
 
 		return assignedSequence;
 	}
 
+	// The returned pointer borrows storage from the event queue.
 	const SimulationEvent* DeterministicEventQueue::Peek() const noexcept
 	{
 		if (Heap_.empty())
@@ -46,7 +43,9 @@ namespace RedLogic
 			return std::nullopt;
 
 		std::pop_heap(Heap_.begin(), Heap_.end(), LaterEvent{});
+
 		SimulationEvent event = std::move(Heap_.back());
+
 		Heap_.pop_back();
 
 		return event;
@@ -74,6 +73,7 @@ namespace RedLogic
 		if (left.ScheduledTick != right.ScheduledTick)
 			return left.ScheduledTick > right.ScheduledTick;
 
+		// For the same tick, the earlier insertion leaves the heap first.
 		return left.Sequence > right.Sequence;
 	}
 }

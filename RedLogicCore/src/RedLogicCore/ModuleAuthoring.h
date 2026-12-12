@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ModuleAuthoring.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -170,14 +164,20 @@ namespace RedLogic
 	public:
 		[[nodiscard]] static std::string SuggestEmptyModuleName(const CircuitDocument& document);
 		[[nodiscard]] static EmptyModuleCreationResult CreateEmptyModule(CircuitDocument& document, EmptyModuleCreationConfiguration configuration = {});
-		[[nodiscard]] static ModuleExtractionAnalysis AnalyzeModuleSelection(const CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
-			const ComponentRegistry& componentRegistry);
-		[[nodiscard]] static ModuleExtractionResult CreateModuleFromSelection(CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds,
-			ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry);
+
+		// The preview groups crossing wires by endpoint, so several wires can share a proposed port.
+		[[nodiscard]] static ModuleExtractionAnalysis AnalyzeModuleSelection(const CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds, const ComponentRegistry& componentRegistry);
+
+		// Creation moves the selected graph into a definition and reconnects it through one new instance.
+		[[nodiscard]] static ModuleExtractionResult CreateModuleFromSelection(CircuitDocument& document, ModuleId ownerModuleId, std::span<const NodeId> selectedNodeIds, ModuleExtractionConfiguration configuration, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] static ModuleInterfaceEditResult AddScalarPort(CircuitDocument& document, ModuleId moduleId, EModulePortDirection direction);
 		[[nodiscard]] static ModuleInterfaceEditResult AddBus(CircuitDocument& document, ModuleId moduleId, BusCreationConfiguration configuration);
+
+		// The impact includes both internal wires and connections on existing instances.
 		[[nodiscard]] static ModulePortRemovalAnalysis AnalyzeScalarPortRemoval(const CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
 		[[nodiscard]] static ModuleInterfaceEditResult RemoveScalarPort(CircuitDocument& document, ModuleId moduleId, const PortKey& portKey);
+
+		// Inspect the affected lanes before shrinking a bus that may already have connections.
 		[[nodiscard]] static ModuleBusResizeAnalysis AnalyzeBusResize(const CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
 		[[nodiscard]] static ModuleInterfaceEditResult ResizeBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, std::size_t width);
 		[[nodiscard]] static ModuleInterfaceEditResult RenameBus(CircuitDocument& document, ModuleId moduleId, const PortGroupKey& groupKey, const std::string& displayName);

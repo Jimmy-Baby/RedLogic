@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: LayoutOperations.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/LayoutOperations.h"
 
 #include <algorithm>
@@ -61,8 +55,7 @@ namespace RedLogic
 		return Explanation.empty();
 	}
 
-	LayoutOperationResult LayoutOperations::Apply(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation,
-		const float gridSpacing)
+	LayoutOperationResult LayoutOperations::Apply(CircuitDocument& document, const ModuleId moduleId, const std::span<const LayoutObject> objects, const ELayoutOperation operation, const float gridSpacing)
 	{
 		LayoutOperationResult result;
 		const ModuleDefinition* const module = document.FindModule(moduleId);
@@ -175,10 +168,13 @@ namespace RedLogic
 		switch (operation)
 		{
 			case ELayoutOperation::AlignLeft:
+			{
 				for (PositionedObject& object : positioned)
 					object.Target.X = static_cast<float>(minimumX);
 
 				break;
+			}
+
 			case ELayoutOperation::AlignHorizontalCenters:
 			{
 				const double center = (minimumX + rightEdge) * 0.5;
@@ -190,15 +186,21 @@ namespace RedLogic
 			}
 
 			case ELayoutOperation::AlignRight:
+			{
 				for (PositionedObject& object : positioned)
 					object.Target.X = static_cast<float>(rightEdge - object.Original.Width);
 
 				break;
+			}
+
 			case ELayoutOperation::AlignTop:
+			{
 				for (PositionedObject& object : positioned)
 					object.Target.Y = static_cast<float>(minimumY);
 
 				break;
+			}
+
 			case ELayoutOperation::AlignVerticalCenters:
 			{
 				const double center = (minimumY + bottomEdge) * 0.5;
@@ -210,13 +212,17 @@ namespace RedLogic
 			}
 
 			case ELayoutOperation::AlignBottom:
+			{
 				for (PositionedObject& object : positioned)
 					object.Target.Y = static_cast<float>(bottomEdge - object.Original.Height);
 
 				break;
+			}
+
 			case ELayoutOperation::DistributeHorizontally:
 			{
 				std::ranges::sort(positioned, horizontalOrder);
+
 				double totalWidth = 0.0;
 
 				for (const PositionedObject& object : positioned)
@@ -245,6 +251,7 @@ namespace RedLogic
 			case ELayoutOperation::DistributeVertically:
 			{
 				std::ranges::sort(positioned, verticalOrder);
+
 				double totalHeight = 0.0;
 
 				for (const PositionedObject& object : positioned)
@@ -271,6 +278,7 @@ namespace RedLogic
 			}
 
 			case ELayoutOperation::SnapToGrid:
+			{
 				for (PositionedObject& object : positioned)
 				{
 					object.Target.X = static_cast<float>(std::round(static_cast<double>(object.Original.X) / gridSpacing) * gridSpacing);
@@ -278,9 +286,12 @@ namespace RedLogic
 				}
 
 				break;
+			}
+
 			case ELayoutOperation::SpaceBusLanesEvenly:
 			{
 				std::ranges::sort(positioned, verticalOrder);
+
 				double cursor = positioned.front().Original.Y;
 
 				for (PositionedObject& object : positioned)
@@ -293,6 +304,7 @@ namespace RedLogic
 			}
 		}
 
+		// A later invalid coordinate must leave the entire selection where it started.
 		CircuitDocument candidate = document;
 		std::map<NodeId, NodePosition> groupMemberTargets;
 
@@ -330,6 +342,7 @@ namespace RedLogic
 					return result;
 				}
 
+				// Overlapping groups can share a node only when they agree on its final position.
 				const auto existing = groupMemberTargets.find(nodeId);
 
 				if (existing != groupMemberTargets.end() && existing->second != target)
@@ -368,6 +381,7 @@ namespace RedLogic
 			}
 		}
 
+		// Apply each member's final position once, even when several groups include it.
 		for (const auto& [nodeId, position] : groupMemberTargets)
 		{
 			const NodePosition* const existing = candidate.EditorMetadata().FindNodePosition(moduleId, nodeId);

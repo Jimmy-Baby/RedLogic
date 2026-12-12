@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: Simulator.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/Simulator.h"
 
 #include <algorithm>
@@ -17,17 +11,21 @@ namespace RedLogic
 {
 	namespace
 	{
+		// The history limit counts only records starting at firstRecord.
 		template <typename Record, typename Matches>
 		bool AppendBoundedRecord(std::vector<Record>& history, std::size_t& firstRecord, Record record, const std::size_t maximumRecords, std::size_t& compactionWork, Matches matches)
 		{
+			// An unchanged signal must not displace an older transition.
 			if (!history.empty() && matches(history.back(), record))
 				return false;
 
+			// Moving the start index hides the oldest record from readers.
 			if (history.size() - firstRecord >= maximumRecords)
 				++firstRecord;
 
 			history.push_back(std::move(record));
 
+			// Removing one record at a time would shift all the others on every update.
 			if (firstRecord >= maximumRecords)
 			{
 				compactionWork += history.size() - firstRecord;
@@ -40,8 +38,7 @@ namespace RedLogic
 
 		bool BreakpointRequiresComparisonValue(const EBreakpointCondition condition) noexcept
 		{
-			return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual ||
-				condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
+			return condition == EBreakpointCondition::ScalarStrengthEquals || condition == EBreakpointCondition::ScalarStrengthGreaterThanOrEqual || condition == EBreakpointCondition::BusValueEquals || condition == EBreakpointCondition::BusValueEqualsMasked;
 		}
 
 		std::string BreakpointConditionExplanation(const BreakpointDefinition& breakpoint, const std::uint64_t previous, const std::uint64_t current)
@@ -50,21 +47,30 @@ namespace RedLogic
 			{
 				case EBreakpointCondition::ValueChanged:
 					return "value changed from " + std::to_string(previous) + " to " + std::to_string(current);
+
 				case EBreakpointCondition::BecamePowered:
 					return "became powered";
+
 				case EBreakpointCondition::BecameUnpowered:
 					return "became unpowered";
+
 				case EBreakpointCondition::RisingEdge:
 					return "rose from " + std::to_string(previous) + " to " + std::to_string(current);
+
 				case EBreakpointCondition::FallingEdge:
 					return "fell from " + std::to_string(previous) + " to " + std::to_string(current);
+
 				case EBreakpointCondition::ScalarStrengthEquals:
 					return "scalar strength " + std::to_string(current) + " equals " + std::to_string(*breakpoint.ComparisonValue);
+
 				case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
 					return "scalar strength " + std::to_string(current) + " is at least " + std::to_string(*breakpoint.ComparisonValue);
+
 				case EBreakpointCondition::BusValueEquals:
 					return "bus value " + std::to_string(current) + " equals " + std::to_string(*breakpoint.ComparisonValue);
-				case EBreakpointCondition::BusValueEqualsMasked: default:
+
+				case EBreakpointCondition::BusValueEqualsMasked:
+				default:
 					return "bus value " + std::to_string(current) + " matches " + std::to_string(*breakpoint.ComparisonValue) + " under mask " + std::to_string(*breakpoint.Mask);
 			}
 		}
@@ -77,9 +83,9 @@ namespace RedLogic
 
 	Simulator::Simulator(CompiledCircuit circuit, const std::size_t maximumWorkPerTick, const std::size_t maximumQueuedEvents, const std::size_t maximumProbeHistoryRecords)
 		: Circuit_(std::move(circuit)),
-		  MaximumWorkPerTick_(maximumWorkPerTick),
-		  MaximumQueuedEvents_(maximumQueuedEvents),
-		  MaximumProbeHistoryRecords_(maximumProbeHistoryRecords)
+		MaximumWorkPerTick_(maximumWorkPerTick),
+		MaximumQueuedEvents_(maximumQueuedEvents),
+		MaximumProbeHistoryRecords_(maximumProbeHistoryRecords)
 	{
 		if (MaximumWorkPerTick_ == 0)
 			throw std::invalid_argument("Simulation work limit must be greater than zero");
@@ -120,6 +126,7 @@ namespace RedLogic
 	{
 		TriggeredBreakpoint_.reset();
 
+		// The first settled value after reset cannot form an edge with the previous run.
 		for (auto& [breakpointId, breakpoint] : Breakpoints_)
 		{
 			static_cast<void>(breakpointId);
@@ -142,6 +149,7 @@ namespace RedLogic
 		std::fill(ConnectionSignals_.begin(), ConnectionSignals_.end(), SignalStrength(0));
 		std::fill(ComponentDirty_.begin(), ComponentDirty_.end(), false);
 
+		// Old driver counts could keep an input powered after its sources have reset.
 		for (auto& strengthCounts : InputDriverStrengthCounts_)
 			strengthCounts.fill(0);
 
@@ -152,6 +160,7 @@ namespace RedLogic
 			history.FirstRecord = 0;
 		}
 
+		// Keep the watch definitions, but discard both the samples and their offsets into storage.
 		for (auto& [watchId, watch] : SignalWatches_)
 		{
 			static_cast<void>(watchId);
@@ -161,23 +170,28 @@ namespace RedLogic
 			watch.FirstBusHistoryRecord = 0;
 		}
 
+		// Begin with fresh generations after clearing the old event queue.
 		for (std::vector<EventGeneration>& generations : EventGenerations_)
 			std::fill(generations.begin(), generations.end(), 0);
 
+		// Finish resetting every behavior before evaluating any component against its neighbours.
 		for (RuntimeComponentIndex component = 0; component < Circuit_.Components_.size(); ++component)
 		{
 			ComponentRuntimeContext context(*this, component);
+
 			Circuit_.Components_[component].Behavior->Reset(context);
 		}
 
 		for (RuntimeComponentIndex component = 0; component < Circuit_.Components_.size(); ++component)
 		{
+			// Probes record input changes directly and have no output to propagate.
 			if (Circuit_.Components_[component].Behavior->IsPassiveSignalProbe())
 				RecordProbeInput(component, SignalStrength(0));
 			else
 				MarkComponentDirty(component);
 		}
 
+		// Capture the starting level even for signals that never change during the run.
 		for (const auto& [watchId, watch] : SignalWatches_)
 		{
 			if (watch.Valid)
@@ -221,6 +235,7 @@ namespace RedLogic
 		return result;
 	}
 
+	// A work limit can stop a tick partway through. The next call resumes the remaining work.
 	QuiescenceResult Simulator::AdvanceUntilQuiescent(const QuiescenceLimits limits)
 	{
 		QuiescenceResult result;
@@ -242,6 +257,7 @@ namespace RedLogic
 
 		for (;;)
 		{
+			// A previous call may have exhausted its work budget in the middle of this tick.
 			if (HasImmediateWork())
 			{
 				if (result.WorkPerformed >= limits.MaximumWork)
@@ -254,6 +270,7 @@ namespace RedLogic
 				const std::size_t previousWork = WorkPerformed_;
 				const std::size_t previousPropagationWork = PropagationWorkPerformed_;
 				bool workLimitReached = false;
+
 				result.Simulation = SettleCurrentTick(limits.MaximumWork - result.WorkPerformed, workLimitReached);
 				result.WorkPerformed += WorkPerformed_ - previousWork;
 				result.PropagationWorkPerformed += PropagationWorkPerformed_ - previousPropagationWork;
@@ -265,6 +282,7 @@ namespace RedLogic
 					return result;
 				}
 
+				// Report the matching tick before following delayed events into the next one.
 				if (TriggeredBreakpoint_.has_value())
 				{
 					result.StopReason = EQuiescenceStopReason::BreakpointTriggered;
@@ -280,6 +298,7 @@ namespace RedLogic
 				}
 			}
 
+			// A quiet tick can still have delayed events waiting for a future tick.
 			if (EventQueue_.Empty())
 			{
 				result.StopReason = EQuiescenceStopReason::Quiescent;
@@ -294,6 +313,7 @@ namespace RedLogic
 				return result;
 			}
 
+			// A tick limit still allows pending work in the current tick to finish.
 			if (result.TicksAdvanced >= limits.MaximumTicks)
 			{
 				result.StopReason = EQuiescenceStopReason::TickLimitReached;
@@ -527,6 +547,7 @@ namespace RedLogic
 			return Result(ESimulationStatus::InvalidUserActionPayload);
 
 		BeginSettlingAttempt();
+
 		ComponentRuntimeContext context(*this, component);
 		const bool applied = Circuit_.Components_[component].Behavior->ApplyUserAction(context, action);
 
@@ -575,6 +596,7 @@ namespace RedLogic
 
 		std::vector<CompiledCircuit::RuntimeConnectionIndex> matchingConnections;
 
+		// An edit to a shared definition must reach every compiled instance of this wire.
 		for (CompiledCircuit::RuntimeConnectionIndex index = 0; index < Circuit_.Connections_.size(); ++index)
 		{
 			const CompiledCircuit::Connection& connection = Circuit_.Connections_[index];
@@ -673,8 +695,10 @@ namespace RedLogic
 
 		history->second.Records.clear();
 		history->second.FirstRecord = 0;
+
 		const CompiledCircuit::Component& runtimeComponent = Circuit_.Components_[component->second];
 		const SignalStrength currentValue = runtimeComponent.InputCount == 0 ? SignalStrength(0) : InputSignals_[runtimeComponent.FirstInput];
+
 		RecordProbeInput(component->second, currentValue);
 
 		return true;
@@ -929,7 +953,9 @@ namespace RedLogic
 	void Simulator::ConfigureBreakpoints(const std::span<const BreakpointDefinition> definitions)
 	{
 		std::map<BreakpointId, BreakpointRuntime> previousBreakpoints = std::move(Breakpoints_);
+
 		Breakpoints_.clear();
+
 		bool retainTrigger = TriggeredBreakpoint_.has_value();
 
 		for (const BreakpointDefinition& definition : definitions)
@@ -939,11 +965,13 @@ namespace RedLogic
 
 			BreakpointRuntime breakpoint;
 			breakpoint.Definition = definition;
+
 			const auto watch = SignalWatches_.find(definition.Target);
 
 			if (watch != SignalWatches_.end())
 				breakpoint.TargetDefinition = watch->second.Definition;
 
+			// Deleted watches can still have saved breakpoints pointing at them.
 			if (definition.Target.Value() == 0 || watch == SignalWatches_.end())
 			{
 				breakpoint.InvalidReason = "Target signal watch does not exist.";
@@ -979,9 +1007,9 @@ namespace RedLogic
 			}
 
 			const auto previous = previousBreakpoints.find(definition.Id);
-			const bool retainRuntime = previous != previousBreakpoints.end() && previous->second.Definition == definition && previous->second.Valid == breakpoint.Valid &&
-				previous->second.Bus == breakpoint.Bus && previous->second.InvalidReason == breakpoint.InvalidReason && previous->second.TargetDefinition == breakpoint.TargetDefinition;
+			const bool retainRuntime = previous != previousBreakpoints.end() && previous->second.Definition == definition && previous->second.Valid == breakpoint.Valid && previous->second.Bus == breakpoint.Bus && previous->second.InvalidReason == breakpoint.InvalidReason && previous->second.TargetDefinition == breakpoint.TargetDefinition;
 
+			// Keeping the previous sample prevents an unrelated edit from manufacturing an edge.
 			if (retainRuntime)
 			{
 				breakpoint.LastValue = previous->second.LastValue;
@@ -1091,8 +1119,7 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidRuntimeEventTarget;
 			diagnostic.Summary = "Event targets an invalid runtime object";
-			diagnostic.Explanation =
-				"An event targeted node " + std::to_string(nodeId.Value()) + " or an event channel that is no longer present in the compiled circuit. Rebuild the simulation after topology changes.";
+			diagnostic.Explanation = "An event targeted node " + std::to_string(nodeId.Value()) + " or an event channel that is no longer present in the compiled circuit. Rebuild the simulation after topology changes.";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 			diagnostic.AffectedNodes.push_back(nodeId);
@@ -1106,8 +1133,7 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
 			diagnostic.Summary = "Event was scheduled in the past";
-			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " +
-				std::to_string(CurrentTick_.Value()) + ".";
+			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " + std::to_string(CurrentTick_.Value()) + ".";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 			diagnostic.AffectedNodes.push_back(nodeId);
@@ -1119,6 +1145,7 @@ namespace RedLogic
 		if (!QueueEvent({ scheduledTick, 0, component->second, channel, generation, payload }, component->second))
 			return Result(Status_);
 
+		// A same-tick event is already due, even while playback is paused.
 		if (scheduledTick == CurrentTick_)
 		{
 			BeginSettlingAttempt();
@@ -1155,13 +1182,13 @@ namespace RedLogic
 			return Result(ESimulationStatus::InvalidEventTarget);
 		}
 
+		// A past event would violate the queue's ordering relative to the current tick.
 		if (scheduledTick < CurrentTick_)
 		{
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::InvalidEventTime;
 			diagnostic.Summary = "Event was scheduled in the past";
-			diagnostic.Explanation = "Runtime path '" + path.ToString() + "' scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " +
-				std::to_string(CurrentTick_.Value()) + ".";
+			diagnostic.Explanation = "Runtime path '" + path.ToString() + "' scheduled an event for tick " + std::to_string(scheduledTick.Value()) + " while the simulator was at tick " + std::to_string(CurrentTick_.Value()) + ".";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 
@@ -1176,6 +1203,7 @@ namespace RedLogic
 		if (!QueueEvent({ scheduledTick, 0, component->second, channel, generation, payload }, component->second))
 			return Result(Status_);
 
+		// The caller can observe the result immediately even when playback is paused.
 		if (scheduledTick == CurrentTick_)
 		{
 			BeginSettlingAttempt();
@@ -1235,6 +1263,7 @@ namespace RedLogic
 	{
 		EventGeneration& generation = EventGenerations_.at(component).at(channel);
 
+		// Wrapping the generation could make an old cancelled event current again.
 		if (generation == std::numeric_limits<EventGeneration>::max())
 			throw std::overflow_error("Component event generation exhausted");
 
@@ -1257,6 +1286,7 @@ namespace RedLogic
 			throw std::overflow_error("Scheduled simulation tick overflow");
 
 		const SimulationTick scheduledTick(CurrentTick_.Value() + delayTicks);
+
 		static_cast<void>(QueueEvent({ scheduledTick, 0, component, channel, generation, payload }, component));
 	}
 
@@ -1270,12 +1300,15 @@ namespace RedLogic
 	SimulationResult Simulator::SettleCurrentTick(const std::size_t maximumAdditionalWork, bool& workLimitReached)
 	{
 		const std::size_t startingWork = WorkPerformed_;
+
 		workLimitReached = false;
 
 		while (Status_ == ESimulationStatus::Stable)
 		{
+			// Propagate current input changes before dispatching the next queued event.
 			if (!DirtyComponents_.empty())
 			{
+				// The caller can run out of work before the circuit reaches its own per-tick limit.
 				if (WorkPerformed_ < MaximumWorkPerTick_ && WorkPerformed_ - startingWork >= maximumAdditionalWork)
 				{
 					workLimitReached = true;
@@ -1287,11 +1320,13 @@ namespace RedLogic
 					break;
 
 				const RuntimeComponentIndex component = DirtyComponents_.front();
+
 				DirtyComponents_.pop_front();
 				ComponentDirty_[component] = false;
 				++ComponentEvaluationCounts_[component];
 
 				ComponentRuntimeContext context(*this, component);
+
 				Circuit_.Components_[component].Behavior->Evaluate(context);
 
 				continue;
@@ -1299,6 +1334,7 @@ namespace RedLogic
 
 			const SimulationEvent* const nextEvent = EventQueue_.Peek();
 
+			// Only events due now can affect the settled value of this tick.
 			if (nextEvent == nullptr || nextEvent->ScheduledTick != CurrentTick_)
 				break;
 
@@ -1319,6 +1355,7 @@ namespace RedLogic
 
 			++ProcessedEventCount_;
 
+			// Validate the indices before reading the channel's generation.
 			if (!IsValidEventTarget(*event))
 			{
 				SimulationDiagnostic diagnostic;
@@ -1332,13 +1369,16 @@ namespace RedLogic
 				break;
 			}
 
+			// Cancelled events stay in the queue until their scheduled tick.
 			if (IsCurrent(*event))
 			{
 				ComponentRuntimeContext context(*this, event->Component);
+
 				Circuit_.Components_[event->Component].Behavior->HandleEvent(context, *event);
 			}
 		}
 
+		// A work limit can interrupt a tick while watched signals are still changing.
 		if (Status_ == ESimulationStatus::Stable && !workLimitReached && !HasImmediateWork())
 			EvaluateBreakpoints();
 
@@ -1390,6 +1430,7 @@ namespace RedLogic
 			if (!current.has_value())
 				continue;
 
+			// An edge needs two settled samples. The first one only establishes a baseline.
 			if (!breakpoint.HasBaseline)
 			{
 				breakpoint.LastValue = *current;
@@ -1399,58 +1440,84 @@ namespace RedLogic
 			}
 
 			const std::uint64_t previous = breakpoint.LastValue;
+
+			// Keep sampling while disabled so re-enabling cannot replay a past transition.
 			breakpoint.LastValue = *current;
+
 			bool triggered = false;
 
 			if (breakpoint.Definition.Enabled)
+			{
 				switch (breakpoint.Definition.Condition)
 				{
 					case EBreakpointCondition::ValueChanged:
+					{
 						triggered = previous != *current;
 
 						break;
+					}
+
 					case EBreakpointCondition::BecamePowered:
+					{
 						triggered = previous == 0 && *current != 0;
 
 						break;
+					}
+
 					case EBreakpointCondition::BecameUnpowered:
+					{
 						triggered = previous != 0 && *current == 0;
 
 						break;
+					}
+
 					case EBreakpointCondition::RisingEdge:
+					{
 						triggered = *current > previous;
 
 						break;
+					}
+
 					case EBreakpointCondition::FallingEdge:
+					{
 						triggered = *current < previous;
 
 						break;
+					}
+
 					case EBreakpointCondition::ScalarStrengthEquals:
 					case EBreakpointCondition::BusValueEquals:
+					{
 						triggered = breakpoint.Definition.ComparisonValue == *current && previous != *current;
 
 						break;
+					}
+
 					case EBreakpointCondition::ScalarStrengthGreaterThanOrEqual:
+					{
 						triggered = previous < *breakpoint.Definition.ComparisonValue && *current >= *breakpoint.Definition.ComparisonValue;
 
 						break;
+					}
+
 					case EBreakpointCondition::BusValueEqualsMasked:
 					{
 						const std::uint64_t mask = *breakpoint.Definition.Mask;
 						const std::uint64_t comparison = *breakpoint.Definition.ComparisonValue & mask;
+
 						triggered = (*current & mask) == comparison && (previous & mask) != comparison;
 
 						break;
 					}
 				}
+			}
 
+			// Preserve the first match, but let later breakpoints update their baselines too.
 			if (!triggered || TriggeredBreakpoint_.has_value())
 				continue;
 
 			const SignalWatchRuntime& targetWatch = watch->second;
-			const std::string name = breakpoint.Definition.Label.has_value() && !breakpoint.Definition.Label->empty() ? *breakpoint.Definition.Label :
-				targetWatch.Definition.DisplayName.empty()															  ? "Breakpoint " + std::to_string(breakpointId.Value()) :
-																														targetWatch.Definition.DisplayName;
+			const std::string name = breakpoint.Definition.Label.has_value() && !breakpoint.Definition.Label->empty() ? *breakpoint.Definition.Label : targetWatch.Definition.DisplayName.empty() ? "Breakpoint " + std::to_string(breakpointId.Value()) : targetWatch.Definition.DisplayName;
 			BreakpointTrigger trigger;
 			trigger.Id = breakpointId;
 			trigger.Watch = breakpoint.Definition.Target;
@@ -1480,9 +1547,7 @@ namespace RedLogic
 
 		for (std::size_t lane = 0; lane < watch.Lanes.size(); ++lane)
 		{
-			const bool powered = watch.Source == ESignalWatchSource::Input ? InputSignals_[watch.Lanes[lane]].IsPowered() :
-				watch.Source == ESignalWatchSource::Output				   ? OutputSignals_[watch.Lanes[lane]].IsPowered() :
-																			 ConnectionSignals_[watch.Lanes[lane]].IsPowered();
+			const bool powered = watch.Source == ESignalWatchSource::Input ? InputSignals_[watch.Lanes[lane]].IsPowered() : watch.Source == ESignalWatchSource::Output ? OutputSignals_[watch.Lanes[lane]].IsPowered() : ConnectionSignals_[watch.Lanes[lane]].IsPowered();
 
 			if (powered)
 				value |= std::uint64_t{ 1 } << lane;
@@ -1516,8 +1581,7 @@ namespace RedLogic
 			SimulationDiagnostic diagnostic;
 			diagnostic.Code = ESimulationDiagnosticCode::ExcessiveQueuedEvents;
 			diagnostic.Summary = "Simulation event queue limit exceeded";
-			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " attempted to queue more than " + std::to_string(MaximumQueuedEvents_) +
-				" events. The simulation stopped before memory use could grow without bound.";
+			diagnostic.Explanation = "Node " + std::to_string(nodeId.Value()) + " attempted to queue more than " + std::to_string(MaximumQueuedEvents_) + " events. The simulation stopped before memory use could grow without bound.";
 			diagnostic.Tick = CurrentTick_;
 			diagnostic.AffectedModules.push_back(Circuit_.Module_);
 
@@ -1548,14 +1612,14 @@ namespace RedLogic
 		SimulationDiagnostic diagnostic;
 		diagnostic.Tick = CurrentTick_;
 		diagnostic.AffectedModules.push_back(Circuit_.Module_);
+
 		const std::optional<CycleTrace> cycle = FindChangedFeedbackCycle();
 
 		if (cycle.has_value())
 		{
 			diagnostic.Code = ESimulationDiagnosticCode::ZeroDelayOscillation;
 			diagnostic.Summary = "Zero-delay oscillation detected";
-			diagnostic.Explanation = "A feedback loop kept changing without advancing past tick " + std::to_string(CurrentTick_.Value()) + ". The simulation stopped after " +
-				std::to_string(MaximumWorkPerTick_) + " same-tick operations. Add delay or break the feedback loop.";
+			diagnostic.Explanation = "A feedback loop kept changing without advancing past tick " + std::to_string(CurrentTick_.Value()) + ". The simulation stopped after " + std::to_string(MaximumWorkPerTick_) + " same-tick operations. Add delay or break the feedback loop.";
 			diagnostic.AffectedNodes = cycle->Nodes;
 			diagnostic.AffectedConnections = cycle->Connections;
 		}
@@ -1563,8 +1627,7 @@ namespace RedLogic
 		{
 			diagnostic.Code = ESimulationDiagnosticCode::ExcessiveSameTickPropagation;
 			diagnostic.Summary = "Same-tick propagation limit exceeded";
-			diagnostic.Explanation = "Circuit activity did not settle at tick " + std::to_string(CurrentTick_.Value()) + " within " + std::to_string(MaximumWorkPerTick_) +
-				" component evaluations or events. The simulation stopped to keep the editor responsive.";
+			diagnostic.Explanation = "Circuit activity did not settle at tick " + std::to_string(CurrentTick_.Value()) + " within " + std::to_string(MaximumWorkPerTick_) + " component evaluations or events. The simulation stopped to keep the editor responsive.";
 
 			for (RuntimeComponentIndex component = 0; component < Circuit_.Components_.size(); ++component)
 			{
@@ -1603,13 +1666,17 @@ namespace RedLogic
 		const CompiledCircuit::Connection& connection = Circuit_.Connections_[connectionIndex];
 		const SignalStrength previous = ConnectionSignals_[connectionIndex];
 		const SignalStrength next = OutputSignals_[connection.SourceOutput].AttenuatedBy(connection.Attenuation);
+
 		++PropagationWorkPerformed_;
 
+		// Attenuation can hide a source change completely at the receiving end.
 		if (previous == next)
 			return;
 
 		ConnectionSignals_[connectionIndex] = next;
 		RecordConnectionWatches(connectionIndex);
+
+		// Count drivers at each strength so removing one of two equal sources leaves the other active.
 		auto& strengthCounts = InputDriverStrengthCounts_[connection.DestinationInput];
 
 		if (previous.IsPowered())
@@ -1618,6 +1685,7 @@ namespace RedLogic
 		if (next.IsPowered())
 			++strengthCounts[static_cast<std::size_t>(next.Value())];
 
+		// Removing the strongest driver may expose a weaker one that never changed.
 		ResolveInput(connection.DestinationInput);
 	}
 
@@ -1626,6 +1694,7 @@ namespace RedLogic
 		SignalStrength resolved = ExternalInputSignals_[input];
 		const auto& strengthCounts = InputDriverStrengthCounts_[input];
 
+		// The external input is already a candidate. Only stronger drivers can override it.
 		for (int strength = SignalStrength::KMaximum; strength > resolved.Value(); --strength)
 		{
 			++PropagationWorkPerformed_;
@@ -1643,6 +1712,7 @@ namespace RedLogic
 
 		InputSignals_[input] = resolved;
 		RecordInputWatches(input);
+
 		const RuntimeComponentIndex component = Circuit_.Inputs_[input].Component;
 
 		if (Circuit_.Components_[component].Behavior->IsPassiveSignalProbe())
@@ -1664,8 +1734,11 @@ namespace RedLogic
 			return;
 
 		ProbeHistoryRuntime& history = historyIterator->second;
-		const bool appended = AppendBoundedRecord(history.Records, history.FirstRecord, SignalChangeRecord{CurrentTick_, value}, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
-			[](const SignalChangeRecord& left, const SignalChangeRecord& right) { return left.Value == right.Value; });
+		const bool appended = AppendBoundedRecord(history.Records, history.FirstRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_, [](const SignalChangeRecord& left, const SignalChangeRecord& right)
+		{
+			return left.Value == right.Value;
+		});
+
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
@@ -1711,14 +1784,19 @@ namespace RedLogic
 	void Simulator::RecordScalarWatch(const SignalWatchId watchId, const SignalStrength value)
 	{
 		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
-		const bool appended = AppendBoundedRecord(watch.ScalarHistory, watch.FirstScalarHistoryRecord, SignalChangeRecord{CurrentTick_, value}, MaximumProbeHistoryRecords_,
-			HistoryCompactionWorkPerformed_, [](const SignalChangeRecord& left, const SignalChangeRecord& right) { return left.Value == right.Value; });
+
+		const bool appended = AppendBoundedRecord(watch.ScalarHistory, watch.FirstScalarHistoryRecord, SignalChangeRecord{ CurrentTick_, value }, MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_, [](const SignalChangeRecord& left, const SignalChangeRecord& right)
+		{
+			return left.Value == right.Value;
+		});
+
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
 	void Simulator::RecordBusWatch(const SignalWatchId watchId)
 	{
 		SignalWatchRuntime& watch = SignalWatches_.at(watchId);
+
 		BusSignalChangeRecord record;
 		record.Tick = CurrentTick_;
 
@@ -1743,8 +1821,11 @@ namespace RedLogic
 				record.Lanes.push_back(strength);
 		}
 
-		const bool appended = AppendBoundedRecord(watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_,
-			[](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right) { return left.Value == right.Value && left.Lanes == right.Lanes; });
+		const bool appended = AppendBoundedRecord(watch.BusHistory, watch.FirstBusHistoryRecord, std::move(record), MaximumProbeHistoryRecords_, HistoryCompactionWorkPerformed_, [](const BusSignalChangeRecord& left, const BusSignalChangeRecord& right)
+		{
+			return left.Value == right.Value && left.Lanes == right.Lanes;
+		});
+
 		HistoryRecordAppendCount_ += appended ? 1U : 0U;
 	}
 
@@ -1789,6 +1870,7 @@ namespace RedLogic
 
 		for (RuntimeComponentIndex start = 0; start < Circuit_.Components_.size(); ++start)
 		{
+			// A single transition can be normal startup activity, even in a feedback loop.
 			if (ComponentOutputChangeCounts_[start] < 2)
 				continue;
 
@@ -1800,6 +1882,7 @@ namespace RedLogic
 			{
 				visited[component] = true;
 				nodePath.push_back(component);
+
 				const CompiledCircuit::Component& runtimeComponent = Circuit_.Components_[component];
 
 				for (CompiledCircuit::RuntimePortIndex localOutput = 0; localOutput < runtimeComponent.OutputCount; ++localOutput)
@@ -1810,11 +1893,13 @@ namespace RedLogic
 					{
 						const RuntimeComponentIndex destination = Circuit_.Inputs_[Circuit_.Connections_[connectionIndex].DestinationInput].Component;
 
+						// Ignore quiet wires so the diagnostic follows the activity that exhausted the budget.
 						if (!ConnectionChangedThisAttempt_[connectionIndex] || (destination != start && ComponentOutputChangeCounts_[destination] < 2))
 							continue;
 
 						connectionPath.push_back(connectionIndex);
 
+						// Reaching the starting component again closes the feedback path.
 						if (destination == start)
 							return true;
 
@@ -1856,7 +1941,9 @@ namespace RedLogic
 
 	ComponentRuntimeContext::ComponentRuntimeContext(Simulator& simulator, const RuntimeComponentIndex component) noexcept
 		: Simulator_(simulator),
-		  Component_(component) {}
+		Component_(component)
+	{
+	}
 
 	SignalStrength ComponentRuntimeContext::Input(const std::size_t localInputIndex) const
 	{
@@ -1886,6 +1973,7 @@ namespace RedLogic
 	EventGeneration ComponentRuntimeContext::ScheduleLatestEventAfter(const std::uint64_t delayTicks, const std::uint32_t channel, const SignalStrength payload) const
 	{
 		const EventGeneration generation = BeginEventGeneration(channel);
+
 		ScheduleEventAfter(delayTicks, channel, generation, payload);
 
 		return generation;

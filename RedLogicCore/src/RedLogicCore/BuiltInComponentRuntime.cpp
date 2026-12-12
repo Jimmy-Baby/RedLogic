@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: BuiltInComponentRuntime.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 
 #include "RedLogicCore/CircuitCompiler.h"
@@ -40,7 +34,9 @@ namespace RedLogic
 		{
 		public:
 			explicit ConstantRuntimeBehavior(const SignalStrength strength)
-				: Strength_(strength) {}
+				: Strength_(strength)
+			{
+			}
 
 			void Evaluate(ComponentRuntimeContext& context) override
 			{
@@ -56,7 +52,9 @@ namespace RedLogic
 		public:
 			explicit LeverRuntimeBehavior(const bool initialState) noexcept
 				: InitialState_(initialState),
-				  IsOn_(initialState) {}
+				IsOn_(initialState)
+			{
+			}
 
 			void Reset(ComponentRuntimeContext&) override
 			{
@@ -94,7 +92,9 @@ namespace RedLogic
 		public:
 			explicit SignalDialRuntimeBehavior(const int initialValue) noexcept
 				: InitialValue_(initialValue),
-				  Value_(initialValue) {}
+				Value_(initialValue)
+			{
+			}
 
 			void Reset(ComponentRuntimeContext&) override
 			{
@@ -111,20 +111,29 @@ namespace RedLogic
 				switch (action.Type)
 				{
 					case EComponentUserActionType::SetValue:
+					{
 						if (*action.NumericPayload < SignalStrength::KMinimum || *action.NumericPayload > SignalStrength::KMaximum)
 							return false;
 
 						Value_ = static_cast<int>(*action.NumericPayload);
 
 						break;
+					}
+
 					case EComponentUserActionType::Increment:
+					{
 						Value_ = std::min(Value_ + 1, SignalStrength::KMaximum);
 
 						break;
+					}
+
 					case EComponentUserActionType::Decrement:
+					{
 						Value_ = std::max(Value_ - 1, SignalStrength::KMinimum);
 
 						break;
+					}
+
 					case EComponentUserActionType::Toggle:
 					case EComponentUserActionType::Press:
 					case EComponentUserActionType::ToggleBit:
@@ -150,7 +159,9 @@ namespace RedLogic
 		{
 		public:
 			explicit ButtonRuntimeBehavior(const std::uint64_t pulseLength) noexcept
-				: PulseLength_(pulseLength) {}
+				: PulseLength_(pulseLength)
+			{
+			}
 
 			std::uint32_t EventChannelCount() const noexcept override
 			{
@@ -180,6 +191,8 @@ namespace RedLogic
 
 				IsPressed_ = true;
 				context.SetOutput(0, SignalStrength(15));
+
+				// Pressing again extends the pulse by superseding the previous release.
 				static_cast<void>(context.ScheduleLatestEventAfter(PulseLength_, 0, SignalStrength(0)));
 
 				return true;
@@ -200,9 +213,11 @@ namespace RedLogic
 		public:
 			MultiBitInputRuntimeBehavior(const std::size_t width, const std::uint64_t initialValue) noexcept
 				: Width_(width),
-				  MaximumValue_((std::uint64_t{ 1 } << width) - 1),
-				  InitialValue_(initialValue),
-				  Value_(initialValue) {}
+				MaximumValue_((std::uint64_t{ 1 } << width) - 1),
+				InitialValue_(initialValue),
+				Value_(initialValue)
+			{
+			}
 
 			void Reset(ComponentRuntimeContext&) override
 			{
@@ -219,27 +234,42 @@ namespace RedLogic
 				switch (action.Type)
 				{
 					case EComponentUserActionType::SetValue:
+					{
+						// Reject out-of-range input before converting it to the bus's unsigned value.
 						if (*action.NumericPayload < 0 || static_cast<std::uint64_t>(*action.NumericPayload) > MaximumValue_)
 							return false;
 
 						Value_ = static_cast<std::uint64_t>(*action.NumericPayload);
 
 						break;
+					}
+
 					case EComponentUserActionType::Increment:
+					{
+						// The width mask makes the largest displayed value wrap back to zero.
 						Value_ = (Value_ + 1) & MaximumValue_;
 
 						break;
+					}
+
 					case EComponentUserActionType::Decrement:
+					{
 						Value_ = (Value_ - 1) & MaximumValue_;
 
 						break;
+					}
+
 					case EComponentUserActionType::ToggleBit:
+					{
+						// The action can carry a bit index valid for a wider control.
 						if (*action.NumericPayload < 0 || static_cast<std::size_t>(*action.NumericPayload) >= Width_)
 							return false;
 
 						Value_ ^= std::uint64_t{ 1 } << *action.NumericPayload;
 
 						break;
+					}
+
 					case EComponentUserActionType::Toggle:
 					case EComponentUserActionType::Press:
 						return false;
@@ -273,9 +303,11 @@ namespace RedLogic
 		public:
 			ClockRuntimeBehavior(const std::uint64_t highLength, const std::uint64_t lowLength, const bool initiallyHigh) noexcept
 				: HighLength_(highLength),
-				  LowLength_(lowLength),
-				  InitiallyHigh_(initiallyHigh),
-				  IsHigh_(initiallyHigh) {}
+				LowLength_(lowLength),
+				InitiallyHigh_(initiallyHigh),
+				IsHigh_(initiallyHigh)
+			{
+			}
 
 			std::uint32_t EventChannelCount() const noexcept override
 			{
@@ -286,6 +318,8 @@ namespace RedLogic
 			{
 				IsHigh_ = InitiallyHigh_;
 				context.SetOutput(0, SignalStrength(IsHigh_ ? 15 : 0));
+
+				// The initial clock phase determines when the first edge is due.
 				ScheduleTransition(context);
 			}
 
@@ -318,6 +352,7 @@ namespace RedLogic
 				const SignalStrength target(IsHigh_ ? 0 : 15);
 				const SimulationTick startedTick = context.CurrentTick();
 				const SimulationTick scheduledTick(startedTick.Value() + phaseLength);
+
 				PendingTransition_ = PendingTransitionState{ startedTick, scheduledTick, target };
 				static_cast<void>(context.ScheduleLatestEventAfter(phaseLength, 0, target));
 			}
@@ -348,11 +383,13 @@ namespace RedLogic
 			{
 				const SignalStrength target(context.Input(0).IsPowered() ? 0 : 15);
 
+				// Repeated evaluations with the same target must not restart the torch delay.
 				if (target == Target_)
 					return;
 
 				Target_ = target;
 
+				// A short pulse can disappear before the pending output change takes effect.
 				if (target == context.Output(0))
 				{
 					context.CancelEventGeneration(0);
@@ -426,7 +463,9 @@ namespace RedLogic
 		class ProbeRuntimeBehavior final : public IComponentRuntimeBehavior
 		{
 		public:
-			void Evaluate(ComponentRuntimeContext&) override {}
+			void Evaluate(ComponentRuntimeContext&) override
+			{
+			}
 
 			bool IsPassiveSignalProbe() const noexcept override
 			{
@@ -438,7 +477,9 @@ namespace RedLogic
 		{
 		public:
 			explicit MultiBitDisplayRuntimeBehavior(const std::size_t width) noexcept
-				: Width_(width) {}
+				: Width_(width)
+			{
+			}
 
 			void Reset(ComponentRuntimeContext&) override
 			{
@@ -451,6 +492,7 @@ namespace RedLogic
 
 				for (std::size_t bit = 0; bit < Width_; ++bit)
 				{
+					// A powered lane contributes one bit regardless of the exact signal strength.
 					if (context.Input(bit).IsPowered())
 						Value_ |= 1U << bit;
 				}
@@ -479,7 +521,9 @@ namespace RedLogic
 		{
 		public:
 			explicit RepeaterRuntimeBehavior(const std::uint64_t redstoneDelayTicks) noexcept
-				: DelayTicks_(redstoneDelayTicks * KSimulationTicksPerRedstoneTick) {}
+				: DelayTicks_(redstoneDelayTicks * KSimulationTicksPerRedstoneTick)
+			{
+			}
 
 			std::uint32_t EventChannelCount() const noexcept override
 			{
@@ -505,6 +549,7 @@ namespace RedLogic
 				{
 					LastInput_ = input;
 
+					// A transition scheduled before the lock must never change the held output.
 					if (!Locked_)
 					{
 						context.CancelEventGeneration(0);
@@ -518,6 +563,7 @@ namespace RedLogic
 
 				Locked_ = false;
 
+				// On unlock the input may have changed while the output was frozen.
 				if (!becameUnlocked && input == LastInput_)
 					return;
 
@@ -525,6 +571,7 @@ namespace RedLogic
 
 				const SignalStrength target(input.IsPowered() ? 15 : 0);
 
+				// A short pulse can end before the delayed transition takes effect.
 				if (target == context.Output(0))
 				{
 					context.CancelEventGeneration(0);
@@ -535,6 +582,7 @@ namespace RedLogic
 
 				const SimulationTick startedTick = context.CurrentTick();
 				const SimulationTick scheduledTick(startedTick.Value() + DelayTicks_);
+
 				PendingTransition_ = PendingTransitionState{ startedTick, scheduledTick, target };
 				static_cast<void>(context.ScheduleLatestEventAfter(DelayTicks_, 0, target));
 			}
@@ -568,7 +616,9 @@ namespace RedLogic
 		{
 		public:
 			explicit ComparatorRuntimeBehavior(const bool subtractMode) noexcept
-				: SubtractMode_(subtractMode) {}
+				: SubtractMode_(subtractMode)
+			{
+			}
 
 			std::uint32_t EventChannelCount() const noexcept override
 			{
@@ -590,11 +640,13 @@ namespace RedLogic
 				const int result = SubtractMode_ ? std::max(static_cast<int>(rear.Value()) - side.Value(), 0) : rear >= side ? rear.Value() : 0;
 				const SignalStrength target(result);
 
+				// A new input strength can still produce the same comparison result.
 				if (target == Target_)
 					return;
 
 				Target_ = target;
 
+				// Cancel the delayed change when the inputs restore the current output.
 				if (target == context.Output(0))
 				{
 					context.CancelEventGeneration(0);
@@ -605,6 +657,7 @@ namespace RedLogic
 
 				const SimulationTick startedTick = context.CurrentTick();
 				const SimulationTick scheduledTick(startedTick.Value() + KSimulationTicksPerRedstoneTick);
+
 				PendingTransition_ = PendingTransitionState{ startedTick, scheduledTick, target };
 				static_cast<void>(context.ScheduleLatestEventAfter(KSimulationTicksPerRedstoneTick, 0, target));
 			}
@@ -700,8 +753,7 @@ namespace RedLogic
 			const PropertyValue* const lowLengthValue = FindPropertyValue(instance, definition, "lowLength");
 			const PropertyValue* const initialPhaseValue = FindPropertyValue(instance, definition, "initialPhase");
 
-			if (highLengthValue == nullptr || !highLengthValue->Is<std::int64_t>() || lowLengthValue == nullptr || !lowLengthValue->Is<std::int64_t>() || initialPhaseValue == nullptr ||
-				!initialPhaseValue->Is<PropertyEnumValue>())
+			if (highLengthValue == nullptr || !highLengthValue->Is<std::int64_t>() || lowLengthValue == nullptr || !lowLengthValue->Is<std::int64_t>() || initialPhaseValue == nullptr || !initialPhaseValue->Is<PropertyEnumValue>())
 				return nullptr;
 
 			const std::int64_t highLength = highLengthValue->Get<std::int64_t>();
@@ -747,6 +799,7 @@ namespace RedLogic
 
 	bool RegisterBuiltInComponentRuntimeBehaviors(CircuitCompiler& compiler)
 	{
+		// Register each behavior independently so one duplicate cannot skip the remaining types.
 		const bool constantRegistered = compiler.RegisterBehavior("redlogic.constant", 1, CreateConstantBehavior);
 		const bool leverRegistered = compiler.RegisterBehavior("redlogic.lever", 1, CreateLeverBehavior);
 		const bool signalDialRegistered = compiler.RegisterBehavior("redlogic.signal-dial", 1, CreateSignalDialBehavior);
@@ -791,7 +844,6 @@ namespace RedLogic
 			return std::make_unique<MultiBitDisplayRuntimeBehavior>(8);
 		});
 
-		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered &&
-			comparatorRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
+		return constantRegistered && leverRegistered && signalDialRegistered && buttonRegistered && input3Registered && input8Registered && clockRegistered && torchRegistered && repeaterRegistered && comparatorRegistered && junctionRegistered && lampRegistered && signalMeterRegistered && probeRegistered && hexDisplay4Registered && display8Registered;
 	}
 }

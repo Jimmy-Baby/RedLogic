@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SimulationDiagnostics.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/SimulationDiagnostics.h"
 
 #include <algorithm>
@@ -17,20 +11,28 @@ namespace RedLogic
 		{
 			case ESimulationDiagnosticCode::ZeroDelayOscillation:
 				return "Zero-delay oscillation";
+
 			case ESimulationDiagnosticCode::ExcessiveSameTickPropagation:
 				return "Excessive same-tick propagation";
+
 			case ESimulationDiagnosticCode::ExcessiveQueuedEvents:
 				return "Excessive queued events";
+
 			case ESimulationDiagnosticCode::InvalidRuntimeEventTarget:
 				return "Invalid runtime event target";
+
 			case ESimulationDiagnosticCode::RecursiveModuleDefinition:
 				return "Recursive module definition";
+
 			case ESimulationDiagnosticCode::CompilationFailure:
 				return "Circuit compilation failure";
+
 			case ESimulationDiagnosticCode::TickOverflow:
 				return "Simulation tick overflow";
+
 			case ESimulationDiagnosticCode::InvalidEventTime:
 				return "Invalid event time";
+
 			default:
 				return "Simulation diagnostic";
 		}
@@ -76,6 +78,7 @@ namespace RedLogic
 	{
 		return std::ranges::any_of(Items_, [moduleId, nodeId](const SimulationDiagnostic& diagnostic)
 		{
+			// A diagnostic with no module restriction can still identify the affected node.
 			const bool moduleMatches = diagnostic.AffectedModules.empty() || std::ranges::find(diagnostic.AffectedModules, moduleId) != diagnostic.AffectedModules.end();
 
 			return moduleMatches && std::ranges::find(diagnostic.AffectedNodes, nodeId) != diagnostic.AffectedNodes.end();

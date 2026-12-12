@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: ComponentRuntimeBehavior.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
@@ -63,8 +57,12 @@ namespace RedLogic
 		void SetOutput(std::size_t localOutputIndex, SignalStrength value) const;
 
 		[[nodiscard]] EventGeneration BeginEventGeneration(std::uint32_t channel) const;
+
+		// Scheduling a replacement prevents an older event on this channel from taking effect.
 		[[nodiscard]] EventGeneration ScheduleLatestEventAfter(std::uint64_t delayTicks, std::uint32_t channel, SignalStrength payload) const;
 		void ScheduleEventAfter(std::uint64_t delayTicks, std::uint32_t channel, EventGeneration generation, SignalStrength payload) const;
+
+		// Cancellation invalidates the pending generation without removing events from the shared queue.
 		void CancelEventGeneration(std::uint32_t channel) const;
 
 	private:

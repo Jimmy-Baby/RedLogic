@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: FoundationTypes.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include <compare>
@@ -62,7 +56,9 @@ namespace RedLogic
 			constexpr OpaqueId() noexcept = default;
 
 			explicit constexpr OpaqueId(const ValueType value) noexcept
-				: Value_(value) {}
+				: Value_(value)
+			{
+			}
 
 			[[nodiscard]] constexpr ValueType Value() const noexcept
 			{
@@ -150,6 +146,7 @@ namespace RedLogic
 		std::vector<NodeId> Nodes;
 
 		[[nodiscard]] std::string ToString() const;
+
 		auto operator<=>(const RuntimePath&) const = default;
 	};
 
@@ -159,12 +156,15 @@ namespace RedLogic
 		ConnectionId Connection;
 
 		[[nodiscard]] std::string ToString() const;
+
 		auto operator<=>(const RuntimeConnectionPath&) const = default;
 	};
 
 	struct PortGroupDefinition
 	{
 		static constexpr std::size_t KMinimumWidth = 2;
+
+		// The packed representation stores one bit per lane in a single 64-bit value.
 		static constexpr std::size_t KMaximumWidth = 64;
 
 		PortGroupKey Key;
@@ -172,7 +172,8 @@ namespace RedLogic
 		std::string Description;
 		EPortGroupKind Kind = EPortGroupKind::Bus;
 		EPortDirection Direction = EPortDirection::Input;
-		// Lane order is identity-bearing: lane zero is the least-significant lane.
+
+		// Lane zero carries the least significant bit, so reordering lanes changes the value.
 		std::vector<PortKey> Lanes;
 		EPortGroupValueFormat DefaultValueFormat = EPortGroupValueFormat::Binary;
 
@@ -187,7 +188,9 @@ namespace RedLogic
 		constexpr SimulationTick() noexcept = default;
 
 		explicit constexpr SimulationTick(const ValueType value) noexcept
-			: Value_(value) {}
+			: Value_(value)
+		{
+		}
 
 		[[nodiscard]] constexpr ValueType Value() const noexcept
 		{
@@ -211,15 +214,21 @@ namespace RedLogic
 		[[nodiscard]] static SignalStrength Clamp(int value) noexcept;
 		[[nodiscard]] bool IsPowered() const noexcept;
 		[[nodiscard]] std::uint8_t Value() const noexcept;
+
+		// Attenuation saturates at zero, including losses greater than the incoming strength.
 		[[nodiscard]] SignalStrength AttenuatedBy(unsigned int attenuation) const noexcept;
 
 		auto operator<=>(const SignalStrength&) const = default;
 
 	private:
-		struct UncheckedTag {};
+		struct UncheckedTag
+		{
+		};
 
 		constexpr SignalStrength(const std::uint8_t value, UncheckedTag) noexcept
-			: Value_(value) {}
+			: Value_(value)
+		{
+		}
 
 		std::uint8_t Value_ = 0;
 	};
@@ -245,13 +254,18 @@ namespace RedLogic
 
 		explicit PropertyValue(bool value) noexcept;
 
-		template <std::signed_integral Integer> requires(!std::same_as<std::remove_cv_t<Integer>, bool> && sizeof(Integer) <= sizeof(std::int64_t))
+		template <std::signed_integral Integer>
+			requires(!std::same_as<std::remove_cv_t<Integer>, bool> && sizeof(Integer) <= sizeof(std::int64_t))
 		explicit PropertyValue(const Integer value) noexcept
-			: Value_(static_cast<std::int64_t>(value)) {}
+			: Value_(static_cast<std::int64_t>(value))
+		{
+		}
 
 		template <std::floating_point FloatingPoint>
 		explicit PropertyValue(const FloatingPoint value) noexcept
-			: Value_(static_cast<double>(value)) {}
+			: Value_(static_cast<double>(value))
+		{
+		}
 
 		explicit PropertyValue(const char* value);
 		explicit PropertyValue(std::string_view value);

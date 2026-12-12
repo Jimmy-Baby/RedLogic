@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitPersistence.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -36,6 +30,7 @@ namespace RedLogic
 		std::string Message;
 
 		[[nodiscard]] std::string ToString() const;
+
 		bool operator==(const PersistenceError&) const = default;
 	};
 
@@ -64,7 +59,11 @@ namespace RedLogic
 
 	[[nodiscard]] std::vector<PersistenceError> ValidateRedLogicDocument(const CircuitDocument& document, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] DocumentJsonSaveResult SerializeRedLogicDocument(const CircuitDocument& document, const ComponentRegistry& componentRegistry);
+
+	// Loading may retain unavailable component types as placeholders so the file remains editable.
 	[[nodiscard]] DocumentLoadResult DeserializeRedLogicDocument(std::string_view json, const ComponentRegistry& componentRegistry);
+
+	// A save replaces the destination only after the temporary file loads with the same persisted contents.
 	[[nodiscard]] DocumentFileSaveResult SaveRedLogicDocument(const std::filesystem::path& path, const CircuitDocument& document, const ComponentRegistry& componentRegistry);
 	[[nodiscard]] DocumentLoadResult LoadRedLogicDocument(const std::filesystem::path& path, const ComponentRegistry& componentRegistry);
 }

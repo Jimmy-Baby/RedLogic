@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: SelectionClipboard.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -60,7 +54,10 @@ namespace RedLogic
 	class SelectionClipboard final
 	{
 	public:
+		// A selection carries its internal wires and the definitions needed by its module instances.
 		[[nodiscard]] static ClipboardSerializationResult Serialize(const CircuitDocument& document, ModuleId moduleId, const ClipboardSelection& selection, const ComponentRegistry& componentRegistry);
+
+		// A successful paste can replace document storage. Resolve any saved IDs again before using them.
 		[[nodiscard]] static ClipboardPasteResult Paste(CircuitDocument& document, ModuleId moduleId, std::string_view text, NodePosition origin, const ComponentRegistry& componentRegistry);
 	};
 }

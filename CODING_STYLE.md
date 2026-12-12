@@ -85,7 +85,6 @@ switch (character)
 	{
 		++lineNumber;
 		column = 0;
-
 		return true;
 	}
 
@@ -170,7 +169,9 @@ validation or dispatch, even when the preceding declarations fit on one line eac
 
 ## Control Flow
 
-Put a blank line before a control-flow statement when it follows other work, and a blank line after the complete control-flow unit before the next independent operation.
+Separate a control-flow statement from preceding work with a blank line, except for
+the compact bodies described under Terminal Flow. Leave a blank line after the
+complete control-flow unit before the next independent operation.
 
 ```cpp
 PrepareState();
@@ -263,7 +264,8 @@ while (item != nullptr)
 
 ## Terminal Flow
 
-Separate terminal control flow from preceding work when it is not the only statement in the block.
+Normally, leave a blank line before `return`, `throw`, `break`, or `continue` when it
+follows other work.
 
 ```cpp
 Cleanup();
@@ -271,12 +273,44 @@ Cleanup();
 return;
 ```
 
-Apply this spacing to the following statements.
+**Compact bodies are an exception.** When a short branch, loop body, or switch
+case performs one action and exits, keep those lines together. Judge by the
+number of logical steps, without imposing a line limit.
 
-- `return`
-- `throw`
-- `break`
-- `continue`
+```cpp
+if (useMask)
+{
+	result.Value = a & b;
+	return;
+}
+
+switch (result.Status)
+{
+	case EReadStatus::Missing:
+	{
+		error = "File not found.";
+		break;
+	}
+
+	default:
+		break;
+}
+```
+
+A short body can still contain distinct steps. Keep a declaration and its
+setup together, then separate the next operation and the final exit as usual.
+
+```cpp
+if (useDefaults)
+{
+	Options options;
+	options.Limit = 4;
+
+	ApplyOptions(options);
+
+	return;
+}
+```
 
 ## Lambda Arguments
 

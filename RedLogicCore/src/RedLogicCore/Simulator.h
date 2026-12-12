@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: Simulator.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/CircuitDocument.h"
@@ -119,12 +113,13 @@ namespace RedLogic
 		static constexpr std::size_t KDefaultMaximumQueuedEvents = 100'000;
 		static constexpr std::size_t KDefaultMaximumProbeHistoryRecords = 4'096;
 
-		explicit Simulator(CompiledCircuit circuit, std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick, std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents,
-			std::size_t maximumProbeHistoryRecords = KDefaultMaximumProbeHistoryRecords);
+		explicit Simulator(CompiledCircuit circuit, std::size_t maximumWorkPerTick = KDefaultMaximumWorkPerTick, std::size_t maximumQueuedEvents = KDefaultMaximumQueuedEvents, std::size_t maximumProbeHistoryRecords = KDefaultMaximumProbeHistoryRecords);
 
 		[[nodiscard]] SimulationResult Reset();
 		[[nodiscard]] SimulationResult AdvanceOneTick();
 		[[nodiscard]] SimulationResult AdvanceTicks(std::uint64_t tickCount);
+
+		// A limited run can return with work still pending in the current tick. Check the stop reason before sampling.
 		[[nodiscard]] QuiescenceResult AdvanceUntilQuiescent(QuiescenceLimits limits);
 		[[nodiscard]] SimulationTick CurrentTick() const noexcept;
 		[[nodiscard]] ESimulationStatus Status() const noexcept;
@@ -150,20 +145,30 @@ namespace RedLogic
 		[[nodiscard]] std::optional<int> ComponentDisplayValue(const RuntimePath& path) const noexcept;
 		[[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(NodeId nodeId) const noexcept;
 		[[nodiscard]] std::optional<PendingTransitionState> ComponentPendingTransition(const RuntimePath& path) const noexcept;
+
+		// A bare node ID addresses the root. Use the full path to control a particular child instance.
 		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, const ComponentUserAction& action);
 		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, const ComponentUserAction& action);
 		[[nodiscard]] SimulationResult ApplyUserAction(NodeId nodeId, EComponentUserActionType actionType);
 		[[nodiscard]] SimulationResult ApplyUserAction(const RuntimePath& path, EComponentUserActionType actionType);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(ConnectionId connectionId, int attenuation);
+
+		// A definition edit updates every live instance of that wire. Use a runtime path to change only one.
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(ModuleId moduleId, ConnectionId connectionId, int attenuation);
 		[[nodiscard]] SimulationResult SetConnectionAttenuation(const RuntimeConnectionPath& path, int attenuation);
 
 		[[nodiscard]] std::span<const RuntimePath> ProbePaths() const noexcept;
+
+		// History views borrow simulator storage. Read them before another update can append or compact records.
 		[[nodiscard]] std::span<const SignalChangeRecord> ProbeHistory(NodeId nodeId) const noexcept;
 		[[nodiscard]] std::span<const SignalChangeRecord> ProbeHistory(const RuntimePath& path) const noexcept;
+
+		// Clearing a probe starts a new trace at its present value and tick.
 		void ClearProbeHistory();
 		[[nodiscard]] bool ClearProbeHistory(const RuntimePath& path);
-		void ConfigureSignalWatches(std::span<const SignalWatchDefinition> definitions);
+
+		// Pass current editor metadata when bundles may have changed since compilation.
+		void ConfigureSignalWatches(std::span<const SignalWatchDefinition> definitions, const CircuitEditorMetadata* metadata = nullptr);
 		[[nodiscard]] bool IsSignalWatchValid(SignalWatchId watchId) const noexcept;
 		[[nodiscard]] bool IsBusSignalWatch(SignalWatchId watchId) const noexcept;
 		[[nodiscard]] bool IsDigitalSignalWatch(SignalWatchId watchId) const noexcept;
@@ -173,12 +178,17 @@ namespace RedLogic
 		[[nodiscard]] std::span<const BusSignalChangeRecord> BusSignalWatchHistory(SignalWatchId watchId) const noexcept;
 		void ClearSignalWatchHistories();
 		[[nodiscard]] bool ClearSignalWatchHistory(SignalWatchId watchId);
+
+		// Configure watches first so each breakpoint can resolve its target and initial sample.
 		void ConfigureBreakpoints(std::span<const BreakpointDefinition> definitions);
 		[[nodiscard]] bool IsBreakpointValid(BreakpointId breakpointId) const noexcept;
 		[[nodiscard]] std::string_view BreakpointInvalidReason(BreakpointId breakpointId) const noexcept;
 		[[nodiscard]] const std::optional<BreakpointTrigger>& TriggeredBreakpoint() const noexcept;
+
+		// Acknowledging a hit leaves the breakpoint armed for later transitions.
 		void ClearBreakpointTrigger() noexcept;
 
+		// A new generation supersedes queued events on the same component and channel.
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(NodeId nodeId, std::uint32_t channel);
 		[[nodiscard]] std::optional<EventGeneration> BeginEventGeneration(const RuntimePath& path, std::uint32_t channel);
 		[[nodiscard]] bool CancelEventGeneration(NodeId nodeId, std::uint32_t channel);

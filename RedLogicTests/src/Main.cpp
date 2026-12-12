@@ -14,8 +14,12 @@
 #include <print>
 
 bool BoundarySelectionCommandsTest();
+bool WatchTargetReservationTest();
 bool ModuleLibraryReuseOnlyTest();
 bool ModuleAncestorPlacementTest();
+bool BundleMonitorRevisionTest();
+bool LiveNestedBundleTest();
+bool StandaloneAttenuationUpdateTest();
 bool EditorCommandBoundedHistoryTest();
 bool BusRoutingTransitionInterruptionTest();
 bool BusRoutingTransitionSnapTest();
@@ -395,8 +399,12 @@ int main(const int argumentCount, char* argumentValues[])
 
 	constexpr std::array KTests
 	{
+		TestHarness::TestCase{ "Live bundle creation respects sibling instance paths", LiveNestedBundleTest },
+		TestHarness::TestCase{ "Attenuation survives uninstantiated edits and reaches live wires", StandaloneAttenuationUpdateTest },
+		TestHarness::TestCase{ "Monitor follows bundle edits without resetting scalar history", BundleMonitorRevisionTest },
 		TestHarness::TestCase{ "Ancestor placement and replacement cannot close an indirect module cycle", ModuleAncestorPlacementTest },
 		TestHarness::TestCase{ "Reused imports preserve allocated IDs and saved state", ModuleLibraryReuseOnlyTest },
+		TestHarness::TestCase{ "Unresolved breakpoint targets survive undo, redo and reload without ID reuse", WatchTargetReservationTest },
 		TestHarness::TestCase{ "Mixed boundary selections preserve bindings, clipboard and history", BoundarySelectionCommandsTest },
 		TestHarness::TestCase{"Bounded undo history, save points, branching, and coalescing", EditorCommandBoundedHistoryTest},
 		TestHarness::TestCase{"Expanded bus boundary placement and arrangement undo", ModuleBoundaryExpandedLayoutTest},

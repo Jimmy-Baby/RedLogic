@@ -1,16 +1,32 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CompiledCircuit.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CompiledCircuit.h"
+
+#include "RedLogicCore/CircuitDocument.h"
 
 #include <format>
 #include <iterator>
 
 namespace RedLogic
 {
+	// A partial bus would shift every bit after a missing lane.
+	std::vector<CompiledCircuit::RuntimeConnectionIndex> CompiledCircuit::ResolveBundleLanes(const std::vector<NodeId>& instances, const ConnectionBundle& bundle) const
+	{
+		std::vector<RuntimeConnectionIndex> lanes;
+		lanes.reserve(bundle.Members.size());
+
+		for (const ConnectionId id : bundle.Members)
+		{
+			// Instances of the same module share connection IDs.
+			const auto connection = PathConnectionLookup_.find({ instances, id });
+
+			if (connection == PathConnectionLookup_.end() || Connections_[connection->second].Module != bundle.Module)
+				return {};
+
+			lanes.push_back(connection->second);
+		}
+
+		return lanes;
+	}
+
 	std::string RuntimePath::ToString() const
 	{
 		std::string result;

@@ -680,9 +680,10 @@ namespace RedLogic
 		return true;
 	}
 
-	void Simulator::ConfigureSignalWatches(const std::span<const SignalWatchDefinition> definitions)
+	void Simulator::ConfigureSignalWatches(const std::span<const SignalWatchDefinition> definitions, const CircuitEditorMetadata* const metadata)
 	{
 		std::map<SignalWatchId, SignalWatchRuntime> previousWatches = std::move(SignalWatches_);
+
 		SignalWatches_.clear();
 
 		for (std::vector<SignalWatchId>& watches : InputWatches_)
@@ -710,8 +711,8 @@ namespace RedLogic
 				if constexpr (std::same_as<TargetType, ComponentPortSignalWatchTarget>)
 				{
 					watch.Source = target.Direction == EPortDirection::Input ? ESignalWatchSource::Input : ESignalWatchSource::Output;
-					const auto endpoint = target.Direction == EPortDirection::Input ? Circuit_.PathInputLookup_.find({target.Component, target.Port}) :
-																					  Circuit_.PathOutputLookup_.find({target.Component, target.Port});
+
+					const auto endpoint = target.Direction == EPortDirection::Input ? Circuit_.PathInputLookup_.find({ target.Component, target.Port }) : Circuit_.PathOutputLookup_.find({ target.Component, target.Port });
 					const bool resolved = target.Direction == EPortDirection::Input ? endpoint != Circuit_.PathInputLookup_.end() : endpoint != Circuit_.PathOutputLookup_.end();
 
 					if (resolved)
@@ -723,6 +724,7 @@ namespace RedLogic
 				else if constexpr (std::same_as<TargetType, ConnectionSignalWatchTarget>)
 				{
 					watch.Source = ESignalWatchSource::Connection;
+
 					const auto connection = Circuit_.PathConnectionLookup_.find(target.Connection);
 
 					if (connection != Circuit_.PathConnectionLookup_.end())
@@ -735,6 +737,7 @@ namespace RedLogic
 				{
 					watch.Source = target.Direction == EPortDirection::Input ? ESignalWatchSource::Input : ESignalWatchSource::Output;
 					watch.Bus = true;
+
 					const auto group = Circuit_.PathPortGroupLookup_.find({ target.Component, target.Group, target.Direction });
 
 					if (group != Circuit_.PathPortGroupLookup_.end())
@@ -747,6 +750,21 @@ namespace RedLogic
 				{
 					watch.Source = ESignalWatchSource::Connection;
 					watch.Bus = true;
+
+					// Bundles can change in the editor without recompiling the scalar circuit.
+					if (metadata != nullptr)
+					{
+						const ConnectionBundle* const current = metadata->FindConnectionBundle(target.Bundle);
+
+						if (current != nullptr)
+						{
+							watch.Lanes = Circuit_.ResolveBundleLanes(target.Instances, *current);
+							watch.Valid = !watch.Lanes.empty();
+						}
+
+						return;
+					}
+
 					const auto bundle = Circuit_.PathConnectionBundleLookup_.find({ target.Instances, target.Bundle });
 
 					if (bundle != Circuit_.PathConnectionBundleLookup_.end())
@@ -775,9 +793,9 @@ namespace RedLogic
 			}
 
 			const auto previous = previousWatches.find(definition.Id);
-			const bool retainHistory = previous != previousWatches.end() && previous->second.Definition == definition && previous->second.Valid == watch.Valid &&
-				previous->second.Source == watch.Source && previous->second.ScalarIndex == watch.ScalarIndex && previous->second.Lanes == watch.Lanes;
+			const bool retainHistory = previous != previousWatches.end() && previous->second.Definition == definition && previous->second.Valid == watch.Valid && previous->second.Source == watch.Source && previous->second.ScalarIndex == watch.ScalarIndex && previous->second.Lanes == watch.Lanes;
 
+			// Only the same resolved signal can continue the old trace.
 			if (retainHistory)
 			{
 				watch.ScalarHistory = std::move(previous->second.ScalarHistory);
@@ -787,13 +805,16 @@ namespace RedLogic
 			}
 
 			const SignalWatchId watchId = definition.Id;
+
 			SignalWatches_.emplace(watchId, std::move(watch));
+
 			SignalWatchRuntime& stored = SignalWatches_.at(watchId);
 
 			if (!stored.Valid)
 				continue;
 
 			if (stored.Bus)
+			{
 				for (const std::uint32_t lane : stored.Lanes)
 				{
 					if (stored.Source == ESignalWatchSource::Input)
@@ -803,13 +824,21 @@ namespace RedLogic
 					else
 						ConnectionWatches_[lane].push_back(watchId);
 				}
+			}
 			else if (stored.Source == ESignalWatchSource::Input)
+			{
 				InputWatches_[stored.ScalarIndex].push_back(watchId);
+			}
 			else if (stored.Source == ESignalWatchSource::Output)
+			{
 				OutputWatches_[stored.ScalarIndex].push_back(watchId);
+			}
 			else
+			{
 				ConnectionWatches_[stored.ScalarIndex].push_back(watchId);
+			}
 
+			// A new trace needs a starting value even if the signal never changes.
 			if (!retainHistory)
 				RecordSignalWatchBaseline(watchId);
 		}

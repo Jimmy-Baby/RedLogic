@@ -102,6 +102,7 @@ add_executable(RedLogicTests ${test_sources}
     RedLogic/src/Editor/ModuleLibraryCollection.cpp
     RedLogic/src/Editor/RecentProjects.cpp
     RedLogic/src/Editor/SimulationPlayback.cpp
+    RedLogic/src/Editor/SimulationUpdates.cpp
 )
 configure_redlogic(RedLogicTests)
 target_include_directories(RedLogicTests PRIVATE RedLogicTests/src RedLogic/src)

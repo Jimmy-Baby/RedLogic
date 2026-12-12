@@ -6,6 +6,7 @@
 
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/SimulationPlayback.h"
+#include "Editor/SimulationUpdates.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -589,4 +590,220 @@ bool BreakpointEnableDisableManagementTest()
 		return false;
 
 	return history.Undo(document) && document.EditorMetadata().FindBreakpoint(*breakpointId) != nullptr && history.Redo(document) && document.EditorMetadata().FindBreakpoint(*breakpointId) == nullptr;
+}
+
+bool WatchTargetReservationTest()
+{
+	using namespace RedLogic;
+	const auto registry = MakeRegistry();
+	auto document = MakeConnectedDocument();
+	const auto first = document.CreateSignalWatch(ConnectionSignalWatchTarget{ { {}, ConnectionId(1) } });
+
+	if (!first)
+		return false;
+
+	const auto breakpoint = document.CreateBreakpoint(*first, EBreakpointCondition::ValueChanged);
+	EditorCommandHistory history;
+	history.Reset(document);
+
+	if (!breakpoint || !history.RemoveSignalWatch(document, *first))
+		return false;
+
+	const auto other = history.AddSignalWatch(document, ConnectionSignalWatchTarget{ { {}, ConnectionId(2) } });
+
+	if (!other || other == first || !history.Undo(document) || !history.Undo(document))
+		return false;
+
+	// Undo must recover the original ID. Redo must leave the breakpoint unresolved.
+	if (!document.EditorMetadata().FindSignalWatch(*first) || !history.Redo(document) || !history.Redo(document))
+		return false;
+
+	const auto saved = SerializeRedLogicDocument(document, registry);
+
+	if (!saved.Json)
+		return false;
+
+	auto reopened = DeserializeRedLogicDocument(*saved.Json, registry);
+
+	if (!reopened.Document)
+		return false;
+
+	auto& loaded = *reopened.Document;
+	const auto next = loaded.CreateSignalWatch(ConnectionSignalWatchTarget{ { {}, ConnectionId(1) } });
+	auto simulator = Compile(loaded, registry);
+
+	if (!next || next == first || !simulator || !simulator->Reset().Succeeded())
+		return false;
+
+	ConfigureDocumentWatches(*simulator, loaded);
+
+	return !simulator->IsBreakpointValid(*breakpoint) && simulator->IsSignalWatchValid(*other) && simulator->IsSignalWatchValid(*next);
+}
+
+bool BundleMonitorRevisionTest()
+{
+	using namespace RedLogic;
+	const auto registry = MakeRegistry();
+	auto document = MakeConnectedDocument();
+	const ConnectionBundleId bundle(1);
+	const auto bus = document.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ {}, bundle });
+	const auto scalar = document.CreateSignalWatch(ConnectionSignalWatchTarget{ { {}, ConnectionId(1) } });
+
+	if (!bus || !scalar)
+		return false;
+
+	const auto stop = document.CreateBreakpoint(*bus, EBreakpointCondition::ValueChanged);
+	auto simulator = Compile(document, registry);
+
+	if (!stop || !simulator || !simulator->Reset().Succeeded())
+		return false;
+
+	EditorCommandHistory history;
+	history.Reset(document);
+
+	SimulationMonitor monitor;
+	const auto refresh = [&]()
+	{
+		return monitor.Synchronize(*simulator, document.EditorMetadata(), history.CurrentRevision());
+	};
+
+	// A second panel in the same frame must see the same baseline.
+	if (!refresh() || refresh() || !simulator->IsBreakpointValid(*stop))
+		return false;
+
+	if (!simulator->ApplyUserAction(RuntimePath{ { NodeId(1) } }, ComponentUserAction::SetValue(3)).Succeeded())
+		return false;
+
+	const auto compiled = document;
+
+	// Expanding a bus only changes how its wires are drawn.
+	if (!history.ChangeConnectionBundleCollapsed(document, bundle, false) || refresh() || simulator->BusSignalWatchHistory(*bus).size() != 3)
+		return false;
+
+	// Dissolving the bus leaves the individual connections running.
+	if (!history.RemoveConnectionBundle(document, bundle) || !HasSameSimulationStructure(compiled, document, true) || !refresh())
+		return false;
+
+	if (simulator->IsSignalWatchValid(*bus) || simulator->IsBreakpointValid(*stop) || simulator->TriggeredBreakpoint().has_value())
+		return false;
+
+	if (!history.Undo(document) || !refresh() || !simulator->IsBreakpointValid(*stop) || !history.Redo(document) || !refresh() || simulator->IsBreakpointValid(*stop))
+		return false;
+
+	if (simulator->SignalWatchHistory(*scalar).size() != 2 || simulator->ConnectionSignal(ConnectionId(1)) != SignalStrength(7))
+		return false;
+
+	const auto saved = SerializeRedLogicDocument(document, registry);
+
+	if (!saved.Json)
+		return false;
+
+	auto reopened = DeserializeRedLogicDocument(*saved.Json, registry);
+
+	if (!reopened.Document)
+		return false;
+
+	// The same wires can form a new bus without taking over the original watch.
+	auto& loaded = *reopened.Document;
+	const auto replacement = loaded.CreateConnectionBundle(KRootModule, NodeId(1), PortGroupKey("value"), NodeId(2), PortGroupKey("value"), { ConnectionId(1), ConnectionId(2) }, std::nullopt, true, registry);
+
+	if (!replacement.Id || *replacement.Id == bundle)
+		return false;
+
+	const auto next = loaded.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ {}, *replacement.Id });
+	SimulationMonitor restored;
+
+	return next && restored.Synchronize(*simulator, loaded.EditorMetadata(), 0) && simulator->IsSignalWatchValid(*next) && !simulator->IsSignalWatchValid(*bus) && !simulator->IsBreakpointValid(*stop);
+}
+
+bool StandaloneAttenuationUpdateTest()
+{
+	using namespace RedLogic;
+	const auto registry = MakeRegistry();
+	CircuitDocument document("Attenuation", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, KRootModule);
+	ModuleDefinition root;
+	root.Name = "Root";
+
+	if (!document.AddModule(KRootModule, std::move(root)) || !document.AddModule(KChildModule, MakeConnectedModule()))
+		return false;
+
+	auto simulator = Compile(document, registry);
+
+	if (!simulator || !simulator->Reset().Succeeded())
+		return false;
+
+	// The definition has a wire, but the empty root has no runtime connection for it.
+	auto previous = document;
+
+	if (document.SetConnectionAttenuation(KChildModule, ConnectionId(1), 2) != EDocumentUpdateError::None)
+		return false;
+
+	if (HasSameSimulationStructure(previous, document, true) || !HasSameSimulationStructure(previous, document, false) || !ApplyAttenuationChanges(*simulator, previous, document))
+		return false;
+
+	const auto instance = document.CreateNode(KRootModule, ComponentTypeId("module"), "Child", {}, {}, KChildModule);
+
+	if (!instance)
+		return false;
+
+	simulator = Compile(document, registry);
+
+	if (!simulator || !simulator->Reset().Succeeded() || !simulator->ApplyUserAction(RuntimePath{ { *instance, NodeId(1) } }, ComponentUserAction::SetValue(1)).Succeeded())
+		return false;
+
+	// The first instance inherits the edit. Later changes must reach the live wire.
+	const RuntimeConnectionPath path{ { *instance }, ConnectionId(1) };
+
+	previous = document;
+
+	if (simulator->ConnectionSignal(path) != SignalStrength(5) || document.SetConnectionAttenuation(KChildModule, ConnectionId(1), 3) != EDocumentUpdateError::None)
+		return false;
+
+	return ApplyAttenuationChanges(*simulator, previous, document) && simulator->ConnectionSignal(path) == SignalStrength(4);
+}
+
+bool LiveNestedBundleTest()
+{
+	using namespace RedLogic;
+	const auto registry = MakeRegistry();
+	CircuitDocument document("Live bus", { std::string(KRedLogicFormatIdentifier), KCurrentRedLogicFormatVersion }, KRootModule);
+	ModuleDefinition root;
+	root.Name = "Root";
+
+	if (!document.AddModule(KRootModule, std::move(root)) || !document.AddModule(KChildModule, MakeConnectedModule()))
+		return false;
+
+	const auto first = document.CreateNode(KRootModule, ComponentTypeId("module"), "A", {}, {}, KChildModule);
+	const auto second = document.CreateNode(KRootModule, ComponentTypeId("module"), "B", {}, {}, KChildModule);
+	auto simulator = Compile(document, registry);
+
+	if (!first || !second || !simulator || !simulator->Reset().Succeeded())
+		return false;
+
+	// The compiled circuit has both scalar lanes but no record of the new bundle.
+	const auto bundle = document.CreateConnectionBundle(KChildModule, NodeId(1), PortGroupKey("value"), NodeId(2), PortGroupKey("value"), { ConnectionId(1), ConnectionId(2) }, std::nullopt, true, registry);
+
+	if (!bundle.Id)
+		return false;
+
+	const auto watch = document.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ { *first }, *bundle.Id });
+	const auto missing = document.CreateSignalWatch(ConnectionBundleSignalWatchTarget{ {}, *bundle.Id });
+	SimulationMonitor monitor;
+
+	if (!watch || !missing || !monitor.Synchronize(*simulator, document.EditorMetadata(), 1))
+		return false;
+
+	if (!simulator->IsSignalWatchValid(*watch) || simulator->IsSignalWatchValid(*missing))
+		return false;
+
+	// The sibling uses identical local connection IDs. Its transitions must stay out of this trace.
+	if (!simulator->ApplyUserAction(RuntimePath{ { *second, NodeId(1) } }, ComponentUserAction::SetValue(3)).Succeeded() || simulator->BusSignalWatchHistory(*watch).size() != 1)
+		return false;
+
+	if (!simulator->ApplyUserAction(RuntimePath{ { *first, NodeId(1) } }, ComponentUserAction::SetValue(1)).Succeeded())
+		return false;
+
+	const auto history = simulator->BusSignalWatchHistory(*watch);
+
+	return history.size() == 2 && history.back().Value == 1;
 }

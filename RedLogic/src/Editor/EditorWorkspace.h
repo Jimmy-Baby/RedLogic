@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: EditorWorkspace.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/ComponentPalette.h"
@@ -17,6 +11,7 @@
 #include "Editor/RecentProjects.h"
 #include "Editor/SignalMonitorPanel.h"
 #include "Editor/SimulationToolbar.h"
+#include "Editor/SimulationUpdates.h"
 #include "Editor/StatusBar.h"
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
@@ -44,14 +39,19 @@ namespace RedLogic
 		~EditorWorkspace();
 
 		EditorWorkspace(const EditorWorkspace&) = delete;
+
 		EditorWorkspace& operator=(const EditorWorkspace&) = delete;
+
 		EditorWorkspace(EditorWorkspace&&) = delete;
+
 		EditorWorkspace& operator=(EditorWorkspace&&) = delete;
 
 		void Render();
 		void RequestClose();
 		[[nodiscard]] bool ShouldClose() const noexcept;
 		[[nodiscard]] std::string_view WindowTitle() const;
+
+		// Replacing the project resets navigation, simulation state and undo history together.
 		void ReplaceDocument(CircuitDocument document, bool documentIsSaved = true);
 		void MarkDocumentSaved() noexcept;
 
@@ -127,9 +127,7 @@ namespace RedLogic
 		EditorCommandHistory CommandHistory_;
 		std::unique_ptr<Simulator> Simulator_;
 		std::optional<CircuitDocument> SimulatedDocument_;
-		std::vector<SignalWatchDefinition> ConfiguredSignalWatches_;
-		std::vector<BreakpointDefinition> ConfiguredBreakpoints_;
-		std::optional<std::uint64_t> ConfiguredSignalWatchRevision_;
+		SimulationMonitor Monitor_;
 		std::string SimulationError_;
 		SimulationDiagnostics Diagnostics_;
 		ImNodesEditorContext* EditorContext_ = nullptr;

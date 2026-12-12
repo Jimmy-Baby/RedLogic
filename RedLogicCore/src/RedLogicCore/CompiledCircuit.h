@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CompiledCircuit.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/ComponentRuntimeBehavior.h"
@@ -19,6 +13,7 @@
 
 namespace RedLogic
 {
+	struct ConnectionBundle;
 	class CircuitCompiler;
 	class Simulator;
 
@@ -26,9 +21,13 @@ namespace RedLogic
 	{
 	public:
 		CompiledCircuit() = default;
+
 		CompiledCircuit(CompiledCircuit&&) noexcept = default;
+
 		CompiledCircuit& operator=(CompiledCircuit&&) noexcept = default;
+
 		CompiledCircuit(const CompiledCircuit&) = delete;
+
 		CompiledCircuit& operator=(const CompiledCircuit&) = delete;
 
 		[[nodiscard]] std::size_t ComponentCount() const noexcept;
@@ -108,15 +107,21 @@ namespace RedLogic
 			ESignalKind SignalKind = ESignalKind::Redstone;
 		};
 
+		[[nodiscard]] std::vector<RuntimeConnectionIndex> ResolveBundleLanes(const std::vector<NodeId>& instances, const ConnectionBundle& bundle) const;
+
 		std::vector<Component> Components_;
 		std::vector<Input> Inputs_;
 		std::vector<Output> Outputs_;
 		std::vector<Connection> Connections_;
 		ModuleId Module_;
+
+		// Root lookups accept bare IDs for callers operating on the top-level circuit.
 		std::map<NodeId, RuntimeComponentIndex> ComponentLookup_;
 		std::map<ConnectionId, RuntimeConnectionIndex> ConnectionLookup_;
 		std::map<EndpointKey, RuntimePortIndex> InputLookup_;
 		std::map<EndpointKey, RuntimePortIndex> OutputLookup_;
+
+		// A path distinguishes copies of the same component inside shared definitions.
 		std::map<RuntimePath, RuntimeComponentIndex> PathComponentLookup_;
 		std::map<RuntimeConnectionPath, RuntimeConnectionIndex> PathConnectionLookup_;
 		std::map<std::pair<RuntimePath, PortKey>, RuntimePortIndex> PathInputLookup_;

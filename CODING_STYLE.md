@@ -1,156 +1,131 @@
 # C++ Coding Style Guide
 
-Use these conventions for first-party C++ code. See [Architecture](docs/Architecture.md) for component boundaries.
+Apply these conventions to C++ source files, headers, and tests. Preserve the spelling required by external APIs and file formats.
 
 ## Naming
 
 | Construct | Convention | Examples |
 |---|---|---|
-| Classes, structs, aliases, concepts, templates, namespaces | `UpperCamelCase` | `ProjectInfo`, `ProgramAnalysisManager` |
-| Enum types | `EUpperCamelCase` | `EApplicationState`, `ELogLevel` |
-| Enum values | `UpperCamelCase` | `EApplicationState::ProjectOpen` |
-| Functions and methods | `UpperCamelCase` | `LoadProject()`, `ValidateMetadata()` |
+| Classes, structs, aliases, concepts, templates, namespaces | `UpperCamelCase` | `FileInfo`, `BufferPool` |
+| Enum types | `EUpperCamelCase` | `EConnectionState`, `ELogLevel` |
+| Enum values | `UpperCamelCase` | `EConnectionState::Connected` |
+| Functions and methods | `UpperCamelCase` | `LoadFile()`, `ValidateMetadata()` |
 | Public struct/data fields | `UpperCamelCase` | `DisplayName`, `CreatedUtc` |
-| Private/protected members | `UpperCamelCase_` | `State_`, `ActiveProject_` |
-| Parameters and local variables | `lowerCamelCase` | `projectInfo`, `displayName` |
+| Private/protected members | `UpperCamelCase_` | `State_`, `ActiveFile_` |
+| Parameters and local variables | `lowerCamelCase` | `fileInfo`, `displayName` |
 | Named constants | `KUpperCamelCase` | `KMaxBlocks`, `KCurrentFormatVersion` |
 
-Treat initialisms as words inside identifiers:
-
-```text
-Id Uuid Utc Ui Vm Ir Pdb Api Json Sqlite
-```
-
-Prefer:
-
-```cpp
-ProjectId
-CreatedUtc
-SqliteConnection
-VirtualIrBuilder
-```
-
-rather than forms such as `ProjectID`, `CreatedUTC`, or `SQLITEConnection`.
-
-Keep external names in their official form when appropriate, such as `Qt`, `FFmpeg`, or library APIs.
+Treat initialisms as words inside identifiers. Use `FileId`, `CreatedUtc`, `HttpClient`, and `JsonParser`.
+Keep the original spelling of names defined by external libraries.
 
 ## Files and Directories
 
 First-party C++ files and source directories use `UpperCamelCase`.
 
 ```text
-ProgramAnalysis/
-ProgramAnalysisManager.h
-ProgramAnalysisManager.cpp
+Utilities/
+	BufferPool.h
+	BufferPool.cpp
 ```
 
 Do not rename third-party files or persisted interfaces merely to match source style.
 
-## Function Parameters, Calls and Statements
+## Indentation and Braces
 
-Keep parameter lists, call arguments, and statement parameter contents (the 'if' part of an if statement) on one line always.
+- Indent each level with one tab. Set tab stops to four columns.
+- Put the opening brace of a function or control-flow block on its own line, aligned with the declaration or control keyword.
+- Align the closing brace with the opening brace.
+
+## Pointers, References and Const
+
+Attach `*`, `&`, and `&&` to the type in declarations. Put `const` before the type
+it qualifies. When the pointer itself is constant, put that `const` after the `*`.
 
 ```cpp
-Result<ProjectInfo> OpenProject(const std::filesystem::path& projectFile, const bool validateFirst);
-
-auto result = OpenProject(projectFile, true);
-
-if (error.Category != ERefusalCategory::ReadbackMismatch || !source || source->Owners().size() != 1 || !std::ranges::binary_search(selected, source->Owners().front()) || std::ranges::none_of(ctx.Batch.Faults, [&](const FaultMapping& fault)
-{
-}
+const Entry& entry = entries.front();
+const Entry* current = &entry;
+const Entry* const first = current;
 ```
 
-Never wrap at an argument boundary when long types or expressions make the list hard
-to scan. Apply this to declarations, definitions, and calls. A short named local can
-clarify a complex argument before the call.
+## Function Parameters, Calls and Statements
+
+Keep each parameter list, call argument list, and control statement header on one line.
+This applies to declarations, definitions, calls, and conditions, even when they are long.
+Use a short named local to simplify a complex argument. Never wrap at an argument boundary.
+
+Use one space between a control keyword and its opening parenthesis. Leave no spaces
+just inside the parentheses. Write range-based loops as `for (const auto& item : items)`
+with one space on each side of the colon.
+
+Keep the entire ternary expression on one line with spaces around `?` and `:`.
+Use named locals or an `if` statement if the expression becomes difficult to read.
 
 ```cpp
-auto report = BuildCoverageReport(source, selectedFunctions, settings.Coverage.IncludeRejectedFunctions, settings.Coverage.IncludeSourceRanges);
+bool CopyBytes(const std::span<const std::byte> source, const std::size_t offset, const std::span<std::byte> destination);
+
+const auto destination = output.first(count);
+
+if (!CopyBytes(input, offset, destination))
+	return false;
 ```
 
 ## Switch Statement Cases
 
-Keep bodies of switch statement cases always after a new line, indented from the switch keyword, and in curly braces when the body is multiline:
+Indent each `case` and `default` label one level from `switch`. Start the body on the next
+line. Enclose a multiline body in braces. Keep labels that share a body together.
 
 ```cpp
-switch (request.Kind)
+switch (character)
 {
-	case ECommand::List:
+	case ' ':
+	case '\t':
+		return true;
+
+	case '\n':
 	{
-		const SourceAnalysis analysis(image, ERecoveryScope::Image, {}, options.Speculative);
-		
-		ListEntries(analysis, stdout, request.Json);
-		return 0;
+		++lineNumber;
+		column = 0;
+
+		return true;
 	}
-	
-	case ECommand::Roots:
-	{
-		ListRoots(image, options.Speculative);
-		return 0;
-	}
-		
-	case ECommand::Roots: 
-	{
-		ListRoots(image, options.Speculative);
-		return 0;
-	}
-		
-	case ECommand::Inspect:
-	case ECommand::InspectIr:
-	{
-		const auto requested = request.Entries.front();
-		const auto entry = image.SelectionOwner(requested);
-		const auto scope = options.Selective ? ERecoveryScope::Selection : ERecoveryScope::Image;
-		const auto analysis = SourceAnalysis::ForEntries(image, std::span(&entry, 1), scope, options.Limits, options.Speculative);
-		
-		if (request.Kind == ECommand::InspectIr)
-			RenderIr(image, entry, *analysis, stdout, request.Detailed);
-		else
-			RenderFunction(image, entry, requested, *analysis, stdout, request.Detailed);
-			
-		InspectSelection(image, request);
-		return 0;
-	}
-	
+
 	default:
-		return RunCompilation(image, request);
+		return false;
 }
 ```
 
 ## Initializers
 
-Short initializers may remain on one line, always space curly brace initializers:
+Short initializers may remain on one line. Put a space inside each brace around the values.
 
 ```cpp
 Point point{ 10, 20 };
 ```
 
-Do not write:
+Avoid this form.
 
 ```cpp
 Point point{10, 20};
 ```
 
-When an initializer is split across lines, place the opening brace on its own line:
+When an initializer is split across lines, place the opening brace on its own line.
 
 ```cpp
-ProjectInfo projectInfo
+FileInfo fileInfo
 {
-    id,
-    displayName,
-    createdUtc,
-    modifiedUtc,
-    KCurrentFormatVersion
+	id,
+	displayName,
+	createdUtc
 };
 ```
 
-Do not write:
+Avoid this form.
 
 ```cpp
-ProjectInfo projectInfo{
-    id,
-    displayName,
-    createdUtc
+FileInfo fileInfo{
+	id,
+	displayName,
+	createdUtc
 };
 ```
 
@@ -159,92 +134,88 @@ For multiline designated initializers, put each field on its own line.
 
 ## Logical Spacing
 
-Use blank lines to separate distinct logical groups.
-
-Keep declarations with their immediate setup. Use a blank line before validation,
-dispatch, or other work on the result.
-
-Prefer:
+Keep related declarations together when each is initialized on one line.
+This includes consecutive lookups and initializers that use an earlier variable.
 
 ```cpp
-MyStruct value = {};
-value.Field = 5;
-
-DoStuff();
-DoOtherStuff();
-
-int count = 1;
-
-for (;;)
-{
-    Process(count);
-}
-
-return;
+const auto directory = OpenDirectory(path);
+const auto input = directory.Find(inputName);
+const auto output = directory.Find(outputName);
 ```
 
-Do not compress unrelated declarations and actions into one uninterrupted block.
-
-Closely related declarations may remain together:
+If assignment or setup takes another statement, keep it directly below the
+declaration. Leave one blank line after the setup before the next declaration
+or independent operation. Group each object's setup separately.
 
 ```cpp
-const auto start = range.Start;
-const auto end = range.End;
-const auto duration = end - start;
+Options inputOptions;
+inputOptions.Limit = 5;
 
-PlayRange(start, end);
+Options outputOptions;
+outputOptions.SetLimit(10);
+
+const auto input = directory.Find(inputName);
+const auto output = directory.Find(outputName);
+
+if (!Validate(input, output))
+	return false;
+
+Copy(input, inputOptions, output, outputOptions);
+
+return true;
 ```
+
+Separate unrelated groups with one blank line. Leave a blank line before
+validation or dispatch, even when the preceding declarations fit on one line each.
 
 ## Control Flow
 
 Put a blank line before a control-flow statement when it follows other work, and a blank line after the complete control-flow unit before the next independent operation.
 
-Prefer:
-
 ```cpp
 PrepareState();
 
 if (!IsValid())
-{
-    return;
-}
+	return;
 
 CommitState();
 ```
 
-Use braces for bodies with multiple statements or nested control flow. A body
-with one simple statement may omit braces. Put the statement on the next line
-and indent it one level. In an `if` chain, brace all arms if any arm needs
-braces.
+Omit braces around a guard clause whose only statement is an early `return`.
+Put the return on the next line, indented one level. A body with another single
+simple statement may omit braces as well.
+
+Use braces for bodies with multiple statements or nested control flow. In an
+`if` chain, brace all arms if any arm needs braces.
 
 ```cpp
 if (!result)
-    return std::unexpected(result.error());
+	return std::unexpected(result.error());
 
 for (const auto& entry : entries)
 {
-    if (entry.Enabled)
-        Register(entry);
+	if (entry.Enabled)
+		Register(entry);
 }
 ```
 
 Write `else if` together when the branch directly tests another condition.
-Keep associated branches attached:
+Keep associated branches attached.
 
 ```cpp
 if (condition)
 {
-    HandleTrue();
+	HandleTrue();
 }
 else
 {
-    HandleFalse();
+	HandleFalse();
 }
 
 ContinueWork();
 ```
 
-The same applies to:
+Apply these rules to the following constructs.
 
 - `if` / `else if` / `else`
 - `for`
@@ -260,39 +231,33 @@ Do not insert blank lines mechanically after every opening brace or before every
 Declare the result before the control statement when it is used afterward or
 when separating the operation from its check makes the flow clearer.
 
-Prefer:
-
 ```cpp
-auto result = LoadProject();
+auto result = LoadFile();
 
 if (!result)
-{
-    return std::unexpected(result.error());
-}
+	return std::unexpected(result.error());
 ```
 
 Use an initializer in the condition when it gives a short-lived local a useful
-scope and the condition is easy to read:
+scope and the condition is easy to read.
 
 ```cpp
 if (const auto size = FindKnownSize(record); size)
 {
-    RecordSize(*size);
+	RecordSize(*size);
 }
 ```
 
 Likewise, avoid declarations in loop conditions when a separate declaration is clearer.
 
-Prefer:
-
 ```cpp
-QLayoutItem* item = layout->takeAt(0);
+Item* item = queue.Pop();
 
 while (item != nullptr)
 {
-    RemoveItem(item);
+	Process(*item);
 
-    item = layout->takeAt(0);
+	item = queue.Pop();
 }
 ```
 
@@ -306,7 +271,7 @@ Cleanup();
 return;
 ```
 
-This applies to:
+Apply this spacing to the following statements.
 
 - `return`
 - `throw`
@@ -315,66 +280,73 @@ This applies to:
 
 ## Lambda Arguments
 
-Give lambdas a local variable and name when it precedes another argument. Put the
+Assign a lambda to a named local when another argument follows it. Put the lambda's
 opening brace on its own line.
 
 ```cpp
 const auto isEnabled = [](const Entry& entry)
 {
-    return entry.Enabled;
+	return entry.Enabled;
 };
 
 RegisterMatching(entries, isEnabled, limit);
 ```
 
 An inline final argument is fine when the lambda is short and used only there.
-Place its capture and parameter list on the same line as the preceding argument
+Keep its capture and parameter list on the same line as the preceding argument
 when they fit.
 
 ```cpp
 const bool hasEnabledEntry = std::ranges::any_of(entries, [](const Entry& entry)
 {
-    return entry.Enabled;
+	return entry.Enabled;
 });
 ```
 
 ## Comments
 
-- Open with a brief contract comment when a function or type has a non-obvious guarantee or caller obligation. Include only what callers need to use it correctly.
-- Put short comments immediately above the logic they explain. Give the reason for a surprising choice or constraint, such as check order, ownership, ABI requirements, or fallback behavior.
-- Use one sentence when it captures the constraint. For a longer explanation, keep the local comment focused on the invariant and link to the design document.
-- Use names and blank lines to group related steps. Remove comments that repeat an identifier, the next operation, or a diagnostic. Update comments when their rationale changes.
+Use frequent, short comments in plain English throughout first-party code, including tests.
+Explain why a decision matters, what could go wrong, or what the caller can rely on.
+Use a technical term when it makes the explanation more precise. For example,
+"unsigned underflow" names the exact risk behind a bounds check.
+
+- Put a brief contract above a function or type when callers need to know a guarantee, side effect, or requirement. Place it above the template declaration when present.
+- Inside a function, comment each distinct decision whose reason is easy to miss. Several comments in a short function are appropriate when each explains a different choice.
+- Put each `//` comment on its own line immediately above the relevant statement or block, at the same indentation. Put any separating blank line before the comment.
+- Usually write one complete sentence. Use a second sentence when needed to explain a consequence. Link to a design note for longer background.
+- In tests, explain why a setup is unusual or which regression an expectation catches.
+- Leave self-explanatory operations alone. Skip comments that repeat a name, operation, or error message. Revise comments when the behavior changes.
+
+This helper illustrates the preferred frequency and placement. The contract explains
+what callers can rely on. The local comments explain the check order and the choice
+of copy operation.
 
 ```cpp
-// An empty range at the end of the buffer is valid.
-bool ContainsRange(const std::size_t bufferSize, const std::size_t offset, const std::size_t size)
+// Copies exactly destination.size() bytes. A failed bounds check leaves the destination unchanged.
+bool CopyBytes(const std::span<const std::byte> source, const std::size_t offset, const std::span<std::byte> destination)
 {
-    // Check the offset before subtracting to prevent unsigned underflow.
-    if (offset > bufferSize)
-    {
-        return false;
-    }
+	// Check the offset before subtracting to prevent unsigned underflow.
+	if (offset > source.size() || destination.size() > source.size() - offset)
+		return false;
 
-    return size <= bufferSize - offset;
+	// An empty span can have a null data pointer.
+	if (destination.empty())
+		return true;
+
+	// The caller may be moving bytes within the same buffer.
+	std::memmove(destination.data(), source.data() + offset, destination.size());
+
+	return true;
 }
 ```
 
-For a multistage algorithm, put the comment at the transition where the order matters. This excerpt from function recovery explains why a guard at a jump cannot establish that its producing load is safe on every path.
+In a test, put the reason for choosing a boundary value next to the case that exercises it.
 
 ```cpp
-// Drain normal paths and dispatch recovery before seeding an unreached
-// chained chunk.
-ConvergeDispatchesAndChunks();
+// An empty copy can start exactly at the end of the source.
+const bool copied = CopyBytes(source, source.size(), {});
 
-// A consumer guard cannot certify a producer on paths that bypass the
-// consumer.
-CertifyProducerReads();
-```
-
-The optional development formatter uses clang-format 22.1.3 and supplies its settings explicitly. Run it from the repository root. Add `--check` for a read-only comparison.
-
-```powershell
-python ByteShieldTools/FormatSources.py --clang-format "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin/clang-format.exe"
+assert(copied);
 ```
 
 ## General Principles

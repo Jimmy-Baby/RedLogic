@@ -228,7 +228,7 @@ namespace RedLogic
 		const float canvasHeight = std::max(upperHeight - navigationHeight, 0.0F);
 
 		ImGui::SetCursorPos(workspaceOrigin);
-		ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, ModuleLibraryPaletteEntries_, ModuleNavigation_.ActiveModuleId());
+		ComponentPalette_.Render(ImVec2(leftWidth, upperHeight), ComponentRegistry_, Document_, ModuleLibraryPaletteEntries_, ModuleNavigation_.ActiveModuleId(), CommandHistory_.CurrentRevision());
 
 		const std::optional<ComponentPlacementRequest> placementRequest = ComponentPalette_.ConsumePlacementRequest();
 
@@ -371,6 +371,7 @@ namespace RedLogic
 	{
 		Document_ = std::move(document);
 		CommandHistory_.Reset(Document_, documentIsSaved);
+		ComponentPalette_.ResetPlacementCache();
 		ModuleNavigation_.Reset(Document_.RootModuleId());
 		EditorIds_.Reset();
 		Simulator_.reset();

@@ -485,30 +485,6 @@ namespace RedLogic::SelectionClipboardDetail
 		return sourceExpansions == destinationExpansions;
 	}
 
-	bool ModuleDependsOn(const CircuitDocument& document, const ModuleId moduleId, const ModuleId dependency, std::set<ModuleId>& visited)
-	{
-		if (moduleId == dependency)
-			return true;
-
-		if (!visited.insert(moduleId).second)
-			return false;
-
-		const ModuleDefinition* const module = document.FindModule(moduleId);
-
-		if (module == nullptr)
-			return false;
-
-		for (const auto& [nodeId, node] : module->Graph.Nodes())
-		{
-			static_cast<void>(nodeId);
-
-			if (node.ReferencedModuleId().has_value() && ModuleDependsOn(document, *node.ReferencedModuleId(), dependency, visited))
-				return true;
-		}
-
-		return false;
-	}
-
 	std::optional<ModuleId> NextModuleId(const CircuitDocument& document)
 	{
 		std::uint64_t candidate = 1;
@@ -758,6 +734,7 @@ namespace RedLogic
 		float originX = std::numeric_limits<float>::max();
 		float originY = std::numeric_limits<float>::max();
 
+		// Compute a common origin so the pasted objects keep their relative spacing.
 		for (const NodeId nodeId : selectedNodes)
 		{
 			if (module->Graph.FindNode(nodeId) == nullptr)
@@ -768,6 +745,7 @@ namespace RedLogic
 			}
 
 			const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+
 			originX = std::min(originX, position == nullptr ? 0.0F : position->X);
 			originY = std::min(originY, position == nullptr ? 0.0F : position->Y);
 		}
@@ -804,12 +782,14 @@ namespace RedLogic
 
 		PayloadDto payload;
 		payload.format = { std::string(KRedLogicClipboardFormatIdentifier), KCurrentRedLogicClipboardFormatVersion };
+
 		std::set<ModuleId> dependencyRoots;
 
 		for (const NodeId nodeId : selectedNodes)
 		{
 			const ComponentInstance& node = *module->Graph.FindNode(nodeId);
 			const NodePosition* const position = document.EditorMetadata().FindNodePosition(moduleId, nodeId);
+
 			NodeDto dto;
 			dto.id = nodeId.Value();
 			dto.type = node.TypeId().Value();
@@ -819,12 +799,12 @@ namespace RedLogic
 			dto.x = (position == nullptr ? 0.0F : position->X) - originX;
 			dto.y = (position == nullptr ? 0.0F : position->Y) - originY;
 
-			if (node.BoundaryBinding().has_value())
+			// Copying a whole module preserves its interface. A loose node has no port to bind to.
+			if (node.BoundaryBinding() || IsModuleBoundaryType(dto.type))
 			{
-				dto.boundaryPortKeys.emplace();
+				result.Explanation = "Edit boundary nodes in the Module Interface inspector.";
 
-				for (const PortKey& portKey : node.BoundaryBinding()->PortKeys)
-					dto.boundaryPortKeys->push_back(portKey.Value());
+				return result;
 			}
 
 			for (const auto& [key, value] : node.PropertyValues())
@@ -848,6 +828,7 @@ namespace RedLogic
 				return result;
 			}
 
+			// A shared dependency only needs one definition, however many instances were copied.
 			payload.moduleLibrary = SerializeModuleLibrary(document, *dependencyOrder, componentRegistry, explanation);
 
 			if (!payload.moduleLibrary.has_value())
@@ -862,14 +843,11 @@ namespace RedLogic
 
 		for (const auto& [connectionId, connection] : module->Graph.Connections())
 		{
+			// An external endpoint has no copy to receive the other end of this wire.
 			if (!selectedNodes.contains(connection.SourceNodeId()) || !selectedNodes.contains(connection.DestinationNodeId()))
 				continue;
 
-			payload.connections.push_back(
-				{
-					connectionId.Value(), connection.SourceNodeId().Value(), connection.SourcePortKey().Value(), connection.DestinationNodeId().Value(),
-				connection.DestinationPortKey().Value(), connection.Attenuation()
-				});
+			payload.connections.push_back({ connectionId.Value(), connection.SourceNodeId().Value(), connection.SourcePortKey().Value(), connection.DestinationNodeId().Value(), connection.DestinationPortKey().Value(), connection.Attenuation() });
 			includedConnections.insert(connectionId);
 		}
 
@@ -901,16 +879,14 @@ namespace RedLogic
 		for (const AnnotationId annotationId : selectedAnnotations)
 		{
 			const EditorAnnotation& annotation = *document.EditorMetadata().FindAnnotation(annotationId);
-			payload.annotations.push_back(
-				{
-					annotationId.Value(), annotation.Text, annotation.Description,
-				{annotation.Bounds.X - originX, annotation.Bounds.Y - originY, annotation.Bounds.Width, annotation.Bounds.Height}, annotation.DescriptionCollapsed
-				});
+
+			payload.annotations.push_back({ annotationId.Value(), annotation.Text, annotation.Description, { annotation.Bounds.X - originX, annotation.Bounds.Y - originY, annotation.Bounds.Width, annotation.Bounds.Height }, annotation.DescriptionCollapsed });
 		}
 
 		for (const GroupId groupId : selectedGroups)
 		{
 			const EditorGroupMetadata& group = *document.EditorMetadata().FindGroup(groupId);
+
 			GroupDto dto;
 			dto.id = groupId.Value();
 			dto.label = group.Label;
@@ -918,6 +894,7 @@ namespace RedLogic
 			dto.bounds = { group.Bounds.X - originX, group.Bounds.Y - originY, group.Bounds.Width, group.Bounds.Height };
 			dto.descriptionCollapsed = group.DescriptionCollapsed;
 
+			// Only selected nodes will have IDs in the pasted group.
 			for (const NodeId nodeId : group.Nodes)
 			{
 				if (selectedNodes.contains(nodeId))
@@ -974,6 +951,10 @@ namespace RedLogic
 
 		for (const NodeDto& dto : payload.nodes)
 		{
+			// Older clipboard payloads may contain detached interface nodes.
+			if (dto.boundaryPortKeys || IsModuleBoundaryType(dto.type))
+				return Failure("Edit boundary nodes in the Module Interface inspector.");
+
 			if (dto.referencedModuleId.has_value())
 			{
 				if (*dto.referencedModuleId == 0)
@@ -983,6 +964,7 @@ namespace RedLogic
 			}
 		}
 
+		// The dependency payload must account for exactly the module instances in the selection.
 		if (dependencyRoots.empty() != !payload.moduleLibrary.has_value())
 			return Failure("Clipboard module dependency library is incomplete");
 
@@ -1001,9 +983,11 @@ namespace RedLogic
 
 			const std::set included(importOrder->begin(), importOrder->end());
 
+			// Reject extra definitions that the visible selection never requested.
 			if (included.size() != loaded.Document->Modules().size())
 				return Failure("Clipboard module dependency library contains modules outside the required closure");
 
+			// Resolve dependencies before their parents so a reused child can also make its parent reusable.
 			for (const ModuleId sourceId : *importOrder)
 			{
 				std::optional<ModuleId> reused;
@@ -1011,9 +995,9 @@ namespace RedLogic
 				for (const auto& [candidateId, candidate] : changed.Modules())
 				{
 					static_cast<void>(candidate);
-					std::set<ModuleId> visited;
 
-					if (!ModuleDependsOn(changed, candidateId, moduleId, visited) && HasSameModuleContents(*loaded.Document, sourceId, changed, candidateId, moduleIds))
+					// Reusing a matching definition can introduce a cycle through the destination module.
+					if (HasSameModuleContents(*loaded.Document, sourceId, changed, candidateId, moduleIds) && changed.CanPlaceModule(moduleId, candidateId))
 					{
 						reused = candidateId;
 
@@ -1080,21 +1064,8 @@ namespace RedLogic
 				referencedModuleId = mapped->second;
 			}
 
-			std::optional<ModuleBoundaryBinding> boundaryBinding;
-
-			if (dto.boundaryPortKeys.has_value())
-			{
-				boundaryBinding.emplace();
-
-				for (const std::string& portKey : *dto.boundaryPortKeys)
-					boundaryBinding->PortKeys.emplace_back(portKey);
-			}
-
-			const std::optional<UnknownComponentPlaceholder> unknownPlaceholder = dto.unknownOriginalType.has_value() ?
-				std::optional(UnknownComponentPlaceholder{ComponentTypeId(*dto.unknownOriginalType)}) :
-				std::nullopt;
-			const std::optional<NodeId> nodeId = changed.CreateNode(moduleId, ComponentTypeId(dto.type), dto.label, std::move(properties), {origin.X + dto.x, origin.Y + dto.y}, referencedModuleId,
-				std::move(boundaryBinding), unknownPlaceholder);
+			const std::optional<UnknownComponentPlaceholder> unknownPlaceholder = dto.unknownOriginalType.has_value() ? std::optional(UnknownComponentPlaceholder{ ComponentTypeId(*dto.unknownOriginalType) }) : std::nullopt;
+			const std::optional<NodeId> nodeId = changed.CreateNode(moduleId, ComponentTypeId(dto.type), dto.label, std::move(properties), { origin.X + dto.x, origin.Y + dto.y }, referencedModuleId, std::nullopt, unknownPlaceholder);
 
 			if (!nodeId.has_value())
 				return Failure("Could not allocate an ID for a pasted component");
@@ -1103,6 +1074,7 @@ namespace RedLogic
 			result.Nodes.push_back(*nodeId);
 		}
 
+		// Wire endpoints still refer to the clipboard's IDs, which the destination may already use.
 		for (const ConnectionDto& dto : payload.connections)
 		{
 			const auto source = nodeIds.find(dto.sourceNodeId);
@@ -1111,8 +1083,7 @@ namespace RedLogic
 			if (dto.id == 0 || connectionIds.contains(dto.id) || source == nodeIds.end() || destination == nodeIds.end())
 				return Failure("Clipboard contains an invalid or duplicate connection");
 
-			const ConnectionCreationResult created = changed.CreateConnection(moduleId, source->second, PortKey(dto.sourcePortKey), destination->second, PortKey(dto.destinationPortKey),
-				dto.attenuation, componentRegistry);
+			const ConnectionCreationResult created = changed.CreateConnection(moduleId, source->second, PortKey(dto.sourcePortKey), destination->second, PortKey(dto.destinationPortKey), dto.attenuation, componentRegistry);
 
 			if (!created.Succeeded())
 				return Failure("Pasted connection is not valid in the target module");
@@ -1133,6 +1104,7 @@ namespace RedLogic
 
 			std::vector<ConnectionId> members;
 
+			// Preserve the member sequence when translating wire IDs back into a bus.
 			for (const std::uint64_t oldConnectionId : dto.connectionIds)
 			{
 				const auto member = connectionIds.find(oldConnectionId);
@@ -1143,8 +1115,7 @@ namespace RedLogic
 				members.push_back(member->second);
 			}
 
-			const ConnectionBundleCreationResult created = changed.CreateConnectionBundle(moduleId, source->second, PortGroupKey(dto.sourcePortGroupKey), destination->second,
-				PortGroupKey(dto.destinationPortGroupKey), std::move(members), dto.displayLabel, dto.collapsed, componentRegistry);
+			const ConnectionBundleCreationResult created = changed.CreateConnectionBundle(moduleId, source->second, PortGroupKey(dto.sourcePortGroupKey), destination->second, PortGroupKey(dto.destinationPortGroupKey), std::move(members), dto.displayLabel, dto.collapsed, componentRegistry);
 
 			if (!created.Succeeded())
 				return Failure("Pasted connection bundle is not valid in the target module");
@@ -1157,8 +1128,7 @@ namespace RedLogic
 			if (dto.id == 0 || !annotationIds.insert(dto.id).second || !IsFinite(dto.bounds))
 				return Failure("Clipboard contains an invalid or duplicate annotation");
 
-			const std::optional<AnnotationId> annotationId = changed.CreateAnnotation(moduleId, dto.text, dto.description,
-				{origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height});
+			const std::optional<AnnotationId> annotationId = changed.CreateAnnotation(moduleId, dto.text, dto.description, { origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height });
 
 			if (!annotationId.has_value())
 				return Failure("Could not allocate an ID for a pasted annotation");
@@ -1190,8 +1160,7 @@ namespace RedLogic
 				members.push_back(node->second);
 			}
 
-			const std::optional<GroupId> groupId = changed.CreateGroup(moduleId, dto.label, dto.description, {origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height},
-				std::move(members));
+			const std::optional<GroupId> groupId = changed.CreateGroup(moduleId, dto.label, dto.description, { origin.X + dto.bounds.x, origin.Y + dto.bounds.y, dto.bounds.width, dto.bounds.height }, std::move(members));
 
 			if (!groupId.has_value())
 				return Failure("Could not allocate an ID for a pasted group");
@@ -1208,10 +1177,13 @@ namespace RedLogic
 		std::string explanation;
 		const std::set pastedRoot{ moduleId };
 
+		// The combined graph can be recursive even if both inputs were valid in isolation.
 		if (!DependencyOrder(changed, pastedRoot, explanation).has_value())
 			return Failure(std::move(explanation));
 
 		result.ModuleIds = std::move(moduleIds);
+
+		// A failed paste must leave both the graph and its ID allocators unchanged.
 		document = std::move(changed);
 
 		return result;

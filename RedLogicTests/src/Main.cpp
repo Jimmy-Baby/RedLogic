@@ -13,6 +13,9 @@
 #include <filesystem>
 #include <print>
 
+bool BoundarySelectionCommandsTest();
+bool ModuleLibraryReuseOnlyTest();
+bool ModuleAncestorPlacementTest();
 bool EditorCommandBoundedHistoryTest();
 bool BusRoutingTransitionInterruptionTest();
 bool BusRoutingTransitionSnapTest();
@@ -392,6 +395,9 @@ int main(const int argumentCount, char* argumentValues[])
 
 	constexpr std::array KTests
 	{
+		TestHarness::TestCase{ "Ancestor placement and replacement cannot close an indirect module cycle", ModuleAncestorPlacementTest },
+		TestHarness::TestCase{ "Reused imports preserve allocated IDs and saved state", ModuleLibraryReuseOnlyTest },
+		TestHarness::TestCase{ "Mixed boundary selections preserve bindings, clipboard and history", BoundarySelectionCommandsTest },
 		TestHarness::TestCase{"Bounded undo history, save points, branching, and coalescing", EditorCommandBoundedHistoryTest},
 		TestHarness::TestCase{"Expanded bus boundary placement and arrangement undo", ModuleBoundaryExpandedLayoutTest},
 		TestHarness::TestCase{"Bus routing interruption preserves continuity", BusRoutingTransitionInterruptionTest},

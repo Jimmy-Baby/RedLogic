@@ -327,3 +327,68 @@ bool ModuleLibraryPlacementHistoryAtomicityTest()
 
 	return placedAtomically && revertedAtomically && redone && destination.Modules().size() == 4 && rootAfterRedo != nullptr && rootAfterRedo->Graph.Nodes().size() == 1;
 }
+
+bool ModuleLibraryReuseOnlyTest()
+{
+	using namespace RedLogic;
+	const auto registry = ComponentRegistry::CreateBuiltIn();
+	auto document = MakeDocument("Reuse");
+	const auto built = MakeNestedLibrary(registry);
+
+	if (!built.Library)
+		return false;
+
+	const auto first = ImportModuleLibrary(document, *built.Library, registry);
+
+	if (!first.Succeeded())
+		return false;
+
+	EditorCommandHistory history;
+	history.Reset(document);
+
+	const auto original = document;
+	const std::array roots{ ModuleId(20) };
+	const auto again = history.ImportModuleLibrary(document, *built.Library, roots, registry);
+
+	// Comparing persisted contents alone misses IDs consumed by temporary import nodes.
+	return again.Succeeded() && again.AddedModules.empty() && again.ModuleIds == first.ModuleIds && !document.IsDirty() && document.HasSameContents(original) && !history.CanUndo();
+}
+
+bool ModuleAncestorPlacementTest()
+{
+	using namespace RedLogic;
+	const auto registry = ComponentRegistry::CreateBuiltIn();
+	auto document = MakeDocument("Placement");
+	const ModuleId parent(2);
+	const ModuleId child(3);
+	const ModuleId leaf(4);
+
+	if (!AddModule(document, parent, "Parent", "P") || !AddModule(document, child, "Child", "C") || !AddModule(document, leaf, "Leaf", "L"))
+		return false;
+
+	if (!AddInstance(document, document.RootModuleId(), parent, "Root") || !AddInstance(document, parent, child, "Child") || !AddInstance(document, child, leaf, "Leaf"))
+		return false;
+
+	const std::array roots{ parent };
+	const auto built = BuildModuleLibrary(document, roots, "Parent", std::nullopt, std::nullopt, registry);
+
+	if (!built.Library)
+		return false;
+
+	EditorCommandHistory history;
+	history.Reset(document);
+
+	const auto original = document;
+
+	// Reusing an existing definition can close a cycle even when the library by itself is valid.
+	if (PlaceModuleLibraryModule(document, child, *built.Library, parent, {}, registry).Succeeded())
+		return false;
+
+	if (history.AddComponent(document, leaf, ComponentTypeId("redlogic.module-instance"), "Parent", {}, {}, parent))
+		return false;
+
+	if (document.CanReplaceModuleInstances(leaf, parent) || history.ReplaceModuleAndDelete(document, leaf, parent))
+		return false;
+
+	return document.HasSameContents(original) && !history.CanUndo() && history.AddComponent(document, parent, ComponentTypeId("redlogic.module-instance"), "Leaf", {}, {}, leaf).has_value();
+}

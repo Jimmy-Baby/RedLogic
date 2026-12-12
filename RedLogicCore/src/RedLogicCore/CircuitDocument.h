@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicCore
-// File: CircuitDocument.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
@@ -22,6 +16,9 @@ namespace RedLogic
 {
 	class ComponentRegistry;
 	class ModuleAuthoring;
+
+	// A boundary needs a matching interface port before it can be used.
+	[[nodiscard]] bool IsModuleBoundaryType(std::string_view typeId) noexcept;
 
 	struct DocumentFormatMetadata
 	{
@@ -54,6 +51,7 @@ namespace RedLogic
 		[[nodiscard]] const ModulePortDefinition* FindPort(const PortKey& key, EModulePortDirection direction) const noexcept;
 		[[nodiscard]] const PortGroupDefinition* FindPortGroup(const PortGroupKey& key) const noexcept;
 		[[nodiscard]] std::size_t PortCount(EModulePortDirection direction) const noexcept;
+
 		bool operator==(const ModuleInterfaceDefinition&) const = default;
 	};
 
@@ -78,18 +76,18 @@ namespace RedLogic
 	class ComponentInstance final
 	{
 	public:
-	  ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt,
-		  std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt);
+		ComponentInstance(NodeId id, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues = {}, std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt);
 
-	  [[nodiscard]] NodeId Id() const noexcept;
-	  [[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
-	  [[nodiscard]] const std::string& DisplayLabel() const noexcept;
-	  [[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
-	  [[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
-	  [[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
-	  [[nodiscard]] const std::optional<ModuleBoundaryBinding>& BoundaryBinding() const noexcept;
-	  [[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
-	  bool operator==(const ComponentInstance&) const = default;
+		[[nodiscard]] NodeId Id() const noexcept;
+		[[nodiscard]] const ComponentTypeId& TypeId() const noexcept;
+		[[nodiscard]] const std::string& DisplayLabel() const noexcept;
+		[[nodiscard]] const ComponentPropertyValues& PropertyValues() const noexcept;
+		[[nodiscard]] const std::optional<ModuleId>& ReferencedModuleId() const noexcept;
+		[[nodiscard]] const std::optional<UnknownComponentPlaceholder>& UnknownPlaceholder() const noexcept;
+		[[nodiscard]] const std::optional<ModuleBoundaryBinding>& BoundaryBinding() const noexcept;
+		[[nodiscard]] bool IsUnknownPlaceholder() const noexcept;
+
+		bool operator==(const ComponentInstance&) const = default;
 
 	private:
 		friend class CircuitDocument;
@@ -118,6 +116,7 @@ namespace RedLogic
 		[[nodiscard]] const PortKey& DestinationPortKey() const noexcept;
 		[[nodiscard]] std::uint8_t Attenuation() const noexcept;
 		[[nodiscard]] bool HasSameEndpointsAndAttenuation(const Connection& other) const noexcept;
+
 		bool operator==(const Connection&) const = default;
 
 	private:
@@ -147,6 +146,7 @@ namespace RedLogic
 
 		[[nodiscard]] const NodeTable& Nodes() const noexcept;
 		[[nodiscard]] const ConnectionTable& Connections() const noexcept;
+
 		bool operator==(const CircuitGraph&) const = default;
 
 	private:
@@ -223,7 +223,8 @@ namespace RedLogic
 		PortGroupKey SourcePortGroup;
 		NodeId DestinationNode;
 		PortGroupKey DestinationPortGroup;
-		// Member order is lane order: member zero connects source lane zero to destination lane zero.
+
+		// Member zero connects source lane zero to destination lane zero. Preserve this order on save.
 		std::vector<ConnectionId> Members;
 		std::optional<std::string> DisplayLabel;
 		bool Collapsed = true;
@@ -476,6 +477,7 @@ namespace RedLogic
 		[[nodiscard]] bool SetBreakpoint(BreakpointDefinition definition);
 		[[nodiscard]] bool RemoveBreakpoint(BreakpointId id);
 		[[nodiscard]] const BreakpointTable& Breakpoints() const noexcept;
+
 		bool operator==(const CircuitEditorMetadata&) const = default;
 
 	private:
@@ -504,28 +506,30 @@ namespace RedLogic
 		[[nodiscard]] const ModuleDefinition* FindModule(ModuleId id) const noexcept;
 		[[nodiscard]] bool RemoveModule(ModuleId id);
 		[[nodiscard]] bool RemoveModuleAndInstances(ModuleId id);
+
+		// A module reaches itself through an empty path.
+		[[nodiscard]] bool ModuleReaches(ModuleId start, ModuleId target) const;
+
+		// Check before placement even when the proposed child is a previously imported module.
+		[[nodiscard]] bool CanPlaceModule(ModuleId owner, ModuleId child) const;
 		[[nodiscard]] bool CanReplaceModuleInstances(ModuleId id, ModuleId replacementId) const;
 		[[nodiscard]] bool ReplaceModuleInstancesAndRemove(ModuleId id, ModuleId replacementId);
 		[[nodiscard]] std::size_t ModuleInstanceCount(ModuleId id) const noexcept;
 		[[nodiscard]] std::vector<ModuleInstanceLocation> ModuleInstances(ModuleId id) const;
 		[[nodiscard]] bool SetModuleName(ModuleId id, std::string name);
 		[[nodiscard]] bool SetModuleDescription(ModuleId id, std::optional<std::string> description);
+
+		// Changing the public interface can also remove invalid wires from other modules.
 		[[nodiscard]] bool SetModuleInterface(ModuleId id, ModuleInterfaceDefinition moduleInterface);
 		[[nodiscard]] bool SetModulePortDisplayName(ModuleId id, const PortKey& portKey, std::string displayName);
 		[[nodiscard]] bool SetModulePortDescription(ModuleId id, const PortKey& portKey, std::string description);
 		[[nodiscard]] const ModuleTable& Modules() const noexcept;
 
-		[[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues, NodePosition position,
-			std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt,
-			std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt);
-		[[nodiscard]] EConnectionValidationError ValidateConnection(ModuleId moduleId, NodeId sourceNodeId, const PortKey& sourcePortKey, NodeId destinationNodeId, const PortKey& destinationPortKey,
-			int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
-		[[nodiscard]] ConnectionCreationResult CreateConnection(ModuleId moduleId, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey, int attenuation,
-			const ComponentRegistry& componentRegistry);
-		[[nodiscard]] BusConnectionValidationResult ValidateBusConnection(ModuleId moduleId, NodeId sourceNodeId, const PortGroupKey& sourcePortGroup, NodeId destinationNodeId,
-			const PortGroupKey& destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
-		[[nodiscard]] BusConnectionCreationResult CreateBusConnection(ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId, PortGroupKey destinationPortGroup,
-			int attenuation, const ComponentRegistry& componentRegistry);
+		[[nodiscard]] std::optional<NodeId> CreateNode(ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues, NodePosition position, std::optional<ModuleId> referencedModuleId = std::nullopt, std::optional<ModuleBoundaryBinding> boundaryBinding = std::nullopt, std::optional<UnknownComponentPlaceholder> unknownPlaceholder = std::nullopt);
+		[[nodiscard]] EConnectionValidationError ValidateConnection(ModuleId moduleId, NodeId sourceNodeId, const PortKey& sourcePortKey, NodeId destinationNodeId, const PortKey& destinationPortKey, int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
+		[[nodiscard]] ConnectionCreationResult CreateConnection(ModuleId moduleId, NodeId sourceNodeId, PortKey sourcePortKey, NodeId destinationNodeId, PortKey destinationPortKey, int attenuation, const ComponentRegistry& componentRegistry);
+		[[nodiscard]] BusConnectionValidationResult ValidateBusConnection(ModuleId moduleId, NodeId sourceNodeId, const PortGroupKey& sourcePortGroup, NodeId destinationNodeId, const PortGroupKey& destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry) const noexcept;
+		[[nodiscard]] BusConnectionCreationResult CreateBusConnection(ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId, PortGroupKey destinationPortGroup, int attenuation, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] bool RemoveNode(ModuleId moduleId, NodeId nodeId);
 		[[nodiscard]] bool RemoveConnection(ModuleId moduleId, ConnectionId connectionId);
 		[[nodiscard]] EDocumentUpdateError SetNodeDisplayLabel(ModuleId moduleId, NodeId nodeId, std::string displayLabel, const ComponentRegistry& componentRegistry);
@@ -534,21 +538,24 @@ namespace RedLogic
 		[[nodiscard]] bool SetNodePosition(ModuleId moduleId, NodeId nodeId, NodePosition position);
 		[[nodiscard]] bool SetPortGroupExpanded(ModuleId moduleId, NodeId nodeId, const PortGroupKey& groupKey, bool expanded);
 		[[nodiscard]] EConnectionBundleValidationError ValidateConnectionBundle(const ConnectionBundle& bundle, const ComponentRegistry& componentRegistry) const noexcept;
-		[[nodiscard]] ConnectionBundleCreationResult CreateConnectionBundle(ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId,
-			PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel, bool collapsed, const ComponentRegistry& componentRegistry);
+		[[nodiscard]] ConnectionBundleCreationResult CreateConnectionBundle(ModuleId moduleId, NodeId sourceNodeId, PortGroupKey sourcePortGroup, NodeId destinationNodeId, PortGroupKey destinationPortGroup, std::vector<ConnectionId> members, std::optional<std::string> displayLabel, bool collapsed, const ComponentRegistry& componentRegistry);
 		[[nodiscard]] const ConnectionBundle* FindConnectionBundle(ConnectionBundleId bundleId) const noexcept;
+
+		// Dissolve the grouping while keeping all member wires connected.
 		[[nodiscard]] bool RemoveConnectionBundle(ConnectionBundleId bundleId);
+
+		// Delete the member wires along with the bundle.
 		[[nodiscard]] bool DeleteConnectionBundle(ConnectionBundleId bundleId);
 		[[nodiscard]] bool SetConnectionBundleLabel(ConnectionBundleId bundleId, std::optional<std::string> displayLabel);
 		[[nodiscard]] ConnectionBundleAttenuation ConnectionBundleAttenuationFor(ConnectionBundleId bundleId) const noexcept;
 		[[nodiscard]] EDocumentUpdateError SetConnectionBundleAttenuation(ConnectionBundleId bundleId, int attenuation);
 		[[nodiscard]] bool SetConnectionBundleCollapsed(ConnectionBundleId bundleId, bool collapsed);
 		[[nodiscard]] std::size_t PruneInvalidConnectionBundles(const ComponentRegistry& componentRegistry);
-		[[nodiscard]] std::optional<SignalWatchId> CreateSignalWatch(SignalWatchTarget target, std::string displayName = {}, EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal,
-			bool includeLaneDetails = true);
+		[[nodiscard]] std::optional<SignalWatchId> CreateSignalWatch(SignalWatchTarget target, std::string displayName = {}, EPortGroupValueFormat valueFormat = EPortGroupValueFormat::Hexadecimal, bool includeLaneDetails = true);
+
+		// Breakpoints keep the missing ID so Undo can restore their exact target.
 		[[nodiscard]] bool RemoveSignalWatch(SignalWatchId watchId);
-		[[nodiscard]] std::optional<BreakpointId> CreateBreakpoint(SignalWatchId target, EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue = std::nullopt,
-			std::optional<std::uint64_t> mask = std::nullopt, bool enabled = true, std::optional<std::string> label = std::nullopt);
+		[[nodiscard]] std::optional<BreakpointId> CreateBreakpoint(SignalWatchId target, EBreakpointCondition condition, std::optional<std::uint64_t> comparisonValue = std::nullopt, std::optional<std::uint64_t> mask = std::nullopt, bool enabled = true, std::optional<std::string> label = std::nullopt);
 		[[nodiscard]] bool UpdateBreakpoint(BreakpointDefinition definition);
 		[[nodiscard]] bool RemoveBreakpoint(BreakpointId breakpointId);
 		[[nodiscard]] std::optional<AnnotationId> CreateAnnotation(ModuleId moduleId, std::string text, std::optional<std::string> description, EditorBounds bounds);
@@ -556,12 +563,18 @@ namespace RedLogic
 		[[nodiscard]] bool UpdateAnnotation(AnnotationId annotationId, EditorAnnotation annotation);
 		[[nodiscard]] bool UpdateGroup(GroupId groupId, EditorGroupMetadata group);
 		[[nodiscard]] bool SetAnnotationBounds(AnnotationId annotationId, EditorBounds bounds);
+
+		// Resizing the outline can leave members in place. Translating the group can move them together.
 		[[nodiscard]] bool SetGroupBounds(GroupId groupId, EditorBounds bounds, bool moveContents);
 		[[nodiscard]] bool RemoveAnnotation(AnnotationId annotationId);
 		[[nodiscard]] bool RemoveGroup(GroupId groupId);
 		[[nodiscard]] bool IsDirty() const noexcept;
 		void MarkClean() noexcept;
+
+		// Undo must compare allocation state too, since it determines the IDs assigned by the next edit.
 		[[nodiscard]] bool HasSameContents(const CircuitDocument& other) const noexcept;
+
+		// A file round trip can rebuild allocator state without changing any stored object.
 		[[nodiscard]] bool HasSamePersistedContents(const CircuitDocument& other) const noexcept;
 
 		[[nodiscard]] CircuitEditorMetadata& EditorMetadata() noexcept;

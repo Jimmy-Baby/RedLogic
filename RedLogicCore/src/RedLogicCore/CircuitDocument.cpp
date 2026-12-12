@@ -1055,6 +1055,51 @@ namespace RedLogic
 		return true;
 	}
 
+	bool IsModuleBoundaryType(const std::string_view typeId) noexcept
+	{
+		return typeId == "redlogic.module-input" || typeId == "redlogic.module-output";
+	}
+
+	bool CircuitDocument::ModuleReaches(const ModuleId start, const ModuleId target) const
+	{
+		std::vector<ModuleId> pending{ start };
+		std::set<ModuleId> visited;
+
+		// Shared definitions may be reachable through many different instance paths.
+		while (!pending.empty())
+		{
+			const ModuleId current = pending.back();
+
+			pending.pop_back();
+
+			if (current == target)
+				return true;
+
+			if (!visited.insert(current).second)
+				continue;
+
+			const ModuleDefinition* const module = FindModule(current);
+
+			if (module == nullptr)
+				continue;
+
+			for (const auto& [nodeId, node] : module->Graph.Nodes())
+			{
+				if (node.ReferencedModuleId())
+					pending.push_back(*node.ReferencedModuleId());
+			}
+		}
+
+		return false;
+	}
+
+	bool CircuitDocument::CanPlaceModule(const ModuleId owner, const ModuleId child) const
+	{
+		// Adding an edge back to an ancestor would make expansion recursive.
+		return FindModule(owner) != nullptr && FindModule(child) != nullptr && !ModuleReaches(child, owner);
+	}
+
+	// Every owner of the old module must be able to accept the replacement.
 	bool CircuitDocument::CanReplaceModuleInstances(const ModuleId id, const ModuleId replacementId) const
 	{
 		if (id == RootModuleId_ || id == replacementId)
@@ -1070,7 +1115,7 @@ namespace RedLogic
 		{
 			const ModuleDefinition* const owner = FindModule(instance.OwnerModule);
 
-			if (owner == nullptr)
+			if (owner == nullptr || !CanPlaceModule(instance.OwnerModule, replacementId))
 				return false;
 
 			for (const auto& [connectionId, connection] : owner->Graph.Connections())

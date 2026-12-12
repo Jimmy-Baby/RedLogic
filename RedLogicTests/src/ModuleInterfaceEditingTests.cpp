@@ -985,3 +985,66 @@ bool ModuleBoundaryExpandedLayoutTest()
 
 	return arrangedScalar.Y - arrangedBus.Y >= 300.0F && history.Undo(document) && document.HasSameContents(before) && history.Redo(document) && document.HasSameContents(arranged);
 }
+
+bool BoundarySelectionCommandsTest()
+{
+	using namespace RedLogic;
+	const auto registry = ComponentRegistry::CreateBuiltIn();
+	auto document = MakeDocument();
+	const auto ordinary = document.CreateNode(KChildModuleId, ComponentTypeId("redlogic.junction"), "Junction", {}, {});
+	const auto scalar = ModuleAuthoring::AddScalarPort(document, KChildModuleId, EModulePortDirection::Input);
+	const auto bus = ModuleAuthoring::AddBus(document, KChildModuleId, { "Output", EModulePortDirection::Output, 4 });
+
+	if (!ordinary || !scalar.BoundaryNode || !bus.BoundaryNode || !SerializeRedLogicDocument(document, registry).Succeeded())
+		return false;
+
+	EditorCommandHistory history;
+	history.Reset(document);
+
+	const auto before = document;
+
+	for (const NodeId boundary : { *scalar.BoundaryNode, *bus.BoundaryNode })
+	{
+		// Put the ordinary node first to catch a partial delete before the boundary is noticed.
+		ClipboardSelection selection;
+		selection.Nodes = { *ordinary, boundary };
+
+		bool wroteClipboard = false;
+		const auto cut = history.CutSelection(document, KChildModuleId, selection, registry, [&](std::string_view)
+		{
+			wroteClipboard = true;
+
+			return true;
+		});
+
+		if (wroteClipboard || cut.Succeeded() || history.DuplicateComponents(document, KChildModuleId, selection.Nodes, {}, registry).Succeeded())
+			return false;
+
+		if (history.DeleteItems(document, KChildModuleId, selection.Nodes, {}) || !document.HasSameContents(before))
+			return false;
+	}
+
+	// Older clipboard data can still contain a boundary even after the editor stops copying them.
+	ClipboardSelection selection;
+	selection.Nodes.push_back(*ordinary);
+
+	auto copy = history.CopySelection(document, KChildModuleId, selection, registry);
+
+	if (!copy.Text)
+		return false;
+
+	const auto type = copy.Text->find("redlogic.junction");
+
+	if (type == std::string::npos)
+		return false;
+
+	copy.Text->replace(type, std::string_view("redlogic.junction").size(), "redlogic.module-input");
+
+	if (history.PasteSelection(document, KChildModuleId, *copy.Text, {}, registry).Succeeded())
+		return false;
+
+	if (history.AddComponent(document, KChildModuleId, ComponentTypeId("redlogic.module-output"), "Unbound", {}, {}).has_value())
+		return false;
+
+	return !history.IsDirty() && !history.CanUndo() && document.HasSameContents(before) && SerializeRedLogicDocument(document, registry).Succeeded();
+}

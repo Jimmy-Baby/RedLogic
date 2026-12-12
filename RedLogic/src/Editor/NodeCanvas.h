@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogic
-// File: NodeCanvas.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "Editor/ConnectionRenderer.h"
@@ -52,15 +46,17 @@ namespace RedLogic
 		void RequestCenterOnNode() noexcept;
 		void RequestLayoutOperation(ELayoutOperation operation) noexcept;
 		void RequestArrangeModuleInterfaceNodes() noexcept;
+
+		// The selection takes effect once ImNodes has drawn the requested node.
 		void RequestSelectNode(NodeId nodeId) noexcept;
 		void RequestSelectPortGroup(const EditorPortGroupEndpoint& endpoint);
 		void RequestSelectConnection(ConnectionId connectionId) noexcept;
 		void RequestSelectConnectionBundle(ConnectionBundleId bundleId) noexcept;
 		void OnActiveModuleChanged() noexcept;
+
+		// Undo and document replacement invalidate pending selections and cached positions.
 		void OnDocumentStateRestored(bool frameRoot = false) noexcept;
-		void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document, ModuleId activeModuleId, const RuntimePath& activeRuntimePath,
-			const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision,
-			const SimulationDiagnostics& diagnostics, bool deleteRequested);
+		void Render(ImNodesEditorContext* editorContext, const ImVec2& size, CircuitDocument& document, ModuleId activeModuleId, const RuntimePath& activeRuntimePath, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, Simulator* simulator, std::uint64_t presentationRevision, const SimulationDiagnostics& diagnostics, bool deleteRequested);
 		[[nodiscard]] std::optional<ModuleOpenRequest> ConsumeOpenModuleRequest();
 		[[nodiscard]] const std::optional<EditorPortGroupEndpoint>& SelectedPortGroup() const noexcept;
 		[[nodiscard]] std::string_view StatusText() const noexcept;
@@ -68,8 +64,8 @@ namespace RedLogic
 
 	private:
 		[[nodiscard]] std::optional<NodeId> CreateNode(CircuitDocument& document, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
-		[[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position,
-			EditorCommandHistory& commandHistory) const;
+		[[nodiscard]] std::optional<NodeId> CreateModuleNode(CircuitDocument& document, ModuleId moduleId, const ComponentDefinition& definition, NodePosition position, EditorCommandHistory& commandHistory) const;
+		void ApplyCanvasCommands(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds, const ImVec2& size, const ImVec2& canvasMinimum, const bool canvasHovered, const bool canvasKeyboardAvailable);
 		void DeleteSelection(CircuitDocument& document, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void DuplicateSelection(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, EditorIdRegistry& editorIds);
 		[[nodiscard]] ClipboardSelection CaptureClipboardSelection(const EditorIdRegistry& editorIds);
@@ -80,8 +76,7 @@ namespace RedLogic
 		void RenderModuleCreationModal(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory);
 		void HandleConnectionInteraction(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds);
 		void UpdateConnectionPreview(const CircuitDocument& document, const ComponentRegistry& componentRegistry, const EditorIdRegistry& editorIds);
-		void RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds,
-			const RuntimePath& activeRuntimePath);
+		void RenderSignalWatchContextMenus(CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const EditorIdRegistry& editorIds, const RuntimePath& activeRuntimePath);
 		void ShowConnectionError(std::string_view reason);
 		void ShowConnectionSuccess(std::string_view message);
 		void RenderConnectionFeedback(const ImVec2& canvasMinimum, const ImVec2& canvasMaximum) const;

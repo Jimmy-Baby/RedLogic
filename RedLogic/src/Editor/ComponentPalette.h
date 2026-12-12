@@ -1,15 +1,11 @@
-// =============================================
-// RedLogic - RedLogic
-// File: ComponentPalette.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -49,7 +45,8 @@ namespace RedLogic
 	class ComponentPalette final
 	{
 	public:
-		void Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, std::span<const ModuleLibraryPaletteEntry> libraryModules, ModuleId activeModuleId);
+		void Render(const ImVec2& size, const ComponentRegistry& componentRegistry, const CircuitDocument& document, std::span<const ModuleLibraryPaletteEntry> libraryModules, ModuleId activeModuleId, std::uint64_t revision);
+		void ResetPlacementCache();
 		[[nodiscard]] std::optional<ComponentPlacementRequest> ConsumePlacementRequest();
 		[[nodiscard]] std::optional<ModuleId> ConsumeModuleDeletionRequest();
 		[[nodiscard]] std::optional<ModuleLibraryPaletteRequest> ConsumeLibraryRequest();
@@ -64,6 +61,9 @@ namespace RedLogic
 		void RenderModuleEntry(ModuleId moduleId, const ModuleDefinition& module, bool enabled);
 		void RenderLibraryModuleEntry(const ModuleLibraryPaletteEntry& entry);
 
+		std::optional<std::uint64_t> PlacementRevision_;
+		ModuleId PlacementOwner_;
+		std::map<ModuleId, bool> PlacementAllowed_;
 		std::array<char, 64> SearchText_ = {};
 		std::vector<const ComponentDefinition*> VisibleDefinitions_;
 		std::optional<ComponentPlacementRequest> PlacementRequest_;

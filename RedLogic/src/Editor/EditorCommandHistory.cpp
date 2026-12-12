@@ -103,9 +103,14 @@ namespace RedLogic
 		return CurrentRevision_;
 	}
 
-	std::optional<NodeId> EditorCommandHistory::AddComponent(CircuitDocument& document, const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel,
-		ComponentPropertyValues propertyValues, const NodePosition position, const std::optional<ModuleId> referencedModuleId)
+	std::optional<NodeId> EditorCommandHistory::AddComponent(CircuitDocument& document, const ModuleId moduleId, ComponentTypeId typeId, std::string displayLabel, ComponentPropertyValues propertyValues, const NodePosition position, const std::optional<ModuleId> referencedModuleId)
 	{
+		if (IsModuleBoundaryType(typeId.Value()))
+			return std::nullopt;
+
+		if (referencedModuleId && !document.CanPlaceModule(moduleId, *referencedModuleId))
+			return std::nullopt;
+
 		CircuitDocument before = document;
 		const std::optional<NodeId> nodeId = document.CreateNode(moduleId, std::move(typeId), std::move(displayLabel), std::move(propertyValues), position, referencedModuleId);
 
@@ -115,12 +120,13 @@ namespace RedLogic
 		return nodeId;
 	}
 
-	DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const NodePosition offset,
-		const ComponentRegistry& componentRegistry)
+	DuplicateComponentsResult EditorCommandHistory::DuplicateComponents(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const NodePosition offset, const ComponentRegistry& componentRegistry)
 	{
 		DuplicateComponentsResult result;
 		CircuitDocument candidate = document;
-		const ModuleDefinition* const module = candidate.FindModule(moduleId);
+
+		// Read the original graph so the traversal never visits the copies it creates.
+		const ModuleDefinition* const module = document.FindModule(moduleId);
 
 		if (module == nullptr || nodeIds.empty())
 			return result;
@@ -132,12 +138,12 @@ namespace RedLogic
 			const ComponentInstance* const component = module->Graph.FindNode(nodeId);
 			const NodePosition* const position = candidate.EditorMetadata().FindNodePosition(moduleId, nodeId);
 
-			if (component == nullptr)
+			// A second boundary node would claim a port already bound to the original.
+			if (component == nullptr || component->BoundaryBinding())
 				return {};
 
 			const NodePosition duplicatePosition{ (position == nullptr ? 0.0F : position->X) + offset.X, (position == nullptr ? 0.0F : position->Y) + offset.Y };
-			const std::optional<NodeId> duplicateId = candidate.CreateNode(moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition,
-				component->ReferencedModuleId(), component->BoundaryBinding());
+			const std::optional<NodeId> duplicateId = candidate.CreateNode(moduleId, component->TypeId(), component->DisplayLabel(), component->PropertyValues(), duplicatePosition, component->ReferencedModuleId(), std::nullopt, component->UnknownPlaceholder());
 
 			if (!duplicateId.has_value() || !duplicates.emplace(nodeId, *duplicateId).second)
 				return {};
@@ -148,14 +154,15 @@ namespace RedLogic
 		for (const auto& [connectionId, connection] : module->Graph.Connections())
 		{
 			static_cast<void>(connectionId);
+
 			const auto source = duplicates.find(connection.SourceNodeId());
 			const auto destination = duplicates.find(connection.DestinationNodeId());
 
+			// Only duplicate wires with both ends inside the selection.
 			if (source == duplicates.end() || destination == duplicates.end())
 				continue;
 
-			const ConnectionCreationResult created = candidate.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second, connection.DestinationPortKey(),
-				connection.Attenuation(), componentRegistry);
+			const ConnectionCreationResult created = candidate.CreateConnection(moduleId, source->second, connection.SourcePortKey(), destination->second, connection.DestinationPortKey(), connection.Attenuation(), componentRegistry);
 
 			if (!created.Succeeded())
 				return {};
@@ -166,6 +173,7 @@ namespace RedLogic
 		if (result.Succeeded())
 		{
 			CircuitDocument before = document;
+
 			document = std::move(candidate);
 			Record(result.Nodes.size() == 1 ? "Duplicate component" : "Duplicate components", std::move(before), document);
 		}
@@ -232,9 +240,22 @@ namespace RedLogic
 		return result;
 	}
 
-	bool EditorCommandHistory::DeleteItems(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds,
-		const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds, const std::span<const ConnectionBundleId> connectionBundleIds)
+	bool EditorCommandHistory::DeleteItems(CircuitDocument& document, const ModuleId moduleId, const std::span<const NodeId> nodeIds, const std::span<const ConnectionId> connectionIds, const std::span<const AnnotationId> annotationIds, const std::span<const GroupId> groupIds, const std::span<const ConnectionBundleId> connectionBundleIds)
 	{
+		const ModuleDefinition* const module = document.FindModule(moduleId);
+
+		if (module == nullptr)
+			return false;
+
+		// Check every selected node before deleting any links or groups.
+		for (const NodeId id : nodeIds)
+		{
+			const ComponentInstance* const node = module->Graph.FindNode(id);
+
+			if (node == nullptr || node->BoundaryBinding())
+				return false;
+		}
+
 		CircuitDocument before = document;
 		bool changed = false;
 
@@ -255,11 +276,8 @@ namespace RedLogic
 
 		if (changed)
 		{
-			const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization" :
-				!nodeIds.empty()												 ? nodeIds.size() == 1 ? "Delete component" : "Delete components" :
-				!connectionBundleIds.empty()									 ? connectionBundleIds.size() == 1 ? "Delete connection bundle" : "Delete connection bundles" :
-				connectionIds.size() == 1										 ? "Delete connection" :
-																				   "Delete connections";
+			const std::string name = !annotationIds.empty() || !groupIds.empty() ? "Delete graph organization" : !nodeIds.empty() ? nodeIds.size() == 1 ? "Delete component" : "Delete components" : !connectionBundleIds.empty() ? connectionBundleIds.size() == 1 ? "Delete connection bundle" : "Delete connection bundles" : connectionIds.size() == 1    ? "Delete connection" : "Delete connections";
+
 			Record(name, std::move(before), document);
 		}
 

@@ -688,6 +688,7 @@ namespace RedLogic
 			return result;
 		}
 
+		// A dependency may be present in the file without being offered for direct placement.
 		for (const ModuleId moduleId : exportedModules)
 		{
 			const bool exported = std::ranges::any_of(library.Exports, [moduleId](const ModuleLibraryExport& entry)
@@ -714,6 +715,7 @@ namespace RedLogic
 
 		const ModuleLibrary& importedLibrary = *selected.Library;
 
+		// Report missing component types for the selected exports and their dependencies only.
 		for (const ComponentTypeId& typeId : importedLibrary.RequiredComponentTypeIds)
 		{
 			if (componentRegistry.Find(typeId) == nullptr)
@@ -733,6 +735,7 @@ namespace RedLogic
 		payload.format = { std::string(KRedLogicClipboardFormatIdentifier), KCurrentRedLogicClipboardFormatVersion };
 		payload.moduleLibrary = *content.Json;
 
+		// Each temporary instance lets us recover the destination ID chosen during paste.
 		for (std::size_t index = 0; index < importedLibrary.Exports.size(); ++index)
 		{
 			ClipboardNodeDto node;
@@ -767,6 +770,7 @@ namespace RedLogic
 		std::map<ModuleId, ModuleId> exportedModuleIds;
 		const ModuleDefinition* const target = changed.FindModule(changed.RootModuleId());
 
+		// Read the remapped reference before discarding its temporary instance.
 		for (std::size_t index = 0; index < pasted.Nodes.size(); ++index)
 		{
 			const ComponentInstance* const node = target == nullptr ? nullptr : target->Graph.FindNode(pasted.Nodes[index]);
@@ -780,6 +784,7 @@ namespace RedLogic
 
 			exportedModuleIds.emplace(importedLibrary.Exports[index].Module, *node->ReferencedModuleId());
 
+			// The temporary instances carry the dependencies through paste. Only the definitions belong in the import.
 			if (!changed.RemoveNode(changed.RootModuleId(), pasted.Nodes[index]))
 			{
 				AddError(result.Errors, EPersistenceErrorCode::InvalidDocument, "$.content", "Imported export instance could not be removed");
@@ -802,23 +807,27 @@ namespace RedLogic
 
 			const bool reused = destination.FindModule(destinationId) != nullptr;
 			const EModuleLibraryImportAction action = reused ? EModuleLibraryImportAction::Reuse : source->Name == imported->Name ? EModuleLibraryImportAction::Add : EModuleLibraryImportAction::Rename;
+
 			result.Decisions.push_back({ sourceId, destinationId, source->Name, imported->Name, action });
 		}
 
 		result.ModuleIds = std::move(exportedModuleIds);
 		result.AddedModules = pasted.Modules;
-		destination = std::move(changed);
+
+		// Temporary instances consumed node IDs even if the entire library was reused.
+		if (!result.AddedModules.empty())
+			destination = std::move(changed);
 
 		return result;
 	}
 
-	ModuleLibraryPlacementResult PlaceModuleLibraryModule(CircuitDocument& destination, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule,
-		const NodePosition position, const ComponentRegistry& componentRegistry)
+	ModuleLibraryPlacementResult PlaceModuleLibraryModule(CircuitDocument& destination, const ModuleId ownerModuleId, const ModuleLibrary& library, const ModuleId exportedModule, const NodePosition position, const ComponentRegistry& componentRegistry)
 	{
 		using namespace ModuleLibraryDetail;
 		ModuleLibraryPlacementResult result;
 		CircuitDocument changed = destination;
 		const std::array roots{ exportedModule };
+
 		result.Import = ImportModuleLibrary(changed, library, roots, componentRegistry);
 
 		if (!result.Import.Succeeded())
@@ -833,9 +842,10 @@ namespace RedLogic
 			return result;
 		}
 
-		if (mapped->second == ownerModuleId)
+		// A reused export may already contain the module receiving the new instance.
+		if (!changed.CanPlaceModule(ownerModuleId, mapped->second))
 		{
-			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "A module cannot contain an instance of itself");
+			AddError(result.Import.Errors, EPersistenceErrorCode::InvalidDocument, "$.exportedModules", "Choose an existing module that would not create a recursive dependency");
 
 			return result;
 		}
@@ -858,6 +868,7 @@ namespace RedLogic
 			return result;
 		}
 
+		// Publish the imported definitions and the placed instance together.
 		destination = std::move(changed);
 
 		return result;

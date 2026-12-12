@@ -1,14 +1,11 @@
 # Directories
 .vs/
-bin/
-bin-int/
+/build/
+/bin/
 
 # Files
 *.vcxproj
 *.vcxproj.user
 *.vcxproj.filters
 *.sln
-
-# Exclude
-!vendor/bin
 *.ini

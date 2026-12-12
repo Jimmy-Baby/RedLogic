@@ -1706,7 +1706,7 @@ namespace RedLogic
 		const ConnectionBundleId bundleId = bundle->Id;
 		const bool collapsed = bundle->Collapsed;
 
-		if (ImGui::MenuItem(collapsed ? "Expand bundle" : "Collapse bundle"))
+		if (ImGui::MenuItem(collapsed ? "Expand Bundle" : "Collapse Bundle"))
 		{
 			if (commandHistory.ChangeConnectionBundleCollapsed(document, bundleId, !collapsed))
 				ShowConnectionSuccess(collapsed ? "Bundle expanded into scalar lanes" : "Bundle collapsed");
@@ -1724,7 +1724,7 @@ namespace RedLogic
 			if (lane != bundle->Members.end())
 			{
 				const std::size_t laneIndex = static_cast<std::size_t>(std::distance(bundle->Members.begin(), lane));
-				const std::string label = "Delete lane [" + std::to_string(laneIndex) + "]";
+				const std::string label = "Delete Lane [" + std::to_string(laneIndex) + "]";
 
 				if (ImGui::MenuItem(label.c_str()))
 				{
@@ -1739,7 +1739,7 @@ namespace RedLogic
 			}
 		}
 
-		if (ImGui::MenuItem("Dissolve bundle"))
+		if (ImGui::MenuItem("Dissolve Bundle"))
 		{
 			// Dissolving the bundle leaves the scalar wires in place.
 			if (commandHistory.RemoveConnectionBundle(document, bundleId))
@@ -1750,7 +1750,7 @@ namespace RedLogic
 			PendingConnectionBundleContext_.reset();
 			PendingConnectionBundleLaneContext_.reset();
 		}
-		else if (ImGui::MenuItem("Delete bus link"))
+		else if (ImGui::MenuItem("Delete Bus Link"))
 		{
 			if (commandHistory.DeleteConnectionBundle(document, bundleId))
 				ShowConnectionSuccess("Bus connection deleted");
@@ -2316,7 +2316,7 @@ namespace RedLogic
 		ImGui::TextDisabled("Create");
 		ImGui::Separator();
 
-		if (ImGui::MenuItem("Text annotation") && ContextMenuPosition_.has_value())
+		if (ImGui::MenuItem("Add Text Annotation") && ContextMenuPosition_.has_value())
 			CreateTextAnnotation(document, commandHistory, *ContextMenuPosition_);
 
 		SelectedNodeIdsScratch_.resize(static_cast<std::size_t>(ImNodes::NumSelectedNodes()));
@@ -2336,7 +2336,7 @@ namespace RedLogic
 			}
 		}
 
-		if (ImGui::MenuItem("Group selected nodes", nullptr, false, !NodeIdsScratch_.empty()))
+		if (ImGui::MenuItem("Group Selection", nullptr, false, !NodeIdsScratch_.empty()))
 			GroupSelectedNodes(document, commandHistory, editorIds);
 
 		const bool hasLayoutSelection = ImNodes::NumSelectedNodes() >= 2;

@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
+#include <format>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
@@ -315,6 +317,28 @@ namespace
 		return ComponentName(component, definition) + " / " + portName;
 	}
 
+	void RenderDetails(const char* const id, const std::initializer_list<std::pair<const char*, std::string_view>> rows)
+	{
+		if (!ImGui::BeginTable(id, 2))
+			return;
+
+		// Size the label column to its longest entry and let wide bus values wrap.
+		ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed);
+		ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+
+		for (const auto& [label, value] : rows)
+		{
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(label);
+			ImGui::TableNextColumn();
+			ImGui::PushTextWrapPos();
+			ImGui::TextDisabled("%.*s", static_cast<int>(value.size()), value.data());
+			ImGui::PopTextWrapPos();
+		}
+
+		ImGui::EndTable();
+	}
+
 	bool RenderAdvancedId(const char* const label, const std::uint64_t id)
 	{
 		if (!ImGui::CollapsingHeader("Advanced"))
@@ -450,7 +474,6 @@ namespace RedLogic
 		if (totalSelection == 0)
 		{
 			ImGui::Spacing();
-			ImGui::TextDisabled("Nothing selected.");
 			ImGui::TextWrapped("Select a component, port group, wire, or bundle to inspect it.");
 		}
 		else if (selectedGroup.has_value())
@@ -473,15 +496,7 @@ namespace RedLogic
 		{
 			ImGui::Text("%zu items selected", totalSelection);
 			ImGui::Spacing();
-			ImGui::Text("Components");
-			ImGui::SameLine();
-			ImGui::TextDisabled("%zu", selectedNodeIds.size());
-			ImGui::Text("Connections");
-			ImGui::SameLine();
-			ImGui::TextDisabled("%zu", selectedConnectionIds.size());
-			ImGui::Text("Connection bundles");
-			ImGui::SameLine();
-			ImGui::TextDisabled("%zu", selectedConnectionBundleIds.size());
+			RenderDetails("SelectionCounts", { { "Components", std::to_string(selectedNodeIds.size()) }, { "Connections", std::to_string(selectedConnectionIds.size()) }, { "Connection bundles", std::to_string(selectedConnectionBundleIds.size()) } });
 
 			const ModuleDefinition* const module = document.FindModule(moduleId);
 			std::map<std::string, std::size_t, std::less<>> typeCounts;
@@ -540,7 +555,6 @@ namespace RedLogic
 		if (module == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Active module no longer exists.");
-
 			return false;
 		}
 
@@ -553,6 +567,7 @@ namespace RedLogic
 		std::string moduleName = module->Name;
 
 		ImGui::SetNextItemWidth(-1.0F);
+
 		if (ImGui::InputText("##ModuleName", &moduleName))
 			SetInterfaceUpdateResult(commandHistory.ChangeModuleName(document, moduleId, std::move(moduleName), true));
 
@@ -605,7 +620,6 @@ namespace RedLogic
 				if (!ImGui::CollapsingHeader(portHeading.c_str()))
 				{
 					ImGui::PopID();
-
 					continue;
 				}
 
@@ -618,6 +632,7 @@ namespace RedLogic
 				if (ImGui::SmallButton("Up"))
 				{
 					const ModuleInterfaceEditResult result = commandHistory.MoveModulePort(document, moduleId, port.Key, -1);
+
 					SetInterfaceUpdateResult(result);
 					interfaceDocumentChanged |= result.Changed;
 				}
@@ -713,7 +728,6 @@ namespace RedLogic
 				if (!ImGui::CollapsingHeader(groupHeading.c_str()))
 				{
 					ImGui::PopID();
-
 					continue;
 				}
 
@@ -729,6 +743,7 @@ namespace RedLogic
 					SetInterfaceUpdateResult(result);
 					interfaceDocumentChanged |= result.Succeeded();
 				}
+
 				ImGui::Text("Width: %zu lanes", group.Lanes.size());
 				ImGui::TextUnformatted("Value format");
 				ImGui::SetNextItemWidth(-1.0F);
@@ -1100,7 +1115,7 @@ namespace RedLogic
 
 		bool removed = false;
 
-		if (EditorDraw::TextButton("Remove port", EEditorIcon::Delete))
+		if (EditorDraw::TextButton("Remove Port", EEditorIcon::Delete))
 		{
 			const ModuleInterfaceEditResult result = commandHistory.RemoveModulePort(document, *PendingPortRemovalModule_, port.Key);
 
@@ -1142,7 +1157,6 @@ namespace RedLogic
 		if (component == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Selected component no longer exists.");
-
 			return;
 		}
 
@@ -1153,6 +1167,7 @@ namespace RedLogic
 		if (component->ReferencedModuleId().has_value())
 		{
 			const ModuleDefinition* const referenced = document.FindModule(*component->ReferencedModuleId());
+
 			if (referenced != nullptr)
 			{
 				moduleDefinition = MakeModuleComponentDefinition(*referenced, componentRegistry);
@@ -1334,7 +1349,6 @@ namespace RedLogic
 		if (module == nullptr || component == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Selected port group no longer exists.");
-
 			return;
 		}
 
@@ -1345,9 +1359,9 @@ namespace RedLogic
 		if (group == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Selected port group no longer exists.");
-
 			return;
 		}
+
 		const std::vector<PortDefinition>& ports = group->Direction == EPortDirection::Input ? definition->Inputs : definition->Outputs;
 		RuntimePath runtimePath = activeRuntimePath;
 		runtimePath.Nodes.push_back(endpoint.Node);
@@ -1356,6 +1370,7 @@ namespace RedLogic
 		laneStrengths.reserve(group->Lanes.size());
 
 		bool simulationAvailable = simulator != nullptr;
+
 		// A missing lane makes the whole packed value unavailable. Treating it as zero would invent a signal.
 		for (const PortKey& laneKey : group->Lanes)
 		{
@@ -1374,22 +1389,9 @@ namespace RedLogic
 		ImGui::TextUnformatted(group->DisplayName.c_str());
 		ImGui::TextDisabled("Port group");
 		ImGui::SeparatorText("Definition");
-		ImGui::Text("Width");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%zu lanes", group->Lanes.size());
-		ImGui::Text("Direction");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", group->Direction == EPortDirection::Input ? "Input" : "Output");
-		ImGui::Text("Value format");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", MultiBitValueFormatName(group->DefaultValueFormat).data());
+		RenderDetails("PortGroupDefinition", { { "Width", std::format("{} lanes", group->Lanes.size()) }, { "Direction", group->Direction == EPortDirection::Input ? "Input" : "Output" }, { "Value format", MultiBitValueFormatName(group->DefaultValueFormat) } });
 		ImGui::SeparatorText("Runtime value");
-		ImGui::Text("Current value");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", currentValue.c_str());
-		ImGui::Text("Full binary");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", binaryValue.c_str());
+		RenderDetails("PortGroupValue", { { "Current value", currentValue }, { "Full binary", binaryValue } });
 
 		if (!simulationAvailable)
 			ImGui::TextDisabled("Simulation unavailable for this runtime path.");
@@ -1482,12 +1484,7 @@ namespace RedLogic
 		ImGui::PushTextWrapPos();
 		ImGui::TextDisabled("%s", GroupEndpointName(document, *module, componentRegistry, bundle->DestinationNode, bundle->DestinationPortGroup, EEditorPortDirection::Input).c_str());
 		ImGui::PopTextWrapPos();
-		ImGui::Text("Width");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%zu lanes", width);
-		ImGui::Text("Member connections");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%zu", bundle->Members.size());
+		RenderDetails("BundleMembers", { { "Width", std::format("{} lanes", width) }, { "Member connections", std::to_string(bundle->Members.size()) } });
 		ImGui::SeparatorText("Bundle");
 		ImGui::TextUnformatted("Label");
 
@@ -1506,12 +1503,7 @@ namespace RedLogic
 				ValidationMessage_ = "The bus label could not be changed.";
 		}
 
-		ImGui::Text("Current value");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", currentValue.c_str());
-		ImGui::Text("Collapsed state");
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", bundle->Collapsed ? "Collapsed" : "Expanded");
+		RenderDetails("BundleState", { { "Current value", currentValue }, { "Display", bundle->Collapsed ? "Collapsed" : "Expanded" } });
 		ImGui::TextUnformatted("Attenuation");
 
 		// When losses differ, wait for an explicit Set All before overwriting individual values.
@@ -1550,6 +1542,7 @@ namespace RedLogic
 			ImGui::TextColored(EditorTheme::Colors().Error, "%s", ValidationMessage_.c_str());
 			ImGui::PopTextWrapPos();
 		}
+
 		ImGui::SeparatorText("Actions");
 
 		const char* const collapsedAction = bundle->Collapsed ? "Expand Bundle" : "Collapse Bundle";
@@ -1557,12 +1550,12 @@ namespace RedLogic
 		if (ImGui::Button(collapsedAction, ImVec2(-1.0F, 0.0F)))
 		{
 			SelectionStructureChanged_ = commandHistory.ChangeConnectionBundleCollapsed(document, bundleId, !bundle->Collapsed);
-
 			return;
 		}
 
 		if (!simulationAvailable)
 			ImGui::BeginDisabled();
+
 		if (ImGui::Button("Copy Current Value", ImVec2(-1.0F, 0.0F)))
 			ImGui::SetClipboardText(currentValue.c_str());
 
@@ -1578,12 +1571,12 @@ namespace RedLogic
 		if (ImGui::Button("Delete Bundle and Connections", ImVec2(-1.0F, 0.0F)))
 		{
 			SelectionStructureChanged_ = commandHistory.DeleteConnectionBundle(document, bundleId);
-
 			return;
 		}
 
 		static_cast<void>(RenderAdvancedId("Bundle ID", bundleId.Value()));
 	}
+
 	void InspectorPanel::RenderConnection(const ModuleId moduleId, const ConnectionId connectionId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const RuntimePath& activeRuntimePath, const Simulator* const simulator)
 	{
 		const ModuleDefinition* const module = document.FindModule(moduleId);
@@ -1592,7 +1585,6 @@ namespace RedLogic
 		if (connection == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Selected connection no longer exists.");
-
 			return;
 		}
 
@@ -1612,9 +1604,10 @@ namespace RedLogic
 
 		int attenuation = connection->Attenuation();
 
+		ImGui::TextUnformatted("Attenuation");
 		ImGui::SetNextItemWidth(-1.0f);
 
-		if (ImGui::SliderInt("Attenuation", &attenuation, Connection::KMinimumAttenuation, Connection::KMaximumAttenuation))
+		if (ImGui::SliderInt("##Attenuation", &attenuation, Connection::KMinimumAttenuation, Connection::KMaximumAttenuation))
 			SetUpdateResult(commandHistory.ChangeConnectionAttenuation(document, moduleId, connectionId, attenuation, true));
 
 		RuntimePath sourcePath = activeRuntimePath;
@@ -1627,22 +1620,14 @@ namespace RedLogic
 		const std::optional<SignalStrength> sourceStrength = simulator == nullptr ? std::nullopt : simulator->OutputSignal(sourcePath, connection->SourcePortKey());
 		const std::optional<SignalStrength> deliveredStrength = simulator == nullptr ? std::nullopt : simulator->ConnectionSignal(connectionPath);
 
-		ImGui::TextUnformatted("Source strength");
-		ImGui::SameLine();
-
 		// The source and destination can show different strengths on an attenuated wire.
-		if (sourceStrength.has_value())
-			ImGui::TextDisabled("%d", sourceStrength->Value());
-		else
-			ImGui::TextDisabled("--  simulation unavailable");
+		const std::string source = sourceStrength ? std::to_string(sourceStrength->Value()) : "--";
+		const std::string delivered = deliveredStrength ? std::to_string(deliveredStrength->Value()) : "--";
 
-		ImGui::TextUnformatted("Delivered strength");
-		ImGui::SameLine();
+		RenderDetails("WireStrengths", { { "Source strength", source }, { "Delivered strength", delivered } });
 
-		if (deliveredStrength.has_value())
-			ImGui::TextDisabled("%d", deliveredStrength->Value());
-		else
-			ImGui::TextDisabled("--  simulation unavailable");
+		if (!sourceStrength || !deliveredStrength)
+			ImGui::TextDisabled("Simulation unavailable for this runtime path.");
 
 		if (!ValidationMessage_.empty())
 		{

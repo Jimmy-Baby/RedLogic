@@ -81,39 +81,22 @@ namespace RedLogic
 		const std::size_t errorCount = diagnostics.ErrorCount() + editorErrorCount;
 
 		ImGui::BeginChild("DiagnosticsPanel", size, true);
-		ImGui::TextUnformatted("DIAGNOSTICS");
-		ImGui::SameLine();
-		ImGui::TextColored(colors.Warning, "%zu warning%s", warningCount, warningCount == 1 ? "" : "s");
-		ImGui::SameLine();
-		ImGui::TextColored(colors.Error, "%zu error%s", errorCount, errorCount == 1 ? "" : "s");
+		ImGui::SeparatorText("DIAGNOSTICS");
 
-		if (simulator != nullptr)
+		if (errorCount > 0)
+			ImGui::TextColored(colors.Error, "%zu error%s", errorCount, errorCount == 1 ? "" : "s");
+
+		if (warningCount > 0)
 		{
-			const SimulationMetrics metrics = simulator->Metrics();
+			if (errorCount > 0)
+				ImGui::SameLine();
 
-			ImGui::SameLine();
-			ImGui::TextDisabled("| Tick %llu | Processed events %zu | Queued %zu | Last changed node ", static_cast<unsigned long long>(metrics.Tick.Value()), metrics.ProcessedEventCount, metrics.QueuedEventCount);
-			ImGui::SameLine(0.0F, 0.0F);
-
-			// The last changed objects help locate the path that consumed the simulation budget.
-			if (metrics.LastChangedNode.has_value())
-				ImGui::Text("%llu", static_cast<unsigned long long>(metrics.LastChangedNode->Value()));
-			else
-				ImGui::TextDisabled("none");
+			ImGui::TextColored(colors.Warning, "%zu warning%s", warningCount, warningCount == 1 ? "" : "s");
 		}
-
-		ImGui::Separator();
 
 		// Editor warnings can still be present when the simulator has no diagnostics.
 		if (diagnostics.Empty() && editorDiagnostics.empty())
-		{
-			ImGui::Spacing();
 			ImGui::TextColored(colors.Success, "No problems detected");
-			ImGui::TextDisabled("Compiler, simulator, and file diagnostics appear here.");
-			ImGui::EndChild();
-
-			return;
-		}
 
 		for (std::size_t index = 0; index < editorDiagnostics.size(); ++index)
 		{
@@ -152,6 +135,19 @@ namespace RedLogic
 
 			if (index + 1 < diagnostics.Items().size())
 				ImGui::Separator();
+		}
+
+		// Keep the diagnostics visible above the optional runtime details.
+		if (simulator != nullptr && ImGui::CollapsingHeader("Simulation details"))
+		{
+			const SimulationMetrics metrics = simulator->Metrics();
+
+			ImGui::Text("Processed events  %zu", metrics.ProcessedEventCount);
+
+			if (metrics.LastChangedNode.has_value())
+				ImGui::Text("Last changed node  %llu", static_cast<unsigned long long>(metrics.LastChangedNode->Value()));
+			else
+				ImGui::TextDisabled("Last changed node  none");
 		}
 
 		ImGui::EndChild();

@@ -188,7 +188,9 @@ namespace RedLogic
 		const float maximumRightWidth = std::max(availableSize.x - leftWidth - (metrics.SplitterThickness * 2.0f) - metrics.MinimumCanvasWidth, metrics.MinimumInspectorWidth);
 		const float rightWidth = std::clamp(RightPanelWidth_, metrics.MinimumInspectorWidth, maximumRightWidth);
 		const float canvasWidth = std::max(availableSize.x - leftWidth - rightWidth - (metrics.SplitterThickness * 2.0f), 0.0f);
-		const float navigationHeight = std::min((metrics.IconButtonSize * 1.75F) + (metrics.ItemSpacing.y * 2.0F), upperHeight);
+		// Fit the breadcrumb buttons and the module summary at the current font scale.
+		const float navigationContentHeight = ImGui::GetFrameHeight() + metrics.ItemSpacing.y + std::max(metrics.IconSize, ImGui::GetTextLineHeight());
+		const float navigationHeight = std::min(navigationContentHeight + 2.0F * metrics.WindowPadding.y, upperHeight);
 		const float canvasHeight = std::max(upperHeight - navigationHeight, 0.0F);
 
 		ImGui::SetCursorPos(workspaceOrigin);
@@ -370,28 +372,26 @@ namespace RedLogic
 	{
 		ImGui::BeginChild("ModuleNavigation", ImVec2(width, height), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-		if (!ModuleNavigation_.CanGoBack())
-			ImGui::BeginDisabled();
-
+		ImGui::BeginDisabled(!ModuleNavigation_.CanGoBack());
 		const bool goBack = ImGui::Button("<##ModuleBack");
-
-		if (!ModuleNavigation_.CanGoBack())
-			ImGui::EndDisabled();
-
+		ImGui::EndDisabled();
 		ImGui::SameLine();
-
-		if (!ModuleNavigation_.CanGoForward())
-			ImGui::BeginDisabled();
-
+		ImGui::BeginDisabled(!ModuleNavigation_.CanGoForward());
 		const bool goForward = ImGui::Button(">##ModuleForward");
-
-		if (!ModuleNavigation_.CanGoForward())
-			ImGui::EndDisabled();
-
+		ImGui::EndDisabled();
 		ImGui::SameLine();
 
 		std::optional<std::size_t> requestedAncestor;
 		const std::span<const ModuleId> breadcrumbs = ModuleNavigation_.Breadcrumbs();
+
+		// A definition opened directly has no root instance in its breadcrumb path.
+		const bool needsRootButton = !breadcrumbs.empty() && breadcrumbs.front() != Document_.RootModuleId();
+		const bool goToRoot = needsRootButton && ImGui::SmallButton("Return to Root");
+
+		if (needsRootButton)
+			ImGui::SameLine();
+
+		ImGui::AlignTextToFramePadding();
 
 		for (std::size_t index = 0; index < breadcrumbs.size(); ++index)
 		{
@@ -415,19 +415,13 @@ namespace RedLogic
 			}
 		}
 
-		if (ModuleNavigation_.ActiveModuleId() != Document_.RootModuleId())
-		{
-			ImGui::SameLine();
-
-			if (ImGui::SmallButton("Return to Root"))
-				ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
-		}
-
 		// Wait until the breadcrumb loop finishes before changing the navigation path it reads.
 		if (goBack)
 			ApplyNavigationChange(ModuleNavigation_.GoBack());
 		else if (goForward)
 			ApplyNavigationChange(ModuleNavigation_.GoForward());
+		else if (goToRoot)
+			ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
 		else if (requestedAncestor.has_value())
 			ApplyNavigationChange(ModuleNavigation_.GoToAncestor(*requestedAncestor));
 
@@ -435,15 +429,22 @@ namespace RedLogic
 		const bool isRoot = activeModuleId == Document_.RootModuleId();
 		const std::size_t instanceCount = Document_.ModuleInstanceCount(activeModuleId);
 
-		ImGui::Spacing();
 		EditorDraw::Icon(*ImGui::GetWindowDrawList(), EEditorIcon::Module, ImGui::GetCursorScreenPos(), ImVec2(ImGui::GetCursorScreenPos().x + EditorTheme::Metrics().IconSize, ImGui::GetCursorScreenPos().y + EditorTheme::Metrics().IconSize), EditorTheme::Color(EditorTheme::Colors().TextPrimary), EditorTheme::Color(isRoot ? EditorTheme::Colors().BorderStrong : EditorTheme::Colors().SelectionActive));
 		ImGui::Dummy(ImVec2(EditorTheme::Metrics().IconSize, EditorTheme::Metrics().IconSize));
 		ImGui::SameLine();
 
 		if (isRoot)
-			ImGui::TextDisabled("ROOT CIRCUIT");
+		{
+			ImGui::TextDisabled(ImGui::GetContentRegionAvail().x >= ImGui::CalcTextSize("ROOT CIRCUIT").x ? "ROOT CIRCUIT" : "ROOT");
+		}
 		else
-			ImGui::TextColored(EditorTheme::Colors().SelectionActive, "EDITING SHARED MODULE DEFINITION  |  %zu INSTANCE%s", instanceCount, instanceCount == 1 ? "" : "S");
+		{
+			const std::string summary = std::format("SHARED MODULE  |  {} INSTANCE{}", instanceCount, instanceCount == 1 ? "" : "S");
+
+			ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Colors().SelectionActive);
+			EditorDraw::TruncatedText(summary, ImGui::GetContentRegionAvail().x);
+			ImGui::PopStyleColor();
+		}
 
 		ImGui::EndChild();
 	}
@@ -1064,47 +1065,7 @@ namespace RedLogic
 			if (ImGui::MenuItem("Create Module from Selection", nullptr, false, hasNodeSelection))
 				NodeCanvas_.RequestCreateModuleFromSelection();
 
-			ImGui::Separator();
-
 			const ModuleId activeModuleId = ModuleNavigation_.ActiveModuleId();
-
-			if (EditorDraw::MenuItem("Export Current Module...", EEditorIcon::LibraryExport, Document_.FindModule(activeModuleId) != nullptr))
-			{
-				const std::array modules{ activeModuleId };
-
-				ExportModules(modules);
-			}
-
-			if (EditorDraw::MenuItem("Export Selected Modules...", EEditorIcon::LibraryExport, Document_.Modules().size() > 1))
-			{
-				SelectedExportModules_.clear();
-				OpenModuleExportModal_ = true;
-			}
-
-			if (EditorDraw::MenuItem("Import Module Library...", EEditorIcon::LibraryImport))
-				ImportModuleLibraryFile();
-
-			if (ImGui::MenuItem("Add Library File to Local Collection..."))
-				AddModuleLibraryFile();
-
-			if (ImGui::BeginMenu("Remove Library File from Local Collection", !ModuleLibraryFiles_.Items().empty()))
-			{
-				for (std::size_t index = 0; index < ModuleLibraryFiles_.Items().size(); ++index)
-				{
-					const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
-					const std::string label = PathToUtf8(path.filename());
-
-					ImGui::PushID(static_cast<int>(index));
-
-					if (ImGui::MenuItem(label.c_str()))
-						RemoveModuleLibraryFile(index);
-
-					ImGui::PopID();
-				}
-
-				ImGui::EndMenu();
-			}
-
 			const bool canDeleteCurrent = activeModuleId != Document_.RootModuleId() && Document_.FindModule(activeModuleId) != nullptr;
 
 			if (ImGui::MenuItem("Delete Current Module", nullptr, false, canDeleteCurrent))
@@ -1116,8 +1077,57 @@ namespace RedLogic
 
 			ImGui::Separator();
 
-			if (ImGui::MenuItem("Return to Root", nullptr, false, activeModuleId != Document_.RootModuleId()))
-				ApplyNavigationChange(ModuleNavigation_.ReturnToRoot());
+			if (ImGui::BeginMenu("Libraries"))
+			{
+				if (EditorDraw::MenuItem("Export Current Module...", EEditorIcon::LibraryExport, Document_.FindModule(activeModuleId) != nullptr))
+				{
+					const std::array modules{ activeModuleId };
+
+					ExportModules(modules);
+				}
+
+				if (EditorDraw::MenuItem("Export Selected Modules...", EEditorIcon::LibraryExport, Document_.Modules().size() > 1))
+				{
+					SelectedExportModules_.clear();
+					OpenModuleExportModal_ = true;
+				}
+
+				if (EditorDraw::MenuItem("Import Library...", EEditorIcon::LibraryImport))
+					ImportModuleLibraryFile();
+
+				ImGui::Separator();
+
+				if (ImGui::MenuItem("Add to Collection..."))
+					AddModuleLibraryFile();
+
+				if (ImGui::BeginMenu("Remove from Collection", !ModuleLibraryFiles_.Items().empty()))
+				{
+					for (std::size_t index = 0; index < ModuleLibraryFiles_.Items().size(); ++index)
+					{
+						const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
+						const std::string label = PathToUtf8(path.filename());
+
+						ImGui::PushID(static_cast<int>(index));
+
+						const bool remove = ImGui::MenuItem(label.c_str());
+
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("%s", PathToUtf8(path).c_str());
+
+						ImGui::PopID();
+
+						if (remove)
+						{
+							RemoveModuleLibraryFile(index);
+							break;
+						}
+					}
+
+					ImGui::EndMenu();
+				}
+
+				ImGui::EndMenu();
+			}
 
 			ImGui::EndMenu();
 		}
@@ -1148,10 +1158,10 @@ namespace RedLogic
 
 			bool reducedMotion = EditorTheme::ReducedMotion();
 
-			if (ImGui::MenuItem("Reduced motion", nullptr, &reducedMotion))
+			if (ImGui::MenuItem("Reduced Motion", nullptr, &reducedMotion))
 				EditorTheme::SetReducedMotion(reducedMotion);
 
-			if (ImGui::BeginMenu("UI scale"))
+			if (ImGui::BeginMenu("UI Scale"))
 			{
 				for (const float scale : { 1.0F, 1.25F, 1.5F, 2.0F })
 				{
@@ -1396,7 +1406,7 @@ namespace RedLogic
 
 			ImGui::TableNextColumn();
 
-			if (ImGui::Button("Component Showcase", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
+			if (ImGui::Button("Visual Showcase", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
 			{
 				ImGui::CloseCurrentPopup();
 				RequestFileAction(EPendingFileAction::OpenVisualShowcase);
@@ -1407,7 +1417,7 @@ namespace RedLogic
 
 			ImGui::TableNextColumn();
 
-			if (ImGui::Button("4-bit Counter", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
+			if (ImGui::Button("4-bit Synchronous Counter", ImVec2(-1.0F, metrics.IconButtonSize * 1.35F)))
 			{
 				ImGui::CloseCurrentPopup();
 				RequestFileAction(EPendingFileAction::OpenFourBitSynchronousCounterExample);
@@ -1521,28 +1531,28 @@ namespace RedLogic
 			case EPendingFileAction::NewProject:
 			{
 				NewProject();
-
 				break;
 			}
 
 			case EPendingFileAction::OpenDialog:
 			{
 				ShowOpenDialog();
-
 				break;
 			}
+
 			case EPendingFileAction::OpenRecent:
 			{
 				OpenProject(path);
-
 				break;
 			}
+
 			case EPendingFileAction::OpenProbeExample:
 			{
 				// An example must not inherit the last project's save destination.
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateProbeExampleDocument());
+
 				break;
 			}
 
@@ -1630,7 +1640,6 @@ namespace RedLogic
 			case EPendingFileAction::Exit:
 			{
 				ShouldClose_ = true;
-
 				break;
 			}
 
@@ -1638,6 +1647,7 @@ namespace RedLogic
 				break;
 		}
 	}
+
 	void EditorWorkspace::NewProject()
 	{
 		ProjectPath_.reset();
@@ -1662,7 +1672,6 @@ namespace RedLogic
 		if (!loaded.Succeeded())
 		{
 			ShowOperationError("Could not open '" + PathToUtf8(path.filename()) + "'", PersistenceErrorsToString(loaded.Errors));
-
 			return;
 		}
 
@@ -1671,6 +1680,7 @@ namespace RedLogic
 		ReplaceDocument(std::move(*loaded.Document), true);
 		AddRecentProject(path);
 	}
+
 	bool EditorWorkspace::SaveProject()
 	{
 		return ProjectPath_.has_value() ? SaveProjectTo(*ProjectPath_) : SaveProjectAs();
@@ -1687,7 +1697,6 @@ namespace RedLogic
 		if (dialog.Status == EFileDialogStatus::Failed)
 		{
 			ShowOperationError("Could not choose a save location", dialog.Error);
-
 			return false;
 		}
 
@@ -1697,10 +1706,10 @@ namespace RedLogic
 	bool EditorWorkspace::SaveProjectTo(const std::filesystem::path& path)
 	{
 		const DocumentJsonSaveResult serialized = SerializeRedLogicDocument(Document_, ComponentRegistry_);
+
 		if (!serialized.Succeeded())
 		{
 			ShowOperationError("Could not save '" + PathToUtf8(path.filename()) + "'", PersistenceErrorsToString(serialized.Errors));
-
 			return false;
 		}
 
@@ -1716,6 +1725,7 @@ namespace RedLogic
 		MarkDocumentSaved();
 		ClearEditorDiagnostics();
 		AddRecentProject(path);
+
 		return true;
 	}
 
@@ -1750,7 +1760,6 @@ namespace RedLogic
 		if (!loadedPaths.Succeeded())
 		{
 			SetEditorDiagnostics("Module-library collection unavailable", loadedPaths.Error, EDiagnosticSeverity::Warning);
-
 			return;
 		}
 
@@ -1761,6 +1770,7 @@ namespace RedLogic
 		{
 			const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
 			ModuleLibraryResult loaded = LoadModuleLibrary(path, ComponentRegistry_);
+
 			if (!loaded.Succeeded())
 			{
 				if (!failures.empty())
@@ -1798,7 +1808,6 @@ namespace RedLogic
 		if (dialog.Status == EFileDialogStatus::Failed)
 		{
 			ShowOperationError("Could not choose a module library", dialog.Error);
-
 			return;
 		}
 
@@ -1814,6 +1823,7 @@ namespace RedLogic
 		StoreModuleLibraryCollection();
 		LoadModuleLibraryCollection();
 	}
+
 	void EditorWorkspace::ImportModuleLibraryFile()
 	{
 		const FileDialogResult dialog = PlatformServices_.ChooseModuleLibraryToOpen();
@@ -1824,7 +1834,6 @@ namespace RedLogic
 		if (dialog.Status == EFileDialogStatus::Failed)
 		{
 			ShowOperationError("Could not choose a module library", dialog.Error);
-
 			return;
 		}
 
@@ -1843,6 +1852,7 @@ namespace RedLogic
 	{
 		if (collectionIndex >= ModuleLibraryFiles_.Items().size())
 			return;
+
 		const std::filesystem::path path = ModuleLibraryFiles_.Items()[collectionIndex];
 
 		ModuleLibraryFiles_.Remove(path);
@@ -1860,7 +1870,6 @@ namespace RedLogic
 		if (library == LoadedModuleLibraries_.end())
 		{
 			ShowOperationError("Module library unavailable", "The selected library file is missing or invalid.");
-
 			return;
 		}
 
@@ -1870,6 +1879,7 @@ namespace RedLogic
 	void EditorWorkspace::BeginModuleLibraryImport(ModuleLibrary library, const std::optional<ModuleId> moduleToPlace)
 	{
 		PendingModuleLibraryRoots_.clear();
+
 		if (moduleToPlace.has_value())
 		{
 			PendingModuleLibraryRoots_.push_back(*moduleToPlace);
@@ -1898,7 +1908,6 @@ namespace RedLogic
 		if (!built.Succeeded())
 		{
 			ShowOperationError("Could not export module library", PersistenceErrorsToString(built.Errors));
-
 			return;
 		}
 
@@ -1907,10 +1916,10 @@ namespace RedLogic
 		// Cancelling the destination picker must leave the library collection unchanged.
 		if (dialog.Status == EFileDialogStatus::Cancelled)
 			return;
+
 		if (dialog.Status == EFileDialogStatus::Failed)
 		{
 			ShowOperationError("Could not choose an export location", dialog.Error);
-
 			return;
 		}
 
@@ -1929,6 +1938,7 @@ namespace RedLogic
 	void EditorWorkspace::RebuildModuleLibraryPaletteEntries()
 	{
 		ModuleLibraryPaletteEntries_.clear();
+
 		for (const LoadedModuleLibrary& loaded : LoadedModuleLibraries_)
 		{
 			for (const ModuleLibraryExport& exported : loaded.Library.Exports)
@@ -1956,16 +1966,15 @@ namespace RedLogic
 				case EModuleLibraryImportAction::Add:
 				{
 					std::format_to(std::back_inserter(report), "Added {}.", decision.DestinationName);
-
 					break;
 				}
 
 				case EModuleLibraryImportAction::Reuse:
 				{
 					std::format_to(std::back_inserter(report), "Reused {}.", decision.DestinationName);
-
 					break;
 				}
+
 				case EModuleLibraryImportAction::Rename:
 				{
 					std::format_to(std::back_inserter(report), "Renamed {} to {}.", decision.SourceName, decision.DestinationName);
@@ -1976,6 +1985,7 @@ namespace RedLogic
 
 		return report;
 	}
+
 	void EditorWorkspace::ShowOperationError(std::string title, std::string message)
 	{
 		ErrorModalTitle_ = std::move(title);
@@ -2006,34 +2016,33 @@ namespace RedLogic
 		if (io.KeyAlt && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_LeftArrow))
 		{
 			ApplyNavigationChange(ModuleNavigation_.GoBack());
-
 			return;
 		}
 
 		if (io.KeyAlt && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_RightArrow))
 		{
 			ApplyNavigationChange(ModuleNavigation_.GoForward());
-
 			return;
 		}
+
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F))
 		{
 			NodeCanvas_.RequestFitSelection();
-
 			return;
 		}
+
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Home))
 		{
 			NodeCanvas_.RequestFitAll();
-
 			return;
 		}
+
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_A))
 		{
 			NodeCanvas_.RequestCreationMenu();
-
 			return;
 		}
+
 		if (!io.KeyCtrl)
 			return;
 
@@ -2046,60 +2055,61 @@ namespace RedLogic
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S))
 		{
 			static_cast<void>(SaveProject());
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_N))
 		{
 			RequestFileAction(EPendingFileAction::NewProject);
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_O))
 		{
 			RequestFileAction(EPendingFileAction::OpenDialog);
-
 			return;
 		}
+
 		// Leave editing shortcuts such as Undo and Paste to the focused text field.
 		if (io.WantTextInput)
 			return;
 
 		const bool redoRequested = (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z)) || ImGui::IsKeyPressed(ImGuiKey_Y);
+
 		if (redoRequested)
 		{
 			Redo();
-
 			return;
 		}
 
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z))
 		{
 			Undo();
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_C))
 		{
 			NodeCanvas_.RequestCopySelection();
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X))
 		{
 			NodeCanvas_.RequestCutSelection();
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V))
 		{
 			NodeCanvas_.RequestPaste();
-
 			return;
 		}
+
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_D))
 			NodeCanvas_.RequestDuplicateSelection();
 	}
+
 	void EditorWorkspace::Undo()
 	{
 		if (CommandHistory_.Undo(Document_))
@@ -2173,7 +2183,6 @@ namespace RedLogic
 			if (!ApplyAttenuationChanges(*Simulator_, *SimulatedDocument_, Document_))
 			{
 				SimulationError_ = "Simulation failed while applying connection attenuation";
-
 				return;
 			}
 
@@ -2183,6 +2192,7 @@ namespace RedLogic
 
 			return;
 		}
+
 		const bool circuitChanged = SimulatedDocument_.has_value();
 		const bool wasRunning = SimulationToolbar_.IsRunning();
 
@@ -2236,7 +2246,6 @@ namespace RedLogic
 		if (Simulator_ == nullptr)
 		{
 			BreakpointDiagnostics_.clear();
-
 			return;
 		}
 
@@ -2245,6 +2254,7 @@ namespace RedLogic
 			return;
 
 		BreakpointDiagnostics_.clear();
+
 		for (const auto& [id, breakpoint] : Document_.EditorMetadata().Breakpoints())
 		{
 			if (Simulator_->IsBreakpointValid(breakpoint.Id))

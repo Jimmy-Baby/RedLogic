@@ -3,6 +3,7 @@
 #include "Editor/EditorDraw.h"
 #include "Editor/EditorTheme.h"
 
+#include <format>
 #include <iterator>
 #include <limits>
 #include <utility>
@@ -11,6 +12,39 @@
 
 namespace RedLogic
 {
+	namespace
+	{
+		struct PlaybackLabel final
+		{
+			const char* Text;
+			const char* Compact;
+			ImVec4 Color;
+		};
+
+		PlaybackLabel GetPlaybackLabel(const Simulator* const simulator, const ESimulationRunState state)
+		{
+			const EditorColors& colors = EditorTheme::Colors();
+
+			if (simulator == nullptr)
+				return { "UNAVAILABLE", "OFF", colors.Error };
+
+			if (simulator->Status() != ESimulationStatus::Stable)
+				return { "FAILED", "ERROR", colors.Error };
+
+			// A breakpoint is a pause with a specific cause that the user can inspect.
+			if (simulator->TriggeredBreakpoint().has_value())
+				return { "BREAKPOINT / PAUSED", "BREAK", colors.Warning };
+
+			if (state == ESimulationRunState::Running)
+				return { "RUNNING", "RUN", colors.SignalHigh };
+
+			if (state == ESimulationRunState::Paused)
+				return { "PAUSED", "PAUSE", colors.TextSecondary };
+
+			return { "STOPPED", "STOP", colors.TextSecondary };
+		}
+	}
+
 	bool SimulationToolbar::Render(const float height, Simulator* const simulator, const bool canDelete)
 	{
 		const EditorColors& colors = EditorTheme::Colors();
@@ -65,13 +99,23 @@ namespace RedLogic
 			Settle(simulator);
 
 		ImGui::SameLine(0.0F, metrics.ItemSpacing.x * 1.7F);
-		ImGui::AlignTextToFramePadding();
-		ImGui::TextUnformatted("Speed");
-		ImGui::SameLine();
+		const float speedLabelWidth = ImGui::CalcTextSize("Speed").x + metrics.ItemSpacing.x;
+		const float stateWidth = ImGui::CalcTextSize("BREAKPOINT / PAUSED").x + metrics.ItemSpacing.x;
+
+		if (ImGui::GetContentRegionAvail().x >= speedLabelWidth + metrics.ToolbarComboWidth + stateWidth)
+		{
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted("Speed");
+			ImGui::SameLine();
+		}
+
 		ImGui::SetNextItemWidth(metrics.ToolbarComboWidth);
 
 		constexpr const char* KPlaybackSpeeds[] = { "0.25x", "0.5x", "1x", "2x", "4x", "Maximum" };
 		const bool speedChanged = ImGui::Combo("##PlaybackSpeed", &PlaybackSpeedIndex_, KPlaybackSpeeds, static_cast<int>(std::size(KPlaybackSpeeds)));
+
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Playback speed");
 
 		if (speedChanged)
 			Playback_.SetSpeed(static_cast<ESimulationPlaybackSpeed>(PlaybackSpeedIndex_));
@@ -79,47 +123,49 @@ namespace RedLogic
 		// Apply the user's pause or speed change before spending this frame's time budget.
 		AdvanceSimulation(simulator, static_cast<double>(ImGui::GetIO().DeltaTime));
 
-		ImGui::SameLine();
-
 		const std::uint64_t tick = simulator == nullptr ? 0 : simulator->CurrentTick().Value();
 		const std::size_t pendingEvents = simulator == nullptr ? 0 : simulator->PendingEventCount();
 		const std::uint64_t milliseconds = tick > std::numeric_limits<std::uint64_t>::max() / 50 ? std::numeric_limits<std::uint64_t>::max() : tick * 50;
+		const std::string statistics = std::format("Tick {}  |  {} ms  |  Queued {}", tick, milliseconds, pendingEvents);
+		const PlaybackLabel state = GetPlaybackLabel(simulator, Playback_.RunState());
 
-		ImGui::TextDisabled("Tick %llu  |  %llu ms  |  Events %zu", static_cast<unsigned long long>(tick), static_cast<unsigned long long>(milliseconds), pendingEvents);
+		// Reserve the run state first. Large tick counts must never draw underneath it.
+		ImGui::SameLine();
+		ImGui::AlignTextToFramePadding();
 
-		const float metricsRight = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+		const float available = ImGui::GetContentRegionAvail().x;
+		const char* const label = available >= ImGui::CalcTextSize(state.Text).x ? state.Text : state.Compact;
+		const float labelWidth = ImGui::CalcTextSize(label).x;
+		const float labelPosition = ImGui::GetCursorPosX() + available - labelWidth;
+		const float statisticsWidth = available - labelWidth - metrics.ItemSpacing.x;
+		const bool showStatistics = simulator != nullptr && ImGui::CalcTextSize(statistics.c_str()).x <= statisticsWidth;
+		const std::string tickText = showStatistics ? std::string() : std::format("Tick {}", tick);
 
-		const ESimulationRunState runState = Playback_.RunState();
-		const bool breakpointHit = simulator != nullptr && simulator->TriggeredBreakpoint().has_value();
-		const char* const runStateText = breakpointHit ? "BREAKPOINT / PAUSED" : runState == ESimulationRunState::Running ? "RUNNING" : runState == ESimulationRunState::Paused ? "PAUSED" : "STOPPED";
-		const ImVec4& runStateColor = breakpointHit ? colors.Warning : runState == ESimulationRunState::Running ? colors.SignalHigh : colors.TextSecondary;
-		const float textWidth = ImGui::CalcTextSize(runStateText).x;
-		const float rightAlignedPosition = ImGui::GetWindowContentRegionMax().x - textWidth;
-
-		if (!StatusMessage_.empty())
+		if (showStatistics)
 		{
-			const bool structuralReset = StatusMessage_.find("circuit changed") != std::string::npos || StatusMessage_.find("Circuit changed") != std::string::npos;
-			const bool reset = StatusMessage_.find("reset") != std::string::npos;
-			const bool settled = StatusMessage_.starts_with("Settled");
-			const bool limited = StatusMessage_.starts_with("Settle stopped");
-			const bool failed = StatusMessage_.starts_with("Simulation stopped:");
-			const char* const feedback = failed ? "SIMULATION FAILED" : limited ? "SETTLE LIMIT" : settled         ? "SETTLED" : structuralReset ? "REBUILT + RESET" : reset           ? "RESET" : "NOTICE";
-			const float feedbackWidth = ImGui::CalcTextSize(feedback).x;
+			ImGui::TextDisabled("%s", statistics.c_str());
+			ImGui::SameLine(labelPosition);
+		}
+		else if (simulator != nullptr && ImGui::CalcTextSize(tickText.c_str()).x <= statisticsWidth)
+		{
+			ImGui::TextDisabled("%s", tickText.c_str());
 
-			if (metricsRight + feedbackWidth + (metrics.ItemSpacing.x * 2.0F) < rightAlignedPosition)
-			{
-				ImGui::SameLine();
-				ImGui::TextColored(failed ? colors.Error : structuralReset || limited ? colors.Warning : colors.Success, "%s", feedback);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", statistics.c_str());
 
-				if (ImGui::IsItemHovered())
-					ImGui::SetTooltip("%s", StatusMessage_.c_str());
-			}
+			ImGui::SameLine(labelPosition);
+		}
+		else if (available >= labelWidth)
+		{
+			ImGui::SetCursorPosX(labelPosition);
 		}
 
-		if (rightAlignedPosition > ImGui::GetCursorPosX())
+		if (available >= labelWidth)
 		{
-			ImGui::SameLine(rightAlignedPosition);
-			ImGui::TextColored(runStateColor, "%s", runStateText);
+			ImGui::TextColored(state.Color, "%s", label);
+
+			if (!showStatistics && simulator != nullptr && ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s\n%s", state.Text, statistics.c_str());
 		}
 
 		ImGui::EndChild();
@@ -162,7 +208,6 @@ namespace RedLogic
 		{
 			Playback_.Pause();
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
-
 			return;
 		}
 
@@ -170,7 +215,6 @@ namespace RedLogic
 		if (simulator->TriggeredBreakpoint().has_value())
 		{
 			Playback_.Pause();
-
 			return;
 		}
 
@@ -206,6 +250,7 @@ namespace RedLogic
 	{
 		if (simulator == nullptr)
 			return;
+
 		// A free-running clock never settles, so bound both the elapsed ticks and the work within them.
 		const QuiescenceResult result = Playback_.Settle(*simulator, { KMaximumSettleTicks, KMaximumSettleWork });
 
@@ -222,21 +267,18 @@ namespace RedLogic
 			case EQuiescenceStopReason::TickLimitReached:
 			{
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": tick limit reached; recurring activity may remain";
-
 				break;
 			}
 
 			case EQuiescenceStopReason::WorkLimitReached:
 			{
 				StatusMessage_ = "Settle stopped at tick " + std::to_string(result.Simulation.Tick.Value()) + ": work limit reached; activity remains";
-
 				break;
 			}
 
 			case EQuiescenceStopReason::BreakpointTriggered:
 			{
 				StatusMessage_.clear();
-
 				break;
 			}
 
@@ -244,7 +286,6 @@ namespace RedLogic
 			default:
 			{
 				StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
-
 				break;
 			}
 		}
@@ -258,6 +299,7 @@ namespace RedLogic
 		const SimulationResult result = Playback_.Reset(*simulator);
 
 		++PresentationRevision_;
+
 		if (!result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
 		else
@@ -268,6 +310,7 @@ namespace RedLogic
 	{
 		if (simulator == nullptr)
 			return "Simulation unavailable";
+
 		if (simulator->Status() != ESimulationStatus::Stable)
 		{
 			const std::string_view explanation = simulator->StopExplanation();
@@ -277,19 +320,8 @@ namespace RedLogic
 		if (simulator->TriggeredBreakpoint().has_value())
 			return simulator->TriggeredBreakpoint()->Explanation;
 
-		if (!StatusMessage_.empty())
-			return StatusMessage_;
-		switch (Playback_.RunState())
-		{
-			case ESimulationRunState::Running:
-				return "Simulation running";
-
-			case ESimulationRunState::Paused:
-				return "Simulation paused";
-			case ESimulationRunState::Stopped:
-			default:
-				return "Simulation stopped";
-		}
+		// The toolbar already shows the playback state. Reserve the status bar for explanations.
+		return StatusMessage_;
 	}
 
 	bool SimulationToolbar::IsRunning() const noexcept
@@ -301,6 +333,7 @@ namespace RedLogic
 	{
 		return PresentationRevision_;
 	}
+
 	void SimulationToolbar::OnSimulatorReplaced(std::string statusMessage)
 	{
 		Playback_.OnSimulatorReplaced();

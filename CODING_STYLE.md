@@ -20,12 +20,17 @@ Keep the original spelling of names defined by external libraries.
 
 ## Files and Directories
 
-First-party C++ files and source directories use `UpperCamelCase`.
+First-party C++ files, nested source directories, and primary named directories use `UpperCamelCase`. Any non-nested directories such as src, docs, etc. should use lower case.
 
 ```text
-Utilities/
-	BufferPool.h
-	BufferPool.cpp
+docs/
+	Documentation.md
+ProjectName/
+	SomeFile.txt
+src/
+	Utilities/
+		BufferPool.h
+		BufferPool.cpp
 ```
 
 Do not rename third-party files or persisted interfaces merely to match source style.

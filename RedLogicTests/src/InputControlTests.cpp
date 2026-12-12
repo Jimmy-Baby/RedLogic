@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -245,7 +247,7 @@ bool SimulationBuiltInInputSaveReopenInitialValuesTest()
 	ready &= root.Graph.AddNode(RedLogic::ComponentInstance(KInput8NodeId, RedLogic::ComponentTypeId("redlogic.input-8"), "Input 8", std::move(input8Properties)));
 	ready &= document.AddModule(KRootModuleId, std::move(root));
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-input-controls-save-reopen.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-input-controls-save-reopen.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = ready ? RedLogic::SaveRedLogicDocument(path, document, registry) : RedLogic::DocumentFileSaveResult{};
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	bool passed = loaded.Succeeded();

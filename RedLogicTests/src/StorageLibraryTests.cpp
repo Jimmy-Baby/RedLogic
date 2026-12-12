@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -303,7 +305,7 @@ bool StorageLibrarySaveReopenTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = RedLogic::ExampleProjectBuilder(registry).BuildStorageLibrary();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-storage-library-save-reopen.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-storage-library-save-reopen.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, source, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	bool passed = saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) && !loaded.Document->IsDirty() && loaded.Document->EditorMetadata().SignalWatches().size() == 4;

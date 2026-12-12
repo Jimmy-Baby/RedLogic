@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "Editor/ModuleComponentDefinition.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -116,7 +118,7 @@ bool CircuitPersistenceFileRoundTripTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = MakeRoundTripDocument();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-persistence-roundtrip.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-persistence-roundtrip.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, source, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;
@@ -129,7 +131,7 @@ bool CircuitPersistenceAtomicReplacementTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = MakeRoundTripDocument();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-persistence-atomic-replacement.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-persistence-atomic-replacement.redlogic";
 	const std::string originalContents = "original destination contents";
 	{
 		std::ofstream original(path, std::ios::binary | std::ios::trunc);
@@ -169,7 +171,7 @@ bool CircuitPersistenceMalformedJsonTest()
 bool CircuitPersistenceMalformedFileTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const std::filesystem::path malformedPath = std::filesystem::temp_directory_path() / "redlogic-malformed-project.redlogic";
+	const std::filesystem::path malformedPath = TestHarness::TemporaryDirectory() / "redlogic-malformed-project.redlogic";
 	const std::string malformedContents = R"({"format":{"identifier":"redlogic.circuit","version":1},"modules":[)";
 	{
 		std::ofstream stream(malformedPath, std::ios::binary | std::ios::trunc);
@@ -179,7 +181,7 @@ bool CircuitPersistenceMalformedFileTest()
 	const RedLogic::DocumentLoadResult malformed = RedLogic::LoadRedLogicDocument(malformedPath, registry);
 	std::error_code removeError;
 	static_cast<void>(std::filesystem::remove(malformedPath, removeError));
-	const std::filesystem::path missingPath = std::filesystem::temp_directory_path() / "redlogic-project-does-not-exist.redlogic";
+	const std::filesystem::path missingPath = TestHarness::TemporaryDirectory() / "redlogic-project-does-not-exist.redlogic";
 	static_cast<void>(std::filesystem::remove(missingPath, removeError));
 	removeError.clear();
 	const RedLogic::DocumentLoadResult missing = RedLogic::LoadRedLogicDocument(missingPath, registry);

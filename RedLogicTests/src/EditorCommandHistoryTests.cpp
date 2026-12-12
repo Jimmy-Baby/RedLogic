@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -216,7 +218,7 @@ bool EditorCommandSaveBoundaryHistoryTest()
 	if (!nodes.has_value() || history.ChangeComponentLabel(document, document.RootModuleId(), nodes->Lever, "Saved label", registry) != RedLogic::EDocumentUpdateError::None)
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-command-history-save-boundary.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-command-history-save-boundary.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 
 	if (!saved.Succeeded())

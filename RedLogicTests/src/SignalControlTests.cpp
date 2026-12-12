@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -201,7 +203,7 @@ bool SimulationBuiltInSignalDialPersistenceTest()
 {
 	const RedLogic::CircuitDocument document = MakeDialMeterDocument(13);
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-signal-dial-save-reopen.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-signal-dial-save-reopen.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	bool passed = loaded.Succeeded();

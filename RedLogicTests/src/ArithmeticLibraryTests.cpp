@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
 #include "RedLogicCore/CircuitPersistence.h"
@@ -410,7 +412,7 @@ bool ArithmeticLibrarySaveReopenTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::CircuitDocument source = RedLogic::ExampleProjectBuilder(registry).BuildArithmeticLibrary();
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-arithmetic-library-save-reopen.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-arithmetic-library-save-reopen.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, source, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	bool passed = saved.Succeeded() && loaded.Succeeded() && loaded.Document->HasSameContents(source) && !loaded.Document->IsDirty();

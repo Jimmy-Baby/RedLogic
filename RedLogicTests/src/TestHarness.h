@@ -1,11 +1,6 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: TestHarness.h
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #pragma once
 
+#include <filesystem>
 #include <span>
 #include <string_view>
 
@@ -19,5 +14,6 @@ namespace TestHarness
 		TestFunction Function;
 	};
 
+	[[nodiscard]] const std::filesystem::path& TemporaryDirectory();
 	int Run(std::span<const TestCase> tests);
 }

@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/ComponentRegistry.h"
 #include "RedLogicCore/ModuleAuthoring.h"
@@ -189,7 +191,7 @@ bool ModuleLibraryAtomicSaveTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ModuleLibraryResult built = MakeNestedLibrary(registry);
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-library-atomic.redlogiclib";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-module-library-atomic.redlogiclib";
 	const std::string originalContents = "preserved destination";
 	{
 		std::ofstream original(path, std::ios::binary | std::ios::trunc);
@@ -289,7 +291,7 @@ bool ModuleLibraryEightBitFileRoundTripTest()
 	if (!built.Succeeded())
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-8-bit-manual-validation.redlogiclib";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-8-bit-manual-validation.redlogiclib";
 	const RedLogic::ModuleLibraryFileSaveResult saved = RedLogic::SaveModuleLibrary(path, *built.Library, registry);
 	const RedLogic::ModuleLibraryResult loaded = saved.Succeeded() ? RedLogic::LoadModuleLibrary(path, registry) : RedLogic::ModuleLibraryResult{};
 	RedLogic::CircuitDocument destination = MakeDocument("8-bit import destination");

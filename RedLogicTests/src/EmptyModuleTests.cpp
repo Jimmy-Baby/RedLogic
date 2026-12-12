@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/ModuleNavigationHistory.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -96,7 +98,7 @@ bool EmptyModulePersistenceRoundTripTest()
 	if (!created.Succeeded())
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-empty-module-roundtrip.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-empty-module-roundtrip.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;

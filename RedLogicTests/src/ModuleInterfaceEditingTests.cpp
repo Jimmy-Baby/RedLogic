@@ -4,6 +4,8 @@
 // Author: jimbab
 // ----------------------------------------------------------------------------
 
+#include "TestHarness.h"
+
 #include "Editor/EditorCommandHistory.h"
 #include "Editor/EditorDocumentFactory.h"
 #include "Editor/ModuleComponentDefinition.h"
@@ -261,7 +263,7 @@ bool ModuleInterfaceSaveReopenTest()
 	const RedLogic::ModuleInterfaceEditResult output = history.AddModulePort(document, KChildModuleId, RedLogic::EModulePortDirection::Output);
 	const RedLogic::ModuleInterfaceEditResult renamed = history.ChangeModulePortName(document, KChildModuleId, *input.Port, "Saved Input");
 	const RedLogic::ModuleInterfaceEditResult described = history.ChangeModuleDescription(document, KChildModuleId, "Saved module description.");
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-interface-editor.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-module-interface-editor.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;
@@ -363,7 +365,7 @@ bool ModuleInterfacePostInstanceLifecycleTest()
 	if (!document.HasSameContents(finalDocument))
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-interface-post-instance-lifecycle.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-module-interface-post-instance-lifecycle.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;
@@ -551,7 +553,7 @@ bool ModulePortRemovalPersistenceRuntimeTest()
 		!RedLogic::ModuleAuthoring::RemoveScalarPort(document, KChildModuleId, *input.Port).Succeeded())
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-port-removal.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-module-port-removal.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;
@@ -826,7 +828,7 @@ bool ModuleBusSaveReopenTest()
 	if (!input.Succeeded() || !input.PortGroup.has_value() || !output.Succeeded() || !output.PortGroup.has_value())
 		return false;
 
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "redlogic-module-bus-interface.redlogic";
+	const std::filesystem::path path = TestHarness::TemporaryDirectory() / "redlogic-module-bus-interface.redlogic";
 	const RedLogic::DocumentFileSaveResult saved = RedLogic::SaveRedLogicDocument(path, document, registry);
 	const RedLogic::DocumentLoadResult loaded = saved.Succeeded() ? RedLogic::LoadRedLogicDocument(path, registry) : RedLogic::DocumentLoadResult{};
 	std::error_code removeError;

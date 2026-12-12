@@ -206,7 +206,6 @@ namespace RedLogic
 	{
 		if (simulator == nullptr)
 			return;
-
 		// A free-running clock never settles, so bound both the elapsed ticks and the work within them.
 		const QuiescenceResult result = Playback_.Settle(*simulator, { KMaximumSettleTicks, KMaximumSettleWork });
 
@@ -217,7 +216,6 @@ namespace RedLogic
 			case EQuiescenceStopReason::Quiescent:
 			{
 				StatusMessage_ = "Settled at tick " + std::to_string(result.Simulation.Tick.Value()) + " after " + std::to_string(result.TicksAdvanced) + " ticks and " + std::to_string(result.WorkPerformed) + " work units";
-
 				break;
 			}
 
@@ -260,7 +258,6 @@ namespace RedLogic
 		const SimulationResult result = Playback_.Reset(*simulator);
 
 		++PresentationRevision_;
-
 		if (!result.Succeeded())
 			StatusMessage_ = "Simulation stopped: " + std::string(simulator->StopExplanation());
 		else
@@ -271,11 +268,9 @@ namespace RedLogic
 	{
 		if (simulator == nullptr)
 			return "Simulation unavailable";
-
 		if (simulator->Status() != ESimulationStatus::Stable)
 		{
 			const std::string_view explanation = simulator->StopExplanation();
-
 			return explanation.empty() ? std::string_view("Simulation stopped") : explanation;
 		}
 
@@ -284,7 +279,6 @@ namespace RedLogic
 
 		if (!StatusMessage_.empty())
 			return StatusMessage_;
-
 		switch (Playback_.RunState())
 		{
 			case ESimulationRunState::Running:
@@ -292,7 +286,6 @@ namespace RedLogic
 
 			case ESimulationRunState::Paused:
 				return "Simulation paused";
-
 			case ESimulationRunState::Stopped:
 			default:
 				return "Simulation stopped";
@@ -308,7 +301,6 @@ namespace RedLogic
 	{
 		return PresentationRevision_;
 	}
-
 	void SimulationToolbar::OnSimulatorReplaced(std::string statusMessage)
 	{
 		Playback_.OnSimulatorReplaced();

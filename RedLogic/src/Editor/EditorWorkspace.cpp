@@ -554,7 +554,6 @@ namespace RedLogic
 			if (!changed)
 			{
 				SetEditorDiagnostics("Module deletion failed", "The definition or replacement is no longer valid. The project was not changed.", EDiagnosticSeverity::Error);
-
 				return;
 			}
 
@@ -1532,21 +1531,18 @@ namespace RedLogic
 
 				break;
 			}
-
 			case EPendingFileAction::OpenRecent:
 			{
 				OpenProject(path);
 
 				break;
 			}
-
 			case EPendingFileAction::OpenProbeExample:
 			{
 				// An example must not inherit the last project's save destination.
 				ProjectPath_.reset();
 				ClearEditorDiagnostics();
 				ReplaceDocument(CreateProbeExampleDocument());
-
 				break;
 			}
 
@@ -1642,7 +1638,6 @@ namespace RedLogic
 				break;
 		}
 	}
-
 	void EditorWorkspace::NewProject()
 	{
 		ProjectPath_.reset();
@@ -1676,7 +1671,6 @@ namespace RedLogic
 		ReplaceDocument(std::move(*loaded.Document), true);
 		AddRecentProject(path);
 	}
-
 	bool EditorWorkspace::SaveProject()
 	{
 		return ProjectPath_.has_value() ? SaveProjectTo(*ProjectPath_) : SaveProjectAs();
@@ -1703,7 +1697,6 @@ namespace RedLogic
 	bool EditorWorkspace::SaveProjectTo(const std::filesystem::path& path)
 	{
 		const DocumentJsonSaveResult serialized = SerializeRedLogicDocument(Document_, ComponentRegistry_);
-
 		if (!serialized.Succeeded())
 		{
 			ShowOperationError("Could not save '" + PathToUtf8(path.filename()) + "'", PersistenceErrorsToString(serialized.Errors));
@@ -1716,7 +1709,6 @@ namespace RedLogic
 		if (!saved.Succeeded())
 		{
 			ShowOperationError("Could not save '" + PathToUtf8(path.filename()) + "'", saved.Error);
-
 			return false;
 		}
 
@@ -1724,7 +1716,6 @@ namespace RedLogic
 		MarkDocumentSaved();
 		ClearEditorDiagnostics();
 		AddRecentProject(path);
-
 		return true;
 	}
 
@@ -1770,7 +1761,6 @@ namespace RedLogic
 		{
 			const std::filesystem::path& path = ModuleLibraryFiles_.Items()[index];
 			ModuleLibraryResult loaded = LoadModuleLibrary(path, ComponentRegistry_);
-
 			if (!loaded.Succeeded())
 			{
 				if (!failures.empty())
@@ -1817,7 +1807,6 @@ namespace RedLogic
 		if (!loaded.Succeeded())
 		{
 			ShowOperationError("Could not add module library", PersistenceErrorsToString(loaded.Errors));
-
 			return;
 		}
 
@@ -1825,7 +1814,6 @@ namespace RedLogic
 		StoreModuleLibraryCollection();
 		LoadModuleLibraryCollection();
 	}
-
 	void EditorWorkspace::ImportModuleLibraryFile()
 	{
 		const FileDialogResult dialog = PlatformServices_.ChooseModuleLibraryToOpen();
@@ -1845,7 +1833,6 @@ namespace RedLogic
 		if (!loaded.Succeeded())
 		{
 			ShowOperationError("Could not load module library", PersistenceErrorsToString(loaded.Errors));
-
 			return;
 		}
 
@@ -1856,7 +1843,6 @@ namespace RedLogic
 	{
 		if (collectionIndex >= ModuleLibraryFiles_.Items().size())
 			return;
-
 		const std::filesystem::path path = ModuleLibraryFiles_.Items()[collectionIndex];
 
 		ModuleLibraryFiles_.Remove(path);
@@ -1884,7 +1870,6 @@ namespace RedLogic
 	void EditorWorkspace::BeginModuleLibraryImport(ModuleLibrary library, const std::optional<ModuleId> moduleToPlace)
 	{
 		PendingModuleLibraryRoots_.clear();
-
 		if (moduleToPlace.has_value())
 		{
 			PendingModuleLibraryRoots_.push_back(*moduleToPlace);
@@ -1922,7 +1907,6 @@ namespace RedLogic
 		// Cancelling the destination picker must leave the library collection unchanged.
 		if (dialog.Status == EFileDialogStatus::Cancelled)
 			return;
-
 		if (dialog.Status == EFileDialogStatus::Failed)
 		{
 			ShowOperationError("Could not choose an export location", dialog.Error);
@@ -1935,7 +1919,6 @@ namespace RedLogic
 		if (!saved.Succeeded())
 		{
 			ShowOperationError("Could not export module library", PersistenceErrorsToString(saved.Errors));
-
 			return;
 		}
 
@@ -1946,7 +1929,6 @@ namespace RedLogic
 	void EditorWorkspace::RebuildModuleLibraryPaletteEntries()
 	{
 		ModuleLibraryPaletteEntries_.clear();
-
 		for (const LoadedModuleLibrary& loaded : LoadedModuleLibraries_)
 		{
 			for (const ModuleLibraryExport& exported : loaded.Library.Exports)
@@ -1984,11 +1966,9 @@ namespace RedLogic
 
 					break;
 				}
-
 				case EModuleLibraryImportAction::Rename:
 				{
 					std::format_to(std::back_inserter(report), "Renamed {} to {}.", decision.SourceName, decision.DestinationName);
-
 					break;
 				}
 			}
@@ -1996,7 +1976,6 @@ namespace RedLogic
 
 		return report;
 	}
-
 	void EditorWorkspace::ShowOperationError(std::string title, std::string message)
 	{
 		ErrorModalTitle_ = std::move(title);
@@ -2037,35 +2016,30 @@ namespace RedLogic
 
 			return;
 		}
-
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F))
 		{
 			NodeCanvas_.RequestFitSelection();
 
 			return;
 		}
-
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Home))
 		{
 			NodeCanvas_.RequestFitAll();
 
 			return;
 		}
-
 		if (!io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_A))
 		{
 			NodeCanvas_.RequestCreationMenu();
 
 			return;
 		}
-
 		if (!io.KeyCtrl)
 			return;
 
 		if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S))
 		{
 			static_cast<void>(SaveProjectAs());
-
 			return;
 		}
 
@@ -2075,27 +2049,23 @@ namespace RedLogic
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_N))
 		{
 			RequestFileAction(EPendingFileAction::NewProject);
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_O))
 		{
 			RequestFileAction(EPendingFileAction::OpenDialog);
 
 			return;
 		}
-
 		// Leave editing shortcuts such as Undo and Paste to the focused text field.
 		if (io.WantTextInput)
 			return;
 
 		const bool redoRequested = (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z)) || ImGui::IsKeyPressed(ImGuiKey_Y);
-
 		if (redoRequested)
 		{
 			Redo();
@@ -2109,32 +2079,27 @@ namespace RedLogic
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_C))
 		{
 			NodeCanvas_.RequestCopySelection();
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_X))
 		{
 			NodeCanvas_.RequestCutSelection();
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V))
 		{
 			NodeCanvas_.RequestPaste();
 
 			return;
 		}
-
 		if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_D))
 			NodeCanvas_.RequestDuplicateSelection();
 	}
-
 	void EditorWorkspace::Undo()
 	{
 		if (CommandHistory_.Undo(Document_))
@@ -2218,7 +2183,6 @@ namespace RedLogic
 
 			return;
 		}
-
 		const bool circuitChanged = SimulatedDocument_.has_value();
 		const bool wasRunning = SimulationToolbar_.IsRunning();
 
@@ -2281,7 +2245,6 @@ namespace RedLogic
 			return;
 
 		BreakpointDiagnostics_.clear();
-
 		for (const auto& [id, breakpoint] : Document_.EditorMetadata().Breakpoints())
 		{
 			if (Simulator_->IsBreakpointValid(breakpoint.Id))

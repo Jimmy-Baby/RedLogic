@@ -79,7 +79,6 @@ namespace
 		if (component.ReferencedModuleId().has_value())
 		{
 			const RedLogic::ModuleDefinition* const referencedModule = document.FindModule(*component.ReferencedModuleId());
-
 			return referencedModule == nullptr ? nullptr : referencedModule->Interface.FindPortGroup(groupKey);
 		}
 
@@ -1148,14 +1147,12 @@ namespace RedLogic
 		if (!serialized.Succeeded())
 		{
 			ShowConnectionError(serialized.Explanation);
-
 			return;
 		}
 
 		if (SDL_SetClipboardText(serialized.Text->c_str()) != 0)
 		{
 			ShowConnectionError("Could not write the selection to the system clipboard");
-
 			return;
 		}
 
@@ -1173,7 +1170,6 @@ namespace RedLogic
 		if (!result.Succeeded())
 		{
 			ShowConnectionError(result.Explanation);
-
 			return;
 		}
 
@@ -1189,7 +1185,6 @@ namespace RedLogic
 		if (clipboardText == nullptr)
 		{
 			ShowConnectionError("Could not read the system clipboard");
-
 			return;
 		}
 
@@ -1200,7 +1195,6 @@ namespace RedLogic
 		if (!result.Succeeded())
 		{
 			ShowConnectionError(result.Explanation);
-
 			return;
 		}
 
@@ -1235,7 +1229,6 @@ namespace RedLogic
 		if (!analysis.Succeeded())
 		{
 			ShowConnectionError(analysis.Explanation);
-
 			return;
 		}
 
@@ -1427,7 +1420,6 @@ namespace RedLogic
 		if (startedGroup.has_value() || endedGroup.has_value())
 		{
 			ShowConnectionError("Expand the bus and choose an explicit scalar lane");
-
 			return;
 		}
 
@@ -1437,7 +1429,6 @@ namespace RedLogic
 		if (!startedEndpoint.has_value() || !endedEndpoint.has_value())
 		{
 			ShowConnectionError("Port no longer exists");
-
 			return;
 		}
 
@@ -2200,7 +2191,6 @@ namespace RedLogic
 		if (editorNodeIds.empty())
 		{
 			ImNodes::EditorContextResetPanning(ImVec2(32.0F, 32.0F));
-
 			return;
 		}
 
@@ -2533,7 +2523,6 @@ namespace RedLogic
 		if (!result.Succeeded())
 		{
 			ShowConnectionError(result.Explanation);
-
 			return;
 		}
 

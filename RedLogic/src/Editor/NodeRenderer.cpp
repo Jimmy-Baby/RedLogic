@@ -261,7 +261,6 @@ namespace
 		if (result.Succeeded())
 		{
 			error.clear();
-
 			return;
 		}
 
@@ -270,28 +269,24 @@ namespace
 			case RedLogic::ESimulationStatus::InvalidUserActionTarget:
 			{
 				error = "Control unavailable. Reset the simulation to refresh its runtime target.";
-
 				break;
 			}
 
 			case RedLogic::ESimulationStatus::InvalidUserActionPayload:
 			{
 				error = "The control rejected this value.";
-
 				break;
 			}
 
 			case RedLogic::ESimulationStatus::UnsupportedUserAction:
 			{
 				error = "This component does not support that control action.";
-
 				break;
 			}
 
 			default:
 			{
 				error = "Simulation stopped. Reset before changing controls.";
-
 				break;
 			}
 		}
@@ -558,7 +553,6 @@ namespace
 			if (property == nullptr || !property->Is<std::string>() || property->Get<std::string>().empty())
 			{
 				valid = false;
-
 				continue;
 			}
 
@@ -1310,7 +1304,6 @@ namespace RedLogic
 			if (groupedLane == groups.end())
 			{
 				presentation.push_back({ &port });
-
 				continue;
 			}
 

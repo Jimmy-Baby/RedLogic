@@ -553,7 +553,6 @@ namespace RedLogic
 		std::string moduleName = module->Name;
 
 		ImGui::SetNextItemWidth(-1.0F);
-
 		if (ImGui::InputText("##ModuleName", &moduleName))
 			SetInterfaceUpdateResult(commandHistory.ChangeModuleName(document, moduleId, std::move(moduleName), true));
 
@@ -619,7 +618,6 @@ namespace RedLogic
 				if (ImGui::SmallButton("Up"))
 				{
 					const ModuleInterfaceEditResult result = commandHistory.MoveModulePort(document, moduleId, port.Key, -1);
-
 					SetInterfaceUpdateResult(result);
 					interfaceDocumentChanged |= result.Changed;
 				}
@@ -731,7 +729,6 @@ namespace RedLogic
 					SetInterfaceUpdateResult(result);
 					interfaceDocumentChanged |= result.Succeeded();
 				}
-
 				ImGui::Text("Width: %zu lanes", group.Lanes.size());
 				ImGui::TextUnformatted("Value format");
 				ImGui::SetNextItemWidth(-1.0F);
@@ -1156,7 +1153,6 @@ namespace RedLogic
 		if (component->ReferencedModuleId().has_value())
 		{
 			const ModuleDefinition* const referenced = document.FindModule(*component->ReferencedModuleId());
-
 			if (referenced != nullptr)
 			{
 				moduleDefinition = MakeModuleComponentDefinition(*referenced, componentRegistry);
@@ -1352,7 +1348,6 @@ namespace RedLogic
 
 			return;
 		}
-
 		const std::vector<PortDefinition>& ports = group->Direction == EPortDirection::Input ? definition->Inputs : definition->Outputs;
 		RuntimePath runtimePath = activeRuntimePath;
 		runtimePath.Nodes.push_back(endpoint.Node);
@@ -1361,7 +1356,6 @@ namespace RedLogic
 		laneStrengths.reserve(group->Lanes.size());
 
 		bool simulationAvailable = simulator != nullptr;
-
 		// A missing lane makes the whole packed value unavailable. Treating it as zero would invent a signal.
 		for (const PortKey& laneKey : group->Lanes)
 		{
@@ -1443,7 +1437,6 @@ namespace RedLogic
 		if (bundle == nullptr || module == nullptr)
 		{
 			ImGui::TextColored(EditorTheme::Colors().Error, "Selected connection bundle no longer exists.");
-
 			return;
 		}
 
@@ -1557,7 +1550,6 @@ namespace RedLogic
 			ImGui::TextColored(EditorTheme::Colors().Error, "%s", ValidationMessage_.c_str());
 			ImGui::PopTextWrapPos();
 		}
-
 		ImGui::SeparatorText("Actions");
 
 		const char* const collapsedAction = bundle->Collapsed ? "Expand Bundle" : "Collapse Bundle";
@@ -1571,7 +1563,6 @@ namespace RedLogic
 
 		if (!simulationAvailable)
 			ImGui::BeginDisabled();
-
 		if (ImGui::Button("Copy Current Value", ImVec2(-1.0F, 0.0F)))
 			ImGui::SetClipboardText(currentValue.c_str());
 
@@ -1581,7 +1572,6 @@ namespace RedLogic
 		if (ImGui::Button("Dissolve Bundle", ImVec2(-1.0F, 0.0F)))
 		{
 			SelectionStructureChanged_ = commandHistory.RemoveConnectionBundle(document, bundleId);
-
 			return;
 		}
 
@@ -1594,7 +1584,6 @@ namespace RedLogic
 
 		static_cast<void>(RenderAdvancedId("Bundle ID", bundleId.Value()));
 	}
-
 	void InspectorPanel::RenderConnection(const ModuleId moduleId, const ConnectionId connectionId, CircuitDocument& document, const ComponentRegistry& componentRegistry, EditorCommandHistory& commandHistory, const RuntimePath& activeRuntimePath, const Simulator* const simulator)
 	{
 		const ModuleDefinition* const module = document.FindModule(moduleId);

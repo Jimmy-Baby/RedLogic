@@ -1,6 +1,6 @@
 # C++ Coding Style Guide
 
-This document defines the preferred naming and formatting conventions for first-party C++ code. The goal is consistency, readability, and code that is easy to scan without excessive formatting noise.
+Use these conventions for first-party C++ code. See [Architecture](docs/Architecture.md) for component boundaries.
 
 ## Naming
 
@@ -46,100 +46,86 @@ ProgramAnalysisManager.cpp
 
 Do not rename third-party files or persisted interfaces merely to match source style.
 
-## Line Breaking and Statement Layout
+## Function Parameters, Calls and Statements
 
-Avoid chopping statements or expressions across multiple lines under normal circumstances.
-
-Prefer keeping a complete logical statement on one line when it remains reasonably readable. This applies to function declarations and calls, variable declarations, assignments, return statements, conditions, ternary expressions, constructor calls, and similar expressions.
-
-Prefer:
+Keep parameter lists, call arguments, and statement parameter contents (the 'if' part of an if statement) on one line always.
 
 ```cpp
 Result<ProjectInfo> OpenProject(const std::filesystem::path& projectFile, const bool validateFirst);
-```
 
-```cpp
 auto result = OpenProject(projectFile, true);
+
+if (error.Category != ERefusalCategory::ReadbackMismatch || !source || source->Owners().size() != 1 || !std::ranges::binary_search(selected, source->Owners().front()) || std::ranges::none_of(ctx.Batch.Faults, [&](const FaultMapping& fault)
+{
+}
 ```
+
+Never wrap at an argument boundary when long types or expressions make the list hard
+to scan. Apply this to declarations, definitions, and calls. A short named local can
+clarify a complex argument before the call.
 
 ```cpp
-const auto projectPath = ResolveProjectPath(directory, projectName);
+auto report = BuildCoverageReport(source, selectedFunctions, settings.Coverage.IncludeRejectedFunctions, settings.Coverage.IncludeSourceRanges);
 ```
+
+## Switch Statement Cases
+
+Keep bodies of switch statement cases always after a new line, indented from the switch keyword, and in curly braces when the body is multiline:
 
 ```cpp
-return project.IsValid() ? ProjectState::Ready : ProjectState::Invalid;
+switch (request.Kind)
+{
+	case ECommand::List:
+	{
+		const SourceAnalysis analysis(image, ERecoveryScope::Image, {}, options.Speculative);
+		
+		ListEntries(analysis, stdout, request.Json);
+		return 0;
+	}
+	
+	case ECommand::Roots:
+	{
+		ListRoots(image, options.Speculative);
+		return 0;
+	}
+		
+	case ECommand::Roots: 
+	{
+		ListRoots(image, options.Speculative);
+		return 0;
+	}
+		
+	case ECommand::Inspect:
+	case ECommand::InspectIr:
+	{
+		const auto requested = request.Entries.front();
+		const auto entry = image.SelectionOwner(requested);
+		const auto scope = options.Selective ? ERecoveryScope::Selection : ERecoveryScope::Image;
+		const auto analysis = SourceAnalysis::ForEntries(image, std::span(&entry, 1), scope, options.Limits, options.Speculative);
+		
+		if (request.Kind == ECommand::InspectIr)
+			RenderIr(image, entry, *analysis, stdout, request.Detailed);
+		else
+			RenderFunction(image, entry, requested, *analysis, stdout, request.Detailed);
+			
+		InspectSelection(image, request);
+		return 0;
+	}
+	
+	default:
+		return RunCompilation(image, request);
+}
 ```
-
-```cpp
-const auto state = condition ? expression_if_true : expression_if_false;
-```
-
-rather than unnecessarily splitting their components:
-
-```cpp
-Result<ProjectInfo> OpenProject(
-    const std::filesystem::path& projectFile,
-    const bool validateFirst
-);
-```
-
-```cpp
-auto result = OpenProject(
-    projectFile,
-    true
-);
-```
-
-```cpp
-const auto projectPath =
-    ResolveProjectPath(
-        directory,
-        projectName
-    );
-```
-
-```cpp
-const auto state = condition
-    ? expression_if_true
-    : expression_if_false;
-```
-
-In particular, do not split ternary operators merely to place `?` and `:` on separate lines. A concise ternary should remain a single expression:
-
-```cpp
-condition ? expression_if_true : expression_if_false;
-```
-
-Only introduce line breaks when the complete statement would become genuinely unreasonable in length or when keeping it together would make its structure substantially harder to understand.
-
-When splitting is necessary, break at meaningful structural boundaries rather than mechanically placing every operand, parameter, argument, or subexpression on its own line. Preserve visually related parts of the expression together wherever practical.
-
-Prefer:
-
-```cpp
-auto result = BuildProjectConfiguration(
-    projectPath, platform, configuration,
-    enableValidation, generateDebugSymbols);
-```
-
-over:
-
-```cpp
-auto result =
-    BuildProjectConfiguration(
-        projectPath,
-        platform,
-        configuration,
-        enableValidation,
-        generateDebugSymbols
-    );
-```
-
-Line wrapping should be a readability tool, not a default formatting pattern. Prefer compact statements first; use multi-line formatting only where it provides a clear readability benefit.
 
 ## Initializers
 
-Short initializers may remain on one line:
+Short initializers may remain on one line, always space curly brace initializers:
+
+```cpp
+Point point{ 10, 20 };
+```
+
+Do not write:
 
 ```cpp
 Point point{10, 20};
@@ -169,12 +155,14 @@ ProjectInfo projectInfo{
 ```
 
 The same rule applies to larger aggregate, container, and designated initializers.
+For multiline designated initializers, put each field on its own line.
 
 ## Logical Spacing
 
 Use blank lines to separate distinct logical groups.
 
-Declarations and immediate setup should be visually separated from later behavioral logic.
+Keep declarations with their immediate setup. Use a blank line before validation,
+dispatch, or other work on the result.
 
 Prefer:
 
@@ -224,7 +212,24 @@ if (!IsValid())
 CommitState();
 ```
 
-Associated branches remain attached:
+Use braces for bodies with multiple statements or nested control flow. A body
+with one simple statement may omit braces. Put the statement on the next line
+and indent it one level. In an `if` chain, brace all arms if any arm needs
+braces.
+
+```cpp
+if (!result)
+    return std::unexpected(result.error());
+
+for (const auto& entry : entries)
+{
+    if (entry.Enabled)
+        Register(entry);
+}
+```
+
+Write `else if` together when the branch directly tests another condition.
+Keep associated branches attached:
 
 ```cpp
 if (condition)
@@ -252,7 +257,8 @@ Do not insert blank lines mechanically after every opening brace or before every
 
 ## Declarations Inside Control Flow
 
-Prefer declarations before the control statement rather than hiding them inside the condition.
+Declare the result before the control statement when it is used afterward or
+when separating the operation from its check makes the flow clearer.
 
 Prefer:
 
@@ -265,12 +271,13 @@ if (!result)
 }
 ```
 
-rather than:
+Use an initializer in the condition when it gives a short-lived local a useful
+scope and the condition is easy to read:
 
 ```cpp
-if (auto result = LoadProject(); !result)
+if (const auto size = FindKnownSize(record); size)
 {
-    return std::unexpected(result.error());
+    RecordSize(*size);
 }
 ```
 
@@ -306,46 +313,69 @@ This applies to:
 - `break`
 - `continue`
 
-## Lambda argument values
+## Lambda Arguments
 
-Separate lambda arguments from function calls when they are NOT the last argument:
+Give lambdas a local variable and name when it precedes another argument. Put the
+opening brace on its own line.
 
 ```cpp
-const auto lambda = []()
+const auto isEnabled = [](const Entry& entry)
 {
-	// Do stuff
+    return entry.Enabled;
 };
 
-FunctionCall(lambda, 10.0f);
+RegisterMatching(entries, isEnabled, limit);
 ```
 
-And include lambda arguments when they ARE the last argument, with the scope and arguments on the same line as the rest of the function call:
+An inline final argument is fine when the lambda is short and used only there.
+Place its capture and parameter list on the same line as the preceding argument
+when they fit.
 
 ```cpp
-const auto lambda = ;
-
-FunctionCall(10.0f, []()
+const bool hasEnabledEntry = std::ranges::any_of(entries, [](const Entry& entry)
 {
-	// Do stuff
+    return entry.Enabled;
 });
 ```
 
 ## Comments
 
-Comments should explain:
+- Open with a brief contract comment when a function or type has a non-obvious guarantee or caller obligation. Include only what callers need to use it correctly.
+- Put short comments immediately above the logic they explain. Give the reason for a surprising choice or constraint, such as check order, ownership, ABI requirements, or fallback behavior.
+- Use one sentence when it captures the constraint. For a longer explanation, keep the local comment focused on the invariant and link to the design document.
+- Use names and blank lines to group related steps. Remove comments that repeat an identifier, the next operation, or a diagnostic. Update comments when their rationale changes.
 
-- intent;
-- ownership;
-- invariants;
-- ordering requirements;
-- non-obvious constraints;
-- why a design choice exists.
+```cpp
+// An empty range at the end of the buffer is valid.
+bool ContainsRange(const std::size_t bufferSize, const std::size_t offset, const std::size_t size)
+{
+    // Check the offset before subtracting to prevent unsigned underflow.
+    if (offset > bufferSize)
+    {
+        return false;
+    }
 
-Avoid comments that simply restate the code.
+    return size <= bufferSize - offset;
+}
+```
 
-Prefer concise comments at file, type, function, and logical-block boundaries. Use line-level comments only for genuinely subtle operations.
+For a multistage algorithm, put the comment at the transition where the order matters. This excerpt from function recovery explains why a guard at a jump cannot establish that its producing load is safe on every path.
 
-A competent C++ developer should be able to follow the important control and data flow without already knowing the subsystem.
+```cpp
+// Drain normal paths and dispatch recovery before seeding an unreached
+// chained chunk.
+ConvergeDispatchesAndChunks();
+
+// A consumer guard cannot certify a producer on paths that bypass the
+// consumer.
+CertifyProducerReads();
+```
+
+The optional development formatter uses clang-format 22.1.3 and supplies its settings explicitly. Run it from the repository root. Add `--check` for a read-only comparison.
+
+```powershell
+python ByteShieldTools/FormatSources.py --clang-format "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin/clang-format.exe"
+```
 
 ## General Principles
 

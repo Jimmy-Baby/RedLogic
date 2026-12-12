@@ -1,19 +1,15 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: BusRoutingTransitionTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/BusRoutingTransition.h"
 
 #include <cmath>
 
+// Reverse the animation before it settles to expose a jump back to an endpoint.
 bool BusRoutingTransitionInterruptionTest()
 {
 	RedLogic::BusRoutingTransition transition;
 	transition.Update(false, 1.0, false);
 	transition.Update(true, 2.0, false);
 	transition.Update(true, 2.09, false);
+
 	const float expanding = transition.Amount();
 
 	if (!transition.IsActive() || std::fabs(expanding - 0.5F) > 0.001F)

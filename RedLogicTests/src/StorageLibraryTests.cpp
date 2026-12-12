@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: StorageLibraryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "TestHarness.h"
 
 #include "RedLogicCore/BuiltInComponentRuntime.h"
@@ -112,8 +106,7 @@ namespace
 
 	bool ResetRegister(RedLogic::Simulator& simulator, const bool enabled)
 	{
-		if (!simulator.Reset().Succeeded() || (enabled && !SetInput(simulator, "Enable", false)) || !SetInput(simulator, "Reset", true) || !Advance(simulator) ||
-			!SetInput(simulator, "Reset", false) || !Advance(simulator))
+		if (!simulator.Reset().Succeeded() || (enabled && !SetInput(simulator, "Enable", false)) || !SetInput(simulator, "Reset", true) || !Advance(simulator) || !SetInput(simulator, "Reset", false) || !Advance(simulator))
 			return false;
 
 		const std::optional<std::uint8_t> value = ReadBusOutput(simulator);
@@ -164,6 +157,7 @@ namespace
 				continue;
 
 			const RedLogic::ModuleDefinition* const referenced = document.FindModule(*node.ReferencedModuleId());
+
 			count += referenced != nullptr && referenced->Name == referencedName ? 1U : 0U;
 		}
 
@@ -212,15 +206,27 @@ bool StorageLibraryExampleDocumentTest()
 	const RedLogic::ModuleDefinition* const enabledRegisterModule = FindModuleByName(document, "8-Bit Enabled Register", enabledRegisterId);
 	const RedLogic::ModuleDefinition* const dFlipFlopModule = FindModuleByName(document, "Rising-edge D Flip-Flop", dFlipFlopId);
 
-	if (!errors.empty() || document.IsDirty() || document.Name() != "Storage Library" || root == nullptr || registerModule == nullptr || enabledRegisterModule == nullptr ||
-		dFlipFlopModule == nullptr || !HasOrderedBus(*registerModule, "D", RedLogic::EModulePortDirection::Input) || !HasOrderedBus(*registerModule, "Q", RedLogic::EModulePortDirection::Output) ||
-		!HasOrderedBus(*enabledRegisterModule, "D", RedLogic::EModulePortDirection::Input) || !HasOrderedBus(*enabledRegisterModule, "Q", RedLogic::EModulePortDirection::Output))
+	if (!errors.empty() || document.IsDirty() || document.Name() != "Storage Library" || root == nullptr || registerModule == nullptr || enabledRegisterModule == nullptr || dFlipFlopModule == nullptr)
 		return false;
 
-	if (CountReferencedModuleInstances(document, *registerModule, "Rising-edge D Flip-Flop") != KRegisterWidth ||
-		CountReferencedModuleInstances(document, *enabledRegisterModule, "Rising-edge D Flip-Flop") != KRegisterWidth ||
-		CountReferencedModuleInstances(document, *enabledRegisterModule, "1-Bit 2:1 Multiplexer") != KRegisterWidth ||
-		CountReferencedModuleInstances(document, *dFlipFlopModule, "Gated D Latch") != 2 || document.EditorMetadata().SignalWatches().size() != 4)
+	if (!HasOrderedBus(*registerModule, "D", RedLogic::EModulePortDirection::Input) || !HasOrderedBus(*registerModule, "Q", RedLogic::EModulePortDirection::Output))
+		return false;
+
+	// Checking the bus width alone would miss an exchange of the high and low bits.
+	if (!HasOrderedBus(*enabledRegisterModule, "D", RedLogic::EModulePortDirection::Input) || !HasOrderedBus(*enabledRegisterModule, "Q", RedLogic::EModulePortDirection::Output))
+		return false;
+
+	if (CountReferencedModuleInstances(document, *registerModule, "Rising-edge D Flip-Flop") != KRegisterWidth)
+		return false;
+
+	// Count the storage cells to ensure each bit can retain an independent value.
+	if (CountReferencedModuleInstances(document, *enabledRegisterModule, "Rising-edge D Flip-Flop") != KRegisterWidth)
+		return false;
+
+	if (CountReferencedModuleInstances(document, *enabledRegisterModule, "1-Bit 2:1 Multiplexer") != KRegisterWidth || CountReferencedModuleInstances(document, *dFlipFlopModule, "Gated D Latch") != 2)
+		return false;
+
+	if (document.EditorMetadata().SignalWatches().size() != 4)
 		return false;
 
 	std::size_t rootRegisterInstances = 0;
@@ -242,8 +248,8 @@ bool StorageLibraryExampleDocumentTest()
 		const auto high = node.PropertyValues().find("highLength");
 		const auto low = node.PropertyValues().find("lowLength");
 
-		if (high == node.PropertyValues().end() || low == node.PropertyValues().end() || !high->second.Is<std::int64_t>() || !low->second.Is<std::int64_t>() || high->second.Get<std::int64_t>() < 24 ||
-			low->second.Get<std::int64_t>() < 24)
+		// The test sequence depends on enough time between clock edges for the register to settle.
+		if (high == node.PropertyValues().end() || low == node.PropertyValues().end() || !high->second.Is<std::int64_t>() || !low->second.Is<std::int64_t>() || high->second.Get<std::int64_t>() < 24 || low->second.Get<std::int64_t>() < 24)
 			return false;
 
 		++clockCount;
@@ -252,6 +258,7 @@ bool StorageLibraryExampleDocumentTest()
 	return rootRegisterInstances == 2 && clockCount == 2 && !document.EditorMetadata().Groups().empty() && !document.EditorMetadata().Annotations().empty();
 }
 
+// A disabled register must hold the previous value as the input changes.
 bool StorageRegisterSequenceTest()
 {
 	const RedLogic::CircuitDocument document = BuildStorageDocument();
@@ -268,9 +275,13 @@ bool StorageRegisterSequenceTest()
 			return false;
 	}
 
-	if (!SetBusInput(*simulator, 0xC3) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{0x3C} || !SetInput(*simulator, "Clock", true) || !Advance(*simulator) ||
-		ReadBusOutput(*simulator) != std::uint8_t{0xC3} || !SetBusInput(*simulator, 0x69) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{0xC3} ||
-		!SetInput(*simulator, "Clock", false) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{0xC3})
+	if (!SetBusInput(*simulator, 0xC3) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0x3C } || !SetInput(*simulator, "Clock", true) || !Advance(*simulator))
+		return false;
+
+	if (ReadBusOutput(*simulator) != std::uint8_t{ 0xC3 } || !SetBusInput(*simulator, 0x69) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0xC3 } || !SetInput(*simulator, "Clock", false))
+		return false;
+
+	if (!Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0xC3 })
 		return false;
 
 	for (std::size_t reset = 0; reset < 32; ++reset)
@@ -287,12 +298,10 @@ bool StorageEnabledRegisterSequenceTest()
 	const RedLogic::CircuitDocument document = BuildStorageDocument();
 	std::optional<RedLogic::Simulator> simulator = CreateStorageSimulator(document, "8-Bit Enabled Register");
 
-	if (!simulator.has_value() || !ResetRegister(*simulator, true) || !SetBusInput(*simulator, 0xA5) || !SetInput(*simulator, "Enable", false) || !Advance(*simulator) || !PulseClock(*simulator) ||
-		ReadBusOutput(*simulator) != std::uint8_t{0})
+	if (!simulator.has_value() || !ResetRegister(*simulator, true) || !SetBusInput(*simulator, 0xA5) || !SetInput(*simulator, "Enable", false) || !Advance(*simulator) || !PulseClock(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0 })
 		return false;
 
-	if (!CaptureValue(*simulator, 0xA5, true) || !SetBusInput(*simulator, 0x5A) || !SetInput(*simulator, "Enable", false) || !Advance(*simulator) || !PulseClock(*simulator) ||
-		ReadBusOutput(*simulator) != std::uint8_t{0xA5})
+	if (!CaptureValue(*simulator, 0xA5, true) || !SetBusInput(*simulator, 0x5A) || !SetInput(*simulator, "Enable", false) || !Advance(*simulator) || !PulseClock(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0xA5 })
 		return false;
 
 	if (!CaptureValue(*simulator, 0x5A, true) || !SetBusInput(*simulator, 0xF0) || !Advance(*simulator) || ReadBusOutput(*simulator) != std::uint8_t{ 0x5A })
@@ -313,6 +322,7 @@ bool StorageLibrarySaveReopenTest()
 	if (passed)
 	{
 		std::optional<RedLogic::Simulator> simulator = CreateStorageSimulator(*loaded.Document, "8-Bit Enabled Register");
+
 		passed = simulator.has_value() && ResetRegister(*simulator, true) && CaptureValue(*simulator, 0x96, true) && CaptureValue(*simulator, 0x69, true);
 	}
 
@@ -328,6 +338,5 @@ bool StorageLibraryLongDeterministicRunTest()
 	std::optional<RedLogic::Simulator> first = CreateStorageSimulator(document, "8-Bit Enabled Register");
 	std::optional<RedLogic::Simulator> second = CreateStorageSimulator(document, "8-Bit Enabled Register");
 
-	return first.has_value() && second.has_value() && RunDeterministicSequence(*first) && RunDeterministicSequence(*second) && first->CurrentTick() == second->CurrentTick() &&
-		ReadBusOutput(*first) == ReadBusOutput(*second);
+	return first.has_value() && second.has_value() && RunDeterministicSequence(*first) && RunDeterministicSequence(*second) && first->CurrentTick() == second->CurrentTick() && ReadBusOutput(*first) == ReadBusOutput(*second);
 }

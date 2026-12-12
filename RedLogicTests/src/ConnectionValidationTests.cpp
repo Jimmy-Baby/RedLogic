@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ConnectionValidationTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
@@ -13,11 +7,10 @@
 
 namespace
 {
-RedLogic::PortDefinition MakePort(const std::string_view key, const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single,
-	const RedLogic::ESignalKind signalKind = RedLogic::ESignalKind::Redstone)
-{
-	return {RedLogic::PortKey(key), std::string(key), "Test port.", multiplicity, signalKind};
-}
+	RedLogic::PortDefinition MakePort(const std::string_view key, const RedLogic::EConnectionMultiplicity multiplicity = RedLogic::EConnectionMultiplicity::Single, const RedLogic::ESignalKind signalKind = RedLogic::ESignalKind::Redstone)
+	{
+		return { RedLogic::PortKey(key), std::string(key), "Test port.", multiplicity, signalKind };
+	}
 
 	RedLogic::ComponentDefinition MakeDefinition(const std::string_view typeId, std::vector<RedLogic::PortDefinition> inputs, std::vector<RedLogic::PortDefinition> outputs)
 	{
@@ -66,8 +59,7 @@ RedLogic::PortDefinition MakePort(const std::string_view key, const RedLogic::EC
 			return RedLogic::ComponentInstance(RedLogic::NodeId(id), RedLogic::ComponentTypeId(typeId), std::string(typeId));
 		}
 
-		RedLogic::ConnectionCreationResult Connect(const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination, const std::string_view destinationPort,
-			const int attenuation = 0)
+		RedLogic::ConnectionCreationResult Connect(const std::uint64_t source, const std::string_view sourcePort, const std::uint64_t destination, const std::string_view destinationPort, const int attenuation = 0)
 		{
 			return Document.CreateConnection(KModuleId, RedLogic::NodeId(source), RedLogic::PortKey(sourcePort), RedLogic::NodeId(destination), RedLogic::PortKey(destinationPort), attenuation, Registry);
 		}
@@ -85,8 +77,7 @@ bool ConnectionDirectionValidationTest()
 	const auto inputAsSource = fixture.Connect(4, "in", 5, "in");
 	const auto outputAsDestination = fixture.Connect(1, "out", 2, "out");
 
-	return fixture.Ready && inputAsSource.Error == RedLogic::EConnectionValidationError::SourcePortIsNotOutput &&
-		outputAsDestination.Error == RedLogic::EConnectionValidationError::DestinationPortIsNotInput && !fixture.Document.IsDirty();
+	return fixture.Ready && inputAsSource.Error == RedLogic::EConnectionValidationError::SourcePortIsNotOutput && outputAsDestination.Error == RedLogic::EConnectionValidationError::DestinationPortIsNotInput && !fixture.Document.IsDirty();
 }
 
 bool ConnectionPortDefinitionValidationTest()
@@ -97,10 +88,16 @@ bool ConnectionPortDefinitionValidationTest()
 	const auto missingSourceDefinition = fixture.Connect(9, "out", 5, "in");
 	const auto missingDestinationDefinition = fixture.Connect(1, "out", 9, "in");
 
-	return fixture.Ready && missingSourcePort.Error == RedLogic::EConnectionValidationError::MissingSourcePort &&
-		missingDestinationPort.Error == RedLogic::EConnectionValidationError::MissingDestinationPort &&
-		missingSourceDefinition.Error == RedLogic::EConnectionValidationError::MissingSourceComponentDefinition &&
-		missingDestinationDefinition.Error == RedLogic::EConnectionValidationError::MissingDestinationComponentDefinition;
+	if (!fixture.Ready || missingSourcePort.Error != RedLogic::EConnectionValidationError::MissingSourcePort)
+		return false;
+
+	if (missingDestinationPort.Error != RedLogic::EConnectionValidationError::MissingDestinationPort)
+		return false;
+
+	if (missingSourceDefinition.Error != RedLogic::EConnectionValidationError::MissingSourceComponentDefinition)
+		return false;
+
+	return missingDestinationDefinition.Error == RedLogic::EConnectionValidationError::MissingDestinationComponentDefinition;
 }
 
 bool ConnectionSignalKindValidationTest()
@@ -116,14 +113,15 @@ bool ConnectionDuplicateValidationTest()
 {
 	ConnectionFixture fixture;
 	const auto first = fixture.Connect(1, "out", 5, "in", 2);
+
 	fixture.Document.MarkClean();
+
 	const auto duplicate = fixture.Connect(1, "out", 5, "in", 2);
 	const auto distinctAttenuation = fixture.Connect(1, "out", 5, "in", 3);
 
 	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::KModuleId);
 
-	return fixture.Ready && first.Id == RedLogic::ConnectionId(1) && duplicate.Error == RedLogic::EConnectionValidationError::DuplicateConnection &&
-		distinctAttenuation.Id == RedLogic::ConnectionId(2) && module != nullptr && module->Graph.Connections().size() == 2;
+	return fixture.Ready && first.Id == RedLogic::ConnectionId(1) && duplicate.Error == RedLogic::EConnectionValidationError::DuplicateConnection && distinctAttenuation.Id == RedLogic::ConnectionId(2) && module != nullptr && module->Graph.Connections().size() == 2;
 }
 
 bool ConnectionOutputFanOutValidationTest()
@@ -161,13 +159,12 @@ bool ConnectionMissingNodeValidationTest()
 	ConnectionFixture fixture;
 	const auto missingSource = fixture.Connect(100, "out", 5, "in");
 	const auto missingDestination = fixture.Connect(1, "out", 100, "in");
-	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5), RedLogic::PortKey("in"), 0,
-		fixture.Registry);
+	const auto missingModule = fixture.Document.CreateConnection(RedLogic::ModuleId(100), RedLogic::NodeId(1), RedLogic::PortKey("out"), RedLogic::NodeId(5), RedLogic::PortKey("in"), 0, fixture.Registry);
 
-	return fixture.Ready && missingSource.Error == RedLogic::EConnectionValidationError::MissingSourceNode &&
-		missingDestination.Error == RedLogic::EConnectionValidationError::MissingDestinationNode && missingModule.Error == RedLogic::EConnectionValidationError::MissingModule;
+	return fixture.Ready && missingSource.Error == RedLogic::EConnectionValidationError::MissingSourceNode && missingDestination.Error == RedLogic::EConnectionValidationError::MissingDestinationNode && missingModule.Error == RedLogic::EConnectionValidationError::MissingModule;
 }
 
+// Removing a wire should release the input for a later connection.
 bool ConnectionRemovalMutationTest()
 {
 	ConnectionFixture fixture;
@@ -177,6 +174,7 @@ bool ConnectionRemovalMutationTest()
 		return false;
 
 	fixture.Document.MarkClean();
+
 	const bool removed = fixture.Document.RemoveConnection(ConnectionFixture::KModuleId, *created.Id);
 	const RedLogic::ModuleDefinition* const module = fixture.Document.FindModule(ConnectionFixture::KModuleId);
 

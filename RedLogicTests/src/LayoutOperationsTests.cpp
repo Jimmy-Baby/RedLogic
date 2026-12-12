@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: LayoutOperationsTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorCommandHistory.h"
 #include "RedLogicCore/LayoutOperations.h"
 
@@ -41,8 +35,8 @@ namespace
 	{
 		return
 		{
-			RedLogic::LayoutObject{KFirstNode, {-100.0F, -80.0F, 40.0F, 20.0F}}, RedLogic::LayoutObject{KSecondNode, {20.0F, 10.0F, 80.0F, 40.0F}},
-			RedLogic::LayoutObject{KThirdNode, {170.0F, 100.0F, 20.0F, 60.0F}}
+			RedLogic::LayoutObject{ KFirstNode, { -100.0F, -80.0F, 40.0F, 20.0F } }, RedLogic::LayoutObject{ KSecondNode, { 20.0F, 10.0F, 80.0F, 40.0F } },
+			RedLogic::LayoutObject{ KThirdNode, { 170.0F, 100.0F, 20.0F, 60.0F } }
 		};
 	}
 
@@ -51,9 +45,7 @@ namespace
 		RedLogic::CircuitDocument document = MakeLayoutDocument();
 		const auto objects = LayoutObjects();
 		const RedLogic::LayoutOperationResult result = RedLogic::LayoutOperations::Apply(document, KModuleId, objects, operation, gridSpacing);
-		const bool positionsMatch = result.Succeeded() && result.Changed && result.ObjectCount == objects.size() && *document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) == expected[0] &&
-			*document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) == expected[1] && *document.EditorMetadata().FindNodePosition(KModuleId, KThirdNode) == expected[2] &&
-			*document.EditorMetadata().FindNodePosition(KModuleId, KUnselectedNode) == RedLogic::NodePosition{900.0F, 700.0F};
+		const bool positionsMatch = result.Succeeded() && result.Changed && result.ObjectCount == objects.size() && *document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) == expected[0] && *document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) == expected[1] && *document.EditorMetadata().FindNodePosition(KModuleId, KThirdNode) == expected[2] && *document.EditorMetadata().FindNodePosition(KModuleId, KUnselectedNode) == RedLogic::NodePosition{ 900.0F, 700.0F };
 
 		if (!positionsMatch)
 			return false;
@@ -104,13 +96,12 @@ bool LayoutAlignBottomTest()
 
 bool LayoutDistributeHorizontallyTest()
 {
-	return ApplyAndCheck(RedLogic::ELayoutOperation::DistributeHorizontally, {RedLogic::NodePosition{-100.0F, -80.0F}, RedLogic::NodePosition{15.0F, 10.0F}, RedLogic::NodePosition{170.0F, 100.0F}});
+	return ApplyAndCheck(RedLogic::ELayoutOperation::DistributeHorizontally, { RedLogic::NodePosition{ -100.0F, -80.0F }, RedLogic::NodePosition{ 15.0F, 10.0F }, RedLogic::NodePosition{ 170.0F, 100.0F } });
 }
 
 bool LayoutDistributeVerticallyTest()
 {
-	return ApplyAndCheck(RedLogic::ELayoutOperation::DistributeVertically,
-		{ RedLogic::NodePosition{ -100.0F, -80.0F }, RedLogic::NodePosition{ 20.0F, 0.0F }, RedLogic::NodePosition{ 170.0F, 100.0F } });
+	return ApplyAndCheck(RedLogic::ELayoutOperation::DistributeVertically, { RedLogic::NodePosition{ -100.0F, -80.0F }, RedLogic::NodePosition{ 20.0F, 0.0F }, RedLogic::NodePosition{ 170.0F, 100.0F } });
 }
 
 bool LayoutSnapSelectionToGridTest()
@@ -123,15 +114,16 @@ bool LayoutSnapSingleNodeHistoryTest()
 	using namespace RedLogic;
 	CircuitDocument document = MakeLayoutDocument();
 	document.MarkClean();
+
 	const CircuitDocument before = document;
 	const std::array objects{ LayoutObjects().front() };
 	EditorCommandHistory history;
 	history.Reset(document);
+
 	const LayoutOperationResult snapped = history.LayoutSelection(document, KModuleId, objects, ELayoutOperation::SnapToGrid);
 	CircuitDocument expected = before;
 
-	if (!expected.SetNodePosition(KModuleId, KFirstNode, {-96.0F, -96.0F}) || !snapped.Succeeded() || !snapped.Changed || snapped.ObjectCount != 1 || !document.HasSameContents(expected) ||
-		history.EntryCount() != 1)
+	if (!expected.SetNodePosition(KModuleId, KFirstNode, { -96.0F, -96.0F }) || !snapped.Succeeded() || !snapped.Changed || snapped.ObjectCount != 1 || !document.HasSameContents(expected) || history.EntryCount() != 1)
 		return false;
 
 	const LayoutOperationResult repeated = history.LayoutSelection(document, KModuleId, objects, ELayoutOperation::SnapToGrid);
@@ -142,6 +134,7 @@ bool LayoutSnapSingleNodeHistoryTest()
 	return history.Redo(document) && document.HasSameContents(expected);
 }
 
+// Selecting a group and one of its nodes should still move them as a group.
 bool LayoutSnapSingleAnnotationAndGroupTest()
 {
 	using namespace RedLogic;
@@ -156,26 +149,27 @@ bool LayoutSnapSingleAnnotationAndGroupTest()
 	const std::array annotationObjects{ LayoutObject{ *annotationId, { 17.0F, -17.0F, 100.0F, 60.0F } } };
 	const LayoutOperationResult annotationResult = LayoutOperations::Apply(document, KModuleId, annotationObjects, ELayoutOperation::SnapToGrid);
 
-	if (!expected.SetAnnotationBounds(*annotationId, {32.0F, -32.0F, 100.0F, 60.0F}) || !annotationResult.Succeeded() || !annotationResult.Changed || annotationResult.ObjectCount != 1 ||
-		!document.HasSameContents(expected))
+	if (!expected.SetAnnotationBounds(*annotationId, { 32.0F, -32.0F, 100.0F, 60.0F }) || !annotationResult.Succeeded() || !annotationResult.Changed || annotationResult.ObjectCount != 1 || !document.HasSameContents(expected))
 		return false;
 
-	// A selected member belongs to its selected group and must not be snapped a second time.
+	// Snapping the selected node separately would change its offset within the group.
 	const std::array groupObjects{ LayoutObject{ *groupId, { -50.0F, 50.0F, 300.0F, 200.0F } }, LayoutObjects().front() };
 	const LayoutOperationResult groupResult = LayoutOperations::Apply(document, KModuleId, groupObjects, ELayoutOperation::SnapToGrid);
 
-	if (!expected.SetGroupBounds(*groupId, {-64.0F, 64.0F, 300.0F, 200.0F}, false) || !expected.SetNodePosition(KModuleId, KFirstNode, {-114.0F, -66.0F}) ||
-		!expected.SetNodePosition(KModuleId, KSecondNode, {6.0F, 24.0F}))
+	// Both nodes should stay in the same place relative to the group.
+	if (!expected.SetGroupBounds(*groupId, { -64.0F, 64.0F, 300.0F, 200.0F }, false) || !expected.SetNodePosition(KModuleId, KFirstNode, { -114.0F, -66.0F }) || !expected.SetNodePosition(KModuleId, KSecondNode, { 6.0F, 24.0F }))
 		return false;
 
 	return groupResult.Succeeded() && groupResult.Changed && groupResult.ObjectCount == 1 && document.HasSameContents(expected);
 }
 
+// An undersized selection must leave even the first object untouched.
 bool LayoutMinimumSelectionAtomicityTest()
 {
 	using namespace RedLogic;
 	CircuitDocument document = MakeLayoutDocument();
 	document.MarkClean();
+
 	const CircuitDocument before = document;
 	const std::array objects{ LayoutObjects().front() };
 	const std::array operations
@@ -196,14 +190,12 @@ bool LayoutMinimumSelectionAtomicityTest()
 
 	const LayoutOperationResult empty = history.LayoutSelection(document, KModuleId, {}, ELayoutOperation::SnapToGrid);
 
-	return !empty.Succeeded() && !empty.Changed && empty.ObjectCount == 0 && empty.Explanation == "Select at least one suitable object." && document.HasSameContents(before) && !document.IsDirty() &&
-		history.EntryCount() == 0;
+	return !empty.Succeeded() && !empty.Changed && empty.ObjectCount == 0 && empty.Explanation == "Select at least one suitable object." && document.HasSameContents(before) && !document.IsDirty() && history.EntryCount() == 0;
 }
 
 bool LayoutSpaceBusLanesEvenlyTest()
 {
-	return ApplyAndCheck(RedLogic::ELayoutOperation::SpaceBusLanesEvenly,
-		{ RedLogic::NodePosition{ -100.0F, -80.0F }, RedLogic::NodePosition{ 20.0F, -28.0F }, RedLogic::NodePosition{ 170.0F, 44.0F } });
+	return ApplyAndCheck(RedLogic::ELayoutOperation::SpaceBusLanesEvenly, { RedLogic::NodePosition{ -100.0F, -80.0F }, RedLogic::NodePosition{ 20.0F, -28.0F }, RedLogic::NodePosition{ 170.0F, 44.0F } });
 }
 
 bool LayoutGroupMembershipAndHistoryTest()
@@ -217,18 +209,29 @@ bool LayoutGroupMembershipAndHistoryTest()
 
 	RedLogic::EditorCommandHistory history;
 	history.Reset(document);
+
 	const std::array objects{ RedLogic::LayoutObject{ *groupId, { -50.0F, -50.0F, 300.0F, 200.0F } }, RedLogic::LayoutObject{ *annotationId, { -100.0F, 300.0F, 100.0F, 60.0F } } };
 	const RedLogic::LayoutOperationResult result = history.LayoutSelection(document, KModuleId, objects, RedLogic::ELayoutOperation::AlignLeft);
 
-	if (!result.Changed || history.EntryCount() != 1 || history.UndoName() != std::optional<std::string_view>("Align left") || document.EditorMetadata().FindGroup(*groupId)->Bounds.X != -100.0F ||
-		*document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) != RedLogic::NodePosition{-150.0F, -80.0F} ||
-		*document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) != RedLogic::NodePosition{-30.0F, 10.0F} ||
-		*document.EditorMetadata().FindNodePosition(KModuleId, KUnselectedNode) != RedLogic::NodePosition{900.0F, 700.0F})
+	if (!result.Changed || history.EntryCount() != 1 || history.UndoName() != std::optional<std::string_view>("Align left") || document.EditorMetadata().FindGroup(*groupId)->Bounds.X != -100.0F)
 		return false;
 
-	return history.Undo(document) && document.EditorMetadata().FindGroup(*groupId)->Bounds.X == -50.0F &&
-		*document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) == RedLogic::NodePosition{-100.0F, -80.0F} &&
-		*document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) == RedLogic::NodePosition{20.0F, 10.0F};
+	if (*document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) != RedLogic::NodePosition{ -150.0F, -80.0F })
+		return false;
+
+	if (*document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) != RedLogic::NodePosition{ -30.0F, 10.0F })
+		return false;
+
+	if (*document.EditorMetadata().FindNodePosition(KModuleId, KUnselectedNode) != RedLogic::NodePosition{ 900.0F, 700.0F })
+		return false;
+
+	if (!history.Undo(document) || document.EditorMetadata().FindGroup(*groupId)->Bounds.X != -50.0F)
+		return false;
+
+	if (*document.EditorMetadata().FindNodePosition(KModuleId, KFirstNode) != RedLogic::NodePosition{ -100.0F, -80.0F })
+		return false;
+
+	return *document.EditorMetadata().FindNodePosition(KModuleId, KSecondNode) == RedLogic::NodePosition{ 20.0F, 10.0F };
 }
 
 bool LayoutArrangeModuleInterfaceNodesTest()
@@ -244,23 +247,23 @@ bool LayoutArrangeModuleInterfaceNodesTest()
 	static_cast<void>(document.SetNodePosition(KModuleId, *firstInput.BoundaryNode, { 0.0F, 0.0F }));
 	static_cast<void>(document.SetNodePosition(KModuleId, *secondInput.BoundaryNode, { 0.0F, 0.0F }));
 	static_cast<void>(document.SetNodePosition(KModuleId, *output.BoundaryNode, { 0.0F, 0.0F }));
+
 	const RedLogic::NodePosition firstBefore = *document.EditorMetadata().FindNodePosition(KModuleId, *firstInput.BoundaryNode);
 	const RedLogic::NodePosition secondBefore = *document.EditorMetadata().FindNodePosition(KModuleId, *secondInput.BoundaryNode);
 	const RedLogic::NodePosition outputBefore = *document.EditorMetadata().FindNodePosition(KModuleId, *output.BoundaryNode);
+
 	RedLogic::EditorCommandHistory history;
 	history.Reset(document);
+
 	const RedLogic::ModuleInterfaceEditResult arranged = history.ArrangeModuleInterfaceNodes(document, KModuleId);
 	const RedLogic::NodePosition firstAfter = *document.EditorMetadata().FindNodePosition(KModuleId, *firstInput.BoundaryNode);
 	const RedLogic::NodePosition secondAfter = *document.EditorMetadata().FindNodePosition(KModuleId, *secondInput.BoundaryNode);
 	const RedLogic::NodePosition outputAfter = *document.EditorMetadata().FindNodePosition(KModuleId, *output.BoundaryNode);
 
-	if (!arranged.Succeeded() || history.EntryCount() != 1 || firstAfter.X >= -100.0F || outputAfter.X <= 900.0F || firstAfter.Y != -80.0F || secondAfter.Y <= firstAfter.Y ||
-		outputAfter.Y != -80.0F || !history.Undo(document))
+	if (!arranged.Succeeded() || history.EntryCount() != 1 || firstAfter.X >= -100.0F || outputAfter.X <= 900.0F || firstAfter.Y != -80.0F || secondAfter.Y <= firstAfter.Y || outputAfter.Y != -80.0F || !history.Undo(document))
 		return false;
 
-	return *document.EditorMetadata().FindNodePosition(KModuleId, *firstInput.BoundaryNode) == firstBefore &&
-		*document.EditorMetadata().FindNodePosition(KModuleId, *secondInput.BoundaryNode) == secondBefore &&
-		*document.EditorMetadata().FindNodePosition(KModuleId, *output.BoundaryNode) == outputBefore;
+	return *document.EditorMetadata().FindNodePosition(KModuleId, *firstInput.BoundaryNode) == firstBefore && *document.EditorMetadata().FindNodePosition(KModuleId, *secondInput.BoundaryNode) == secondBefore && *document.EditorMetadata().FindNodePosition(KModuleId, *output.BoundaryNode) == outputBefore;
 }
 
 bool LayoutCoordinateOverflowAtomicityTest()
@@ -273,10 +276,13 @@ bool LayoutCoordinateOverflowAtomicityTest()
 		return false;
 
 	const std::array objects{ LayoutObject{ KFirstNode, { KMaximum, 0.0F, KMaximum, 20.0F } }, LayoutObject{ KSecondNode, { 20.0F, 10.0F, 80.0F, 40.0F } } };
+
 	document.MarkClean();
+
 	const CircuitDocument before = document;
 	EditorCommandHistory history;
 	history.Reset(document);
+
 	const LayoutOperationResult result = history.LayoutSelection(document, KModuleId, objects, ELayoutOperation::AlignRight);
 
 	return !result.Succeeded() && !result.Changed && document.HasSameContents(before) && !document.IsDirty() && history.EntryCount() == 0;
@@ -297,6 +303,7 @@ bool GroupMoveCoordinateOverflowAtomicityTest()
 		return false;
 
 	document.MarkClean();
+
 	const CircuitDocument before = document;
 
 	if (document.SetGroupBounds(*group, { KMaximum, 0.0F, 100.0F, 100.0F }, true) || !document.HasSameContents(before) || document.IsDirty())
@@ -305,6 +312,5 @@ bool GroupMoveCoordinateOverflowAtomicityTest()
 	const std::array objects{ LayoutObject{ *group, { 0.0F, 0.0F, 100.0F, 100.0F } }, LayoutObject{ KThirdNode, { 170.0F, 100.0F, KMaximum, 60.0F } } };
 	const LayoutOperationResult result = LayoutOperations::Apply(document, KModuleId, objects, ELayoutOperation::AlignRight);
 
-	return !result.Succeeded() && !result.Changed && document.HasSameContents(before) && !document.IsDirty() &&
-		!document.SetNodePosition(KModuleId, KSecondNode, {std::numeric_limits<float>::infinity(), 0.0F});
+	return !result.Succeeded() && !result.Changed && document.HasSameContents(before) && !document.IsDirty() && !document.SetNodePosition(KModuleId, KSecondNode, { std::numeric_limits<float>::infinity(), 0.0F });
 }

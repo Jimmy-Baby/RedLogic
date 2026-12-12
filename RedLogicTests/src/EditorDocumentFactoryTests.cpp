@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorDocumentFactoryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDocumentFactory.h"
 
 #include <cstddef>
@@ -23,6 +17,7 @@ bool StartupCircuitDocumentTest()
 	{
 		static_cast<void>(nodeId);
 
+		// Find the endpoints by type so the test does not depend on the order of allocated IDs.
 		if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lever"))
 			lever = &component;
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lamp"))
@@ -34,12 +29,20 @@ bool StartupCircuitDocumentTest()
 
 	const RedLogic::NodePosition* const leverPosition = document.EditorMetadata().FindNodePosition(document.RootModuleId(), lever->Id());
 	const RedLogic::NodePosition* const lampPosition = document.EditorMetadata().FindNodePosition(document.RootModuleId(), lamp->Id());
+
+	// A lever and a lamp alone are insufficient. The startup circuit must actually connect them.
 	const RedLogic::Connection& connection = root->Graph.Connections().begin()->second;
 
-	return !document.IsDirty() && document.Name() == "First Circuit" && lever->DisplayLabel() == "Lever" && lamp->DisplayLabel() == "Lamp" &&
-		lever->PropertyValues().at("initialState") == RedLogic::PropertyValue(false) && connection.SourceNodeId() == lever->Id() && connection.SourcePortKey() == RedLogic::PortKey("output") &&
-		connection.DestinationNodeId() == lamp->Id() && connection.DestinationPortKey() == RedLogic::PortKey("input") && connection.Attenuation() == 0 && leverPosition != nullptr &&
-		*leverPosition == RedLogic::NodePosition{80.0f, 80.0f} && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition{360.0f, 80.0f};
+	if (document.IsDirty() || document.Name() != "First Circuit" || lever->DisplayLabel() != "Lever" || lamp->DisplayLabel() != "Lamp")
+		return false;
+
+	if (lever->PropertyValues().at("initialState") != RedLogic::PropertyValue(false) || connection.SourceNodeId() != lever->Id() || connection.SourcePortKey() != RedLogic::PortKey("output"))
+		return false;
+
+	if (connection.DestinationNodeId() != lamp->Id() || connection.DestinationPortKey() != RedLogic::PortKey("input") || connection.Attenuation() != 0 || leverPosition == nullptr)
+		return false;
+
+	return *leverPosition == RedLogic::NodePosition{ 80.0f, 80.0f } && lampPosition != nullptr && *lampPosition == RedLogic::NodePosition{ 360.0f, 80.0f };
 }
 
 bool NewCircuitDocumentTest()
@@ -70,8 +73,7 @@ bool ProbeExampleDocumentTest()
 
 	const RedLogic::Connection& connection = root->Graph.Connections().begin()->second;
 
-	return !document.IsDirty() && document.Name() == "Probe Example" && probe != nullptr && probe->PropertyValues().at("label") == RedLogic::PropertyValue("Clock signal") &&
-		connection.DestinationNodeId() == probe->Id() && connection.DestinationPortKey() == RedLogic::PortKey("input");
+	return !document.IsDirty() && document.Name() == "Probe Example" && probe != nullptr && probe->PropertyValues().at("label") == RedLogic::PropertyValue("Clock signal") && connection.DestinationNodeId() == probe->Id() && connection.DestinationPortKey() == RedLogic::PortKey("input");
 }
 
 bool VisualShowcaseDocumentTest()
@@ -105,6 +107,7 @@ bool VisualShowcaseDocumentTest()
 		if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.lever"))
 		{
 			const bool initialState = component.PropertyValues().at("initialState").Get<bool>();
+
 			hasOffLever |= !initialState;
 			hasOnLever |= initialState;
 		}
@@ -134,14 +137,15 @@ bool VisualShowcaseDocumentTest()
 		}
 		else if (component.TypeId() == RedLogic::ComponentTypeId("redlogic.comparator"))
 		{
-			hasComparator = component.PropertyValues().at("mode") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")) &&
-				component.PropertyValues().at("label") == RedLogic::PropertyValue("13 - max(4, 7)");
+			hasComparator = component.PropertyValues().at("mode") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract")) && component.PropertyValues().at("label") == RedLogic::PropertyValue("13 - max(4, 7)");
 		}
 	}
 
+	// Trace the sources of the displayed signals so disconnected sample controls cannot pass.
 	for (const auto& [connectionId, connection] : root->Graph.Connections())
 	{
 		static_cast<void>(connectionId);
+
 		const RedLogic::ComponentInstance* const source = root->Graph.FindNode(connection.SourceNodeId());
 
 		if (source == nullptr)
@@ -155,19 +159,21 @@ bool VisualShowcaseDocumentTest()
 			hasAttenuatedConnection = connection.Attenuation() == 5;
 	}
 
+	// Check bundle metadata too. A collection of scalar wires can simulate correctly while drawing the wrong bus.
 	for (const auto& [bundleId, bundle] : document.EditorMetadata().ConnectionBundles())
 	{
 		static_cast<void>(bundleId);
-		collapsedEightBitBundles +=
-			bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("A") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
-		collapsedEightBitBundles +=
-			bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
-		collapsedThreeBitBundles +=
-			bundle.Collapsed && bundle.Members.size() == 3 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
-		collapsedDisplay8Bundles +=
-			bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("value") ? 1U : 0U;
+		collapsedEightBitBundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("A") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedEightBitBundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedThreeBitBundles += bundle.Collapsed && bundle.Members.size() == 3 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("A") ? 1U : 0U;
+		collapsedDisplay8Bundles += bundle.Collapsed && bundle.Members.size() == 8 && bundle.SourcePortGroup == RedLogic::PortGroupKey("value") && bundle.DestinationPortGroup == RedLogic::PortGroupKey("value") ? 1U : 0U;
 	}
 
-	return !document.IsDirty() && document.Name() == "Visual Showcase" && hasOffLever && hasOnLever && hasMediumSource && hasInactiveConnection && hasFullConnection && hasAttenuatedConnection &&
-		hasInput3 && hasInput8 && hasDisplay8 && hasSignalDial && hasSignalMeter && hasComparator && collapsedEightBitBundles == 7 && collapsedThreeBitBundles == 1 && collapsedDisplay8Bundles == 1;
+	if (document.IsDirty() || document.Name() != "Visual Showcase" || !hasOffLever || !hasOnLever || !hasMediumSource || !hasInactiveConnection || !hasFullConnection || !hasAttenuatedConnection)
+		return false;
+
+	if (!hasInput3 || !hasInput8 || !hasDisplay8 || !hasSignalDial || !hasSignalMeter || !hasComparator || collapsedEightBitBundles != 7 || collapsedThreeBitBundles != 1)
+		return false;
+
+	return collapsedDisplay8Bundles == 1;
 }

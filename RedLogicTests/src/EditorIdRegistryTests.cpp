@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: EditorIdRegistryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorIdRegistry.h"
 
 #include "Editor/EditorDocumentFactory.h"
@@ -24,26 +18,25 @@ bool EditorIdRegistryMappingTest()
 	const RedLogic::EditorPortGroupEndpoint outputGroup{ RedLogic::NodeId(1), RedLogic::PortGroupKey("value"), RedLogic::EEditorPortDirection::Output };
 	const int inputGroupId = registry.PortGroupIdFor(inputGroup);
 	const int outputGroupId = registry.PortGroupIdFor(outputGroup);
+
 	registry.SetPortFallback(input, inputGroup);
+
 	const int annotationId = registry.AnnotationIdFor(RedLogic::AnnotationId(1));
 	const int groupId = registry.GroupIdFor(RedLogic::GroupId(1));
 	const std::set editorIds{ connectionId, connectionBundleId, nodeId, nodeContentId, inputId, outputId, inputGroupId, outputGroupId, annotationId, groupId };
 
-	const bool mappingsValid = editorIds.size() == 10 && registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId &&
-		registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId && registry.FindNodeId(nodeId) == RedLogic::NodeId(1) && registry.PortGroupIdFor(inputGroup) == inputGroupId &&
-		registry.PortGroupIdFor(outputGroup) == outputGroupId && registry.VisiblePortIdFor(input) == inputGroupId && registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1) &&
-		registry.FindAnnotationId(annotationId) == RedLogic::AnnotationId(1) && registry.FindConnectionBundleId(connectionBundleId) == RedLogic::ConnectionBundleId(1) &&
-		registry.FindGroupId(groupId) == RedLogic::GroupId(1) && registry.FindPortEndpoint(inputId) == input && registry.FindPortEndpoint(outputId) == output &&
-		registry.FindPortGroupEndpoint(inputGroupId) == inputGroup && registry.FindPortGroupEndpoint(outputGroupId) == outputGroup && !registry.FindNodeId(9999).has_value() &&
-		!registry.FindConnectionId(9999).has_value() && !registry.FindConnectionBundleId(9999).has_value() && !registry.FindAnnotationId(9999).has_value() && !registry.FindGroupId(9999).has_value() &&
-		!registry.FindPortEndpoint(9999).has_value();
+	const bool mappingsValid = editorIds.size() == 10 && registry.ConnectionIdFor(RedLogic::ConnectionId(1)) == connectionId && registry.NodeIdFor(RedLogic::NodeId(1)) == nodeId && registry.PortIdFor(input) == inputId && registry.PortIdFor(output) == outputId && registry.FindNodeId(nodeId) == RedLogic::NodeId(1) && registry.PortGroupIdFor(inputGroup) == inputGroupId && registry.PortGroupIdFor(outputGroup) == outputGroupId && registry.VisiblePortIdFor(input) == inputGroupId && registry.FindConnectionId(connectionId) == RedLogic::ConnectionId(1) && registry.FindAnnotationId(annotationId) == RedLogic::AnnotationId(1) && registry.FindConnectionBundleId(connectionBundleId) == RedLogic::ConnectionBundleId(1) && registry.FindGroupId(groupId) == RedLogic::GroupId(1) && registry.FindPortEndpoint(inputId) == input && registry.FindPortEndpoint(outputId) == output && registry.FindPortGroupEndpoint(inputGroupId) == inputGroup && registry.FindPortGroupEndpoint(outputGroupId) == outputGroup && !registry.FindNodeId(9999).has_value() && !registry.FindConnectionId(9999).has_value() && !registry.FindConnectionBundleId(9999).has_value() && !registry.FindAnnotationId(9999).has_value() && !registry.FindGroupId(9999).has_value() && !registry.FindPortEndpoint(9999).has_value();
+
 	registry.BeginFrame();
+
 	const bool fallbackCleared = registry.VisiblePortIdFor(input) == inputId;
 
 	registry.Reset();
 
-	return mappingsValid && fallbackCleared && !registry.ContainsNode(RedLogic::NodeId(1)) && !registry.FindNodeId(nodeId).has_value() && !registry.FindConnectionId(connectionId).has_value() &&
-		!registry.FindConnectionBundleId(connectionBundleId).has_value() && !registry.FindPortEndpoint(inputId).has_value() && !registry.FindPortGroupEndpoint(inputGroupId).has_value();
+	if (!mappingsValid || !fallbackCleared || registry.ContainsNode(RedLogic::NodeId(1)) || registry.FindNodeId(nodeId).has_value() || registry.FindConnectionId(connectionId).has_value())
+		return false;
+
+	return !registry.FindConnectionBundleId(connectionBundleId).has_value() && !registry.FindPortEndpoint(inputId).has_value() && !registry.FindPortGroupEndpoint(inputGroupId).has_value();
 }
 
 bool EditorIdRegistryPortFallbackFrameLifetimeTest()
@@ -54,6 +47,7 @@ bool EditorIdRegistryPortFallbackFrameLifetimeTest()
 	const EditorPortGroupEndpoint group{ NodeId(1), PortGroupKey("bus"), EEditorPortDirection::Output };
 	const int scalarId = ids.PortIdFor(lane);
 	const int groupId = ids.PortGroupIdFor(group);
+
 	ids.SetPortFallback(lane, group);
 
 	if (ids.VisiblePortIdFor(lane) != groupId)
@@ -74,6 +68,7 @@ bool EditorIdRegistryPortFallbackFrameLifetimeTest()
 	return !ids.FindPortEndpoint(scalarId).has_value() && !ids.FindPortGroupEndpoint(groupId).has_value() && ids.VisiblePortIdFor(lane) == scalarId;
 }
 
+// Pruning a deleted object must leave surviving editor IDs stable.
 bool EditorIdRegistryDeletedObjectPruningTest()
 {
 	using namespace RedLogic;
@@ -95,6 +90,7 @@ bool EditorIdRegistryDeletedObjectPruningTest()
 	const int annotationId = ids.AnnotationIdFor(AnnotationId(999));
 	const int organizationId = ids.GroupIdFor(GroupId(999));
 	const int bundleId = ids.ConnectionBundleIdFor(ConnectionBundleId(999));
+
 	ids.SetPortFallback(port, group);
 	ids.Prune(document);
 
@@ -103,7 +99,11 @@ bool EditorIdRegistryDeletedObjectPruningTest()
 
 	ids.Prune(document);
 
-	return !ids.ContainsNode(removed) && !ids.FindNodeId(removedId).has_value() && !ids.FindConnectionId(wireId).has_value() && !ids.FindPortEndpoint(portId).has_value() &&
-		!ids.FindPortGroupEndpoint(groupId).has_value() && !ids.FindAnnotationId(annotationId).has_value() && !ids.FindGroupId(organizationId).has_value() &&
-		!ids.FindConnectionBundleId(bundleId).has_value() && ids.NodeIdFor(retained) == retainedId && ids.NodeContentIdFor(retained) == retainedContentId && ids.NodeIdFor(removed) > bundleId;
+	if (ids.ContainsNode(removed) || ids.FindNodeId(removedId).has_value() || ids.FindConnectionId(wireId).has_value() || ids.FindPortEndpoint(portId).has_value())
+		return false;
+
+	if (ids.FindPortGroupEndpoint(groupId).has_value() || ids.FindAnnotationId(annotationId).has_value() || ids.FindGroupId(organizationId).has_value())
+		return false;
+
+	return !ids.FindConnectionBundleId(bundleId).has_value() && ids.NodeIdFor(retained) == retainedId && ids.NodeContentIdFor(retained) == retainedContentId && ids.NodeIdFor(removed) > bundleId;
 }

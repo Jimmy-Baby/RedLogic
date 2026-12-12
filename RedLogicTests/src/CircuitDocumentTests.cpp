@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: CircuitDocumentTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/CircuitDocument.h"
 #include "RedLogicCore/ComponentRegistry.h"
 
@@ -31,19 +25,25 @@ namespace
 		RedLogic::PropertySchema labelSchema;
 		labelSchema.ValueType = RedLogic::EPropertyValueType::String;
 		labelSchema.MaximumStringLength = 8;
+
 		RedLogic::PropertySchema booleanSchema;
 		booleanSchema.ValueType = RedLogic::EPropertyValueType::Boolean;
+
 		RedLogic::PropertySchema integerSchema;
 		integerSchema.ValueType = RedLogic::EPropertyValueType::Integer;
 		integerSchema.MinimumInteger = 0;
 		integerSchema.MaximumInteger = 15;
+
 		RedLogic::PropertySchema numberSchema;
 		numberSchema.ValueType = RedLogic::EPropertyValueType::Number;
 		numberSchema.MinimumNumber = 0.0;
 		numberSchema.MaximumNumber = 1.0;
+
+		// Give the ordinary string a different limit from the label to catch validation against the wrong schema.
 		RedLogic::PropertySchema stringSchema;
 		stringSchema.ValueType = RedLogic::EPropertyValueType::String;
 		stringSchema.MaximumStringLength = 5;
+
 		RedLogic::PropertySchema enumerationSchema;
 		enumerationSchema.ValueType = RedLogic::EPropertyValueType::Enumeration;
 		enumerationSchema.EnumerationValues = { RedLogic::PropertyEnumValue("north"), RedLogic::PropertyEnumValue("south") };
@@ -76,8 +76,8 @@ bool CircuitDocumentContentsTest()
 	RedLogic::ModuleDefinition rootDefinition;
 	rootDefinition.Name = "Root";
 	rootDefinition.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("clock") }, { RedLogic::PortKey("value") });
-	const bool addedNode = rootDefinition.Graph.AddNode(
-		RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("redlogic.module.instance"), "Counter", std::move(properties), RedLogic::ModuleId(2)));
+
+	const bool addedNode = rootDefinition.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("redlogic.module.instance"), "Counter", std::move(properties), RedLogic::ModuleId(2)));
 
 	RedLogic::CircuitDocument document("Counter Document", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
 	const bool addedModule = document.AddModule(RedLogic::ModuleId(1), std::move(rootDefinition));
@@ -88,10 +88,16 @@ bool CircuitDocumentContentsTest()
 
 	const RedLogic::ComponentInstance* node = module->Graph.FindNode(RedLogic::NodeId(10));
 
-	return document.Name() == "Counter Document" && document.Format().Identifier == "redlogic.circuit" && document.Format().Version == 1 && document.RootModuleId() == RedLogic::ModuleId(1) &&
-		document.Modules().size() == 1 && module->Name == "Root" && module->Interface.Ports.size() == 2 && module->Interface.Ports.front().Key.Value() == "clock" &&
-		module->Interface.Ports.back().Key.Value() == "value" && node != nullptr && node->TypeId().Value() == "redlogic.module.instance" && node->DisplayLabel() == "Counter" &&
-		node->PropertyValues().at("delay").Get<std::int64_t>() == 2 && node->ReferencedModuleId() == RedLogic::ModuleId(2);
+	if (document.Name() != "Counter Document" || document.Format().Identifier != "redlogic.circuit" || document.Format().Version != 1 || document.RootModuleId() != RedLogic::ModuleId(1))
+		return false;
+
+	if (document.Modules().size() != 1 || module->Name != "Root" || module->Interface.Ports.size() != 2 || module->Interface.Ports.front().Key.Value() != "clock")
+		return false;
+
+	if (module->Interface.Ports.back().Key.Value() != "value" || node == nullptr || node->TypeId().Value() != "redlogic.module.instance" || node->DisplayLabel() != "Counter")
+		return false;
+
+	return node->PropertyValues().at("delay").Get<std::int64_t>() == 2 && node->ReferencedModuleId() == RedLogic::ModuleId(2);
 }
 
 bool CircuitGraphNodeApiTest()
@@ -121,8 +127,7 @@ bool CircuitGraphConnectionApiTest()
 	if (!added || found == nullptr)
 		return false;
 
-	const bool correctContents = found->SourceNodeId() == RedLogic::NodeId(1) && found->SourcePortKey().Value() == "output" && found->DestinationNodeId() == RedLogic::NodeId(2) &&
-		found->DestinationPortKey().Value() == "input" && found->Attenuation() == 3;
+	const bool correctContents = found->SourceNodeId() == RedLogic::NodeId(1) && found->SourcePortKey().Value() == "output" && found->DestinationNodeId() == RedLogic::NodeId(2) && found->DestinationPortKey().Value() == "input" && found->Attenuation() == 3;
 	const bool removed = graph.RemoveConnection(RedLogic::ConnectionId(10));
 
 	return correctContents && removed && graph.FindConnection(RedLogic::ConnectionId(10)) == nullptr && !graph.RemoveConnection(RedLogic::ConnectionId(10));
@@ -194,8 +199,7 @@ bool CircuitGraphNodeRemovalCascadesTest()
 
 	const bool removed = graph.RemoveNode(RedLogic::NodeId(1));
 
-	return removed && graph.Nodes().size() == 3 && graph.Connections().size() == 1 && graph.FindConnection(RedLogic::ConnectionId(10)) == nullptr &&
-		graph.FindConnection(RedLogic::ConnectionId(11)) == nullptr && graph.FindConnection(RedLogic::ConnectionId(12)) != nullptr;
+	return removed && graph.Nodes().size() == 3 && graph.Connections().size() == 1 && graph.FindConnection(RedLogic::ConnectionId(10)) == nullptr && graph.FindConnection(RedLogic::ConnectionId(11)) == nullptr && graph.FindConnection(RedLogic::ConnectionId(12)) != nullptr;
 }
 
 bool CircuitGraphCycleTest()
@@ -218,12 +222,14 @@ bool CircuitEditorMetadataTest()
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
 	static_cast<void>(root.Graph.AddNode(MakeNode(10)));
+
 	RedLogic::CircuitDocument document("Layout", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
 	static_cast<void>(document.AddModule(RedLogic::ModuleId(1), std::move(root)));
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10), { 12.5F, -3.0F });
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10), { 99.0F, 50.0F });
 	document.EditorMetadata().SetNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10), { 20.0F, 30.0F });
 	document.MarkClean();
+
 	const bool expanded = document.SetPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"), true);
 	const bool duplicateRejected = !document.SetPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"), true);
 	const bool expansionStored = document.EditorMetadata().IsPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"));
@@ -231,15 +237,18 @@ bool CircuitEditorMetadataTest()
 	const RedLogic::NodePosition* first = document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10));
 	const RedLogic::NodePosition* second = document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10));
 
-	if (!expanded || !duplicateRejected || !expansionStored || !document.IsDirty() || first == nullptr || second == nullptr || *first != RedLogic::NodePosition{20.0F, 30.0F} ||
-		*second != RedLogic::NodePosition{99.0F, 50.0F})
+	if (!expanded || !duplicateRejected || !expansionStored || !document.IsDirty() || first == nullptr || second == nullptr || *first != RedLogic::NodePosition{ 20.0F, 30.0F } || *second != RedLogic::NodePosition{ 99.0F, 50.0F })
 		return false;
 
 	const bool removed = document.RemoveNode(RedLogic::ModuleId(1), RedLogic::NodeId(10));
 
-	return removed && document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10)) == nullptr &&
-		document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10)) != nullptr && document.EditorMetadata().NodePositions().size() == 1 &&
-		!document.EditorMetadata().IsPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"));
+	if (!removed || document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), RedLogic::NodeId(10)) != nullptr)
+		return false;
+
+	if (document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(2), RedLogic::NodeId(10)) == nullptr || document.EditorMetadata().NodePositions().size() != 1)
+		return false;
+
+	return !document.EditorMetadata().IsPortGroupExpanded(RedLogic::ModuleId(1), RedLogic::NodeId(10), RedLogic::PortGroupKey("value"));
 }
 
 bool CircuitDocumentModuleTableTest()
@@ -251,8 +260,7 @@ bool CircuitDocumentModuleTableTest()
 	const bool rootRemovalRejected = !document.RemoveModule(RedLogic::ModuleId(1));
 	const bool childRemoved = document.RemoveModule(RedLogic::ModuleId(2));
 
-	return rootAdded && childAdded && duplicateRejected && rootRemovalRejected && childRemoved && document.FindModule(RedLogic::ModuleId(1)) != nullptr &&
-		document.FindModule(RedLogic::ModuleId(2)) == nullptr && document.Modules().size() == 1;
+	return rootAdded && childAdded && duplicateRejected && rootRemovalRejected && childRemoved && document.FindModule(RedLogic::ModuleId(1)) != nullptr && document.FindModule(RedLogic::ModuleId(2)) == nullptr && document.Modules().size() == 1;
 }
 
 bool CircuitDocumentModuleDeletionSafetyTest()
@@ -268,31 +276,38 @@ bool CircuitDocumentModuleDeletionSafetyTest()
 	static_cast<void>(root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("redlogic.module-instance"), "Target", {}, targetId)));
 	static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), RedLogic::NodeId(1), RedLogic::PortKey("output"), RedLogic::NodeId(10), RedLogic::PortKey("in"), 0)));
 	static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2), RedLogic::PortKey("input"), 0)));
+
 	RedLogic::ModuleDefinition target;
 	target.Name = "Target";
 	target.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+
 	RedLogic::ModuleDefinition replacement = target;
 	replacement.Name = "Replacement";
+
 	RedLogic::ModuleDefinition incompatible;
 	incompatible.Name = "Incompatible";
 	incompatible.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("other") }, { RedLogic::PortKey("out") });
+
 	RedLogic::CircuitDocument document("Modules", { "redlogic.circuit", 1 }, rootId);
-	const bool ready = document.AddModule(rootId, std::move(root)) && document.AddModule(targetId, std::move(target)) && document.AddModule(replacementId, std::move(replacement)) &&
-		document.AddModule(incompatibleId, std::move(incompatible));
+	const bool ready = document.AddModule(rootId, std::move(root)) && document.AddModule(targetId, std::move(target)) && document.AddModule(replacementId, std::move(replacement)) && document.AddModule(incompatibleId, std::move(incompatible));
+
 	document.EditorMetadata().SetNodePosition(targetId, RedLogic::NodeId(20), { 12.0F, 30.0F });
 	document.MarkClean();
+
 	const bool guarded = !document.RemoveModule(targetId) && !document.IsDirty();
+
+	// A replacement must satisfy the wiring on every existing instance.
 	const bool compatibility = document.CanReplaceModuleInstances(targetId, replacementId) && !document.CanReplaceModuleInstances(targetId, incompatibleId);
 	const bool replaced = document.ReplaceModuleInstancesAndRemove(targetId, replacementId);
 	const RedLogic::ModuleDefinition* const updatedRoot = document.FindModule(rootId);
 	const RedLogic::ComponentInstance* const instance = updatedRoot == nullptr ? nullptr : updatedRoot->Graph.FindNode(RedLogic::NodeId(10));
 
-	if (!ready || !guarded || !compatibility || !replaced || instance == nullptr || instance->ReferencedModuleId() != replacementId || document.FindModule(targetId) != nullptr ||
-		document.EditorMetadata().NodePositions().contains(targetId))
+	if (!ready || !guarded || !compatibility || !replaced || instance == nullptr || instance->ReferencedModuleId() != replacementId || document.FindModule(targetId) != nullptr || document.EditorMetadata().NodePositions().contains(targetId))
 		return false;
 
 	RedLogic::ModuleDefinition confirmedTarget;
 	confirmedTarget.Name = "Confirmed";
+
 	const RedLogic::ModuleId confirmedId(5);
 
 	if (!document.AddModule(confirmedId, std::move(confirmedTarget)))
@@ -300,8 +315,7 @@ bool CircuitDocumentModuleDeletionSafetyTest()
 
 	const std::optional<RedLogic::NodeId> confirmedInstance = document.CreateNode(rootId, RedLogic::ComponentTypeId("redlogic.module-instance"), "Confirmed", {}, { 50.0F, 50.0F }, confirmedId);
 
-	return confirmedInstance.has_value() && !document.RemoveModule(confirmedId) && document.RemoveModuleAndInstances(confirmedId) && document.FindModule(confirmedId) == nullptr &&
-		updatedRoot->Graph.FindNode(*confirmedInstance) == nullptr;
+	return confirmedInstance.has_value() && !document.RemoveModule(confirmedId) && document.RemoveModuleAndInstances(confirmedId) && document.FindModule(confirmedId) == nullptr && updatedRoot->Graph.FindNode(*confirmedInstance) == nullptr;
 }
 
 bool CircuitDocumentModuleInterfaceRefreshTest()
@@ -315,12 +329,16 @@ bool CircuitDocumentModuleInterfaceRefreshTest()
 	static_cast<void>(root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(10), RedLogic::ComponentTypeId("redlogic.module-instance"), "Child", {}, childId)));
 	static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(1), RedLogic::NodeId(1), RedLogic::PortKey("output"), RedLogic::NodeId(10), RedLogic::PortKey("in"), 0)));
 	static_cast<void>(root.Graph.AddConnection(RedLogic::Connection(RedLogic::ConnectionId(2), RedLogic::NodeId(10), RedLogic::PortKey("out"), RedLogic::NodeId(2), RedLogic::PortKey("input"), 0)));
+
 	RedLogic::ModuleDefinition child;
 	child.Name = "Child";
 	child.Interface = RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("in") }, { RedLogic::PortKey("out") });
+
 	RedLogic::CircuitDocument document("Interface", { "redlogic.circuit", 1 }, rootId);
 	const bool ready = document.AddModule(rootId, std::move(root)) && document.AddModule(childId, std::move(child));
+
 	document.MarkClean();
+
 	const bool inputChanged = document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("renamed") }, { RedLogic::PortKey("out") }));
 	const RedLogic::ModuleDefinition* const updatedRoot = document.FindModule(rootId);
 
@@ -328,7 +346,9 @@ bool CircuitDocumentModuleInterfaceRefreshTest()
 		return false;
 
 	const bool outputChanged = document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("renamed") }, { RedLogic::PortKey("renamedOut") }));
+
 	document.MarkClean();
+
 	const bool duplicateRejected = !document.SetModuleInterface(childId, RedLogic::MakeModuleInterfaceDefinition({ RedLogic::PortKey("same") }, { RedLogic::PortKey("same") }));
 
 	return outputChanged && updatedRoot->Graph.Connections().empty() && duplicateRejected && !document.IsDirty();
@@ -342,10 +362,12 @@ bool CircuitDocumentNodeMutationTest()
 
 	RedLogic::CircuitDocument document("Mutations", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
 	const bool moduleAdded = document.AddModule(RedLogic::ModuleId(1), std::move(root));
+
 	document.MarkClean();
 
 	RedLogic::ComponentPropertyValues properties;
 	properties.try_emplace("strength", RedLogic::PropertyValue(15));
+
 	const std::optional<RedLogic::NodeId> createdNodeId = document.CreateNode(RedLogic::ModuleId(1), RedLogic::ComponentTypeId("redlogic.constant"), "Constant", std::move(properties), { 24.0F, 36.0F });
 
 	if (!moduleAdded || createdNodeId != RedLogic::NodeId(11) || !document.IsDirty())
@@ -358,17 +380,19 @@ bool CircuitDocumentNodeMutationTest()
 		return false;
 
 	document.MarkClean();
+
 	const bool unchangedPositionRejected = !document.SetNodePosition(RedLogic::ModuleId(1), *createdNodeId, { 24.0F, 36.0F });
 	const bool unchangedPositionStayedClean = !document.IsDirty();
 	const bool positionChanged = document.SetNodePosition(RedLogic::ModuleId(1), *createdNodeId, { 50.0F, 75.0F });
 
 	document.MarkClean();
+
 	const bool removed = document.RemoveNode(RedLogic::ModuleId(1), *createdNodeId);
 
-	return unchangedPositionRejected && unchangedPositionStayedClean && positionChanged && removed && document.IsDirty() && module->Graph.FindNode(*createdNodeId) == nullptr &&
-		document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), *createdNodeId) == nullptr;
+	return unchangedPositionRejected && unchangedPositionStayedClean && positionChanged && removed && document.IsDirty() && module->Graph.FindNode(*createdNodeId) == nullptr && document.EditorMetadata().FindNodePosition(RedLogic::ModuleId(1), *createdNodeId) == nullptr;
 }
 
+// Rejected coordinates must leave the previous layout intact.
 bool CircuitDocumentInvalidGeometryAtomicityTest()
 {
 	using namespace RedLogic;
@@ -387,8 +411,10 @@ bool CircuitDocumentInvalidGeometryAtomicityTest()
 		return false;
 
 	document.MarkClean();
+
 	const CircuitDocument original = document;
 
+	// A nonfinite position must fail even when the other coordinate is valid.
 	for (const float invalid : { std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN() })
 	{
 		if (document.CreateNode(ModuleId(1), ComponentTypeId("redlogic.lever"), "Invalid", {}, { invalid, 0.0F }) || document.SetNodePosition(ModuleId(1), *node, { 0.0F, invalid }))
@@ -396,16 +422,19 @@ bool CircuitDocumentInvalidGeometryAtomicityTest()
 
 		const EditorBounds invalidBounds[]{ { invalid, 0.0F, 20.0F, 20.0F }, { 0.0F, invalid, 20.0F, 20.0F }, { 0.0F, 0.0F, invalid, 20.0F }, { 0.0F, 0.0F, 20.0F, invalid }, { 0.0F, 0.0F, -1.0F, 20.0F } };
 
+		// A bad rectangle must not move any of the members it encloses.
 		for (const EditorBounds bounds : invalidBounds)
 		{
 			EditorAnnotation changedAnnotation = *document.EditorMetadata().FindAnnotation(*annotation);
 			EditorGroupMetadata changedGroup = *document.EditorMetadata().FindGroup(*group);
+
 			changedAnnotation.Bounds = bounds;
 			changedGroup.Bounds = bounds;
 
-			if (document.CreateAnnotation(ModuleId(1), "Invalid", std::nullopt, bounds) || document.CreateGroup(ModuleId(1), "Invalid", std::nullopt, bounds, {}) ||
-				document.UpdateAnnotation(*annotation, changedAnnotation) || document.UpdateGroup(*group, changedGroup) || document.SetAnnotationBounds(*annotation, bounds) ||
-				document.SetGroupBounds(*group, bounds, true))
+			if (document.CreateAnnotation(ModuleId(1), "Invalid", std::nullopt, bounds) || document.CreateGroup(ModuleId(1), "Invalid", std::nullopt, bounds, {}) || document.UpdateAnnotation(*annotation, changedAnnotation))
+				return false;
+
+			if (document.UpdateGroup(*group, changedGroup) || document.SetAnnotationBounds(*annotation, bounds) || document.SetGroupBounds(*group, bounds, true))
 				return false;
 		}
 	}
@@ -424,48 +453,46 @@ bool CircuitDocumentPropertyMutationTest()
 	properties.try_emplace("ratio", RedLogic::PropertyValue(0.5));
 	properties.try_emplace("text", RedLogic::PropertyValue("abc"));
 	properties.try_emplace("facing", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("north")));
+
 	RedLogic::ModuleDefinition root;
 	root.Name = "Root";
+
 	const bool nodeAdded = root.Graph.AddNode(RedLogic::ComponentInstance(RedLogic::NodeId(1), RedLogic::ComponentTypeId("redlogic.test.editable"), "Node", std::move(properties)));
 	RedLogic::CircuitDocument document("Properties", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
 	const bool moduleAdded = document.AddModule(RedLogic::ModuleId(1), std::move(root));
+
 	document.MarkClean();
 
+	// Updating the display label must also keep the editable label property in sync.
 	const bool labelUpdated = document.SetNodeDisplayLabel(RedLogic::ModuleId(1), RedLogic::NodeId(1), "Control", registry) == RedLogic::EDocumentUpdateError::None && document.IsDirty();
+
 	document.MarkClean();
+
 	const bool booleanUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "enabled", RedLogic::PropertyValue(true), registry) == RedLogic::EDocumentUpdateError::None;
 	const bool integerUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "level", RedLogic::PropertyValue(15), registry) == RedLogic::EDocumentUpdateError::None;
 	const bool numberUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "ratio", RedLogic::PropertyValue(0.75), registry) == RedLogic::EDocumentUpdateError::None;
 	const bool stringUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "text", RedLogic::PropertyValue("five"), registry) == RedLogic::EDocumentUpdateError::None;
-	const bool enumUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "facing", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("south")), registry) ==
-		RedLogic::EDocumentUpdateError::None;
+	const bool enumUpdated = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "facing", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("south")), registry) == RedLogic::EDocumentUpdateError::None;
 	const RedLogic::ModuleDefinition* const module = document.FindModule(RedLogic::ModuleId(1));
 	const RedLogic::ComponentInstance* const node = module == nullptr ? nullptr : module->Graph.FindNode(RedLogic::NodeId(1));
 
 	if (!registered || !nodeAdded || !moduleAdded || !labelUpdated || !booleanUpdated || !integerUpdated || !numberUpdated || !stringUpdated || !enumUpdated || node == nullptr || !document.IsDirty())
 		return false;
 
-	const bool valuesUpdated = node->DisplayLabel() == "Control" && node->PropertyValues().at("label") == RedLogic::PropertyValue("Control") &&
-		node->PropertyValues().at("enabled") == RedLogic::PropertyValue(true) && node->PropertyValues().at("level") == RedLogic::PropertyValue(15) &&
-		node->PropertyValues().at("ratio") == RedLogic::PropertyValue(0.75) && node->PropertyValues().at("text") == RedLogic::PropertyValue("five") &&
-		node->PropertyValues().at("facing") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("south"));
-	document.MarkClean();
-	const bool longLabelRejected = document.SetNodeDisplayLabel(RedLogic::ModuleId(1), RedLogic::NodeId(1), "Too long!", registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool integerRangeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "level", RedLogic::PropertyValue(16), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool numberRangeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "ratio", RedLogic::PropertyValue(1.5), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool longStringRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "text", RedLogic::PropertyValue("longer"), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool enumRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "facing", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("east")), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool wrongTypeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "enabled", RedLogic::PropertyValue(1), registry) ==
-		RedLogic::EDocumentUpdateError::InvalidPropertyValue;
-	const bool missingPropertyRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "missing", RedLogic::PropertyValue(true), registry) ==
-		RedLogic::EDocumentUpdateError::MissingProperty;
+	const bool valuesUpdated = node->DisplayLabel() == "Control" && node->PropertyValues().at("label") == RedLogic::PropertyValue("Control") && node->PropertyValues().at("enabled") == RedLogic::PropertyValue(true) && node->PropertyValues().at("level") == RedLogic::PropertyValue(15) && node->PropertyValues().at("ratio") == RedLogic::PropertyValue(0.75) && node->PropertyValues().at("text") == RedLogic::PropertyValue("five") && node->PropertyValues().at("facing") == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("south"));
 
-	return valuesUpdated && longLabelRejected && integerRangeRejected && numberRangeRejected && longStringRejected && enumRejected && wrongTypeRejected && missingPropertyRejected &&
-		!document.IsDirty() && node->DisplayLabel() == "Control" && node->PropertyValues().at("level") == RedLogic::PropertyValue(15);
+	document.MarkClean();
+
+	// The rejected label must leave both representations at their last valid value.
+	const bool longLabelRejected = document.SetNodeDisplayLabel(RedLogic::ModuleId(1), RedLogic::NodeId(1), "Too long!", registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool integerRangeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "level", RedLogic::PropertyValue(16), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool numberRangeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "ratio", RedLogic::PropertyValue(1.5), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool longStringRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "text", RedLogic::PropertyValue("longer"), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool enumRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "facing", RedLogic::PropertyValue(RedLogic::PropertyEnumValue("east")), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool wrongTypeRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "enabled", RedLogic::PropertyValue(1), registry) == RedLogic::EDocumentUpdateError::InvalidPropertyValue;
+	const bool missingPropertyRejected = document.SetNodeProperty(RedLogic::ModuleId(1), RedLogic::NodeId(1), "missing", RedLogic::PropertyValue(true), registry) == RedLogic::EDocumentUpdateError::MissingProperty;
+
+	return valuesUpdated && longLabelRejected && integerRangeRejected && numberRangeRejected && longStringRejected && enumRejected && wrongTypeRejected && missingPropertyRejected && !document.IsDirty() && node->DisplayLabel() == "Control" && node->PropertyValues().at("level") == RedLogic::PropertyValue(15);
 }
 
 bool CircuitDocumentAttenuationMutationTest()
@@ -474,13 +501,18 @@ bool CircuitDocumentAttenuationMutationTest()
 	root.Name = "Root";
 	static_cast<void>(root.Graph.AddNode(MakeNode(1)));
 	static_cast<void>(root.Graph.AddNode(MakeNode(2)));
+
 	const bool firstAdded = root.Graph.AddConnection(MakeConnection(1, 1, 2, 2));
 	const bool secondAdded = root.Graph.AddConnection(MakeConnection(2, 1, 2, 3));
 	RedLogic::CircuitDocument document("Attenuation", { "redlogic.circuit", 1 }, RedLogic::ModuleId(1));
 	const bool moduleAdded = document.AddModule(RedLogic::ModuleId(1), std::move(root));
+
 	document.MarkClean();
+
 	const bool updated = document.SetConnectionAttenuation(RedLogic::ModuleId(1), RedLogic::ConnectionId(1), 4) == RedLogic::EDocumentUpdateError::None && document.IsDirty();
+
 	document.MarkClean();
+
 	const bool rangeRejected = document.SetConnectionAttenuation(RedLogic::ModuleId(1), RedLogic::ConnectionId(1), 16) == RedLogic::EDocumentUpdateError::InvalidAttenuation;
 	const bool duplicateRejected = document.SetConnectionAttenuation(RedLogic::ModuleId(1), RedLogic::ConnectionId(1), 3) == RedLogic::EDocumentUpdateError::DuplicateConnection;
 	const bool missingRejected = document.SetConnectionAttenuation(RedLogic::ModuleId(1), RedLogic::ConnectionId(99), 1) == RedLogic::EDocumentUpdateError::MissingConnection;

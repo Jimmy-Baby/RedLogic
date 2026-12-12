@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: FoundationTypesTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/FoundationTypes.h"
 
 #include <compare>
@@ -48,8 +42,7 @@ bool SignalStrengthRangeTest()
 		rejectedAbove = true;
 	}
 
-	return minimum.Value() == 0 && !minimum.IsPowered() && maximum.Value() == 15 && maximum.IsPowered() && rejectedBelow && rejectedAbove && RedLogic::SignalStrength::Clamp(-4).Value() == 0 &&
-		RedLogic::SignalStrength::Clamp(21).Value() == 15;
+	return minimum.Value() == 0 && !minimum.IsPowered() && maximum.Value() == 15 && maximum.IsPowered() && rejectedBelow && rejectedAbove && RedLogic::SignalStrength::Clamp(-4).Value() == 0 && RedLogic::SignalStrength::Clamp(21).Value() == 15;
 }
 
 bool SignalStrengthAttenuationTest()
@@ -92,14 +85,25 @@ bool DeterministicIdAllocatorTest()
 	const RedLogic::SignalWatchId firstWatch = first.NextSignalWatchId();
 	const RedLogic::BreakpointId firstBreakpoint = first.NextBreakpointId();
 
-	return firstNode.Value() == 40 && first.NextNodeId().Value() == 41 && firstConnection.Value() == 40 && first.NextConnectionId().Value() == 41 && firstModule.Value() == 40 &&
-		first.NextModuleId().Value() == 41 && second.NextNodeId() == firstNode && second.NextConnectionId() == firstConnection && second.NextModuleId() == firstModule &&
-		firstAnnotation.Value() == 40 && first.NextAnnotationId().Value() == 41 && second.NextAnnotationId() == firstAnnotation && firstGroup.Value() == 40 && first.NextGroupId().Value() == 41 &&
-		second.NextGroupId() == firstGroup && firstBundle.Value() == 40 && first.NextConnectionBundleId().Value() == 41 && second.NextConnectionBundleId() == firstBundle && firstWatch.Value() == 40 &&
-		first.NextSignalWatchId().Value() == 41 && second.NextSignalWatchId() == firstWatch && firstBreakpoint.Value() == 40 && first.NextBreakpointId().Value() == 41 &&
-		second.NextBreakpointId() == firstBreakpoint;
+	if (firstNode.Value() != 40 || first.NextNodeId().Value() != 41 || firstConnection.Value() != 40 || first.NextConnectionId().Value() != 41 || firstModule.Value() != 40)
+		return false;
+
+	if (first.NextModuleId().Value() != 41 || second.NextNodeId() != firstNode || second.NextConnectionId() != firstConnection || second.NextModuleId() != firstModule)
+		return false;
+
+	if (firstAnnotation.Value() != 40 || first.NextAnnotationId().Value() != 41 || second.NextAnnotationId() != firstAnnotation || firstGroup.Value() != 40 || first.NextGroupId().Value() != 41)
+		return false;
+
+	if (second.NextGroupId() != firstGroup || firstBundle.Value() != 40 || first.NextConnectionBundleId().Value() != 41 || second.NextConnectionBundleId() != firstBundle)
+		return false;
+
+	if (firstWatch.Value() != 40 || first.NextSignalWatchId().Value() != 41 || second.NextSignalWatchId() != firstWatch || firstBreakpoint.Value() != 40 || first.NextBreakpointId().Value() != 41)
+		return false;
+
+	return second.NextBreakpointId() == firstBreakpoint;
 }
 
+// The final representable ID must be issued once without wrapping back to zero.
 bool IdAllocatorExhaustionTest()
 {
 	RedLogic::IdAllocator allocator(std::numeric_limits<std::uint64_t>::max());
@@ -126,7 +130,11 @@ bool PropertyValueTest()
 	const RedLogic::PropertyValue stringValue("visible label");
 	const RedLogic::PropertyValue enumValue(RedLogic::PropertyEnumValue("north"));
 
-	return booleanValue.Is<bool>() && booleanValue.Get<bool>() && integerValue.Is<std::int64_t>() && integerValue.Get<std::int64_t>() == -27 && floatingPointValue.Is<double>() &&
-		floatingPointValue.Get<double>() == 2.5 && stringValue.Is<std::string>() && stringValue.Get<std::string>() == "visible label" && enumValue.Is<RedLogic::PropertyEnumValue>() &&
-		enumValue.Get<RedLogic::PropertyEnumValue>().Value() == "north" && stringValue != enumValue;
+	if (!booleanValue.Is<bool>() || !booleanValue.Get<bool>() || !integerValue.Is<std::int64_t>() || integerValue.Get<std::int64_t>() != -27 || !floatingPointValue.Is<double>())
+		return false;
+
+	if (floatingPointValue.Get<double>() != 2.5 || !stringValue.Is<std::string>() || stringValue.Get<std::string>() != "visible label" || !enumValue.Is<RedLogic::PropertyEnumValue>())
+		return false;
+
+	return enumValue.Get<RedLogic::PropertyEnumValue>().Value() == "north" && stringValue != enumValue;
 }

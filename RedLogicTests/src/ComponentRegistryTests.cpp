@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ComponentRegistryTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "RedLogicCore/ComponentRegistry.h"
 
 #include <array>
@@ -15,23 +9,23 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 19> KBuiltInTypeIds
-{
-	"redlogic.constant", "redlogic.lever", "redlogic.signal-dial", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock",
-	"redlogic.torch", "redlogic.repeater", "redlogic.comparator", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
-	"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
-};
-
-const RedLogic::PropertyDefinition* FindProperty(const RedLogic::ComponentDefinition& definition, const std::string_view key)
-{
-	for (const RedLogic::PropertyDefinition& property : definition.Properties)
+	constexpr std::array<std::string_view, 19> KBuiltInTypeIds
 	{
-		if (property.Key == key)
-			return &property;
-	}
+		"redlogic.constant", "redlogic.lever", "redlogic.signal-dial", "redlogic.button", "redlogic.input-3", "redlogic.input-8", "redlogic.clock",
+		"redlogic.torch", "redlogic.repeater", "redlogic.comparator", "redlogic.junction", "redlogic.lamp", "redlogic.signal-meter", "redlogic.probe", "redlogic.hex-display-4", "redlogic.display-8",
+		"redlogic.module-input", "redlogic.module-output", "redlogic.module-instance"
+	};
 
-	return nullptr;
-}
+	const RedLogic::PropertyDefinition* FindProperty(const RedLogic::ComponentDefinition& definition, const std::string_view key)
+	{
+		for (const RedLogic::PropertyDefinition& property : definition.Properties)
+		{
+			if (property.Key == key)
+				return &property;
+		}
+
+		return nullptr;
+	}
 
 	RedLogic::ComponentDefinition MakeTestDefinition()
 	{
@@ -104,6 +98,7 @@ bool ComponentRegistryPropertyDefaultTest()
 	{
 		static_cast<void>(typeId);
 
+		// Each default must be legal under the same schema used for subsequent property edits.
 		if (!definition.IsValid())
 			return false;
 
@@ -131,19 +126,44 @@ bool ComponentRegistryPropertyDefaultTest()
 	const RedLogic::PropertyDefinition* delay = FindProperty(*repeater, "delay");
 	const RedLogic::PropertyDefinition* mode = FindProperty(*comparator, "mode");
 
-	return strength != nullptr && strength->DefaultValue.Get<std::int64_t>() == 15 && !strength->IsValidValue(RedLogic::PropertyValue(16)) && pulseLength != nullptr &&
-		pulseLength->DefaultValue.Get<std::int64_t>() == 20 && highLength != nullptr && highLength->DefaultValue.Get<std::int64_t>() == 10 && lowLength != nullptr &&
-		lowLength->DefaultValue.Get<std::int64_t>() == 10 && initialPhase != nullptr && initialPhase->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("low")) &&
-		initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("high"))) && !initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("rising"))) &&
-		delay != nullptr && delay->DefaultValue.Get<std::int64_t>() == 2 && repeater->Inputs.size() == 3 && repeater->Inputs[0].Key == RedLogic::PortKey("input") &&
-		repeater->Inputs[0].DisplayName == "Rear" && repeater->Inputs[1].Key == RedLogic::PortKey("leftLock") && repeater->Inputs[2].Key == RedLogic::PortKey("rightLock") &&
-		repeater->Outputs.size() == 1 && repeater->Outputs.front().Key == RedLogic::PortKey("output") && !delay->IsValidValue(RedLogic::PropertyValue(0)) &&
-		!delay->IsValidValue(RedLogic::PropertyValue(5)) && mode != nullptr && mode->DefaultValue == RedLogic::PropertyValue(RedLogic::PropertyEnumValue("compare")) &&
-		mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract"))) && !mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("invalid"))) &&
-		comparator->DisplayName == "Comparator" && comparator->Inputs.size() == 3 && comparator->Inputs[0].Key == RedLogic::PortKey("rear") && comparator->Inputs[1].Key == RedLogic::PortKey("left") &&
-		comparator->Inputs[2].Key == RedLogic::PortKey("right") && comparator->Outputs.size() == 1 && comparator->Outputs.front().Key == RedLogic::PortKey("output") &&
-		comparator->Inputs[0].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && comparator->Inputs[1].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple &&
-		comparator->Inputs[2].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple;
+	if (strength == nullptr || strength->DefaultValue.Get<std::int64_t>() != 15 || strength->IsValidValue(RedLogic::PropertyValue(16)) || pulseLength == nullptr)
+		return false;
+
+	if (pulseLength->DefaultValue.Get<std::int64_t>() != 20 || highLength == nullptr || highLength->DefaultValue.Get<std::int64_t>() != 10 || lowLength == nullptr)
+		return false;
+
+	if (lowLength->DefaultValue.Get<std::int64_t>() != 10 || initialPhase == nullptr || initialPhase->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("low")))
+		return false;
+
+	if (!initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("high"))) || initialPhase->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("rising"))))
+		return false;
+
+	// A repeater's delay limits affect which transitions the runtime can schedule.
+	if (delay == nullptr || delay->DefaultValue.Get<std::int64_t>() != 2 || repeater->Inputs.size() != 3 || repeater->Inputs[0].Key != RedLogic::PortKey("input"))
+		return false;
+
+	if (repeater->Inputs[0].DisplayName != "Rear" || repeater->Inputs[1].Key != RedLogic::PortKey("leftLock") || repeater->Inputs[2].Key != RedLogic::PortKey("rightLock"))
+		return false;
+
+	if (repeater->Outputs.size() != 1 || repeater->Outputs.front().Key != RedLogic::PortKey("output") || delay->IsValidValue(RedLogic::PropertyValue(0)))
+		return false;
+
+	if (delay->IsValidValue(RedLogic::PropertyValue(5)) || mode == nullptr || mode->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("compare")))
+		return false;
+
+	if (!mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("subtract"))) || mode->IsValidValue(RedLogic::PropertyValue(RedLogic::PropertyEnumValue("invalid"))))
+		return false;
+
+	if (comparator->DisplayName != "Comparator" || comparator->Inputs.size() != 3 || comparator->Inputs[0].Key != RedLogic::PortKey("rear"))
+		return false;
+
+	if (comparator->Inputs[1].Key != RedLogic::PortKey("left") || comparator->Inputs[2].Key != RedLogic::PortKey("right") || comparator->Outputs.size() != 1)
+		return false;
+
+	if (comparator->Outputs.front().Key != RedLogic::PortKey("output") || comparator->Inputs[0].Multiplicity != RedLogic::EConnectionMultiplicity::Multiple)
+		return false;
+
+	return comparator->Inputs[1].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && comparator->Inputs[2].Multiplicity == RedLogic::EConnectionMultiplicity::Multiple;
 }
 
 bool ComponentRegistryLookupTest()
@@ -151,8 +171,7 @@ bool ComponentRegistryLookupTest()
 	RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ComponentDefinition* lever = registry.Find(RedLogic::ComponentTypeId("redlogic.lever"));
 
-	if (lever == nullptr || lever->DisplayName != "Lever" || lever->Category != "Controls" || lever->Runtime.BehaviorKey != "redlogic.lever" || lever->Visual.IconKey != "lever" ||
-		registry.Find(RedLogic::ComponentTypeId("redlogic.missing")) != nullptr)
+	if (lever == nullptr || lever->DisplayName != "Lever" || lever->Category != "Controls" || lever->Runtime.BehaviorKey != "redlogic.lever" || lever->Visual.IconKey != "lever" || registry.Find(RedLogic::ComponentTypeId("redlogic.missing")) != nullptr)
 		return false;
 
 	RedLogic::ComponentDefinition definition = MakeTestDefinition();
@@ -161,6 +180,7 @@ bool ComponentRegistryLookupTest()
 	RedLogic::ComponentDefinition invalidDefinition = MakeTestDefinition();
 	invalidDefinition.TypeId = RedLogic::ComponentTypeId("redlogic.test.invalid");
 	invalidDefinition.Outputs.push_back({ RedLogic::PortKey("output"), "Duplicate", "Duplicate port.", RedLogic::EConnectionMultiplicity::Single });
+
 	const bool invalidRejected = !registry.Register(std::move(invalidDefinition));
 
 	return registered && duplicateRejected && invalidRejected && registry.Find(RedLogic::ComponentTypeId("redlogic.test.valid")) != nullptr;
@@ -171,10 +191,16 @@ bool ComponentRegistryJunctionContractTest()
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
 	const RedLogic::ComponentDefinition* const junction = registry.Find(RedLogic::ComponentTypeId("redlogic.junction"));
 
-	return junction != nullptr && junction->DisplayName == "Wire Junction" && junction->Inputs.size() == 1 && junction->Inputs.front().Key == RedLogic::PortKey("input") &&
-		junction->Inputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && junction->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone &&
-		junction->Outputs.size() == 1 && junction->Outputs.front().Key == RedLogic::PortKey("output") && junction->Outputs.front().SignalKind == RedLogic::ESignalKind::Redstone &&
-		junction->Visual.NodeStyle == RedLogic::EComponentNodeStyle::Junction;
+	if (junction == nullptr || junction->DisplayName != "Wire Junction" || junction->Inputs.size() != 1 || junction->Inputs.front().Key != RedLogic::PortKey("input"))
+		return false;
+
+	if (junction->Inputs.front().Multiplicity != RedLogic::EConnectionMultiplicity::Multiple || junction->Inputs.front().SignalKind != RedLogic::ESignalKind::Redstone)
+		return false;
+
+	if (junction->Outputs.size() != 1 || junction->Outputs.front().Key != RedLogic::PortKey("output") || junction->Outputs.front().SignalKind != RedLogic::ESignalKind::Redstone)
+		return false;
+
+	return junction->Visual.NodeStyle == RedLogic::EComponentNodeStyle::Junction;
 }
 
 bool ComponentRegistryProbeContractTest()
@@ -183,9 +209,13 @@ bool ComponentRegistryProbeContractTest()
 	const RedLogic::ComponentDefinition* const probe = registry.Find(RedLogic::ComponentTypeId("redlogic.probe"));
 	const RedLogic::PropertyDefinition* const label = probe == nullptr ? nullptr : FindProperty(*probe, "label");
 
-	return probe != nullptr && probe->Inputs.size() == 1 && probe->Inputs.front().Key == RedLogic::PortKey("input") && probe->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone &&
-		probe->Outputs.empty() && label != nullptr && label->Schema.ValueType == RedLogic::EPropertyValueType::String && label->DefaultValue == RedLogic::PropertyValue("Probe") &&
-		probe->Runtime.BehaviorKey == "redlogic.probe";
+	if (probe == nullptr || probe->Inputs.size() != 1 || probe->Inputs.front().Key != RedLogic::PortKey("input") || probe->Inputs.front().SignalKind != RedLogic::ESignalKind::Redstone)
+		return false;
+
+	if (!probe->Outputs.empty() || label == nullptr || label->Schema.ValueType != RedLogic::EPropertyValueType::String || label->DefaultValue != RedLogic::PropertyValue("Probe"))
+		return false;
+
+	return probe->Runtime.BehaviorKey == "redlogic.probe";
 }
 
 bool ComponentRegistryHexDisplay4ContractTest()
@@ -195,9 +225,10 @@ bool ComponentRegistryHexDisplay4ContractTest()
 	const RedLogic::PropertyDefinition* const showDecimal = display == nullptr ? nullptr : FindProperty(*display, "showDecimal");
 	constexpr std::array<std::string_view, 4> KPortNames{ "b0", "b1", "b2", "b3" };
 
-	if (display == nullptr || display->Inputs.size() != KPortNames.size() || !display->Outputs.empty() || showDecimal == nullptr ||
-		showDecimal->Schema.ValueType != RedLogic::EPropertyValueType::Boolean || showDecimal->DefaultValue != RedLogic::PropertyValue(true) ||
-		display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display || display->Runtime.BehaviorKey != "redlogic.hex-display-4")
+	if (display == nullptr || display->Inputs.size() != KPortNames.size() || !display->Outputs.empty() || showDecimal == nullptr || showDecimal->Schema.ValueType != RedLogic::EPropertyValueType::Boolean)
+		return false;
+
+	if (showDecimal->DefaultValue != RedLogic::PropertyValue(true) || display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display || display->Runtime.BehaviorKey != "redlogic.hex-display-4")
 		return false;
 
 	for (std::size_t index = 0; index < KPortNames.size(); ++index)
@@ -219,10 +250,16 @@ bool ComponentRegistryDisplay8ContractTest()
 	const RedLogic::PropertyDefinition* const displayFormat = display == nullptr ? nullptr : FindProperty(*display, "displayFormat");
 	constexpr std::array<std::string_view, 4> KFormats{ "Hexadecimal", "Binary", "UnsignedDecimal", "SignedDecimal" };
 
-	if (display == nullptr || display->DisplayName != "8-Bit Display" || display->Inputs.size() != 8 || !display->Outputs.empty() || display->PortGroups.size() != 1 || displayFormat == nullptr ||
-		displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration || displayFormat->Schema.EnumerationValues.size() != KFormats.size() ||
-		displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("Hexadecimal")) || display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display ||
-		display->Runtime.BehaviorKey != "redlogic.display-8")
+	if (display == nullptr || display->DisplayName != "8-Bit Display" || display->Inputs.size() != 8 || !display->Outputs.empty() || display->PortGroups.size() != 1 || displayFormat == nullptr)
+		return false;
+
+	if (displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration || displayFormat->Schema.EnumerationValues.size() != KFormats.size())
+		return false;
+
+	if (displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("Hexadecimal")) || display->Visual.NodeStyle != RedLogic::EComponentNodeStyle::Display)
+		return false;
+
+	if (display->Runtime.BehaviorKey != "redlogic.display-8")
 		return false;
 
 	const RedLogic::PortGroupDefinition& group = display->PortGroups.front();
@@ -232,13 +269,14 @@ bool ComponentRegistryDisplay8ContractTest()
 
 	for (std::size_t bit = 0; bit < 8; ++bit)
 	{
+		// Check every bit position because merely counting the pins cannot catch reversed order.
 		const RedLogic::PortKey expectedKey("b" + std::to_string(bit));
 
-		if (display->Inputs[bit].Key != expectedKey || display->Inputs[bit].DisplayName != "B" + std::to_string(bit) || display->Inputs[bit].SignalKind != RedLogic::ESignalKind::Redstone ||
-			group.Lanes[bit] != expectedKey)
+		if (display->Inputs[bit].Key != expectedKey || display->Inputs[bit].DisplayName != "B" + std::to_string(bit) || display->Inputs[bit].SignalKind != RedLogic::ESignalKind::Redstone || group.Lanes[bit] != expectedKey)
 			return false;
 	}
 
+	// Every display format must interpret the same physical lanes.
 	for (std::size_t formatIndex = 0; formatIndex < KFormats.size(); ++formatIndex)
 	{
 		if (displayFormat->Schema.EnumerationValues[formatIndex] != RedLogic::PropertyEnumValue(KFormats[formatIndex]))
@@ -248,6 +286,7 @@ bool ComponentRegistryDisplay8ContractTest()
 	return true;
 }
 
+// A reversed lane list would change the value written by every multi-bit control.
 bool ComponentRegistryMultiBitInputContractTest()
 {
 	const RedLogic::ComponentRegistry registry = RedLogic::ComponentRegistry::CreateBuiltIn();
@@ -256,23 +295,31 @@ bool ComponentRegistryMultiBitInputContractTest()
 	for (const std::size_t width : KWidths)
 	{
 		const std::string typeId = "redlogic.input-" + std::to_string(width);
+
+		// A shared implementation still needs the correct value limits for each width.
 		const RedLogic::ComponentDefinition* const input = registry.Find(RedLogic::ComponentTypeId(typeId));
 		const RedLogic::PropertyDefinition* const initialValue = input == nullptr ? nullptr : FindProperty(*input, "initialValue");
 		const RedLogic::PropertyDefinition* const displayFormat = input == nullptr ? nullptr : FindProperty(*input, "displayFormat");
 		const RedLogic::PropertyDefinition* const label = input == nullptr ? nullptr : FindProperty(*input, "label");
 
-		if (input == nullptr || input->DisplayName != std::to_string(width) + "-Bit Input" || !input->Inputs.empty() || input->Outputs.size() != width || input->PortGroups.size() != 1 ||
-			initialValue == nullptr || displayFormat == nullptr || label == nullptr)
+		if (input == nullptr || input->DisplayName != std::to_string(width) + "-Bit Input" || !input->Inputs.empty() || input->Outputs.size() != width || input->PortGroups.size() != 1 || initialValue == nullptr || displayFormat == nullptr || label == nullptr)
 			return false;
 
 		const RedLogic::PortGroupDefinition& group = input->PortGroups.front();
 
-		if (group.Key != RedLogic::PortGroupKey("value") || group.DisplayName != "Value" || group.Direction != RedLogic::EPortDirection::Output || group.Lanes.size() != width ||
-			initialValue->Schema.MinimumInteger != 0 || initialValue->Schema.MaximumInteger != static_cast<std::int64_t>((1U << width) - 1) ||
-			initialValue->DefaultValue != RedLogic::PropertyValue(0) || displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration ||
-			displayFormat->Schema.EnumerationValues.size() != 4 || displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("hexadecimal")))
+		if (group.Key != RedLogic::PortGroupKey("value") || group.DisplayName != "Value" || group.Direction != RedLogic::EPortDirection::Output || group.Lanes.size() != width || initialValue->Schema.MinimumInteger != 0)
 			return false;
 
+		if (initialValue->Schema.MaximumInteger != static_cast<std::int64_t>((1U << width) - 1) || initialValue->DefaultValue != RedLogic::PropertyValue(0))
+			return false;
+
+		if (displayFormat->Schema.ValueType != RedLogic::EPropertyValueType::Enumeration || displayFormat->Schema.EnumerationValues.size() != 4)
+			return false;
+
+		if (displayFormat->DefaultValue != RedLogic::PropertyValue(RedLogic::PropertyEnumValue("hexadecimal")))
+			return false;
+
+		// The first key identifies the least significant output even though the display prints it last.
 		for (std::size_t bit = 0; bit < width; ++bit)
 		{
 			const RedLogic::PortKey expected("b" + std::to_string(bit));
@@ -294,11 +341,23 @@ bool ComponentRegistryAnalogueSignalControlContractTest()
 	const RedLogic::PropertyDefinition* const dialLabel = dial == nullptr ? nullptr : FindProperty(*dial, "label");
 	const RedLogic::PropertyDefinition* const meterLabel = meter == nullptr ? nullptr : FindProperty(*meter, "label");
 
-	return dial != nullptr && dial->DisplayName == "Signal Dial" && dial->Inputs.empty() && dial->Outputs.size() == 1 && dial->Outputs.front().Key == RedLogic::PortKey("output") &&
-		dial->Outputs.front().SignalKind == RedLogic::ESignalKind::Redstone && dial->Outputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && initialValue != nullptr &&
-		initialValue->Schema.ValueType == RedLogic::EPropertyValueType::Integer && initialValue->Schema.MinimumInteger == 0 && initialValue->Schema.MaximumInteger == 15 &&
-		initialValue->DefaultValue == RedLogic::PropertyValue(0) && dialLabel != nullptr && dial->Runtime.BehaviorKey == "redlogic.signal-dial" && meter != nullptr &&
-		meter->DisplayName == "Signal Meter" && meter->Inputs.size() == 1 && meter->Inputs.front().Key == RedLogic::PortKey("input") &&
-		meter->Inputs.front().Multiplicity == RedLogic::EConnectionMultiplicity::Multiple && meter->Inputs.front().SignalKind == RedLogic::ESignalKind::Redstone && meter->Outputs.empty() &&
-		meterLabel != nullptr && meter->Runtime.BehaviorKey == "redlogic.signal-meter";
+	if (dial == nullptr || dial->DisplayName != "Signal Dial" || !dial->Inputs.empty() || dial->Outputs.size() != 1 || dial->Outputs.front().Key != RedLogic::PortKey("output"))
+		return false;
+
+	if (dial->Outputs.front().SignalKind != RedLogic::ESignalKind::Redstone || dial->Outputs.front().Multiplicity != RedLogic::EConnectionMultiplicity::Multiple || initialValue == nullptr)
+		return false;
+
+	if (initialValue->Schema.ValueType != RedLogic::EPropertyValueType::Integer || initialValue->Schema.MinimumInteger != 0 || initialValue->Schema.MaximumInteger != 15)
+		return false;
+
+	if (initialValue->DefaultValue != RedLogic::PropertyValue(0) || dialLabel == nullptr || dial->Runtime.BehaviorKey != "redlogic.signal-dial" || meter == nullptr)
+		return false;
+
+	if (meter->DisplayName != "Signal Meter" || meter->Inputs.size() != 1 || meter->Inputs.front().Key != RedLogic::PortKey("input"))
+		return false;
+
+	if (meter->Inputs.front().Multiplicity != RedLogic::EConnectionMultiplicity::Multiple || meter->Inputs.front().SignalKind != RedLogic::ESignalKind::Redstone || !meter->Outputs.empty())
+		return false;
+
+	return meterLabel != nullptr && meter->Runtime.BehaviorKey == "redlogic.signal-meter";
 }

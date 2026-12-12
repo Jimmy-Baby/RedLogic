@@ -1,9 +1,3 @@
-// =============================================
-// RedLogic - RedLogicTests
-// File: ComparisonPresentationTests.cpp
-// Author: jimbab
-// ----------------------------------------------------------------------------
-
 #include "Editor/EditorDocumentFactory.h"
 #include "RedLogicCore/BuiltInComponentRuntime.h"
 #include "RedLogicCore/CircuitCompiler.h"
@@ -54,6 +48,7 @@ bool ComparisonPresentationLongOutputKeyTest()
 	return restored != nullptr && restored->PropertyValues() == properties && loaded.Document->FindModule(moduleId)->Interface.FindPort(outputKey) != nullptr;
 }
 
+// A display label can change while the selected output key remains valid.
 bool ComparisonPresentationStableOutputKeysTest()
 {
 	using namespace RedLogic;
@@ -80,11 +75,15 @@ bool ComparisonPresentationStableOutputKeysTest()
 	properties.emplace("lessPort", PropertyValue(outputs[0].Port->Value()));
 	properties.emplace("equalPort", PropertyValue(outputs[1].Port->Value()));
 	properties.emplace("greaterPort", PropertyValue(outputs[2].Port->Value()));
+
 	const auto instance = document.CreateNode(document.RootModuleId(), ComponentTypeId("redlogic.module-instance"), "Comparison", properties, {}, moduleId);
 	const auto source = document.CreateNode(moduleId, ComponentTypeId("redlogic.constant"), "Exact relation output", { { "strength", PropertyValue(15) } }, {});
 
-	if (!instance.has_value() || !source.has_value() || !document.CreateConnection(moduleId, *source, PortKey("output"), *outputs[1].BoundaryNode, PortKey("input"), 0, registry).Succeeded() ||
-		!ModuleAuthoring::RenameScalarPort(document, moduleId, *outputs[1].Port, "Renamed equality result").Succeeded())
+	if (!instance.has_value() || !source.has_value() || !document.CreateConnection(moduleId, *source, PortKey("output"), *outputs[1].BoundaryNode, PortKey("input"), 0, registry).Succeeded())
+		return false;
+
+	// Rename the visible output after the comparison mapping has already been stored.
+	if (!ModuleAuthoring::RenameScalarPort(document, moduleId, *outputs[1].Port, "Renamed equality result").Succeeded())
 		return false;
 
 	const auto saved = SerializeRedLogicDocument(document, registry);
@@ -108,9 +107,15 @@ bool ComparisonPresentationStableOutputKeysTest()
 		return false;
 
 	Simulator simulator(compiled.TakeCircuit());
+
+	// Read the actual instance so a stale presentation key cannot pass on the strength of its label.
 	const RuntimePath path{ { *instance } };
 
-	return simulator.Reset().Succeeded() && simulator.AdvanceUntilQuiescent({8, 1000}).StopReason == EQuiescenceStopReason::Quiescent &&
-		simulator.OutputSignal(path, *outputs[0].Port) == SignalStrength(0) && simulator.OutputSignal(path, *outputs[1].Port) == SignalStrength(15) &&
-		simulator.OutputSignal(path, *outputs[2].Port) == SignalStrength(0);
+	if (!simulator.Reset().Succeeded() || simulator.AdvanceUntilQuiescent({ 8, 1000 }).StopReason != EQuiescenceStopReason::Quiescent)
+		return false;
+
+	if (simulator.OutputSignal(path, *outputs[0].Port) != SignalStrength(0) || simulator.OutputSignal(path, *outputs[1].Port) != SignalStrength(15))
+		return false;
+
+	return simulator.OutputSignal(path, *outputs[2].Port) == SignalStrength(0);
 }
